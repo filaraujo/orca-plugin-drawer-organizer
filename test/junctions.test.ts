@@ -33,12 +33,13 @@ const extra = (d: Design) => {
 };
 
 describe("junction finish", () => {
-  it("is a 2 mm chamfer on new designs", () => {
-    expect(twoDividers().junction).toEqual({ style: "chamfer", size: 2 });
+  it("is a 2 mm round on new designs", () => {
+    expect(twoDividers().junction).toEqual({ style: "round", size: 2 });
   });
 
   it("a chamfer fills every divider junction corner", () => {
     const d = twoDividers();
+    d.junction = { style: "chamfer", size: 2 };
     expect(extra(d) / (8 * CHAMFER(2) * (H - FLOOR))).toBeCloseTo(1, 2);
   });
 
@@ -59,6 +60,7 @@ describe("junction finish", () => {
     // d2 at 20 mm: its 4 corners (2 at d1, 2 at the right wall) stop at 20.
     const d = twoDividers();
     d.layout = setDividerHeight(d.layout, "d2", 20);
+    d.junction = { style: "chamfer", size: 2 };
     expect(extra(d) / (4 * CHAMFER(2) * (H - FLOOR) + 4 * CHAMFER(2) * (20 - FLOOR))).toBeCloseTo(1, 2);
   });
 
@@ -79,6 +81,7 @@ describe("junction finish", () => {
     const d = newDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
     expect(generate(d).layout.dividers[0].seam).toBe(true);
+    d.junction = { style: "chamfer", size: 2 };
     expect(extra(d) / (4 * CHAMFER(2) * (33 - FLOOR))).toBeCloseTo(1, 2);
   });
 

@@ -68,7 +68,7 @@ describe("persistence", () => {
     const old = JSON.parse(serializeDesign(newDesign("old", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 })));
     delete old.junction;
     expect(loadDesign(JSON.stringify(old)).junction.style).toBe("none");
-    expect(loadDefaults({ junction: { style: "bevel", size: -1 } }).junction).toEqual({ style: "chamfer", size: 2 });
+    expect(loadDefaults({ junction: { style: "bevel", size: -1 } }).junction).toEqual({ style: "round", size: 2 });
   });
 
   it("gives new designs a 5 mm divider drop", () => {

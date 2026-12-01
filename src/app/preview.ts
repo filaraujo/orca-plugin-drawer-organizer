@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
+import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 export interface PreviewTile {
   id: string;
@@ -102,8 +103,8 @@ export function createPreview(host: HTMLElement) {
     const scale = Math.max(...input.tiles.map((t) => Math.max(t.footprint.w, t.footprint.d)), 50);
     for (const tile of input.tiles) {
       const buf = tile.stl.buffer.slice(tile.stl.byteOffset, tile.stl.byteOffset + tile.stl.byteLength) as ArrayBuffer;
-      const geometry = loader.parse(buf);
-      geometry.computeVertexNormals();
+      // Smooth across shallow angles (rounded junctions and corners), sharp at real edges.
+      const geometry = toCreasedNormals(loader.parse(buf), Math.PI / 6);
       geometry.computeBoundingBox();
       const top = geometry.boundingBox!.max.z;
       // Darker toward the floor, so lower dividers read against the rim.

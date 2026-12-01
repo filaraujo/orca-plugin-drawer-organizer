@@ -107,6 +107,8 @@ let wasm: Wasm | undefined;
 
 /** Segments per full circle for rounded corners. */
 const CIRCLE_SEGMENTS = 64;
+/** How far a junction finish stops below the faces it joins, mm. */
+const TOP_GAP = 0.05;
 
 /**
  * Load the geometry kernel once. In the browser pass the wasm bytes
@@ -211,17 +213,21 @@ export function generate(input: Design): GenerateResult {
       // finish overlaps the wall or divider it sits against, but not as far as a finish on
       // the divider's other side; it starts inside the floor. Touching faces would leave slivers.
       const e = wall / 4;
-      let profile: InstanceType<typeof CrossSection>;
-      if (design.junction.style === "chamfer") {
-        profile = own(new CrossSection([[[-e, -e], [r, -e], [r, 0], [0, r], [-e, r]]]));
-      } else {
-        const square = own(own(CrossSection.square([r + e, r + e])).translate([-e, -e]));
-        const arc = own(own(CrossSection.circle(r, CIRCLE_SEGMENTS)).translate([r, r]));
-        profile = own(square.subtract(arc));
-      }
+      // The edge from (r, 0) to (0, r): straight for a chamfer, a concave quarter circle
+      // about (r, r) for a round, with both ends exactly on the faces (no tangent slivers).
+      const steps = design.junction.style === "chamfer" ? 1 : CIRCLE_SEGMENTS / 4;
+      const edge = Array.from({ length: steps + 1 }, (_, i): [number, number] => {
+        if (steps === 1) return i ? [0, r] : [r, 0];
+        const t = (-Math.PI / 2) * (1 + i / steps);
+        return [r + r * Math.cos(t), r + r * Math.sin(t)];
+      });
+      edge[0] = [r, 0];
+      edge[steps] = [0, r];
+      let profile = own(new CrossSection([[[-e, -e], [r, -e], ...edge, [-e, r]]]));
       if (sx < 0) profile = own(profile.mirror([1, 0]));
       if (sy < 0) profile = own(profile.mirror([0, 1]));
-      let finish = own(own(own(profile.translate([x, y])).extrude(h - floor / 2)).translate([0, 0, floor / 2]));
+      // Stops a hair under the faces' top: a top coplanar with theirs leaves slivers along the near-tangent arc.
+      let finish = own(own(own(profile.translate([x, y])).extrude(h - TOP_GAP - floor / 2)).translate([0, 0, floor / 2]));
       // A finger notch in either face cuts the finish too.
       for (const id of dividerIds) {
         const cutter = cutters.get(id);

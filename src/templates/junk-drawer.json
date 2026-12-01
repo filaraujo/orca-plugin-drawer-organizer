@@ -27,7 +27,7 @@
     "depthRatio": 0.5
   },
   "junction": {
-    "style": "chamfer",
+    "style": "round",
     "size": 2
   },
   "layout": {

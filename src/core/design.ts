@@ -50,7 +50,7 @@ export const DEFAULTS = {
   defaultDividerHeight: null,
   dividerDrop: 5,
   defaultNotch: { width: 25, depthRatio: 0.5 },
-  junction: { style: "chamfer", size: 2 },
+  junction: { style: "round", size: 2 },
 } as const;
 
 /** The settings a user keeps as defaults for new designs. */
