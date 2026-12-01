@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Drawer Insert</title>
+<style>
+  :root { color-scheme: light dark; --fg:#1d1d1f; --bg:#fff; --muted:#666; --ok:#1a7f37; --err:#c62828; --line:#ddd; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6e6e6; --bg:#232323; --muted:#9a9a9a; --ok:#4cc26a; --err:#ff6b6b; --line:#3a3a3a; } }
+  body { margin:0; padding:12px; font:13px system-ui, sans-serif; color:var(--fg); background:var(--bg); }
+  h1 { font-size:14px; margin:0 0 10px; }
+  label { display:block; margin:6px 0 2px; color:var(--muted); }
+  input { width:100%; box-sizing:border-box; padding:4px 6px; }
+  .row { display:flex; gap:6px; }
+  .row > * { flex:1; }
+  button { margin-top:10px; padding:6px 10px; }
+  .folder { display:flex; gap:6px; align-items:center; }
+  .folder button { margin:0; flex:none; }
+  ul { list-style:none; padding:0; margin:12px 0 0; border-top:1px solid var(--line); }
+  li { padding:4px 0; border-bottom:1px solid var(--line); word-break:break-all; }
+  li.ok { color:var(--ok); } li.err { color:var(--err); }
+</style>
+</head>
+<body>
+<h1>Drawer Insert (skeleton)</h1>
+<label for="name">Name</label>
+<input id="name" value="drawer">
+<div class="row">
+  <div><label for="w">Width mm</label><input id="w" type="number" value="120"></div>
+  <div><label for="d">Depth mm</label><input id="d" type="number" value="80"></div>
+  <div><label for="h">Height mm</label><input id="h" type="number" value="40"></div>
+</div>
+<label for="folder">Output folder</label>
+<div class="folder"><input id="folder"><button id="browse">Browse…</button></div>
+<button id="export">Export STL</button>
+<ul id="log"></ul>
+<script>/*BUNDLE*/</script>
+</body>
+</html>

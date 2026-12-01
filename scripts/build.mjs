@@ -1,0 +1,51 @@
+// Bundle the app (JS + manifold WASM) into one HTML page, embed it in the
+// Python host, and write dist/drawer_insert/drawer_insert.py.
+// `--install` also copies it into OrcaSlicer's plugin folder.
+import { build } from "esbuild";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const outDir = join(root, "dist", "drawer_insert");
+const outFile = join(outDir, "drawer_insert.py");
+
+const bundle = await build({
+  entryPoints: [join(root, "src/app/main.ts")],
+  bundle: true,
+  write: false,
+  format: "iife",
+  platform: "browser",
+  target: "es2022",
+  minify: true,
+  loader: { ".wasm": "binary" },
+  external: ["node:module"],
+  // manifold.js builds a URL from import.meta.url (empty in an IIFE). Any valid
+  // base works: the wasm bytes are passed in, so nothing is fetched from it.
+  define: { "import.meta.url": JSON.stringify("file:///drawer-insert/") },
+  logLevel: "warning",
+});
+const js = bundle.outputFiles[0].text.replaceAll("</script", "<\\/script");
+
+const html = readFileSync(join(root, "src/app/index.html"), "utf8");
+const page = html.replace("/*BUNDLE*/", () => js);
+if (page === html) throw new Error("index.html is missing the /*BUNDLE*/ marker");
+
+const template = readFileSync(join(root, "host/drawer_insert.py"), "utf8");
+const pageB64 = Buffer.from(page, "utf8").toString("base64");
+const plugin = template.replace('"__PAGE_B64__"', () => JSON.stringify(pageB64));
+if (plugin === template) throw new Error("host template is missing __PAGE_B64__");
+
+mkdirSync(outDir, { recursive: true });
+writeFileSync(outFile, plugin);
+writeFileSync(join(root, "dist", "page.html"), page);
+console.log(`built ${outFile} (${(plugin.length / 1024).toFixed(0)} KiB)`);
+
+if (process.argv.includes("--install")) {
+  const appData = process.env.APPDATA;
+  if (!appData) throw new Error("APPDATA not set");
+  const target = join(appData, "OrcaSlicer", "orca_plugins", "drawer_insert");
+  mkdirSync(target, { recursive: true });
+  copyFileSync(outFile, join(target, "drawer_insert.py"));
+  console.log(`installed to ${target}`);
+}
