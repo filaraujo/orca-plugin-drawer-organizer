@@ -30,6 +30,11 @@
     "style": "round",
     "size": 2
   },
+  "scoop": 0,
+  "topEdge": {
+    "style": "none",
+    "size": 0.6
+  },
   "layout": {
     "kind": "split",
     "axis": "x",

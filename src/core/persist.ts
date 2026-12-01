@@ -57,6 +57,9 @@ export function loadDesign(input: string | unknown): Design {
   if (d.defaultNotch === undefined) d.defaultNotch = { ...DEFAULTS.defaultNotch };
   // Junctions used to be square; keep older files as they were.
   if (d.junction === undefined) d.junction = { style: "none", size: DEFAULTS.junction.size };
+  // Floors and tops used to be square.
+  if (d.scoop === undefined) d.scoop = DEFAULTS.scoop;
+  if (d.topEdge === undefined) d.topEdge = { ...DEFAULTS.topEdge };
   return d as Design;
 }
 
@@ -86,6 +89,11 @@ export function loadDefaults(raw: unknown): UserDefaults {
     junction: {
       style: JUNCTION_STYLES.includes(r.junction?.style) ? r.junction.style : DEFAULTS.junction.style,
       size: pick(r.junction?.size, DEFAULTS.junction.size, "nonNegative"),
+    },
+    scoop: pick(r.scoop, DEFAULTS.scoop, "nonNegative"),
+    topEdge: {
+      style: JUNCTION_STYLES.includes(r.topEdge?.style) ? r.topEdge.style : DEFAULTS.topEdge.style,
+      size: pick(r.topEdge?.size, DEFAULTS.topEdge.size, "nonNegative"),
     },
   };
 }

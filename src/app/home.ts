@@ -1,7 +1,7 @@
 // Home: the first screen. New design, examples, saved designs, and Settings
 // (the defaults for new designs). It draws and reports; main.ts talks to the host.
 import { DEFAULTS, loadDefaults, loadDesign, newDesign, type Design, type UserDefaults } from "../core/index.js";
-import { h, icon, junctionField, menuItem, numField, popMenu, seg, dots } from "./dom.js";
+import { h, icon, finishField, menuItem, numField, popMenu, seg, dots } from "./dom.js";
 import { mm, relativeTime } from "./format.js";
 import { estimateTiles, newDesignProblems, type NewDesignField } from "./newdesign.js";
 import { TEMPLATES } from "./templates.js";
@@ -350,6 +350,13 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
             f("Wall", "mm", d.wall, (x, v) => (x.wall = v)),
             f("Floor", "mm", d.floor, (x, v) => (x.floor = v)),
             f("Corner radius", "mm", d.cornerRadius, (x, v) => (x.cornerRadius = v)),
+            f("Floor scoop", "mm", d.scoop, (x, v) => (x.scoop = v)),
+          ),
+          h(
+            "div",
+            { class: "g3" },
+            finishField("Top edges", d.topEdge.style, (v) => save((x) => (x.topEdge.style = v), true)),
+            d.topEdge.style !== "none" && f("Top edge size", "mm", d.topEdge.size, (x, v) => (x.topEdge.size = v)),
           ),
         ),
         h(
@@ -385,7 +392,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
           h(
             "div",
             { class: "g3" },
-            junctionField(d.junction.style, (v) => save((x) => (x.junction.style = v), true)),
+            finishField("Junctions", d.junction.style, (v) => save((x) => (x.junction.style = v), true)),
             d.junction.style !== "none" && f("Junction size", "mm", d.junction.size, (x, v) => (x.junction.size = v)),
           ),
         ),

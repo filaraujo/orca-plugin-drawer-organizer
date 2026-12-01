@@ -107,6 +107,16 @@ let wasm: Wasm | undefined;
 
 /** Segments per full circle for rounded corners. */
 const CIRCLE_SEGMENTS = 64;
+/** Target height of one layer of a scoop or top edge finish, mm (about a print layer). */
+const LAYER = 0.2;
+/** Most layers in one finish, whatever its size. */
+const MAX_LAYERS = 40;
+/** Slices are taken this far off a face height so they never fall on the face, mm. */
+const SLICE_OFF = 0.01;
+/** Thinnest band a finish layer adds or removes, mm. */
+const MIN_BAND = 0.01;
+/** How far a top edge cut reaches past the faces it finishes, mm. */
+const EDGE_OVERSHOOT = 0.05;
 
 /**
  * Load the geometry kernel once. In the browser pass the wasm bytes
@@ -230,11 +240,66 @@ export function generate(input: Design): GenerateResult {
       }
       return finish;
     });
-    const tray = walls.length ? own(Manifold.union([shell, ...walls, ...finishes])) : shell;
+    let tray = walls.length ? own(Manifold.union([shell, ...walls, ...finishes])) : shell;
+
+    // Scoop: a cove where the floor meets every wall, divider and junction finish,
+    // built from the free floor outline (so it follows whatever stands on the floor)
+    // as a stack of thin layers, each the band within the cove's reach at its height.
+    // A seam gap is filled too; clipping the tiles takes it out again.
+    if (design.scoop > 0) {
+      const r = design.scoop;
+      const free = own(pocketProfile.subtract(own(tray.slice(floor + SLICE_OFF))));
+      // Each band reaches a quarter wall into the walls so no face lies on theirs.
+      const into = own(free.offset(wall / 4, "Miter"));
+      const n = layerCount(r, LAYER);
+      const layers = Array.from({ length: n }, (_, i) => i).flatMap((i) => {
+        const mid = (r * (i + 0.5)) / n;
+        const reach = arcInset(r, mid);
+        // A band thinner than this is a sliver no printer shows; it only breaks the mesh.
+        if (reach < MIN_BAND) return [];
+        const band = own(into.subtract(own(own(free.offset(-reach, "Round", 2, CIRCLE_SEGMENTS)).simplify(MIN_BAND / 10))));
+        // Starts inside the floor so it joins it without a coplanar bottom.
+        return [own(own(band.extrude(floor / 2 + (r * (i + 1)) / n)).translate([0, 0, floor / 2]))];
+      });
+      tray = own(Manifold.union([tray, ...layers]));
+    }
+
+    // Top edges: for each top height (the rim, each divider height), whatever ends
+    // there loses a thin band along every edge that faces open air, layer by layer
+    // down to the finish's size. Taller material it meets (a divider meeting the
+    // outer wall) is left alone, so only exposed edges are finished. Done per tile,
+    // so the ends of walls at a seam are finished too and no clip runs through a finish.
+    const top = design.topEdge;
+    const heights = [...new Set([size.h, ...dividers.map((v) => dividerHeight(design, v.height))].map((z) => +z.toFixed(6)))];
+    const finishTop = (solid: typeof tray) => {
+      if (top.style === "none" || top.size <= 0) return solid;
+      const r = top.size;
+      const n = layerCount(r, LAYER / 2);
+      const cuts = heights.flatMap((H) => {
+        const at = own(solid.slice(H - SLICE_OFF));
+        const above = own(solid.slice(H + SLICE_OFF));
+        // Reaches a little past the faces into open air, and stops a little short of
+        // taller material, so no face of the cut lies on a face of the tray.
+        const taller = own(above.offset(EDGE_OVERSHOOT, "Miter"));
+        const reach = own(own(at.offset(EDGE_OVERSHOOT, "Miter")).subtract(taller));
+        return Array.from({ length: n }, (_, i) => i).flatMap((i) => {
+          const depth = (r * (i + 0.5)) / n;
+          const inset = top.style === "chamfer" ? r - depth : arcInset(r, depth);
+          if (inset < MIN_BAND) return [];
+          const kept = own(own(at.offset(-inset, "Round", 2, CIRCLE_SEGMENTS)).simplify(MIN_BAND / 10));
+          const band = own(reach.subtract(kept));
+          const z0 = H - (r * (i + 1)) / n;
+          return [own(own(band.extrude(H + 1 - z0)).translate([0, 0, z0]))];
+        });
+      });
+      if (!cuts.length) return solid;
+      // The cuts leave edges a float apart where their layers meet the tray; collapse them.
+      return own(own(solid.subtract(own(Manifold.union(cuts)))).simplify(MIN_BAND / 100));
+    };
 
     const tiles: Tile[] = planned.map((t) => {
       const clip = own(own(Manifold.cube([t.w, t.d, size.h + 2])).translate([t.x, t.y, -1]));
-      let solid = own(own(tray.intersect(clip)).translate([-t.x, -t.y, 0]));
+      let solid = own(finishTop(own(tray.intersect(clip))).translate([-t.x, -t.y, 0]));
       // A rotated tile is turned 90° so it drops straight onto the bed.
       if (t.rotated) solid = own(own(solid.rotate([0, 0, 90])).translate([t.d, 0, 0]));
       return {
@@ -319,6 +384,12 @@ export function generate(input: Design): GenerateResult {
     owned.forEach((o) => o.delete());
   }
 }
+
+/** Layers for a finish of size `r` at about `step` each. */
+const layerCount = (r: number, step: number) => Math.min(Math.max(Math.ceil(r / step), 4), MAX_LAYERS);
+
+/** How far a quarter circle of radius r stands off its tangent face at `depth` into it. */
+const arcInset = (r: number, depth: number) => r - Math.sqrt(r * r - (r - depth) ** 2);
 
 /** An inside corner to finish: where, which way the compartment lies, how tall and how big. */
 interface JunctionCorner {

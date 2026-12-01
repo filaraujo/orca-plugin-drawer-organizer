@@ -33,7 +33,7 @@ import {
   type Warning,
 } from "../core/index.js";
 import { call, toBase64 } from "./bridge.js";
-import { h, icon, isTextEntry, junctionField, menuItem, numField, popMenu, seg, toggle, dots, type Child } from "./dom.js";
+import { h, icon, isTextEntry, finishField, menuItem, numField, popMenu, seg, toggle, dots, type Child } from "./dom.js";
 import { exportFiles } from "./exportfiles.js";
 import { mm } from "./format.js";
 import { createPlan, type Selection } from "./plan.js";
@@ -1024,6 +1024,17 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           f("Floor", "mm", (x) => x.floor, (x, v) => (x.floor = v)),
           f("Corner radius", "mm", (x) => x.cornerRadius, (x, v) => (x.cornerRadius = v)),
           h("label", { class: "f" }, "Outer wall height", h("span", { class: "fi ro" }, outerH, h("span", {}, "auto"))),
+          f("Floor scoop", "mm", (x) => x.scoop, (x, v) => (x.scoop = v)),
+        ),
+        h(
+          "div",
+          { class: "g3" },
+          finishField("Top edges", d.topEdge.style, (v) => {
+            formEdit((x) => (x.topEdge.style = v));
+            flushFormEdit();
+            renderInspector();
+          }),
+          d.topEdge.style !== "none" && f("Size", "mm", (x) => x.topEdge.size, (x, v) => (x.topEdge.size = v)),
         ),
       ),
       sec(
@@ -1040,7 +1051,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         h(
           "div",
           { class: "g3" },
-          junctionField(d.junction.style, (v) => {
+          finishField("Junctions", d.junction.style, (v) => {
             formEdit((x) => (x.junction.style = v));
             flushFormEdit();
             renderInspector();

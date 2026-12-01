@@ -94,10 +94,10 @@ export function seg<T extends string>(options: { value: T; label: Child }[], cur
   );
 }
 
-/** The junction finish picker: none, chamfer or round. */
-export function junctionField(current: JunctionStyle, onPick: (v: JunctionStyle) => void) {
+/** An edge finish picker: none, chamfer or round. */
+export function finishField(label: string, current: JunctionStyle, onPick: (v: JunctionStyle) => void) {
   const options = JUNCTION_STYLES.map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }));
-  return h("div", { class: "f s2" }, "Junctions", seg(options, current, onPick));
+  return h("div", { class: "f s2" }, label, seg(options, current, onPick));
 }
 
 /** A labelled number field with a unit: `.f` > `.fi` > input + unit. */

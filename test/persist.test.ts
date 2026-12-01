@@ -71,6 +71,25 @@ describe("persistence", () => {
     expect(loadDefaults({ junction: { style: "bevel", size: -1 } }).junction).toEqual({ style: "round", size: 2 });
   });
 
+  it("loads a v1 file written before scoops and top edge finishes existed with square floors and tops", () => {
+    const old = JSON.parse(serializeDesign(newDesign("old", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 })));
+    delete old.scoop;
+    delete old.topEdge;
+    const d = loadDesign(JSON.stringify(old));
+    expect(d.scoop).toBe(0);
+    expect(d.topEdge.style).toBe("none");
+    expect(generate(d).tiles.length).toBe(1);
+  });
+
+  it("keeps scoop and top edge in user defaults, falling back when invalid", () => {
+    const saved = defaultsOf({ ...newDesign("n", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 }), scoop: 3, topEdge: { style: "round", size: 0.8 } });
+    const back = loadDefaults(JSON.parse(JSON.stringify(saved)));
+    expect([back.scoop, back.topEdge]).toEqual([3, { style: "round", size: 0.8 }]);
+    expect(newDesign("n", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 }, back).scoop).toBe(3);
+    const bad = loadDefaults({ scoop: -2, topEdge: { style: "bevel", size: -1 } });
+    expect([bad.scoop, bad.topEdge]).toEqual([0, { style: "none", size: 0.6 }]);
+  });
+
   it("gives new designs a 5 mm divider drop", () => {
     expect(newDesign("n", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 }).dividerDrop).toBe(5);
     expect(loadDefaults({}).dividerDrop).toBe(5);

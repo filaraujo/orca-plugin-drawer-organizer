@@ -1,0 +1,149 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { generate, initGeometry, setDividerHeight, setNotch, splitCell, type Design } from "../src/core/index.js";
+import { plainDesign } from "./fixtures.js";
+import { readStl } from "./stl-reader.js";
+
+beforeAll(async () => {
+  await initGeometry();
+});
+
+// Drawer 200×150×50 → insert 198×147×48; wall 1.6, floor 1.2. Square corners so the
+// expected volumes are simple: inner pocket 194.8 × 143.8.
+const W = 198;
+const D = 147;
+const WALL = 1.6;
+const INNER = 2 * (W - 2 * WALL + D - 2 * WALL);
+const OUTER = 2 * (W + D);
+
+/** A concave quarter circle of radius r per mm of edge (the corner square less the quarter disc). */
+const COVE = (r: number) => r * r * (1 - Math.PI / 4);
+/** Where two coves meet at a square inside corner they overlap by this much. */
+const COVE_CORNER = (r: number) => r ** 3 * (5 / 3 - Math.PI / 2);
+
+function tray(): Design {
+  const d = plainDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
+  d.cornerRadius = 0;
+  return d;
+}
+
+/** Total volume of the tiles, each checked to be a clean closed mesh. */
+const volume = (d: Design) => {
+  const stls = generate(d).tiles.map((t) => readStl(t.stl));
+  expect(stls.every((s) => s.closed)).toBe(true);
+  expect(stls.map((s) => s.nearDuplicates)).toEqual(stls.map(() => 0));
+  return stls.reduce((a, s) => a + s.volume, 0);
+};
+const close = (actual: number, expected: number, tolerance = 0.03) =>
+  expect(Math.abs(actual / expected - 1)).toBeLessThan(tolerance);
+
+describe("scoop fillet", () => {
+  it("fills every floor/wall junction of a tray with a cove", () => {
+    const d = tray();
+    const plain = volume(d);
+    d.scoop = 4;
+    close(volume(d) - plain, INNER * COVE(4) - 4 * COVE_CORNER(4));
+  });
+
+  it("runs along every divider, both walls of a seam divider included", () => {
+    // 400 wide: two tiles; d1 carries the seam, d2 butts it on the right.
+    const d = plainDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
+    d.cornerRadius = 0;
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
+    d.layout = splitCell(d.layout, "c3", "y", [{ mm: 90 }]);
+    const plain = volume(d);
+    d.scoop = 3;
+    const r = generate(d);
+    expect(r.tiles.length).toBe(2);
+    expect(r.layout.dividers.find((v) => v.id === "d1")!.seam).toBe(true);
+    // Each compartment (its faces as built, seam walls included) gets a cove all round.
+    const expected = r.layout.compartments.reduce((a, c) => a + 2 * (c.w + c.d) * COVE(3) - 4 * COVE_CORNER(3), 0);
+    close(volume(d) - plain, expected);
+  });
+
+  it("follows rounded tray corners, junction finishes and finger notches with a clean mesh", () => {
+    const d = plainDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
+    d.layout = splitCell(d.layout, "c3", "y", [{ mm: 90 }]);
+    d.layout = setNotch(d.layout, "d2", { width: 30, depthRatio: 0.9 });
+    d.junction = { style: "round", size: 4 };
+    const plain = volume(d);
+    d.scoop = 3;
+    expect(volume(d)).toBeGreaterThan(plain);
+  });
+
+  it("off adds nothing", () => {
+    const d = tray();
+    const plain = volume(d);
+    d.scoop = 0;
+    expect(volume(d)).toBeCloseTo(plain, 6);
+  });
+
+  it("rejects a negative radius or one that reaches the rim", () => {
+    const d = tray();
+    d.scoop = -1;
+    expect(() => generate(d)).toThrow(/scoop/);
+    d.scoop = 47;
+    expect(() => generate(d)).toThrow(/scoop/);
+  });
+
+  it("rejects a radius that reaches the top of a divider", () => {
+    const d = tray();
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 90 }]);
+    d.layout = setDividerHeight(d.layout, "d1", 5);
+    d.scoop = 4;
+    expect(() => generate(d)).toThrow(/scoop 4 mm reaches the top of divider d1/);
+    d.scoop = 3;
+    expect(() => generate(d)).not.toThrow();
+  });
+});
+
+const CHAMFER = (s: number) => (s * s) / 2;
+const EDGE = { chamfer: CHAMFER, round: COVE };
+const STYLES = ["chamfer", "round"] as const;
+
+describe("top edge finish", () => {
+  it.each(STYLES)("a %s takes the inside and outside top edges off the outer walls", (style) => {
+    const d = tray();
+    const plain = volume(d);
+    d.topEdge = { style, size: 0.8 };
+    close(plain - volume(d), (INNER + OUTER) * EDGE[style](0.8), 0.05);
+  });
+
+  it.each(STYLES)("a %s finishes both top edges of a lower divider, not the walls it meets", (style) => {
+    // d1 across the tray at 20 mm (below the 48 mm rim): 143.8 mm long.
+    const d = tray();
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 90 }]);
+    d.layout = setDividerHeight(d.layout, "d1", 20);
+    const plain = volume(d);
+    d.topEdge = { style, size: 0.6 };
+    close(plain - volume(d), (INNER + OUTER + 2 * 143.8) * EDGE[style](0.6), 0.05);
+  });
+
+  it("keeps every tile manifold with seams, notches, junctions and a scoop", () => {
+    const d = plainDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
+    d.layout = splitCell(d.layout, "c3", "y", [{ mm: 90 }]);
+    d.layout = setNotch(d.layout, "d2", { width: 30 });
+    d.layout = setDividerHeight(d.layout, "d2", 25);
+    d.junction = { style: "round", size: 4 };
+    d.scoop = 3;
+    const plain = volume(d);
+    d.topEdge = { style: "round", size: 0.8 };
+    expect(volume(d)).toBeLessThan(plain);
+  });
+
+  it("none takes nothing off", () => {
+    const d = tray();
+    const plain = volume(d);
+    d.topEdge = { style: "none", size: 0.8 };
+    expect(volume(d)).toBeCloseTo(plain, 6);
+  });
+
+  it("rejects an unknown style or a size over half the wall", () => {
+    const d = tray();
+    d.topEdge = { style: "bevel" as "none", size: 0.5 };
+    expect(() => generate(d)).toThrow(/topEdge.style/);
+    d.topEdge = { style: "round", size: 0.9 };
+    expect(() => generate(d)).toThrow(/topEdge.size/);
+  });
+});

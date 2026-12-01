@@ -1,7 +1,7 @@
 // Design JSON schema v1: what the user edits and what gets saved.
 import { computeLayout, rootCell, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Rect } from "./layout.js";
 
-/** Finish on the vertical inside corners where a divider meets a wall or another divider. */
+/** An edge finish: none, a chamfer or a round. */
 export type JunctionStyle = "none" | "chamfer" | "round";
 export const JUNCTION_STYLES: readonly JunctionStyle[] = ["none", "chamfer", "round"];
 export interface Junction {
@@ -35,7 +35,12 @@ export interface Design {
   dividerDrop: number;
   /** Finger notch size for dividers with the notch on and no override of their own. */
   defaultNotch: NotchSize;
+  /** Finish on the vertical inside corners where a divider meets a wall or another divider. */
   junction: Junction;
+  /** Radius of the cove where the floor meets the walls and dividers, mm; 0 is off. */
+  scoop: number;
+  /** Finish on the top edges of the walls and dividers. */
+  topEdge: Junction;
   /** Compartments: nested splits inside the tray. */
   layout: LayoutNode;
 }
@@ -51,6 +56,8 @@ export const DEFAULTS = {
   dividerDrop: 5,
   defaultNotch: { width: 25, depthRatio: 0.5 },
   junction: { style: "round", size: 2 },
+  scoop: 0,
+  topEdge: { style: "none", size: 0.6 },
 } as const;
 
 /** The settings a user keeps as defaults for new designs. */
@@ -65,6 +72,8 @@ export interface UserDefaults {
   dividerDrop: number;
   defaultNotch: NotchSize;
   junction: Junction;
+  scoop: number;
+  topEdge: Junction;
 }
 
 /** New designs start from `defaults` (the built-in DEFAULTS when omitted). */
@@ -89,6 +98,8 @@ export function newDesign(
     dividerDrop: defaults.dividerDrop,
     defaultNotch: { ...defaults.defaultNotch },
     junction: { ...defaults.junction },
+    scoop: defaults.scoop,
+    topEdge: { ...defaults.topEdge },
     layout: rootCell(),
   };
 }
@@ -106,6 +117,8 @@ export function defaultsOf(d: Design): UserDefaults {
     dividerDrop: d.dividerDrop,
     defaultNotch: { ...d.defaultNotch },
     junction: { ...d.junction },
+    scoop: d.scoop,
+    topEdge: { ...d.topEdge },
   };
 }
 
@@ -233,6 +246,13 @@ export function validateDesign(input: unknown): Design {
     problems.push(`junction.style must be one of ${JUNCTION_STYLES.join(", ")}`);
   }
   num("junction.size", d.junction?.size, "nonNegative");
+  const scoopOk = num("scoop", d.scoop, "nonNegative");
+  if (!JUNCTION_STYLES.includes(d.topEdge?.style)) {
+    problems.push(`topEdge.style must be one of ${JUNCTION_STYLES.join(", ")}`);
+  }
+  if (num("topEdge.size", d.topEdge?.size, "nonNegative") && typeof d.wall === "number" && d.wall > 0 && d.topEdge.size > d.wall / 2) {
+    problems.push(`topEdge.size ${d.topEdge.size} mm is more than half the wall (${d.wall} mm)`);
+  }
 
   if (sizesOk && notchOk) {
     if (2 * d.bedMargin >= Math.min(d.bed.w, d.bed.d)) {
@@ -244,6 +264,7 @@ export function validateDesign(input: unknown): Design {
     } else {
       if (2 * d.wall >= Math.min(size.w, size.d)) problems.push(`wall ${d.wall} mm leaves no room inside the tray`);
       if (d.floor >= size.h) problems.push(`floor ${d.floor} mm is not lower than the tray height ${size.h} mm`);
+      if (scoopOk && d.floor + d.scoop >= size.h) problems.push(`scoop ${d.scoop} mm reaches the top of the tray`);
       if (2 * d.cornerRadius > Math.min(size.w, size.d)) {
         problems.push(`cornerRadius ${d.cornerRadius} mm is more than half the tray's shorter side`);
       }
@@ -261,6 +282,9 @@ export function validateDesign(input: unknown): Design {
             problems.push(`divider ${v.id} height ${v.height} mm is not above the floor (${d.floor} mm)`);
           }
           problems.push(...notchProblems(d as Design, v));
+          if (scoopOk && d.scoop > 0 && d.floor + d.scoop >= dividerHeight(d as Design, v.height)) {
+            problems.push(`scoop ${d.scoop} mm reaches the top of divider ${v.id}`);
+          }
         }
       }
     }
