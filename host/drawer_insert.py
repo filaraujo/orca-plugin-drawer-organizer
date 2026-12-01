@@ -141,7 +141,10 @@ def save_files(folder, files):
     if not folder:
         raise ValueError("No output folder")
     folder = os.path.abspath(os.path.expanduser(folder))
-    os.makedirs(folder, exist_ok=True)
+    # Only create when missing: Orca's audit hook treats makedirs on an existing
+    # folder as a "create" request and prompts for it.
+    if not os.path.isdir(folder):
+        os.makedirs(folder)
     written = []
     for f in files:
         name = f.get("name", "")
@@ -175,8 +178,9 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
         """Ask for a folder (starting at the last one), then write the files."""
         start = last_folder()
         if not os.path.isdir(start):
-            os.makedirs(DEFAULT_FOLDER, exist_ok=True)
             start = DEFAULT_FOLDER
+            if not os.path.isdir(start):
+                os.makedirs(start)
         folder = pick_folder(start)
         if not folder:
             return {"cancelled": True}
