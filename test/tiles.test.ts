@@ -28,7 +28,7 @@ describe("tiles: splitting to the bed", () => {
     const { tiles, seams, warnings, layout } = generate(d);
 
     expect(warnings).toEqual([]);
-    expect(seams).toEqual([{ dividerId: "d1", axis: "x", position: 192.4, kind: "divider", manual: false }]);
+    expect(seams).toEqual([{ dividerId: "d1", axis: "x", position: 192.4, kind: "divider", manual: false, span: [0, 197] }]);
     expect(tiles.map((t) => [t.id, t.rotated, round(t.footprint.x), round(t.footprint.w), round(t.footprint.d)])).toEqual([
       ["r1c1", false, 0, 192.3, 197],
       ["r1c2", false, 192.5, 205.5, 197],
@@ -73,30 +73,28 @@ describe("tiles: splitting to the bed", () => {
     }
   });
 
-  it("only cuts on dividers that span the whole piece, and warns about a piece that can't be cut", () => {
-    // Front/back divider d1 at y = 97.4; only the front half has a left|right divider (d2).
+  it("only cuts on dividers that span the whole piece", () => {
+    // Front/back divider d1 at y = 97.4. The front half has a left|right divider d2 at
+    // x = 192.4, the back half its own (d3) at x = 1.6 + 240 + 0.8 = 242.4. Neither spans
+    // the whole insert, so d1 is cut first and each half is cut on its own divider.
     const d = make({ w: 400, d: 200, h: 30 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 95 }]);
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
+    d.layout = splitCell(d.layout, "c2", "x", [{ mm: 240 }]);
     const { tiles, seams, warnings } = generate(d);
 
-    expect(seams.map((s) => [s.dividerId, s.axis, s.position])).toEqual([
-      ["d1", "y", 97.4],
-      ["d2", "x", 192.4],
+    expect(warnings).toEqual([]);
+    expect(seams.map((s) => [s.dividerId, s.axis, s.position, s.span])).toEqual([
+      ["d1", "y", 97.4, [0, 398]],
+      ["d2", "x", 192.4, [0, 97.4]],
+      ["d3", "x", 242.4, [97.4, 197]],
     ]);
-    // d2 does not reach the back half, so the back stays one (oversized) tile.
-    expect(tiles.map((t) => [t.id, round(t.footprint.y), round(t.footprint.w), round(t.footprint.d)])).toEqual([
-      ["r1c1", 0, 192.3, 97.3],
-      ["r1c2", 0, 205.5, 97.3],
-      ["r2c1", 97.5, 398, 99.5],
+    expect(tiles.map((t) => [t.id, round(t.footprint.x), round(t.footprint.y), round(t.footprint.w), round(t.footprint.d)])).toEqual([
+      ["r1c1", 0, 0, 192.3, 97.3],
+      ["r1c2", 192.5, 0, 205.5, 97.3],
+      ["r2c1", 0, 97.5, 242.3, 99.5],
+      ["r2c2", 242.5, 97.5, 155.5, 99.5],
     ]);
-    expect(warnings).toEqual([expect.objectContaining({ kind: "tileTooLarge", tileId: "r2c1" })]);
-  });
-
-  it("warns when the tray is too big and has no dividers to split on", () => {
-    const { tiles, warnings } = generate(make({ w: 400, d: 200, h: 30 }, { w: 256, d: 256 }));
-    expect(tiles).toHaveLength(1);
-    expect(warnings).toEqual([expect.objectContaining({ kind: "tileTooLarge", tileId: "r1c1" })]);
   });
 
   it("is deterministic", () => {

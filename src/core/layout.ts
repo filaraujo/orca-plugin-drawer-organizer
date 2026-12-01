@@ -9,6 +9,9 @@
 export type Axis = "x" | "y";
 /** "x": dividers run front-back and positions go left→right. "y": the reverse. */
 export type Position = { mm: number } | { ratio: number };
+/** Seam override per divider: "auto" lets the splitter decide, "on" forces a seam, "off" forbids one. */
+export type SeamMode = "auto" | "on" | "off";
+export const SEAM_MODES: readonly SeamMode[] = ["auto", "on", "off"];
 
 export interface Cell {
   kind: "cell";
@@ -20,7 +23,7 @@ export interface Split {
   axis: Axis;
   children: LayoutNode[];
   /** dividers[k] sits between children[k] and children[k+1]. */
-  dividers: { id: string; at: Position }[];
+  dividers: { id: string; at: Position; seam?: SeamMode }[];
 }
 
 export type LayoutNode = Cell | Split;
@@ -42,6 +45,7 @@ export interface DividerBox extends Rect {
   /** Position in its split's free space, mm, and that free space's length. */
   u: number;
   free: number;
+  seamMode: SeamMode;
 }
 
 export interface ComputedLayout {
@@ -92,6 +96,9 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
         );
         return;
       }
+      if (div.seam !== undefined && !SEAM_MODES.includes(div.seam)) {
+        out.problems.push(`divider ${div.id} seam must be auto, on or off (got ${JSON.stringify(div.seam)})`);
+      }
       cuts.push(u);
       prev = u;
     }
@@ -106,10 +113,11 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
         const at = start + size;
         const id = node.dividers[k].id;
         const u = edges[k + 1];
+        const seamMode = node.dividers[k].seam ?? "auto";
         out.dividers.push(
           node.axis === "x"
-            ? { id, axis: "x", x: r.x + at, y: r.y, w: t, d: r.d, u, free }
-            : { id, axis: "y", x: r.x, y: r.y + at, w: r.w, d: t, u, free },
+            ? { id, axis: "x", x: r.x + at, y: r.y, w: t, d: r.d, u, free, seamMode }
+            : { id, axis: "y", x: r.x, y: r.y + at, w: r.w, d: t, u, free, seamMode },
         );
       }
     });
@@ -167,6 +175,19 @@ export function moveDivider(root: LayoutNode, dividerId: string, at: Position): 
   return map(root, (node) => {
     if (node.kind !== "split" || !node.dividers.some((d) => d.id === dividerId)) return undefined;
     return { ...node, dividers: node.dividers.map((d) => (d.id === dividerId ? { ...d, at } : d)) };
+  });
+}
+
+/** Set a divider's seam override; "auto" drops it from the JSON. */
+export function setSeam(root: LayoutNode, dividerId: string, mode: SeamMode): LayoutNode {
+  return map(root, (node) => {
+    if (node.kind !== "split" || !node.dividers.some((d) => d.id === dividerId)) return undefined;
+    const dividers = node.dividers.map((d) => {
+      if (d.id !== dividerId) return d;
+      const { seam: _old, ...rest } = d;
+      return mode === "auto" ? rest : { ...rest, seam: mode };
+    });
+    return { ...node, dividers };
   });
 }
 

@@ -11,12 +11,14 @@ export {
   equalParts,
   moveDivider,
   removeDivider,
+  setSeam,
   splitCell,
   type Axis,
   type Compartment,
   type DividerBox,
   type LayoutNode,
   type Position,
+  type SeamMode,
 } from "./layout.js";
 
 export interface Tile {
@@ -25,6 +27,8 @@ export interface Tile {
   col: number;
   rotated: boolean;
   footprint: { x: number; y: number; w: number; d: number };
+  /** Fits the usable bed (flat or rotated). */
+  fits: boolean;
   stl: Uint8Array;
 }
 
@@ -33,14 +37,25 @@ export interface Seam {
   axis: "x" | "y";
   position: number;
   kind: "divider" | "forced";
+  /** The divider's seam was set to "on" by hand. */
   manual: boolean;
+  /** Where the seam line starts and ends along the other axis, mm. */
+  span: [number, number];
 }
 
-export interface Warning {
-  kind: "tileTooLarge";
-  message: string;
-  tileId?: string;
-}
+export type Warning =
+  | { kind: "tileTooLarge"; message: string; tileId: string }
+  | {
+      kind: "oversizeCompartment";
+      message: string;
+      compartmentId: string;
+      axis: "x" | "y";
+      /** The (first) forced floor seam's centreline, insert coordinates, mm. */
+      forcedSeamPosition: number;
+      /** Every forced seam line through this compartment on this axis, ascending. */
+      forcedSeamPositions: number[];
+    }
+  | { kind: "seamNotPossible"; message: string; dividerId: string };
 
 export interface GenerateResult {
   tiles: Tile[];
@@ -102,21 +117,34 @@ export function generate(input: Design): GenerateResult {
     const { compartments, dividers } = computeLayout(design.layout, innerRegion(design), wall);
     const gap = design.tileGap;
     const usable = { w: design.bed.w - 2 * design.bedMargin, d: design.bed.d - 2 * design.bedMargin };
-    const { tiles: planned, cuts } = planTiles(size, dividers, usable, wall, gap);
-    const seamIds = new Set(cuts.map((c) => c.dividerId));
+    const { tiles: planned, cuts, unmet } = planTiles(size, { dividers, compartments }, usable, wall, gap);
+    const seamIds = new Set(cuts.flatMap((c) => (c.dividerId ? [c.dividerId] : [])));
 
     // Dividers stand on the tray bottom (overlapping the floor) at full height.
-    // A seam divider becomes two full walls, one per tile, around the gap.
+    // Where a seam runs along a divider (a cross seam may leave part of it
+    // uncut), it becomes two full walls, one per tile, around the gap.
     const cube = (x: number, y: number, w: number, d: number) =>
       own(own(Manifold.cube([w, d, size.h])).translate([x, y, 0]));
     const walls = dividers.flatMap((v) => {
-      if (!seamIds.has(v.id)) return [cube(v.x, v.y, v.w, v.d)];
+      const [s0, s1] = v.axis === "x" ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
+      const cutSpans = cuts
+        .filter((k) => k.dividerId === v.id)
+        .map((k) => [Math.max(s0, k.span[0]), Math.min(s1, k.span[1])] as const)
+        .filter(([a, b]) => b > a)
+        .sort((a, b) => a[0] - b[0]);
       const c = v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
-      const near = c - gap / 2 - wall;
-      const far = c + gap / 2;
-      return v.axis === "x"
-        ? [cube(near, v.y, wall, v.d), cube(far, v.y, wall, v.d)]
-        : [cube(v.x, near, v.w, wall), cube(v.x, far, v.w, wall)];
+      // A wall piece along the divider from `a` to `b`, `at` across, `t` thick.
+      const piece = (a: number, b: number, at: number, t: number) =>
+        v.axis === "x" ? cube(at, a, t, b - a) : cube(a, at, b - a, t);
+      const out = [];
+      let from = s0;
+      for (const [a, b] of cutSpans) {
+        if (a > from) out.push(piece(from, a, c - wall / 2, wall));
+        out.push(piece(a, b, c - gap / 2 - wall, wall), piece(a, b, c + gap / 2, wall));
+        from = Math.max(from, b);
+      }
+      if (from < s1) out.push(piece(from, s1, c - wall / 2, wall));
+      return out;
     });
     const tray = walls.length ? own(Manifold.union([shell, ...walls])) : shell;
 
@@ -131,28 +159,72 @@ export function generate(input: Design): GenerateResult {
         col: t.col,
         rotated: t.rotated,
         footprint: { x: t.x, y: t.y, w: t.w, d: t.d },
+        fits: t.fits,
         stl: encodeStl(solid.getMesh()),
       };
     });
 
-    const warnings: Warning[] = planned
-      .filter((t) => !t.fits)
-      .map((t) => ({
+    const bedText = `${+usable.w.toFixed(1)} × ${+usable.d.toFixed(1)} mm`;
+    const warnings: Warning[] = [];
+    // One warning per compartment and axis, listing its forced lines (a line
+    // split into segments by other seams counts once).
+    const forced = new Map<string, { compartmentId: string; axis: "x" | "y"; positions: Set<number> }>();
+    for (const c of cuts) {
+      if (c.kind !== "forced" || !c.compartmentId) continue;
+      const key = `${c.compartmentId}:${c.axis}`;
+      const entry = forced.get(key) ?? { compartmentId: c.compartmentId, axis: c.axis, positions: new Set() };
+      entry.positions.add(c.position);
+      forced.set(key, entry);
+    }
+    for (const { compartmentId, axis, positions } of forced.values()) {
+      const all = [...positions].sort((a, b) => a - b);
+      const shown = all.map((v) => `${+v.toFixed(1)}`).join(", ");
+      warnings.push({
+        kind: "oversizeCompartment",
+        compartmentId,
+        axis,
+        forcedSeamPosition: all[0],
+        forcedSeamPositions: all,
+        message:
+          `Compartment ${compartmentId} is larger than the usable bed (${bedText}), so its floor is split at ` +
+          `${axis} = ${shown} mm (dashed line${all.length > 1 ? "s" : ""}). Add a divider there to hide the seam.`,
+      });
+    }
+    for (const id of unmet) {
+      warnings.push({
+        kind: "seamNotPossible",
+        dividerId: id,
+        message: `Divider ${id} is set to seam on, but it doesn't run across a whole tile, so it can't carry a seam. Turn on a seam on the divider it ends at.`,
+      });
+    }
+    for (const t of planned) {
+      if (t.fits) continue;
+      warnings.push({
         kind: "tileTooLarge",
         tileId: t.id,
         message:
-          `Tile ${t.id} is ${t.w.toFixed(1)} × ${t.d.toFixed(1)} mm but the usable bed is ${+usable.w.toFixed(1)} × ${+usable.d.toFixed(1)} mm ` +
-          `(bed minus ${design.bedMargin} mm margin per side), and no divider runs across it to split it. ` +
-          `Add a divider across it, or use a larger bed or smaller margin.`,
-      }));
+          `Tile ${t.id} is ${t.w.toFixed(1)} × ${t.d.toFixed(1)} mm but the usable bed is ${bedText} ` +
+          `(bed minus ${design.bedMargin} mm margin per side), and no seam can split it: no divider runs across it, the ones that do are set to seam off, ` +
+          `or a forced floor seam would land on a divider. Add a divider across it, turn a divider's seam back on, or use a larger bed or smaller margin.`,
+      });
+    }
 
-    const seams: Seam[] = cuts.map((c) => ({ ...c, kind: "divider", manual: false }));
+    const dividerCuts = cuts.filter((c) => c.kind === "divider");
+    const seams: Seam[] = cuts.map(({ dividerId, axis, position, kind, manual, span }) => ({
+      dividerId,
+      axis,
+      position,
+      kind,
+      manual,
+      span,
+    }));
     return {
       tiles,
       seams,
       warnings,
       layout: {
-        compartments: compartments.map((c) => shrinkBesideSeams(c, cuts, wall, gap)),
+        // Forced seams cut only the floor; no wall is added beside them.
+        compartments: compartments.map((c) => shrinkBesideSeams(c, dividerCuts, wall, gap)),
         dividers: dividers.map((v) => ({ ...v, seam: seamIds.has(v.id) })),
       },
     };
@@ -161,25 +233,35 @@ export function generate(input: Design): GenerateResult {
   }
 }
 
-/** A compartment touching a seam loses (wall + gap) / 2 on that side. */
-function shrinkBesideSeams(c: Compartment, cuts: { axis: "x" | "y"; position: number }[], wall: number, gap: number) {
-  const out = { ...c };
+/**
+ * A compartment beside a seam loses (wall + gap) / 2 on that side. Only seams
+ * whose span overlaps the compartment count, and each side shrinks once even
+ * when a cross seam splits the divider into several cut segments.
+ */
+function shrinkBesideSeams(
+  c: Compartment,
+  cuts: { axis: "x" | "y"; position: number; span: [number, number] }[],
+  wall: number,
+  gap: number,
+) {
   const loss = (wall + gap) / 2;
   const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  const sides = { left: false, right: false, front: false, back: false };
   for (const cut of cuts) {
+    const [a0, a1] = cut.axis === "x" ? [c.y, c.y + c.d] : [c.x, c.x + c.w];
+    if (Math.min(a1, cut.span[1]) - Math.max(a0, cut.span[0]) <= 1e-6) continue;
     if (cut.axis === "x") {
-      if (near(c.x + c.w, cut.position - wall / 2)) out.w -= loss;
-      if (near(c.x, cut.position + wall / 2)) {
-        out.x += loss;
-        out.w -= loss;
-      }
+      if (near(c.x + c.w, cut.position - wall / 2)) sides.right = true;
+      if (near(c.x, cut.position + wall / 2)) sides.left = true;
     } else {
-      if (near(c.y + c.d, cut.position - wall / 2)) out.d -= loss;
-      if (near(c.y, cut.position + wall / 2)) {
-        out.y += loss;
-        out.d -= loss;
-      }
+      if (near(c.y + c.d, cut.position - wall / 2)) sides.back = true;
+      if (near(c.y, cut.position + wall / 2)) sides.front = true;
     }
   }
+  const out = { ...c };
+  if (sides.left) (out.x += loss), (out.w -= loss);
+  if (sides.right) out.w -= loss;
+  if (sides.front) (out.y += loss), (out.d -= loss);
+  if (sides.back) out.d -= loss;
   return out;
 }

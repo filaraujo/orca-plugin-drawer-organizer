@@ -1,11 +1,18 @@
 // Splitting the insert into bed-sized tiles.
 //
-// Cuts are guillotine cuts along dividers that span the whole piece being cut,
-// so every seam sits on a divider. The search picks, in order: the least
-// oversized area (pieces no cut can bring onto the bed), the fewest tiles, and
-// then the largest smallest tile (no slivers). A piece fits if it fits the
-// usable bed either way round.
-import type { Axis, DividerBox } from "./layout.js";
+// Cuts are guillotine cuts across the whole piece being cut. A cut either sits
+// on a divider that spans the piece (a "divider" seam), or, when a compartment
+// is itself larger than the usable bed, runs through that compartment's floor
+// (a "forced" seam). Dividers set to seam "off" are never cut; dividers set to
+// "on" are always cut when the layout allows it.
+//
+// The search picks, in order: the fewest "on" dividers left uncut, the least
+// oversized area (pieces no cut can bring onto the bed), the fewest forced
+// seams, the fewest tiles, the shortest forced seams, and then the largest
+// smallest tile (no slivers). Fewer tiles wins over shorter forced seams, so a
+// forced seam may run on through compartments that fit the bed.
+// A piece fits if it fits the usable bed either way round.
+import type { Axis, Compartment, DividerBox } from "./layout.js";
 
 /** Piece of the insert, edges on the outer boundary or on seam centrelines. */
 interface Piece {
@@ -16,10 +23,18 @@ interface Piece {
 }
 
 export interface Cut {
-  dividerId: string;
+  /** The divider carrying the seam; null for a forced floor seam. */
+  dividerId: string | null;
   axis: Axis;
   /** Seam centreline in insert coordinates, mm. */
   position: number;
+  /** Where the seam line starts and ends along the other axis, mm. */
+  span: [number, number];
+  kind: "divider" | "forced";
+  /** The divider's seam was set to "on" by hand. */
+  manual: boolean;
+  /** For a forced seam: the oversized compartment it runs through. */
+  compartmentId?: string;
 }
 
 export interface PlannedTile {
@@ -35,10 +50,21 @@ export interface PlannedTile {
   fits: boolean;
 }
 
+export interface TilePlan {
+  tiles: PlannedTile[];
+  cuts: Cut[];
+  /** Dividers set to seam "on" that no guillotine cut could follow. */
+  unmet: string[];
+}
+
 interface Plan {
   pieces: Piece[];
   cuts: Cut[];
+  unmet: string[];
   oversize: number;
+  forced: number;
+  /** Total length of forced seams, mm. */
+  forcedLength: number;
 }
 
 const EPS = 1e-6;
@@ -46,11 +72,11 @@ const clean = (v: number) => Math.round(v * 1e6) / 1e6;
 
 export function planTiles(
   insert: { w: number; d: number },
-  dividers: DividerBox[],
+  layout: { dividers: DividerBox[]; compartments: Compartment[] },
   bed: { w: number; d: number },
   wall: number,
   gap: number,
-): { tiles: PlannedTile[]; cuts: Cut[] } {
+): TilePlan {
   // The printed rectangle of a piece: half a gap comes off every seam edge.
   const rect = (p: Piece) => {
     const x = p.x0 > EPS ? p.x0 + gap / 2 : p.x0;
@@ -64,25 +90,121 @@ export function planTiles(
     if (d <= bed.w + EPS && w <= bed.d + EPS) return "rotated" as const;
     return null;
   };
+  const bedShort = Math.min(bed.w, bed.d);
+  const bedLong = Math.max(bed.w, bed.d);
 
-  const ordered = [...dividers].sort((a, b) =>
+  const ordered = [...layout.dividers].sort((a, b) =>
     a.axis !== b.axis ? (a.axis < b.axis ? -1 : 1) : a.axis === "x" ? a.x - b.x : a.y - b.y,
   );
+  const centre = (v: DividerBox) => clean(v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2);
   // A divider can carry a seam through a piece only if it spans the piece's
   // whole inside (its ends meet the walls or seams on both sides).
   const spans = (v: DividerBox, p: Piece) => {
+    const c = centre(v);
     if (v.axis === "x") {
-      const c = v.x + v.w / 2;
       return c > p.x0 + EPS && c < p.x1 - EPS && v.y <= p.y0 + wall + EPS && v.y + v.d >= p.y1 - wall - EPS;
     }
-    const c = v.y + v.d / 2;
     return c > p.y0 + EPS && c < p.y1 - EPS && v.x <= p.x0 + wall + EPS && v.x + v.w >= p.x1 - wall - EPS;
+  };
+  // A divider lies inside a piece (not on its edge) when its centreline is inside and it overlaps the piece.
+  const inside = (v: DividerBox, p: Piece) => {
+    const c = centre(v);
+    if (v.axis === "x") return c > p.x0 + EPS && c < p.x1 - EPS && v.y < p.y1 - EPS && v.y + v.d > p.y0 + EPS;
+    return c > p.y0 + EPS && c < p.y1 - EPS && v.x < p.x1 - EPS && v.x + v.w > p.x0 + EPS;
+  };
+
+  /**
+   * Forced floor seams for a piece, through each compartment that can't fit
+   * the bed (with its walls) within this piece. Lines come from fixed grids,
+   * not from the piece, so pieces line their seams up and the search stays
+   * small: the fewest equal parts of the whole compartment, and bed-length
+   * steps from either end of the insert. Of each grid, only the line nearest
+   * each piece edge that still leaves a part that fits is tried. A line that
+   * lands on a parallel divider is moved just past it (toward the edge it is
+   * measured from, so the part still fits).
+   */
+  const forcedCuts = (p: Piece): Cut[] => {
+    const out: Cut[] = [];
+    const seen = new Set<string>();
+    for (const c of layout.compartments) {
+      // The compartment and its walls, clipped to the piece.
+      const q = {
+        x0: Math.max(p.x0, c.x - wall),
+        y0: Math.max(p.y0, c.y - wall),
+        x1: Math.min(p.x1, c.x + c.w + wall),
+        y1: Math.min(p.y1, c.y + c.d + wall),
+      };
+      if (q.x1 - q.x0 <= 2 * wall + EPS || q.y1 - q.y0 <= 2 * wall + EPS) continue;
+      const r = rect(q);
+      if (fitsAs(r.w, r.d)) continue;
+      for (const axis of ["x", "y"] as const) {
+        const [lo, hi, cross] = axis === "x" ? [q.x0, q.x1, r.d] : [q.y0, q.y1, r.w];
+        // How long a part may be along this axis, given its width across it.
+        const max = cross <= bedShort + EPS ? bedLong : bedShort;
+        if (hi - lo <= max + EPS) continue;
+        const end = axis === "x" ? insert.w : insert.d;
+        const [p0, p1] = axis === "x" ? [p.x0, p.x1] : [p.y0, p.y1];
+        const c0 = axis === "x" ? c.x : c.y;
+        const c1 = c0 + (axis === "x" ? c.w : c.d);
+        // Equal parts of the whole compartment with its walls.
+        const w0 = Math.max(0, c0 - wall);
+        const w1 = Math.min(end, c1 + wall);
+        const n = Math.ceil((w1 - w0) / max - EPS);
+        const part = (w1 - w0) / n;
+        const kLo = Math.floor((lo - w0) / part + EPS) + 1;
+        const kHi = Math.ceil((hi - w0) / part - EPS) - 1;
+        // [position, direction to move it off a divider]
+        const tries: [number, -1 | 1][] = [
+          // Grid from the insert's front/left edge: last line within a bed length of p0.
+          [Math.floor((p0 + max) / max + EPS) * max, -1],
+          // Grid from the back/right edge: first line within a bed length of p1.
+          [end - Math.floor((end - p1 + max) / max + EPS) * max, 1],
+          [w0 + kLo * part, -1],
+          [w0 + kLo * part, 1],
+          [w0 + kHi * part, -1],
+          [w0 + kHi * part, 1],
+        ];
+        for (const [start, dir] of tries) {
+          let position = clean(start);
+          for (let guard = 0; guard < 8; guard++) {
+            const clash = layout.dividers.find(
+              (v) => v.axis === axis && inside(v, p) && Math.abs(centre(v) - position) < wall + gap,
+            );
+            if (!clash) break;
+            position = clean(centre(clash) + dir * (wall + gap + 0.05));
+          }
+          // Through this compartment's floor, inside this piece, clear of dividers.
+          if (position <= Math.max(lo, c0) + EPS || position >= Math.min(hi, c1) - EPS) continue;
+          const clash = layout.dividers.some(
+            (v) => v.axis === axis && inside(v, p) && Math.abs(centre(v) - position) < wall + gap,
+          );
+          if (clash || seen.has(axis + position)) continue;
+          seen.add(axis + position);
+          out.push({
+            dividerId: null,
+            axis,
+            position,
+            span: axis === "x" ? [p.y0, p.y1] : [p.x0, p.x1],
+            kind: "forced",
+            manual: false,
+            compartmentId: c.id,
+          });
+        }
+      }
+    }
+    return out;
   };
 
   const minArea = (pl: Plan) => Math.min(...pl.pieces.map((p) => (p.x1 - p.x0) * (p.y1 - p.y0)));
   const better = (a: Plan, b: Plan) => {
+    // A divider split by a cross seam can be uncut in two pieces; count it once.
+    const unmetA = new Set(a.unmet).size;
+    const unmetB = new Set(b.unmet).size;
+    if (unmetA !== unmetB) return unmetA < unmetB;
     if (Math.abs(a.oversize - b.oversize) > 1e-3) return a.oversize < b.oversize;
+    if (a.forced !== b.forced) return a.forced < b.forced;
     if (a.pieces.length !== b.pieces.length) return a.pieces.length < b.pieces.length;
+    if (Math.abs(a.forcedLength - b.forcedLength) > 1e-3) return a.forcedLength < b.forcedLength;
     return minArea(a) > minArea(b) + 1e-3;
   };
 
@@ -92,19 +214,33 @@ export function planTiles(
     const hit = memo.get(key);
     if (hit) return hit;
     const r = rect(p);
-    let best: Plan = { pieces: [p], cuts: [], oversize: fitsAs(r.w, r.d) ? 0 : r.w * r.d };
-    if (best.oversize > 0) {
-      for (const v of ordered) {
-        if (!spans(v, p)) continue;
-        const c = clean(v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2);
+    const unmet = ordered.filter((v) => v.seamMode === "on" && inside(v, p)).map((v) => v.id);
+    let best: Plan = { pieces: [p], cuts: [], unmet, oversize: fitsAs(r.w, r.d) ? 0 : r.w * r.d, forced: 0, forcedLength: 0 };
+    if (best.oversize > 0 || unmet.length) {
+      const candidates: Cut[] = ordered
+        .filter((v) => v.seamMode !== "off" && spans(v, p))
+        .map((v) => ({
+          dividerId: v.id,
+          axis: v.axis,
+          position: centre(v),
+          span: v.axis === "x" ? [p.y0, p.y1] : [p.x0, p.x1],
+          kind: "divider",
+          manual: v.seamMode === "on",
+        }));
+      if (best.oversize > 0) candidates.push(...forcedCuts(p));
+      for (const cut of candidates) {
+        const c = cut.position;
         const [a, b] =
-          v.axis === "x"
+          cut.axis === "x"
             ? [solve({ ...p, x1: c }), solve({ ...p, x0: c })]
             : [solve({ ...p, y1: c }), solve({ ...p, y0: c })];
         const candidate: Plan = {
           pieces: [...a.pieces, ...b.pieces],
-          cuts: [{ dividerId: v.id, axis: v.axis, position: c }, ...a.cuts, ...b.cuts],
+          cuts: [cut, ...a.cuts, ...b.cuts],
+          unmet: [...a.unmet, ...b.unmet],
           oversize: a.oversize + b.oversize,
+          forced: (cut.kind === "forced" ? 1 : 0) + a.forced + b.forced,
+          forcedLength: (cut.kind === "forced" ? cut.span[1] - cut.span[0] : 0) + a.forcedLength + b.forcedLength,
         };
         if (better(candidate, best)) best = candidate;
       }
@@ -115,16 +251,23 @@ export function planTiles(
 
   const plan = solve({ x0: 0, y0: 0, x1: insert.w, y1: insert.d });
   const rects = plan.pieces.map(rect);
-  // Rows run front (y = 0) to back, columns left to right.
-  const ys = [...new Set(rects.map((r) => r.y))].sort((a, b) => a - b);
-  const xs = [...new Set(rects.map((r) => r.x))].sort((a, b) => a - b);
+  // Rows run front (y = 0) to back; columns count left to right within a row.
+  // Tiles starting within a wall of each other share a row.
+  const rowStarts: number[] = [];
+  for (const y of [...new Set(rects.map((r) => r.y))].sort((a, b) => a - b)) {
+    if (!rowStarts.length || y - rowStarts[rowStarts.length - 1] > wall + gap) rowStarts.push(y);
+  }
+  const rowOf = (y: number) => rowStarts.filter((s) => s <= y + EPS).length;
   const tiles = rects
     .map((r) => {
-      const row = ys.indexOf(r.y) + 1;
-      const col = xs.indexOf(r.x) + 1;
+      const row = rowOf(r.y);
+      const col = rects.filter((o) => rowOf(o.y) === row && o.x < r.x).length + 1;
       const how = fitsAs(r.w, r.d);
       return { id: `r${row}c${col}`, row, col, rotated: how === "rotated", fits: how !== null, ...r };
     })
     .sort((a, b) => a.row - b.row || a.col - b.col);
-  return { tiles, cuts: plan.cuts };
+  // An "on" divider cut in some pieces is shown as a seam; only report those cut nowhere.
+  const cutIds = new Set(plan.cuts.map((k) => k.dividerId));
+  const unmet = [...new Set(plan.unmet)].filter((id) => !cutIds.has(id)).sort();
+  return { tiles, cuts: plan.cuts, unmet };
 }
