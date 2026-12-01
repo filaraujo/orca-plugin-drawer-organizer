@@ -101,6 +101,18 @@ export interface GenerateResult {
   layout: { compartments: Compartment[]; dividers: GeneratedDivider[] };
 }
 
+/**
+ * A stage of generate(), as reported to `onPhase`. The last three run once per tile.
+ * The divider walls' booleans are counted in "union", and merging the scoop into the
+ * tray in the first tile's "clip": building them earlier can change the mesh.
+ */
+export type Phase = "walls" | "junctions" | "union" | "scoop" | "clip" | "topEdge" | "stl";
+
+export interface GenerateOptions {
+  /** Called as each phase ends with its wall time, ms. Off (no timing at all) when omitted. */
+  onPhase?: (phase: Phase, ms: number) => void;
+}
+
 type Wasm = Awaited<ReturnType<typeof Module>>;
 type Deletable = { delete(): void };
 let wasm: Wasm | undefined;
@@ -130,8 +142,20 @@ export async function initGeometry(wasmBinary?: Uint8Array): Promise<void> {
   wasm = loaded;
 }
 
-export function generate(input: Design): GenerateResult {
+export function generate(input: Design, { onPhase }: GenerateOptions = {}): GenerateResult {
   if (!wasm) throw new Error("initGeometry() must be awaited before generate()");
+  let mark = onPhase ? performance.now() : 0;
+  /**
+   * Ends a phase: reports the time since the last one ended. Booleans run lazily,
+   * so the phase's solids are built here first, or their cost lands in a later phase.
+   */
+  const lap = (phase: Phase, ...solids: { status(): unknown }[]) => {
+    if (!onPhase) return;
+    for (const s of solids) s.status();
+    const now = performance.now();
+    onPhase(phase, now - mark);
+    mark = now;
+  };
   const design = validateDesign(input);
   const { CrossSection, Manifold } = wasm;
   // WASM objects are not garbage collected; free every intermediate.
@@ -216,6 +240,7 @@ export function generate(input: Design): GenerateResult {
       cutters.set(v.id, cutter);
       return out.map((p) => own(p.subtract(cutter)));
     });
+    lap("walls");
     const finishes = junctionCorners(design, compartments, dividers, cuts).map(({ x, y, sx, sy, h, size: r, dividerIds }) => {
       // Local corner: the compartment is a, b > 0. The finish touches both faces exactly,
       // as dividers touch the walls; overlapping them leaves slivers where tops meet.
@@ -240,7 +265,9 @@ export function generate(input: Design): GenerateResult {
       }
       return finish;
     });
+    lap("junctions", ...finishes);
     let tray = walls.length ? own(Manifold.union([shell, ...walls, ...finishes])) : shell;
+    lap("union", tray);
 
     // Scoop: a cove where the floor meets every wall, divider and junction finish,
     // built from the free floor outline (so it follows whatever stands on the floor)
@@ -268,7 +295,9 @@ export function generate(input: Design): GenerateResult {
           const z1 = i === m - 1 ? z(m) + 1 : z(i + 1) + r / n / 2;
           return own(own(kept.extrude(z1 - z0)).translate([0, 0, z0]));
         });
-        tray = own(Manifold.union([tray, own(block.subtract(own(Manifold.union(hollows))))]));
+        const cove = own(block.subtract(own(Manifold.union(hollows))));
+        lap("scoop", cove);
+        tray = own(Manifold.union([tray, cove]));
       }
     }
 
@@ -317,9 +346,14 @@ export function generate(input: Design): GenerateResult {
 
     const tiles: Tile[] = planned.map((t) => {
       const clip = own(own(Manifold.cube([t.w, t.d, size.h + 2])).translate([t.x, t.y, -1]));
-      let solid = own(finishTop(own(tray.intersect(clip))).translate([-t.x, -t.y, 0]));
+      const clipped = own(tray.intersect(clip));
+      lap("clip", clipped);
+      let solid = own(finishTop(clipped).translate([-t.x, -t.y, 0]));
       // A rotated tile is turned 90° so it drops straight onto the bed.
       if (t.rotated) solid = own(own(solid.rotate([0, 0, 90])).translate([t.d, 0, 0]));
+      lap("topEdge", solid);
+      const stl = encodeStl(solid.getMesh());
+      lap("stl");
       return {
         id: t.id,
         row: t.row,
@@ -327,7 +361,7 @@ export function generate(input: Design): GenerateResult {
         rotated: t.rotated,
         footprint: { x: t.x, y: t.y, w: t.w, d: t.d },
         fits: t.fits,
-        stl: encodeStl(solid.getMesh()),
+        stl,
       };
     });
 

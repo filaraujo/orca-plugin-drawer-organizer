@@ -1,0 +1,77 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { TEMPLATES } from "../src/app/templates.js";
+import { generate, initGeometry, loadDesign, type Phase } from "../src/core/index.js";
+import { profileMatrix } from "../scripts/profile/matrix.js";
+import { readStl } from "./stl-reader.js";
+
+beforeAll(async () => {
+  await initGeometry();
+});
+
+const cutlery = () => loadDesign(TEMPLATES.find((t) => t.name === "Cutlery tray")!.text);
+
+describe("generate: phase timings", () => {
+  it("reports each phase once, and the per-tile ones once per tile, in build order", () => {
+    const d = { ...cutlery(), scoop: 2, topEdge: { style: "round" as const, size: 0.8 } };
+    const phases: [Phase, number][] = [];
+
+    const { tiles } = generate(d, { onPhase: (name, ms) => phases.push([name, ms]) });
+
+    expect(tiles.length).toBeGreaterThan(1);
+    expect(phases.map(([name]) => name)).toEqual([
+      "walls",
+      "junctions",
+      "union",
+      "scoop",
+      ...tiles.flatMap(() => ["clip", "topEdge", "stl"]),
+    ]);
+    expect(phases.every(([, ms]) => ms >= 0)).toBe(true);
+  });
+
+  it("builds the same tiles with or without the hook", () => {
+    // Timing builds each phase's solids as it ends, which can order triangles
+    // differently, so compare the shapes, not the bytes.
+    const d = { ...cutlery(), scoop: 2, topEdge: { style: "round" as const, size: 0.8 } };
+    const shape = (stl: Uint8Array) => {
+      const s = readStl(stl);
+      return { volume: +s.volume.toFixed(1), bbox: s.bbox.max.map((v) => +v.toFixed(3)) };
+    };
+    const plain = generate(d).tiles.map((t) => shape(t.stl));
+    const timed = generate(d, { onPhase: () => {} }).tiles.map((t) => shape(t.stl));
+    expect(timed).toEqual(plain);
+  });
+});
+
+describe("profileMatrix", () => {
+  it("times every chosen template under every setting", () => {
+    const spice = TEMPLATES.filter((t) => t.name === "Spice rows");
+
+    const m = profileMatrix({ templates: spice });
+
+    expect(m.templates).toEqual(["Spice rows"]);
+    expect(m.settings).toEqual(["none", "junctions", "scoop 2", "scoop 4", "top 0.8", "all"]);
+    expect(m.ms).toHaveLength(1);
+    expect(m.ms[0]).toHaveLength(6);
+    expect(m.ms[0].every((v) => v > 0)).toBe(true);
+  });
+
+  // Generous, so a busy machine doesn't fail it: it is here to catch a feature
+  // that makes generate() several times slower, not a few percent.
+  it("keeps every template within its time budget", { timeout: 120_000 }, () => {
+    const m = profileMatrix({ settings: ["none", "all"], runs: 2 });
+    const over = m.templates.flatMap((name, i) => {
+      const [none, all] = m.ms[i];
+      return [
+        ...(none > 250 ? [`${name}, no finishes: ${none.toFixed(0)} ms > 250`] : []),
+        ...(all > 1500 ? [`${name}, all finishes: ${all.toFixed(0)} ms > 1500`] : []),
+      ];
+    });
+    expect(over).toEqual([]);
+  });
+
+  it("can time a subset of the settings", () => {
+    const m = profileMatrix({ templates: TEMPLATES.slice(0, 1), settings: ["none"] });
+    expect(m.settings).toEqual(["none"]);
+    expect(m.ms[0]).toHaveLength(1);
+  });
+});
