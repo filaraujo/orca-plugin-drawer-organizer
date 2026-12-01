@@ -107,8 +107,6 @@ let wasm: Wasm | undefined;
 
 /** Segments per full circle for rounded corners. */
 const CIRCLE_SEGMENTS = 64;
-/** How far a junction finish stops below the faces it joins, mm. */
-const TOP_GAP = 0.05;
 
 /**
  * Load the geometry kernel once. In the browser pass the wasm bytes
@@ -226,8 +224,7 @@ export function generate(input: Design): GenerateResult {
       let profile = own(new CrossSection([[[-e, -e], [r, -e], ...edge, [-e, r]]]));
       if (sx < 0) profile = own(profile.mirror([1, 0]));
       if (sy < 0) profile = own(profile.mirror([0, 1]));
-      // Stops a hair under the faces' top: a top coplanar with theirs leaves slivers along the near-tangent arc.
-      let finish = own(own(own(profile.translate([x, y])).extrude(h - TOP_GAP - floor / 2)).translate([0, 0, floor / 2]));
+      let finish = own(own(own(profile.translate([x, y])).extrude(h - floor / 2)).translate([0, 0, floor / 2]));
       // A finger notch in either face cuts the finish too.
       for (const id of dividerIds) {
         const cutter = cutters.get(id);

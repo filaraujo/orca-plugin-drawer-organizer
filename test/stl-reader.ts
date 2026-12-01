@@ -18,7 +18,9 @@ export function readStl(bytes: Uint8Array): StlInfo {
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
   const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
   const edges = new Map<string, number>();
-  const key = (p: number[]) => p.map((v) => v.toFixed(4)).join(",");
+  // Weld on exact float32 coordinates, as slicers do: booleans can leave distinct vertices
+  // micrometres apart, which rounding would wrongly merge into one.
+  const key = (p: number[]) => p.join(",");
   let volume = 0;
 
   for (let t = 0; t < triangles; t++) {
