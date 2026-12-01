@@ -29,6 +29,8 @@ npm run build       # → dist/drawer_insert/drawer_insert.py (+ dist/page.html 
 npm run install-plugin   # copies to %APPDATA%\OrcaSlicer\orca_plugins\drawer_insert\
 ```
 
+Use this **or** Orca's *install from file*, not both: two copies with one key make Orca reject the plugin ("duplicate plugin key"). The script removes a dialog-installed copy for you.
+
 Then restart OrcaSlicer. Accept the permission prompt, open **Plugins**, and **Run** "Open Drawer Insert panel". The panel docks on the right of the Prepare/Preview tabs.
 
 ## License

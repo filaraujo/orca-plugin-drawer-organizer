@@ -2,7 +2,7 @@
 // Python host, and write dist/drawer_insert/drawer_insert.py.
 // `--install` also copies it into OrcaSlicer's plugin folder.
 import { build } from "esbuild";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -44,7 +44,15 @@ console.log(`built ${outFile} (${(plugin.length / 1024).toFixed(0)} KiB)`);
 if (process.argv.includes("--install")) {
   const appData = process.env.APPDATA;
   if (!appData) throw new Error("APPDATA not set");
-  const target = join(appData, "OrcaSlicer", "orca_plugins", "drawer_insert");
+  const plugins = join(appData, "OrcaSlicer", "orca_plugins");
+  // Orca's "install from file" puts the same plugin under <file>.py/; two copies
+  // with one key make Orca refuse both ("duplicate plugin key").
+  const dialogCopy = join(plugins, "drawer_insert.py");
+  if (existsSync(dialogCopy)) {
+    rmSync(dialogCopy, { recursive: true, force: true });
+    console.log(`removed duplicate install at ${dialogCopy}`);
+  }
+  const target = join(plugins, "drawer_insert");
   mkdirSync(target, { recursive: true });
   copyFileSync(outFile, join(target, "drawer_insert.py"));
   console.log(`installed to ${target}`);
