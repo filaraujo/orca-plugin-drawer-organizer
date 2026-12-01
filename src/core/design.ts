@@ -17,6 +17,11 @@ export interface Design {
   wall: number;
   floor: number;
   cornerRadius: number;
+  /**
+   * Height of dividers without their own override, from the tray bottom, mm.
+   * null: as tall as the outer walls. Never taller than the outer walls.
+   */
+  defaultDividerHeight: number | null;
   /** Compartments: nested splits inside the tray. */
   layout: LayoutNode;
 }
@@ -28,6 +33,7 @@ export const DEFAULTS = {
   wall: 1.6,
   floor: 1.2,
   cornerRadius: 3,
+  defaultDividerHeight: null,
 } as const;
 
 export function newDesign(name: string, drawer: Design["drawer"], bed: Design["bed"]): Design {
@@ -42,6 +48,7 @@ export function newDesign(name: string, drawer: Design["drawer"], bed: Design["b
     wall: DEFAULTS.wall,
     floor: DEFAULTS.floor,
     cornerRadius: DEFAULTS.cornerRadius,
+    defaultDividerHeight: DEFAULTS.defaultDividerHeight,
     layout: rootCell(),
   };
 }
@@ -51,6 +58,12 @@ export class DesignError extends Error {
     super(`Invalid design: ${problems.join("; ")}`);
     this.name = "DesignError";
   }
+}
+
+/** A divider's height: its override, else the default, else full; capped at the outer walls. */
+export function dividerHeight(d: Design, override: number | undefined): number {
+  const outer = insertSize(d).h;
+  return Math.min(override ?? d.defaultDividerHeight ?? outer, outer);
 }
 
 /** Outer size of the insert: drawer minus clearance. */
@@ -100,6 +113,7 @@ export function validateDesign(input: unknown): Design {
     num("wall", d.wall, "positive"),
     num("floor", d.floor, "positive"),
     num("cornerRadius", d.cornerRadius, "nonNegative"),
+    d.defaultDividerHeight == null || num("defaultDividerHeight", d.defaultDividerHeight, "positive"),
   ].every(Boolean);
 
   if (sizesOk) {
@@ -115,8 +129,17 @@ export function validateDesign(input: unknown): Design {
       if (2 * d.cornerRadius > Math.min(size.w, size.d)) {
         problems.push(`cornerRadius ${d.cornerRadius} mm is more than half the tray's shorter side`);
       }
+      if (d.defaultDividerHeight != null && d.defaultDividerHeight <= d.floor) {
+        problems.push(`defaultDividerHeight ${d.defaultDividerHeight} mm is not above the floor (${d.floor} mm)`);
+      }
       if (!problems.length) {
-        problems.push(...computeLayout(d.layout, innerRegion(d as Design), d.wall).problems);
+        const layout = computeLayout(d.layout, innerRegion(d as Design), d.wall);
+        problems.push(...layout.problems);
+        for (const v of layout.dividers) {
+          if (v.height !== undefined && v.height <= d.floor) {
+            problems.push(`divider ${v.id} height ${v.height} mm is not above the floor (${d.floor} mm)`);
+          }
+        }
       }
     }
   }

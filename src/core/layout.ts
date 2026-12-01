@@ -23,7 +23,8 @@ export interface Split {
   axis: Axis;
   children: LayoutNode[];
   /** dividers[k] sits between children[k] and children[k+1]. */
-  dividers: { id: string; at: Position; seam?: SeamMode }[];
+  /** `height`: override from the tray bottom, mm; absent uses the design default. */
+  dividers: { id: string; at: Position; seam?: SeamMode; height?: number }[];
 }
 
 export type LayoutNode = Cell | Split;
@@ -46,6 +47,8 @@ export interface DividerBox extends Rect {
   u: number;
   free: number;
   seamMode: SeamMode;
+  /** This divider's own height override, if any (mm, from the tray bottom). */
+  height?: number;
 }
 
 export interface ComputedLayout {
@@ -96,6 +99,9 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
         );
         return;
       }
+      if (div.height !== undefined && (typeof div.height !== "number" || !Number.isFinite(div.height))) {
+        out.problems.push(`divider ${div.id} height must be a number`);
+      }
       if (div.seam !== undefined && !SEAM_MODES.includes(div.seam)) {
         out.problems.push(`divider ${div.id} seam must be auto, on or off (got ${JSON.stringify(div.seam)})`);
       }
@@ -114,11 +120,13 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
         const id = node.dividers[k].id;
         const u = edges[k + 1];
         const seamMode = node.dividers[k].seam ?? "auto";
-        out.dividers.push(
+        const height = node.dividers[k].height;
+        const box: DividerBox =
           node.axis === "x"
             ? { id, axis: "x", x: r.x + at, y: r.y, w: t, d: r.d, u, free, seamMode }
-            : { id, axis: "y", x: r.x, y: r.y + at, w: r.w, d: t, u, free, seamMode },
-        );
+            : { id, axis: "y", x: r.x, y: r.y + at, w: r.w, d: t, u, free, seamMode };
+        if (height !== undefined) box.height = height;
+        out.dividers.push(box);
       }
     });
   };
@@ -186,6 +194,19 @@ export function setSeam(root: LayoutNode, dividerId: string, mode: SeamMode): La
       if (d.id !== dividerId) return d;
       const { seam: _old, ...rest } = d;
       return mode === "auto" ? rest : { ...rest, seam: mode };
+    });
+    return { ...node, dividers };
+  });
+}
+
+/** Set a divider's height override; undefined goes back to the design default. */
+export function setDividerHeight(root: LayoutNode, dividerId: string, height: number | undefined): LayoutNode {
+  return map(root, (node) => {
+    if (node.kind !== "split" || !node.dividers.some((d) => d.id === dividerId)) return undefined;
+    const dividers = node.dividers.map((d) => {
+      if (d.id !== dividerId) return d;
+      const { height: _old, ...rest } = d;
+      return height === undefined ? rest : { ...rest, height };
     });
     return { ...node, dividers };
   });

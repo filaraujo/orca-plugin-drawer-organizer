@@ -1,6 +1,6 @@
 // Core: pure, deterministic design -> tiles generator. No DOM, no host.
 import Module from "manifold-3d/manifold.js";
-import { innerRegion, insertSize, validateDesign, type Design } from "./design.js";
+import { dividerHeight, innerRegion, insertSize, validateDesign, type Design } from "./design.js";
 import { computeLayout, type Compartment, type DividerBox } from "./layout.js";
 import { encodeStl } from "./stl.js";
 import { planTiles } from "./tiles.js";
@@ -11,6 +11,7 @@ export {
   equalParts,
   moveDivider,
   removeDivider,
+  setDividerHeight,
   setSeam,
   splitCell,
   type Axis,
@@ -63,9 +64,10 @@ export interface GenerateResult {
   warnings: Warning[];
   /**
    * Compartments (inner sizes after seams) and dividers in insert
-   * coordinates (top view, mm). Dividers carrying a seam have `seam: true`.
+   * coordinates (top view, mm). Dividers carrying a seam have `seam: true`;
+   * `effectiveHeight` is the height the divider is built at (mm, from the tray bottom).
    */
-  layout: { compartments: Compartment[]; dividers: (DividerBox & { seam: boolean })[] };
+  layout: { compartments: Compartment[]; dividers: (DividerBox & { seam: boolean; effectiveHeight: number })[] };
 }
 
 type Wasm = Awaited<ReturnType<typeof Module>>;
@@ -123,9 +125,10 @@ export function generate(input: Design): GenerateResult {
     // Dividers stand on the tray bottom (overlapping the floor) at full height.
     // Where a seam runs along a divider (a cross seam may leave part of it
     // uncut), it becomes two full walls, one per tile, around the gap.
-    const cube = (x: number, y: number, w: number, d: number) =>
-      own(own(Manifold.cube([w, d, size.h])).translate([x, y, 0]));
     const walls = dividers.flatMap((v) => {
+      const h = dividerHeight(design, v.height);
+      const cube = (x: number, y: number, w: number, d: number) =>
+        own(own(Manifold.cube([w, d, h])).translate([x, y, 0]));
       const [s0, s1] = v.axis === "x" ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
       const cutSpans = cuts
         .filter((k) => k.dividerId === v.id)
@@ -225,7 +228,7 @@ export function generate(input: Design): GenerateResult {
       layout: {
         // Forced seams cut only the floor; no wall is added beside them.
         compartments: compartments.map((c) => shrinkBesideSeams(c, dividerCuts, wall, gap)),
-        dividers: dividers.map((v) => ({ ...v, seam: seamIds.has(v.id) })),
+        dividers: dividers.map((v) => ({ ...v, seam: seamIds.has(v.id), effectiveHeight: dividerHeight(design, v.height) })),
       },
     };
   } finally {
