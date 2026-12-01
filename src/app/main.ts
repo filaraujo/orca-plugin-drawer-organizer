@@ -8,6 +8,7 @@ import {
   moveDivider,
   newDesign,
   removeDivider,
+  setDividerHeight,
   setSeam,
   splitCell,
   type Design,
@@ -61,6 +62,9 @@ function readForm(layout: LayoutNode): Design {
     const raw = input(id).value.trim();
     (obj as Record<string, number>)[key] = raw === "" ? NaN : Number(raw);
   }
+  // Empty means "as tall as the outer walls".
+  const h = input("divider-height").value.trim();
+  d.defaultDividerHeight = h === "" ? null : Number(h);
   return d;
 }
 
@@ -70,6 +74,7 @@ function writeForm(d: Design) {
     const [obj, key] = at(d);
     input(id).value = String((obj as Record<string, number>)[key]);
   }
+  input("divider-height").value = d.defaultDividerHeight == null ? "" : String(d.defaultDividerHeight);
 }
 
 function showWarnings(warnings: string[]) {
@@ -137,6 +142,9 @@ async function main() {
     },
     seam(dividerId, mode) {
       edit(setSeam(layout, dividerId, mode));
+    },
+    height(dividerId, mm) {
+      edit(setDividerHeight(layout, dividerId, mm));
     },
   });
 

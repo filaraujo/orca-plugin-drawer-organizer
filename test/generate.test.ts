@@ -21,6 +21,7 @@ function design(overrides: Partial<Design> = {}): Design {
     wall: 1.6,
     floor: 1.2,
     cornerRadius: 3,
+    defaultDividerHeight: null,
     layout: { kind: "cell", id: "c1" },
     ...overrides,
   };

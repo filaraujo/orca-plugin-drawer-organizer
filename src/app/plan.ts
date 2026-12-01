@@ -14,7 +14,7 @@ export interface PlanInput {
   cornerRadius: number;
   compartments: Compartment[];
   /** `seam`: the divider carries a seam now (auto or on). */
-  dividers: (DividerBox & { seam: boolean })[];
+  dividers: (DividerBox & { seam: boolean; effectiveHeight: number })[];
   /** Forced floor seams, drawn as dashed lines. */
   forcedSeams: { axis: Axis; position: number; span: [number, number] }[];
   /** Tile outlines (insert coordinates) with their colours; none for a single tile. */
@@ -35,6 +35,8 @@ export interface PlanEvents {
   move(dividerId: string, at: Position): void;
   remove(dividerId: string): void;
   seam(dividerId: string, mode: SeamMode): void;
+  /** Height override in mm; undefined clears it (back to the design default). */
+  height(dividerId: string, mm: number | undefined): void;
 }
 
 const NS = "http://www.w3.org/2000/svg";
@@ -238,7 +240,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     return chip;
   }
 
-  function dividerChip(v: DividerBox & { seam: boolean }, at: Position) {
+  function dividerChip(v: DividerBox & { seam: boolean; effectiveHeight: number }, at: Position) {
     const chip = html("div", {}, "chip");
     const isMm = "mm" in at;
     const value = html("input", {
@@ -270,9 +272,27 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     );
     seam.value = v.seamMode;
     seam.addEventListener("change", () => events.seam(v.id, seam.value as SeamMode));
+    const height = html(
+      "input",
+      {
+        type: "number",
+        step: "1",
+        value: v.height === undefined ? "" : String(v.height),
+        placeholder: `h ${+v.effectiveHeight.toFixed(1)}`,
+        title: "Height in mm from the tray bottom; empty uses the design default",
+      },
+      "height",
+    );
+    height.addEventListener("change", () => {
+      const raw = height.value.trim();
+      const n = Number(raw);
+      if (raw === "") events.height(v.id, undefined);
+      else if (Number.isFinite(n)) events.height(v.id, n);
+    });
+    height.addEventListener("keydown", (e) => e.stopPropagation());
     const remove = html("button", { textContent: "×", title: "Remove divider (Delete)" }, "remove");
     remove.addEventListener("click", () => events.remove(v.id));
-    chip.append(value, unit, seam, remove);
+    chip.append(value, unit, height, seam, remove);
     return place(chip, v.x + v.w / 2, v.y + v.d / 2);
   }
 
