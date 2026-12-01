@@ -4,16 +4,34 @@
 <meta charset="utf-8">
 <title>Drawer Insert</title>
 <style>
-  :root { color-scheme: light dark; --fg:#1d1d1f; --bg:#f6f6f7; --panel:#fff; --muted:#666; --ok:#1a7f37; --err:#c62828; --line:#ddd; --accent:#009688; --preview-bg:#e9ecef; }
-  @media (prefers-color-scheme: dark) { :root { --fg:#e6e6e6; --bg:#1b1d20; --panel:#24272b; --muted:#9a9a9a; --ok:#4cc26a; --err:#ff6b6b; --line:#3a3d42; --preview-bg:#20242a; } }
+  :root { color-scheme: light dark; --fg:#1d1d1f; --bg:#f6f6f7; --panel:#fff; --muted:#666; --ok:#1a7f37; --err:#c62828; --line:#ddd; --accent:#009688; --preview-bg:#e9ecef; --wall:#8a96a3; --cell:#ffffff; --cell-hover:#f0f7f6; --sel-fill:#d7efec; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6e6e6; --bg:#1b1d20; --panel:#24272b; --muted:#9a9a9a; --ok:#4cc26a; --err:#ff6b6b; --line:#3a3d42; --preview-bg:#20242a; --wall:#5f6b78; --cell:#2b3036; --cell-hover:#323940; --sel-fill:#1f4440; } }
   * { box-sizing:border-box; }
   html, body { height:100%; }
   body { margin:0; display:flex; font:13px system-ui, sans-serif; color:var(--fg); background:var(--bg); }
   aside { width:320px; flex:none; overflow:auto; padding:14px; background:var(--panel); border-right:1px solid var(--line); }
-  main { flex:1; position:relative; min-width:0; }
+  main { flex:1; min-width:0; display:flex; flex-direction:column; }
+  #plan { flex:1 1 55%; min-height:0; position:relative; border-bottom:1px solid var(--line); }
+  #plan svg { position:absolute; inset:0; width:100%; height:100%; }
+  .view3d { flex:1 1 45%; min-height:0; position:relative; }
   #preview { position:absolute; inset:0; }
   #preview canvas { display:block; width:100%; height:100%; }
   #summary { position:absolute; left:12px; top:10px; color:var(--muted); pointer-events:none; }
+  .plan .tray { fill:var(--wall); }
+  .plan .cell { fill:var(--cell); cursor:pointer; }
+  .plan .cell:hover { fill:var(--cell-hover); }
+  .plan .cell.selected { fill:var(--sel-fill); stroke:var(--accent); stroke-width:.8; }
+  .plan .divider { fill:var(--wall); }
+  .plan .divider.selected { fill:var(--accent); }
+  .plan .handle { fill:transparent; }
+  .plan .handle.x { cursor:ew-resize; } .plan .handle.y { cursor:ns-resize; }
+  .plan .handle:hover { fill:var(--accent); opacity:.35; }
+  .plan .label { fill:var(--muted); text-anchor:middle; dominant-baseline:middle; pointer-events:none; font-family:system-ui, sans-serif; }
+  select { padding:4px; }
+  .tools { display:flex; gap:6px; margin-top:6px; } .tools > * { min-width:0; }
+  .tools input { flex:1; } .tools button { flex:none; }
+  .subtle { color:var(--muted); font-size:12px; }
+  .danger { color:var(--err); }
   h1 { font-size:15px; margin:0 0 4px; }
   fieldset { border:1px solid var(--line); border-radius:6px; margin:10px 0; padding:6px 10px 10px; }
   legend { color:var(--muted); padding:0 4px; }
@@ -66,14 +84,46 @@
       </div>
     </fieldset>
   </form>
+  <fieldset id="editor"><legend>Compartments</legend>
+    <div id="editor-hint" class="subtle">Click a compartment to split it, or a divider to move or remove it. Drag dividers in the plan.</div>
+    <div id="cell-tools" hidden>
+      <div id="cell-title" class="subtle"></div>
+      <div class="tools">
+        <select id="split-axis" title="Divider direction">
+          <option value="x">Left | right</option>
+          <option value="y">Front / back</option>
+        </select>
+        <select id="split-mode" title="How to place the divider">
+          <option value="mm">First part, mm</option>
+          <option value="pct">First part, %</option>
+          <option value="equal">Equal parts</option>
+        </select>
+      </div>
+      <div class="tools">
+        <input id="split-value" type="number" step="0.5" placeholder="width mm">
+        <button id="split">Split</button>
+      </div>
+    </div>
+    <div id="divider-tools" hidden>
+      <div id="divider-title" class="subtle"></div>
+      <div class="tools">
+        <input id="div-pos" type="number" step="0.5" title="Size of the compartment before this divider">
+        <select id="div-unit"><option value="mm">mm</option><option value="pct">%</option></select>
+        <button id="remove-divider" class="danger">Remove</button>
+      </div>
+    </div>
+  </fieldset>
   <ul id="problems" hidden></ul>
   <button id="export" class="primary">Export STL…</button>
   <div id="last-folder" class="hint"></div>
   <ul id="log"></ul>
 </aside>
 <main>
-  <div id="preview"></div>
-  <div id="summary"></div>
+  <div id="plan"></div>
+  <div class="view3d">
+    <div id="preview"></div>
+    <div id="summary"></div>
+  </div>
 </main>
 <script>/*BUNDLE*/</script>
 </body>

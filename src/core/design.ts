@@ -1,4 +1,5 @@
 // Design JSON schema v1: what the user edits and what gets saved.
+import { computeLayout, rootCell, type LayoutNode, type Rect } from "./layout.js";
 
 export interface Design {
   schemaVersion: 1;
@@ -14,6 +15,8 @@ export interface Design {
   wall: number;
   floor: number;
   cornerRadius: number;
+  /** Compartments: nested splits inside the tray. */
+  layout: LayoutNode;
 }
 
 export const DEFAULTS = {
@@ -35,6 +38,7 @@ export function newDesign(name: string, drawer: Design["drawer"], bed: Design["b
     wall: DEFAULTS.wall,
     floor: DEFAULTS.floor,
     cornerRadius: DEFAULTS.cornerRadius,
+    layout: rootCell(),
   };
 }
 
@@ -52,6 +56,12 @@ export function insertSize(d: Design) {
     d: d.drawer.d - 2 * d.clearance.y,
     h: d.drawer.h - d.clearance.z,
   };
+}
+
+/** The tray's inner region (inside the outer walls), in tile coordinates. */
+export function innerRegion(d: Design): Rect {
+  const size = insertSize(d);
+  return { x: d.wall, y: d.wall, w: size.w - 2 * d.wall, d: size.d - 2 * d.wall };
 }
 
 /** Throws a DesignError listing every problem; returns the design when valid. */
@@ -96,6 +106,9 @@ export function validateDesign(input: unknown): Design {
       if (d.floor >= size.h) problems.push(`floor ${d.floor} mm is not lower than the tray height ${size.h} mm`);
       if (2 * d.cornerRadius > Math.min(size.w, size.d)) {
         problems.push(`cornerRadius ${d.cornerRadius} mm is more than half the tray's shorter side`);
+      }
+      if (!problems.length) {
+        problems.push(...computeLayout(d.layout, innerRegion(d as Design), d.wall).problems);
       }
     }
   }

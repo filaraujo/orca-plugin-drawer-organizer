@@ -1,6 +1,22 @@
 import wasmBytes from "manifold-3d/manifold.wasm";
-import { DesignError, generate, initGeometry, newDesign, type Design } from "../core/index.js";
+import {
+  DesignError,
+  dividerInfo,
+  equalParts,
+  generate,
+  initGeometry,
+  moveDivider,
+  newDesign,
+  removeDivider,
+  splitCell,
+  type Axis,
+  type Design,
+  type DividerBox,
+  type LayoutNode,
+  type Position,
+} from "../core/index.js";
 import { call, hasHost, toBase64 } from "./bridge.js";
+import { createPlan, type Selection } from "./plan.js";
 import { createPreview } from "./preview.js";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -35,8 +51,9 @@ const FIELDS: Record<string, (d: Design) => [object, string]> = {
   "corner-radius": (d) => [d, "cornerRadius"],
 };
 
-function readForm(): Design {
+function readForm(layout: LayoutNode): Design {
   const d = newDesign(input("name").value.trim() || "drawer", { w: 0, d: 0, h: 0 }, { w: 0, d: 0 });
+  d.layout = layout;
   for (const [id, at] of Object.entries(FIELDS)) {
     const [obj, key] = at(d);
     const raw = input(id).value.trim();
@@ -73,22 +90,147 @@ async function main() {
   const preview = createPreview($("preview"));
   let result: ReturnType<typeof generate> | undefined;
   let design: Design | undefined;
+  let layout: LayoutNode = newDesign("", { w: 1, d: 1, h: 1 }, { w: 1, d: 1 }).layout;
+  let selection: Selection = null;
 
-  const rebuild = () => {
-    const candidate = readForm();
+  const plan = createPlan($("plan"), {
+    select(sel) {
+      selection = sel;
+      redrawPlan();
+      renderEditor();
+    },
+    drag(divider, deltaMm, done) {
+      dragTo(divider, deltaMm, done);
+    },
+  });
+
+  function redrawPlan() {
+    if (!result || !design) return;
+    const t = result.tiles[0].footprint;
+    plan.render({
+      size: { w: t.w, d: t.d },
+      cornerRadius: design.cornerRadius,
+      compartments: result.layout.compartments,
+      dividers: result.layout.dividers,
+      selection,
+    });
+  }
+
+  /** Try a layout; keep it only if it generates (unless `force`, which shows the problems). */
+  function apply(candidateLayout: LayoutNode, force = true): boolean {
+    const candidate = readForm(candidateLayout);
     try {
       result = generate(candidate);
       design = candidate;
+      layout = candidateLayout;
       showProblems([]);
       const m = candidate.bedMargin;
       preview.update({ tiles: result.tiles, bed: { w: candidate.bed.w - 2 * m, d: candidate.bed.d - 2 * m } });
       const t = result.tiles[0].footprint;
       $("summary").textContent = `Tray ${t.w.toFixed(1)} × ${t.d.toFixed(1)} mm`;
+      const ids = new Set([...result.layout.compartments, ...result.layout.dividers].map((x) => x.id));
+      if (selection && !ids.has(selection.id)) selection = null;
+      redrawPlan();
+      renderEditor();
+      return true;
     } catch (e) {
+      if (!force) return false;
+      layout = candidateLayout;
       result = undefined;
       showProblems(e instanceof DesignError ? e.problems : [(e as Error).message]);
+      return false;
     }
+  }
+  const rebuild = () => apply(layout);
+
+  // Dragging: positions snap to 0.5 mm (mm dividers) or 0.5 % (ratio dividers).
+  let dragStart: { layout: LayoutNode; divider: DividerBox } | null = null;
+  let frame = 0;
+  function dragTo(divider: DividerBox, deltaMm: number, done: boolean) {
+    if (!dragStart || dragStart.divider.id !== divider.id) dragStart = { layout, divider };
+    const { layout: from, divider: v } = dragStart;
+    const info = dividerInfo(from, v.id);
+    if (!info) return;
+    const u = v.u + deltaMm;
+    const at: Position = "mm" in info.at ? { mm: Math.round(u * 2) / 2 } : { ratio: Math.round((u / v.free) * 200) / 200 };
+    cancelAnimationFrame(frame);
+    if (done) {
+      // The final position applies now, so no later frame can overwrite another edit.
+      dragStart = null;
+      apply(moveDivider(from, v.id, at), false);
+    } else {
+      frame = requestAnimationFrame(() => apply(moveDivider(from, v.id, at), false));
+    }
+  }
+  /** Any explicit edit wins over a drag frame still waiting to run. */
+  function edit(candidateLayout: LayoutNode) {
+    cancelAnimationFrame(frame);
+    dragStart = null;
+    return apply(candidateLayout);
+  }
+
+  // ---- compartment / divider editor in the sidebar ---------------------- //
+
+  function renderEditor() {
+    const box = $("editor");
+    const cell = selection?.kind === "cell" ? result?.layout.compartments.find((c) => c.id === selection!.id) : undefined;
+    const div = selection?.kind === "divider" ? result?.layout.dividers.find((v) => v.id === selection!.id) : undefined;
+    $("cell-tools").hidden = !cell;
+    $("divider-tools").hidden = !div;
+    $("editor-hint").hidden = !!(cell || div);
+    if (cell) {
+      $("cell-title").textContent = `Compartment ${cell.id} · ${cell.w.toFixed(1)} × ${cell.d.toFixed(1)} mm`;
+    }
+    if (div) {
+      const info = dividerInfo(layout, div.id)!;
+      const isMm = "mm" in info.at;
+      $("divider-title").textContent = `Divider ${div.id} (${div.axis === "x" ? "left | right" : "front / back"})`;
+      $<HTMLSelectElement>("div-unit").value = isMm ? "mm" : "pct";
+      input("div-pos").value = String(+(isMm ? div.u : (div.u / div.free) * 100).toFixed(2));
+    }
+    box.dataset.mode = cell ? "cell" : div ? "divider" : "none";
+  }
+
+  $("split-mode").addEventListener("change", () => {
+    const mode = $<HTMLSelectElement>("split-mode").value;
+    input("split-value").value = mode === "equal" ? "2" : mode === "pct" ? "50" : "";
+    input("split-value").placeholder = mode === "mm" ? "width mm" : "";
+  });
+
+  $("split").addEventListener("click", () => {
+    if (selection?.kind !== "cell") return;
+    const axis = $<HTMLSelectElement>("split-axis").value as Axis;
+    const mode = $<HTMLSelectElement>("split-mode").value;
+    const value = Number(input("split-value").value);
+    if (!Number.isFinite(value) || value <= 0) return showProblems(["Enter a split value greater than 0"]);
+    const positions: Position[] =
+      mode === "equal" ? equalParts(Math.round(value)) : mode === "pct" ? [{ ratio: value / 100 }] : [{ mm: value }];
+    if (!positions.length) return showProblems(["Equal parts needs 2 or more"]);
+    edit(splitCell(layout, selection.id, axis, positions));
+  });
+
+  const moveSelected = () => {
+    if (selection?.kind !== "divider") return;
+    const value = Number(input("div-pos").value);
+    const unit = $<HTMLSelectElement>("div-unit").value;
+    edit(moveDivider(layout, selection.id, unit === "mm" ? { mm: value } : { ratio: value / 100 }));
   };
+  $("div-pos").addEventListener("change", moveSelected);
+  $("div-unit").addEventListener("change", () => {
+    // Switching unit keeps the divider where it is.
+    const div = result?.layout.dividers.find((v) => v.id === selection?.id);
+    if (!div) return;
+    const unit = $<HTMLSelectElement>("div-unit").value;
+    input("div-pos").value = String(+(unit === "mm" ? div.u : (div.u / div.free) * 100).toFixed(2));
+    moveSelected();
+  });
+
+  $("remove-divider").addEventListener("click", () => {
+    if (selection?.kind !== "divider") return;
+    const id = selection.id;
+    selection = null;
+    edit(removeDivider(layout, id));
+  });
 
   let timer: number | undefined;
   $("form").addEventListener("input", () => {
@@ -97,9 +239,11 @@ async function main() {
   });
 
   $("new").addEventListener("click", () => {
-    const current = readForm();
-    writeForm(newDesign("drawer", current.drawer, current.bed));
-    rebuild();
+    const current = readForm(layout);
+    const fresh = newDesign("drawer", current.drawer, current.bed);
+    writeForm(fresh);
+    selection = null;
+    edit(fresh.layout);
   });
 
   writeForm(newDesign("drawer", { w: 400, d: 300, h: 60 }, { w: 256, d: 256 }));
