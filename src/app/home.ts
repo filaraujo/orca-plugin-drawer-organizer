@@ -151,13 +151,20 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
         { class: "grid ex" },
         TEMPLATES.map((t, i) => {
           const s = exampleSummaries![i];
-          const thumb = h("span", { class: "thumbbox" });
+          const open = () => deps.create(loadDesign(t.text));
+          // Same structure as the saved-design cards: a div holding plain buttons.
+          const thumb = h("button", { type: "button", class: "thumbbox", "aria-label": `Start from ${t.name}`, onClick: open });
           thumb.innerHTML = s.thumb;
           return h(
-            "button",
-            { type: "button", class: "card ex-card", onClick: () => deps.create(loadDesign(t.text)) },
+            "div",
+            { class: "card ex-card" },
             thumb,
-            h("span", { class: "meta" }, h("b", {}, t.name), h("span", { class: "muted" }, `${mm(s.drawer.w)} × ${mm(s.drawer.d)} · ${s.tiles} tile${s.tiles === 1 ? "" : "s"}`)),
+            h(
+              "div",
+              { class: "meta" },
+              h("button", { type: "button", class: "name", onClick: open }, t.name),
+              h("div", { class: "muted" }, `${mm(s.drawer.w)} × ${mm(s.drawer.d)} · ${s.tiles} tile${s.tiles === 1 ? "" : "s"}`),
+            ),
           );
         }),
       ),
