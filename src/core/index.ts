@@ -14,6 +14,7 @@ export {
   type Design,
   type UserDefaults,
 } from "./design.js";
+export { createHistory, type History } from "./history.js";
 export { CURRENT_SCHEMA, loadDefaults, loadDesign, migrateDesign, serializeDesign, type Migration } from "./persist.js";
 export {
   dividerInfo,

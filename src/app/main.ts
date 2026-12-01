@@ -2,6 +2,7 @@ import wasmBytes from "manifold-3d/manifold.wasm";
 import {
   DEFAULTS,
   DesignError,
+  createHistory,
   defaultsOf,
   dividerInfo,
   equalParts,
@@ -267,7 +268,11 @@ async function main() {
       return false;
     }
   }
-  const rebuild = () => apply(layout);
+  /** Form edits and renames: rebuild from the form, then record the result. */
+  const rebuild = () => {
+    apply(layout);
+    commit();
+  };
 
   // Dragging: positions snap to 0.5 mm (mm dividers) or 0.5 % (ratio dividers).
   let dragStart: { layout: LayoutNode; divider: DividerBox } | null = null;
@@ -285,21 +290,85 @@ async function main() {
       // The final position applies now, so no later frame can overwrite another edit.
       dragStart = null;
       apply(moveDivider(from, v.id, at), false);
+      commit();
     } else {
       frame = requestAnimationFrame(() => apply(moveDivider(from, v.id, at), false));
     }
   }
-  /** Any explicit edit wins over a drag frame still waiting to run. */
-  function edit(candidateLayout: LayoutNode) {
+  /** Drop a drag in progress and any drag frame still waiting to run. */
+  function stopDrag() {
     cancelAnimationFrame(frame);
     dragStart = null;
-    return apply(candidateLayout);
+  }
+  /** Any explicit edit wins over a drag frame still waiting to run. */
+  function edit(candidateLayout: LayoutNode) {
+    stopDrag();
+    flushFormEdit(); // a form edit still waiting for its debounce is its own step
+    const ok = apply(candidateLayout);
+    commit();
+    return ok;
   }
 
-  let timer: number | undefined;
+  let formTimer: number | undefined;
   $("form").addEventListener("input", () => {
-    clearTimeout(timer);
-    timer = window.setTimeout(rebuild, 120);
+    clearTimeout(formTimer);
+    formTimer = window.setTimeout(() => {
+      formTimer = undefined;
+      rebuild();
+    }, 120);
+  });
+  /** Apply and record a form edit still waiting for its debounce, if any. */
+  function flushFormEdit() {
+    if (formTimer === undefined) return;
+    clearTimeout(formTimer);
+    formTimer = undefined;
+    rebuild();
+  }
+
+  // ---- undo / redo: whole-design snapshots, recorded when an edit is done --- //
+  // (one step per drag, per pause in typing, per chip or button edit).
+
+  // Reset to the first design by show() at start-up, before anything can be undone.
+  const history = createHistory("");
+  const snapshot = () => serializeDesign(readForm(layout));
+  function updateUndoButtons() {
+    $<HTMLButtonElement>("undo").disabled = !history.canUndo();
+    $<HTMLButtonElement>("redo").disabled = !history.canRedo();
+  }
+  function commit() {
+    history.record(snapshot());
+    updateUndoButtons();
+  }
+  /** Start a fresh history at the design now in the editor. */
+  function resetHistory() {
+    history.reset(snapshot());
+    updateUndoButtons();
+  }
+  function step(direction: "undo" | "redo") {
+    if (dragStart) return; // mid-drag: the drag isn't a finished edit yet
+    flushFormEdit();
+    const text = direction === "undo" ? history.undo() : history.redo();
+    updateUndoButtons();
+    if (text === undefined) return;
+    const d = loadDesign(text);
+    writeForm(d);
+    apply(d.layout); // saves like any edit; nothing is recorded
+  }
+  $("undo").addEventListener("click", () => step("undo"));
+  $("redo").addEventListener("click", () => step("redo"));
+  /** Where typing happens: the browser's own text undo applies there. */
+  const isTextEntry = (el: HTMLElement) =>
+    el.isContentEditable ||
+    el instanceof HTMLTextAreaElement ||
+    (el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "range", "color"].includes(el.type));
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (e.target instanceof HTMLElement && isTextEntry(e.target)) return;
+    const key = e.key.toLowerCase();
+    const redo = key === "y" || (key === "z" && e.shiftKey);
+    if (key !== "z" && !redo) return;
+    e.preventDefault();
+    step(redo ? "redo" : "undo");
   });
 
   // ---- saved designs ------------------------------------------------------ //
@@ -358,10 +427,14 @@ async function main() {
   /** Show a design in the editor. `id` null: not saved yet (the next save creates it). */
   function show(d: Design, id: string | null) {
     clearTimeout(saveTimer);
+    // A form edit still pending belongs to the design being left (already saved).
+    clearTimeout(formTimer);
+    formTimer = undefined;
     currentId = id;
     writeForm(d);
     selection = null;
     edit(d.layout);
+    resetHistory();
     // Opening is not a change: only save once the user edits.
     clearTimeout(saveTimer);
     lastSaved = id ? serializeDesign(readForm(layout)) : "";
