@@ -99,8 +99,12 @@ async function main() {
       redrawPlan();
       renderEditor();
     },
-    drag(divider, deltaMm, done) {
-      dragTo(divider, deltaMm, done);
+    dragStart(divider) {
+      cancelAnimationFrame(frame);
+      dragStart = { layout, divider };
+    },
+    drag(_divider, deltaMm, done) {
+      dragTo(deltaMm, done);
     },
   });
 
@@ -146,8 +150,9 @@ async function main() {
   // Dragging: positions snap to 0.5 mm (mm dividers) or 0.5 % (ratio dividers).
   let dragStart: { layout: LayoutNode; divider: DividerBox } | null = null;
   let frame = 0;
-  function dragTo(divider: DividerBox, deltaMm: number, done: boolean) {
-    if (!dragStart || dragStart.divider.id !== divider.id) dragStart = { layout, divider };
+  function dragTo(deltaMm: number, done: boolean) {
+    // No drag in progress (never started, or ended by an explicit edit): ignore.
+    if (!dragStart) return;
     const { layout: from, divider: v } = dragStart;
     const info = dividerInfo(from, v.id);
     if (!info) return;
@@ -181,8 +186,10 @@ async function main() {
     if (cell) {
       $("cell-title").textContent = `Compartment ${cell.id} · ${cell.w.toFixed(1)} × ${cell.d.toFixed(1)} mm`;
     }
-    if (div) {
-      const info = dividerInfo(layout, div.id)!;
+    // `result` and `design` are the last layout that generated; `layout` may be a
+    // newer, invalid candidate, so look the divider up in the valid one.
+    const info = div && design ? dividerInfo(design.layout, div.id) : undefined;
+    if (div && info) {
       const isMm = "mm" in info.at;
       $("divider-title").textContent = `Divider ${div.id} (${div.axis === "x" ? "left | right" : "front / back"})`;
       $<HTMLSelectElement>("div-unit").value = isMm ? "mm" : "pct";

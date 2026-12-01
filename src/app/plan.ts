@@ -13,6 +13,8 @@ export interface PlanInput {
 
 export interface PlanEvents {
   select(sel: Selection): void;
+  /** A divider drag begins; moves follow until `done`. */
+  dragStart(divider: DividerBox): void;
   /** Divider dragged by `deltaMm` along its axis since the drag started. */
   drag(divider: DividerBox, deltaMm: number, done: boolean): void;
 }
@@ -94,6 +96,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
         const scale = ctm ? 1 / ctm.a : 1; // mm per screen px
         drag = { divider: v, startMm: along(v, e, scale), scale };
         events.select({ kind: "divider", id: v.id });
+        events.dragStart(v);
       });
       svg.appendChild(handle);
     }
