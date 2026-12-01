@@ -22,7 +22,10 @@ npm test            # vitest: the core in Node
 npm run typecheck
 npm run test:host     # Python host smoke test (stub orca module)
 npm run build       # → dist/drawer_insert/drawer_insert.py (+ dist/page.html for browser debugging)
+npm run profile     # generate() ms per template × finish setting (-- --runs N, -- --phases)
 ```
+
+The profiler's `--phases` table splits each template's time into the stages of `generate()` (the same breakdown `generate(design, { onPhase })` gives). `profile.test.ts` holds a loose time budget that fails on a large slowdown.
 
 ## Install into OrcaSlicer (Windows)
 

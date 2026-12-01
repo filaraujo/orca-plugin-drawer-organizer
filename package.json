@@ -7,7 +7,8 @@
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.mjs",
     "install-plugin": "node scripts/build.mjs --install",
-    "test:host": "npm run build && node scripts/test-host.mjs"
+    "test:host": "npm run build && node scripts/test-host.mjs",
+    "profile": "node scripts/profile.mjs"
   },
   "repository": {
     "type": "git",
