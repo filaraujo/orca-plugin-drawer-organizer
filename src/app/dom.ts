@@ -1,4 +1,5 @@
 // Tiny DOM builders shared by the screens.
+import { JUNCTION_STYLES, type JunctionStyle } from "../core/index.js";
 
 export type Child = Node | string | number | null | undefined | false | Child[];
 type Props = Record<string, unknown>;
@@ -91,6 +92,12 @@ export function seg<T extends string>(options: { value: T; label: Child }[], cur
       h("button", { type: "button", class: o.value === current ? "on" : "", "aria-pressed": String(o.value === current), onClick: () => onPick(o.value) }, o.label),
     ),
   );
+}
+
+/** The junction finish picker: none, chamfer or round. */
+export function junctionField(current: JunctionStyle, onPick: (v: JunctionStyle) => void) {
+  const options = JUNCTION_STYLES.map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }));
+  return h("div", { class: "f s2" }, "Junctions", seg(options, current, onPick));
 }
 
 /** A labelled number field with a unit: `.f` > `.fi` > input + unit. */

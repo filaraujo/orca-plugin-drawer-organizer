@@ -10,6 +10,7 @@ import {
   dividerInfo,
   enableSeam,
   generate,
+  dividerHeight,
   insertSize,
   layoutOf,
   loadDesign,
@@ -32,7 +33,7 @@ import {
   type Warning,
 } from "../core/index.js";
 import { call, toBase64 } from "./bridge.js";
-import { h, icon, isTextEntry, menuItem, numField, popMenu, seg, toggle, dots, type Child } from "./dom.js";
+import { h, icon, isTextEntry, junctionField, menuItem, numField, popMenu, seg, toggle, dots, type Child } from "./dom.js";
 import { exportFiles } from "./exportfiles.js";
 import { mm } from "./format.js";
 import { createPlan, type Selection } from "./plan.js";
@@ -811,7 +812,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
     // Height
     const custom = v.height !== undefined;
-    const defLabel = d.defaultDividerHeight == null ? "Default · full" : `Default · ${mm(d.defaultDividerHeight)} mm`;
+    const defLabel = `Default · ${mm(dividerHeight(d, undefined))} mm`;
     const heightErr = h("p", { class: "errt", hidden: true });
     const heightField = custom
       ? numField({
@@ -1030,10 +1031,21 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         "Dividers",
         h(
           "div",
-          { class: "g3" },
-          f("Height", "mm", (x) => x.defaultDividerHeight, (x, v) => (x.defaultDividerHeight = Number.isNaN(v) ? null : v), "Full"),
+          { class: "g2" },
+          f("Height", "mm", (x) => x.defaultDividerHeight, (x, v) => (x.defaultDividerHeight = Number.isNaN(v) ? null : v), "Auto"),
+          f("Below rim", "mm", (x) => x.dividerDrop, (x, v) => (x.dividerDrop = v)),
           f("Notch width", "mm", (x) => x.defaultNotch.width, (x, v) => (x.defaultNotch.width = v)),
           f("Notch depth", "%", (x) => +(x.defaultNotch.depthRatio * 100).toFixed(2), (x, v) => (x.defaultNotch.depthRatio = v / 100)),
+        ),
+        h(
+          "div",
+          { class: "g3" },
+          junctionField(d.junction.style, (v) => {
+            formEdit((x) => (x.junction.style = v));
+            flushFormEdit();
+            renderInspector();
+          }),
+          d.junction.style !== "none" && f("Size", "mm", (x) => x.junction.size, (x, v) => (x.junction.size = v)),
         ),
       ),
       h(

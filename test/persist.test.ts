@@ -54,6 +54,28 @@ describe("persistence", () => {
     expect(generate(d).tiles).toHaveLength(1);
   });
 
+  it("loads a v1 file written before the divider drop existed with full-height dividers", () => {
+    const old = JSON.parse(serializeDesign(newDesign("old", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 })));
+    delete old.dividerDrop;
+    const d = loadDesign(JSON.stringify(old));
+    expect(d.dividerDrop).toBe(0);
+    expect(generate(d).layout.dividers).toEqual([]);
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
+    expect(generate(d).layout.dividers[0].effectiveHeight).toBe(48);
+  });
+
+  it("loads a v1 file written before junction finishes existed with square junctions", () => {
+    const old = JSON.parse(serializeDesign(newDesign("old", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 })));
+    delete old.junction;
+    expect(loadDesign(JSON.stringify(old)).junction.style).toBe("none");
+    expect(loadDefaults({ junction: { style: "bevel", size: -1 } }).junction).toEqual({ style: "chamfer", size: 2 });
+  });
+
+  it("gives new designs a 5 mm divider drop", () => {
+    expect(newDesign("n", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 }).dividerDrop).toBe(5);
+    expect(loadDefaults({}).dividerDrop).toBe(5);
+  });
+
   it("loads a v1 file written before finger notches existed", () => {
     const old = JSON.parse(serializeDesign(newDesign("old", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 })));
     delete old.defaultNotch;

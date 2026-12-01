@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
-import { generate, initGeometry, loadDesign, serializeDesign } from "../src/core/index.js";
+import { generate, initGeometry, insertSize, loadDesign, serializeDesign } from "../src/core/index.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -16,6 +16,12 @@ describe("example templates", () => {
     expect(r.warnings).toEqual([]);
     expect(r.tiles.every((x) => x.fits)).toBe(true);
     expect(r.layout.dividers.length).toBeGreaterThan(1);
+  });
+
+  it.each(TEMPLATES.map((t) => [t.name, t] as const))("%s has dividers below the outer wall top", (_, t) => {
+    const d = loadDesign(t.text);
+    const rim = insertSize(d).h;
+    expect(generate(d).layout.dividers.every((v) => v.effectiveHeight < rim)).toBe(true);
   });
 
   it("opening one gives an independent design", () => {

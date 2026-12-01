@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { equalParts, generate, initGeometry, newDesign, splitCell, type Design } from "../src/core/index.js";
+import { equalParts, generate, initGeometry, splitCell, type Design } from "../src/core/index.js";
+import { plainDesign } from "./fixtures.js";
 import { readStl } from "./stl-reader.js";
 
 beforeAll(async () => {
@@ -9,7 +10,7 @@ beforeAll(async () => {
 // Defaults: clearance 1 / 1.5 / 2, wall 1.6, floor 1.2, corner 3, bed margin 5, tile gap 0.2.
 const T = 1.6;
 const G = 0.2;
-const make = (drawer: Design["drawer"], bed: Design["bed"]) => newDesign("t", drawer, bed);
+const make = (drawer: Design["drawer"], bed: Design["bed"]) => plainDesign("t", drawer, bed);
 const round = (v: number) => +v.toFixed(2);
 const box = (stl: ReturnType<typeof readStl>) => [0, 1, 2].map((k) => round(stl.bbox.max[k] - stl.bbox.min[k]));
 

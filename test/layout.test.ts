@@ -4,12 +4,12 @@ import {
   generate,
   initGeometry,
   moveDivider,
-  newDesign,
   removeDivider,
   splitCell,
   type Design,
 } from "../src/core/index.js";
 import { readStl } from "./stl-reader.js";
+import { plainDesign } from "./fixtures.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -18,7 +18,7 @@ beforeAll(async () => {
 // Drawer 200×150×50 with default clearance (1/1.5/2), wall 1.6, floor 1.2:
 // insert 198×147×48, inner region x 1.6..196.4 (194.8), y 1.6..145.4 (143.8),
 // dividers 1.6 thick standing on the floor: 46.8 tall above it.
-const base = (): Design => newDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
+const base = (): Design => plainDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
 const roundedRect = (w: number, d: number, r: number) => w * d - (4 - Math.PI) * r * r;
 const TRAY = roundedRect(198, 147, 3) * 48 - roundedRect(194.8, 143.8, 1.4) * 46.8;
 const round = (v: number) => +v.toFixed(3);

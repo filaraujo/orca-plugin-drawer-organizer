@@ -53,6 +53,9 @@ export function createPreview(host: HTMLElement) {
   const sun = new THREE.DirectionalLight(0xffffff, 1.4);
   sun.position.set(-1, -2, 3);
   scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.5);
+  fill.position.set(2, 1.5, 1);
+  scene.add(fill);
 
   const loader = new STLLoader();
   const content = new THREE.Group();
@@ -84,10 +87,13 @@ export function createPreview(host: HTMLElement) {
   function update(input: PreviewInput) {
     content.children.slice().forEach((c) => {
       content.remove(c);
-      if (c instanceof THREE.Mesh) {
-        c.geometry.dispose();
-        (c.material as THREE.Material).dispose();
-      }
+      // A tile mesh carries its edge lines as a child.
+      c.traverse((o) => {
+        if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) {
+          o.geometry.dispose();
+          (o.material as THREE.Material).dispose();
+        }
+      });
       if (c instanceof THREE.Sprite) {
         c.material.map?.dispose();
         c.material.dispose();
@@ -98,10 +104,22 @@ export function createPreview(host: HTMLElement) {
       const buf = tile.stl.buffer.slice(tile.stl.byteOffset, tile.stl.byteOffset + tile.stl.byteLength) as ArrayBuffer;
       const geometry = loader.parse(buf);
       geometry.computeVertexNormals();
+      geometry.computeBoundingBox();
+      const top = geometry.boundingBox!.max.z;
+      // Darker toward the floor, so lower dividers read against the rim.
+      const pos = geometry.getAttribute("position");
+      const shade = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) shade.fill(0.72 + 0.28 * (pos.getZ(i) / (top || 1)), i * 3, i * 3 + 3);
+      geometry.setAttribute("color", new THREE.BufferAttribute(shade, 3));
       const mesh = new THREE.Mesh(
         geometry,
-        new THREE.MeshStandardMaterial({ color: tile.color, roughness: 0.6, metalness: 0.05 }),
+        new THREE.MeshStandardMaterial({ color: tile.color, roughness: 0.6, metalness: 0.05, vertexColors: true }),
       );
+      const edges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(geometry, 30),
+        new THREE.LineBasicMaterial({ color: new THREE.Color(tile.color).multiplyScalar(0.45), transparent: true, opacity: 0.55 }),
+      );
+      mesh.add(edges);
       // Printed tiles may be turned 90°; put them back where they sit in the drawer.
       if (tile.rotated) {
         mesh.rotation.z = -Math.PI / 2;
@@ -111,8 +129,6 @@ export function createPreview(host: HTMLElement) {
       }
       content.add(mesh);
       if (input.labels && input.tiles.length > 1) {
-        geometry.computeBoundingBox();
-        const top = geometry.boundingBox!.max.z;
         const tag = label(tile.id, scale * 0.4);
         tag.position.set(tile.footprint.x + tile.footprint.w / 2, tile.footprint.y + tile.footprint.d / 2, top + scale * 0.06);
         content.add(tag);

@@ -3,18 +3,22 @@ import Module from "manifold-3d/manifold.js";
 import { dividerHeight, dividerNotch, innerRegion, insertSize, validateDesign, type Design } from "./design.js";
 import { computeLayout, type Compartment, type DividerBox, type EffectiveNotch } from "./layout.js";
 import { encodeStl } from "./stl.js";
-import { planTiles } from "./tiles.js";
+import { planTiles, type Cut } from "./tiles.js";
 
 export {
   DEFAULTS,
   DesignError,
+  JUNCTION_STYLES,
   addDividerAtSeam,
   defaultsOf,
+  dividerHeight,
   insertSize,
   layoutOf,
   newDesign,
   validateDesign,
   type Design,
+  type Junction,
+  type JunctionStyle,
   type UserDefaults,
 } from "./design.js";
 export { createHistory, type History } from "./history.js";
@@ -171,6 +175,7 @@ export function generate(input: Design): GenerateResult {
     // Dividers stand on the tray bottom (overlapping the floor) at full height.
     // Where a seam runs along a divider (a cross seam may leave part of it
     // uncut), it becomes two full walls, one per tile, around the gap.
+    const cutters = new Map<string, Deletable & Parameters<typeof shell.subtract>[0]>();
     const walls = dividers.flatMap((v) => {
       const h = dividerHeight(design, v.height);
       const cube = (x: number, y: number, w: number, d: number) =>
@@ -198,9 +203,33 @@ export function generate(input: Design): GenerateResult {
       // The notch is cut from this divider's own pieces only, so it never
       // touches the outer walls or a divider that butts against this one.
       const cutter = notchCutter(notch.width, notch.depth, h, (s0 + s1) / 2, c, wall + gap / 2 + 1, v.axis);
+      cutters.set(v.id, cutter);
       return out.map((p) => own(p.subtract(cutter)));
     });
-    const tray = walls.length ? own(Manifold.union([shell, ...walls])) : shell;
+    const finishes = junctionCorners(design, compartments, dividers, cuts).map(({ x, y, sx, sy, h, size: r, dividerIds }) => {
+      // Local corner: the compartment is a, b > 0. e reaches back into both faces so the
+      // finish overlaps the wall or divider it sits against, but not as far as a finish on
+      // the divider's other side; it starts inside the floor. Touching faces would leave slivers.
+      const e = wall / 4;
+      let profile: InstanceType<typeof CrossSection>;
+      if (design.junction.style === "chamfer") {
+        profile = own(new CrossSection([[[-e, -e], [r, -e], [r, 0], [0, r], [-e, r]]]));
+      } else {
+        const square = own(own(CrossSection.square([r + e, r + e])).translate([-e, -e]));
+        const arc = own(own(CrossSection.circle(r, CIRCLE_SEGMENTS)).translate([r, r]));
+        profile = own(square.subtract(arc));
+      }
+      if (sx < 0) profile = own(profile.mirror([1, 0]));
+      if (sy < 0) profile = own(profile.mirror([0, 1]));
+      let finish = own(own(own(profile.translate([x, y])).extrude(h - floor / 2)).translate([0, 0, floor / 2]));
+      // A finger notch in either face cuts the finish too.
+      for (const id of dividerIds) {
+        const cutter = cutters.get(id);
+        if (cutter) finish = own(finish.subtract(cutter));
+      }
+      return finish;
+    });
+    const tray = walls.length ? own(Manifold.union([shell, ...walls, ...finishes])) : shell;
 
     const tiles: Tile[] = planned.map((t) => {
       const clip = own(own(Manifold.cube([t.w, t.d, size.h + 2])).translate([t.x, t.y, -1]));
@@ -290,6 +319,66 @@ export function generate(input: Design): GenerateResult {
   }
 }
 
+/** An inside corner to finish: where, which way the compartment lies, how tall and how big. */
+interface JunctionCorner {
+  x: number;
+  y: number;
+  sx: 1 | -1;
+  sy: 1 | -1;
+  /** Height of the lower of the two faces, mm. */
+  h: number;
+  /** Leg length, kept under half the compartment, mm. */
+  size: number;
+  /** The dividers forming the corner (none for an outer wall). */
+  dividerIds: string[];
+}
+
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+
+/**
+ * Inside corners where a divider meets a wall or another divider. Corners
+ * between two outer walls are left to the tray's corner radius. Where a seam
+ * runs along a divider, its wall face stands (wall + gap) / 2 further into the
+ * compartment, and the corner moves with it.
+ */
+function junctionCorners(design: Design, compartments: Compartment[], dividers: DividerBox[], cuts: Cut[]): JunctionCorner[] {
+  if (design.junction.style === "none" || design.junction.size <= 0) return [];
+  const rim = insertSize(design).h;
+  const shift = (design.wall + design.tileGap) / 2;
+  // The face at x = at (axis "x") or y = at (axis "y"), through `p` on the other axis.
+  const face = (axis: "x" | "y", at: number, p: number) => {
+    const v = dividers.find((v) => {
+      const [lo, len, s0, sLen] = axis === "x" ? [v.x, v.w, v.y, v.d] : [v.y, v.d, v.x, v.w];
+      return v.axis === axis && (near(lo, at) || near(lo + len, at)) && s0 - 1e-6 <= p && p <= s0 + sLen + 1e-6;
+    });
+    if (!v) return { h: rim, id: null, shift: 0 };
+    const cut = cuts.some((k) => k.dividerId === v.id && k.span[0] - 1e-6 <= p && p <= k.span[1] + 1e-6);
+    return { h: dividerHeight(design, v.height), id: v.id, shift: cut ? shift : 0 };
+  };
+  const out: JunctionCorner[] = [];
+  for (const c of compartments) {
+    // Just under half, so finishes in neighbouring corners never touch.
+    const size = Math.min(design.junction.size, 0.45 * Math.min(c.w, c.d));
+    for (const [x, sx] of [[c.x, 1], [c.x + c.w, -1]] as const) {
+      for (const [y, sy] of [[c.y, 1], [c.y + c.d, -1]] as const) {
+        const a = face("x", x, y);
+        const b = face("y", y, x);
+        if (a.id === null && b.id === null) continue;
+        out.push({
+          x: x + sx * a.shift,
+          y: y + sy * b.shift,
+          sx,
+          sy,
+          h: Math.min(a.h, b.h),
+          size,
+          dividerIds: [a.id, b.id].filter((id): id is string => id !== null),
+        });
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * A compartment beside a seam loses (wall + gap) / 2 on that side. Only seams
  * whose span overlaps the compartment count, and each side shrinks once even
@@ -302,7 +391,6 @@ function shrinkBesideSeams(
   gap: number,
 ) {
   const loss = (wall + gap) / 2;
-  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   const sides = { left: false, right: false, front: false, back: false };
   for (const cut of cuts) {
     const [a0, a1] = cut.axis === "x" ? [c.y, c.y + c.d] : [c.x, c.x + c.w];

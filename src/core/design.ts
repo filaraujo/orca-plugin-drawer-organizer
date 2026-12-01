@@ -1,6 +1,15 @@
 // Design JSON schema v1: what the user edits and what gets saved.
 import { computeLayout, rootCell, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Rect } from "./layout.js";
 
+/** Finish on the vertical inside corners where a divider meets a wall or another divider. */
+export type JunctionStyle = "none" | "chamfer" | "round";
+export const JUNCTION_STYLES: readonly JunctionStyle[] = ["none", "chamfer", "round"];
+export interface Junction {
+  style: JunctionStyle;
+  /** Leg length along each face, mm. */
+  size: number;
+}
+
 export interface Design {
   schemaVersion: 1;
   name: string;
@@ -19,11 +28,14 @@ export interface Design {
   cornerRadius: number;
   /**
    * Height of dividers without their own override, from the tray bottom, mm.
-   * null: as tall as the outer walls. Never taller than the outer walls.
+   * null: `dividerDrop` below the outer wall top. Never taller than the outer walls.
    */
   defaultDividerHeight: number | null;
+  /** How far below the outer wall top dividers stop when defaultDividerHeight is null, mm. */
+  dividerDrop: number;
   /** Finger notch size for dividers with the notch on and no override of their own. */
   defaultNotch: NotchSize;
+  junction: Junction;
   /** Compartments: nested splits inside the tray. */
   layout: LayoutNode;
 }
@@ -36,7 +48,9 @@ export const DEFAULTS = {
   floor: 1.2,
   cornerRadius: 3,
   defaultDividerHeight: null,
+  dividerDrop: 5,
   defaultNotch: { width: 25, depthRatio: 0.5 },
+  junction: { style: "chamfer", size: 2 },
 } as const;
 
 /** The settings a user keeps as defaults for new designs. */
@@ -48,7 +62,9 @@ export interface UserDefaults {
   floor: number;
   cornerRadius: number;
   defaultDividerHeight: number | null;
+  dividerDrop: number;
   defaultNotch: NotchSize;
+  junction: Junction;
 }
 
 /** New designs start from `defaults` (the built-in DEFAULTS when omitted). */
@@ -70,7 +86,9 @@ export function newDesign(
     floor: defaults.floor,
     cornerRadius: defaults.cornerRadius,
     defaultDividerHeight: defaults.defaultDividerHeight,
+    dividerDrop: defaults.dividerDrop,
     defaultNotch: { ...defaults.defaultNotch },
+    junction: { ...defaults.junction },
     layout: rootCell(),
   };
 }
@@ -85,7 +103,9 @@ export function defaultsOf(d: Design): UserDefaults {
     floor: d.floor,
     cornerRadius: d.cornerRadius,
     defaultDividerHeight: d.defaultDividerHeight,
+    dividerDrop: d.dividerDrop,
     defaultNotch: { ...d.defaultNotch },
+    junction: { ...d.junction },
   };
 }
 
@@ -96,10 +116,10 @@ export class DesignError extends Error {
   }
 }
 
-/** A divider's height: its override, else the default, else full; capped at the outer walls. */
+/** A divider's height: its override, else the default, else the drop below the rim; capped at the outer walls. */
 export function dividerHeight(d: Design, override: number | undefined): number {
   const outer = insertSize(d).h;
-  return Math.min(override ?? d.defaultDividerHeight ?? outer, outer);
+  return Math.min(override ?? d.defaultDividerHeight ?? outer - d.dividerDrop, outer);
 }
 
 /** A notch depth ratio: more than 0, less than 1 (a notch can't cut a divider through). */
@@ -203,11 +223,16 @@ export function validateDesign(input: unknown): Design {
     num("floor", d.floor, "positive"),
     num("cornerRadius", d.cornerRadius, "nonNegative"),
     d.defaultDividerHeight == null || num("defaultDividerHeight", d.defaultDividerHeight, "positive"),
+    num("dividerDrop", d.dividerDrop, "nonNegative"),
   ].every(Boolean);
   const notchOk = [
     num("defaultNotch.width", d.defaultNotch?.width, "positive"),
     ratio("defaultNotch.depthRatio", d.defaultNotch?.depthRatio),
   ].every(Boolean);
+  if (!JUNCTION_STYLES.includes(d.junction?.style)) {
+    problems.push(`junction.style must be one of ${JUNCTION_STYLES.join(", ")}`);
+  }
+  num("junction.size", d.junction?.size, "nonNegative");
 
   if (sizesOk && notchOk) {
     if (2 * d.bedMargin >= Math.min(d.bed.w, d.bed.d)) {
@@ -224,6 +249,9 @@ export function validateDesign(input: unknown): Design {
       }
       if (d.defaultDividerHeight != null && d.defaultDividerHeight <= d.floor) {
         problems.push(`defaultDividerHeight ${d.defaultDividerHeight} mm is not above the floor (${d.floor} mm)`);
+      }
+      if (d.defaultDividerHeight == null && size.h - d.dividerDrop <= d.floor) {
+        problems.push(`dividerDrop ${d.dividerDrop} mm leaves dividers no higher than the floor (${d.floor} mm)`);
       }
       if (!problems.length) {
         const layout = computeLayout(d.layout, innerRegion(d as Design), d.wall);

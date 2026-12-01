@@ -1,7 +1,7 @@
 // Home: the first screen. New design, examples, saved designs, and Settings
 // (the defaults for new designs). It draws and reports; main.ts talks to the host.
 import { DEFAULTS, loadDefaults, loadDesign, newDesign, type Design, type UserDefaults } from "../core/index.js";
-import { h, icon, menuItem, numField, popMenu, seg, dots } from "./dom.js";
+import { h, icon, junctionField, menuItem, numField, popMenu, seg, dots } from "./dom.js";
 import { mm, relativeTime } from "./format.js";
 import { estimateTiles, newDesignProblems, type NewDesignField } from "./newdesign.js";
 import { TEMPLATES } from "./templates.js";
@@ -365,17 +365,29 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
               "Height",
               seg(
                 [
-                  { value: "full", label: "Full" },
+                  { value: "rim", label: "Auto" },
                   { value: "custom", label: "Custom" },
                 ],
-                custom ? "custom" : "full",
-                (v) => save((x) => (x.defaultDividerHeight = v === "full" ? null : Math.max(10, Math.round(x.defaultDividerHeight ?? 40))), true),
+                custom ? "custom" : "rim",
+                (v) => save((x) => (x.defaultDividerHeight = v === "rim" ? null : Math.max(10, Math.round(x.defaultDividerHeight ?? 40))), true),
               ),
             ),
             f("Notch width", "mm", d.defaultNotch.width, (x, v) => (x.defaultNotch.width = v)),
             f("Notch depth", "%", +(d.defaultNotch.depthRatio * 100).toFixed(2), (x, v) => (x.defaultNotch.depthRatio = v / 100)),
           ),
-          custom && h("div", { class: "g3" }, f("Divider height", "mm", d.defaultDividerHeight!, (x, v) => (x.defaultDividerHeight = v))),
+          h(
+            "div",
+            { class: "g3" },
+            custom
+              ? f("Divider height", "mm", d.defaultDividerHeight!, (x, v) => (x.defaultDividerHeight = v))
+              : f("Below rim", "mm", d.dividerDrop, (x, v) => (x.dividerDrop = v)),
+          ),
+          h(
+            "div",
+            { class: "g3" },
+            junctionField(d.junction.style, (v) => save((x) => (x.junction.style = v), true)),
+            d.junction.style !== "none" && f("Junction size", "mm", d.junction.size, (x, v) => (x.junction.size = v)),
+          ),
         ),
         h("div", { class: "sec" }, h("span", { class: "st" }, "Printer bed"), h("div", { class: "g3" }, f("Margin, each side", "mm", d.bedMargin, (x, v) => (x.bedMargin = v)))),
       ),

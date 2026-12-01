@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { DesignError, generate, initGeometry, newDesign, setDividerHeight, setNotch, splitCell, type Design } from "../src/core/index.js";
+import { DesignError, generate, initGeometry, setDividerHeight, setNotch, splitCell, type Design } from "../src/core/index.js";
+import { plainDesign } from "./fixtures.js";
 import { readStl } from "./stl-reader.js";
 
 beforeAll(async () => {
@@ -13,7 +14,7 @@ const T = 1.6;
 const uArea = (w: number, h: number) => w * (h - w / 2) + (Math.PI * (w / 2) ** 2) / 2;
 
 function twoDividers(): Design {
-  const d = newDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
+  const d = plainDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
   d.layout = splitCell(d.layout, "c2", "y", [{ mm: 70 }]);
   return d;
@@ -69,7 +70,7 @@ describe("finger notches", () => {
 
   it("cuts both walls of a doubled seam divider, and tiles stay manifold", () => {
     // 400 wide: d1 at x = 192.4 carries the seam, as two 1.6 mm walls 38 mm tall.
-    const d = newDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
+    const d = plainDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
     expect(generate(d).seams.map((s) => s.dividerId)).toEqual(["d1"]);
     const before = volume(d);
@@ -82,7 +83,7 @@ describe("finger notches", () => {
 
   it("leaves the outer walls and butting dividers alone", () => {
     // Notch on d1 at the middle of its 143.8 mm run; d2 butts d1 at its middle too.
-    const d = newDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
+    const d = plainDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
     d.layout = splitCell(d.layout, "c2", "y", [{ ratio: 0.5 }]);
     const before = volume(d);
