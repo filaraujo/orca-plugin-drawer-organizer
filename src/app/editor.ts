@@ -161,10 +161,13 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   // ---- generating ------------------------------------------------------------ //
 
-  /** Try a design; keep it only if it generates (unless `force`, which shows its problems). */
-  function apply(candidate: Design, force = true): boolean {
+  /**
+   * Try a design; keep it only if it generates (unless `force`, which shows its problems).
+   * `rough` leaves out the slow finishes (scoop, top edges) for frames mid-drag.
+   */
+  function apply(candidate: Design, force = true, rough = false): boolean {
     try {
-      const r = generate(candidate);
+      const r = generate(rough ? { ...candidate, scoop: 0, topEdge: { ...candidate.topEdge, style: "none" } } : candidate);
       design = candidate;
       result = r;
       good = { design: candidate, result: r };
@@ -200,6 +203,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   // Dragging: positions snap to 0.5 mm (mm dividers) or 0.5 % (ratio dividers).
   let dragStart: { layout: LayoutNode; divider: GeneratedDivider } | null = null;
   let frame = 0;
+  /** The preview shows a rough (unfinished) frame of the drag. */
+  let rough = false;
   function dragTo(deltaMm: number, done: boolean) {
     if (!dragStart || !design) return;
     const { layout: from, divider: v } = dragStart;
@@ -213,15 +218,26 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const base = design;
     if (done) {
       dragStart = null;
-      if (base.layout !== next) apply({ ...base, layout: next }, false);
+      const wasRough = rough;
+      rough = false;
+      // Release: the full pass, finishes included; else the last good frame, finished.
+      if ((base.layout !== next || wasRough) && !apply({ ...base, layout: next }, false) && wasRough) apply(base, false);
       commit();
     } else if (base.layout !== next) {
-      frame = requestAnimationFrame(() => apply({ ...base, layout: next }, false));
+      frame = requestAnimationFrame(() => {
+        const slow = base.scoop > 0 || base.topEdge.style !== "none";
+        if (apply({ ...base, layout: next }, false, slow) && slow) rough = true;
+      });
     }
   }
   function stopDrag() {
     cancelAnimationFrame(frame);
     dragStart = null;
+    // A rough frame left on screen gets its finishes back.
+    if (rough && design) {
+      rough = false;
+      apply(design);
+    }
   }
 
   // Design-tab fields: edits collect in a draft, applied after a pause in typing.
