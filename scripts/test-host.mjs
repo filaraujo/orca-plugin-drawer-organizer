@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
-const orcaPython = "C:\Program Files\OrcaSlicer\python\python.exe";
+const orcaPython = "C:/Program Files/OrcaSlicer/python/python.exe";
 const python = existsSync(orcaPython) ? orcaPython : "python";
 const r = spawnSync(python, ["-I", "test/host/smoke.py", "dist/drawer_insert/drawer_insert.py"], { stdio: "inherit" });
 process.exit(r.status ?? 1);
