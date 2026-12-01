@@ -1,0 +1,88 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import {
+  DEFAULTS,
+  defaultsOf,
+  equalParts,
+  generate,
+  initGeometry,
+  loadDefaults,
+  loadDesign,
+  migrateDesign,
+  newDesign,
+  serializeDesign,
+  setDividerHeight,
+  setSeam,
+  splitCell,
+} from "../src/core/index.js";
+
+beforeAll(async () => {
+  await initGeometry();
+});
+
+function sample() {
+  const d = newDesign("kitchen", { w: 600, d: 450, h: 60 }, { w: 256, d: 256 });
+  d.defaultDividerHeight = 40;
+  d.layout = splitCell(d.layout, "c1", "x", equalParts(3));
+  d.layout = splitCell(d.layout, "c2", "y", [{ mm: 120.5 }]);
+  d.layout = setSeam(d.layout, "d1", "on");
+  d.layout = setDividerHeight(d.layout, "d3", 25);
+  return d;
+}
+
+describe("persistence", () => {
+  it("serialise → load → generate() gives byte-identical output", () => {
+    const d = sample();
+    const text = serializeDesign(d);
+    const loaded = loadDesign(text);
+    expect(loaded).toEqual(d);
+    expect(serializeDesign(loaded)).toBe(text);
+
+    const a = generate(d);
+    const b = generate(loaded);
+    expect(b.tiles.map((t) => t.id)).toEqual(a.tiles.map((t) => t.id));
+    b.tiles.forEach((t, i) => expect(Buffer.from(t.stl).equals(Buffer.from(a.tiles[i].stl))).toBe(true));
+    expect(b.seams).toEqual(a.seams);
+    expect(b.warnings).toEqual(a.warnings);
+  });
+
+  it("loads a v1 file written before defaultDividerHeight existed", () => {
+    const old = JSON.parse(serializeDesign(newDesign("old", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 })));
+    delete old.defaultDividerHeight;
+    const d = loadDesign(JSON.stringify(old));
+    expect(d.defaultDividerHeight).toBeNull();
+    expect(generate(d).tiles).toHaveLength(1);
+  });
+
+  it("runs migrations one version at a time up to the current schema", () => {
+    const steps: number[] = [];
+    const migrations = {
+      0: (d: any) => (steps.push(0), { ...d, wall: d.wallThickness }),
+      1: (d: any) => (steps.push(1), { ...d, migratedToTwo: true }),
+    };
+    const out = migrateDesign({ name: "ancient", wallThickness: 2 }, migrations, 2);
+    expect(steps).toEqual([0, 1]);
+    expect(out).toMatchObject({ schemaVersion: 2, wall: 2, migratedToTwo: true });
+  });
+
+  it("rejects files from a newer plugin, unknown versions, and non-objects", () => {
+    expect(() => loadDesign({ ...sample(), schemaVersion: 99 })).toThrow(/newer version/);
+    expect(() => loadDesign({ schemaVersion: "one" })).toThrow(/schemaVersion/);
+    expect(() => loadDesign("[1,2]")).toThrow(/JSON object/);
+    expect(() => loadDesign("{not json")).toThrow(SyntaxError);
+    // A v0 file with no migration registered fails clearly.
+    expect(() => loadDesign({ name: "x" })).toThrow(/No migration from schemaVersion 0/);
+  });
+
+  it("starts new designs from the user's defaults", () => {
+    const mine = { ...defaultsOf(sample()), wall: 2, clearance: { x: 0.5, y: 0.5, z: 1 } };
+    const d = newDesign("n", { w: 300, d: 200, h: 50 }, { w: 256, d: 256 }, mine);
+    expect(defaultsOf(d)).toEqual(mine);
+    expect(d.layout).toEqual({ kind: "cell", id: "c1" });
+  });
+
+  it("loads stored defaults, falling back field by field", () => {
+    expect(loadDefaults(undefined)).toEqual(DEFAULTS);
+    const loaded = loadDefaults({ wall: 2, floor: -1, clearance: { x: 3 }, defaultDividerHeight: 30, extra: 1 });
+    expect(loaded).toEqual({ ...DEFAULTS, wall: 2, clearance: { ...DEFAULTS.clearance, x: 3 }, defaultDividerHeight: 30 });
+  });
+});

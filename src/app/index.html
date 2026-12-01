@@ -56,6 +56,18 @@
   #tile-list .bad { color:var(--err); }
   #tile-list .fit { font-size:11px; } #tile-list .fit.ok { color:var(--ok); }
   #tile-list button { padding:1px 6px; font-size:11px; }
+  .tabs { display:flex; gap:2px; }
+  .tabs button { padding:4px 10px; border:1px solid var(--line); background:transparent; color:var(--muted); border-radius:4px; }
+  .tabs button.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #design-list { list-style:none; margin:0; padding:0; max-height:180px; overflow:auto; }
+  #design-list li { display:flex; align-items:center; gap:4px; padding:2px 0; }
+  #design-list li.current .name { font-weight:600; color:var(--accent); }
+  #design-list li.empty { color:var(--muted); font-size:12px; }
+  #design-list .name { flex:1; min-width:0; text-align:left; background:none; border:0; padding:2px 0; color:inherit; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #design-list .when { color:var(--muted); font-size:11px; }
+  #design-list button:not(.name) { padding:1px 5px; font-size:11px; }
+  #design-list .armed { color:#fff; background:var(--err); border:0; }
+  #design-list .rename { flex:1; }
   .plan .label { fill:var(--muted); text-anchor:middle; dominant-baseline:middle; pointer-events:none; font-family:system-ui, sans-serif; }
   select { padding:4px; }
   .tools { display:flex; gap:6px; margin-top:6px; } .tools > * { min-width:0; }
@@ -81,7 +93,46 @@
 </head>
 <body>
 <aside>
-  <div class="head"><h1>Drawer Insert</h1><button id="new" title="Reset settings to defaults, keeping drawer and bed size">New design</button></div>
+  <div class="head"><h1>Drawer Insert</h1>
+    <div class="tabs"><button class="active" data-panel="design-panel">Design</button><button data-panel="settings-panel" title="Starting values for new designs">Defaults</button></div>
+  </div>
+  <section id="settings-panel" class="tab-panel" hidden>
+    <p class="subtle"><b>Defaults for new designs.</b> Each design keeps its own values (edit them in the Design tab); changing these never alters existing designs. Changes save straight away.</p>
+    <form id="defaults-form" onsubmit="return false">
+      <fieldset><legend>Clearance (mm)</legend>
+        <div class="row">
+          <div><label for="def-clear-x">X / side</label><input id="def-clear-x" type="number" step="0.1"></div>
+          <div><label for="def-clear-y">Y / side</label><input id="def-clear-y" type="number" step="0.1"></div>
+          <div><label for="def-clear-z">Top</label><input id="def-clear-z" type="number" step="0.1"></div>
+          <div><label for="def-tile-gap">Tile gap</label><input id="def-tile-gap" type="number" step="0.05"></div>
+        </div>
+      </fieldset>
+      <fieldset><legend>Shape (mm)</legend>
+        <div class="row">
+          <div><label for="def-wall">Wall</label><input id="def-wall" type="number" step="0.1"></div>
+          <div><label for="def-floor">Floor</label><input id="def-floor" type="number" step="0.1"></div>
+          <div><label for="def-corner-radius">Corner r</label><input id="def-corner-radius" type="number" step="0.5"></div>
+        </div>
+        <label for="def-divider-height">Divider height (empty = as tall as the walls)</label>
+        <input id="def-divider-height" type="number" step="1" min="0" placeholder="full">
+      </fieldset>
+      <fieldset><legend>Printer bed</legend>
+        <label for="def-bed-margin">Margin / side (mm)</label><input id="def-bed-margin" type="number" step="0.5">
+      </fieldset>
+    </form>
+    <div class="tools">
+      <button id="defaults-from-design" title="Use the open design's clearance, shape and margin as defaults">From open design</button>
+      <button id="defaults-reset">Reset to built-in</button>
+    </div>
+  </section>
+  <section id="design-panel" class="tab-panel">
+  <fieldset><legend>Designs</legend>
+    <ul id="design-list"></ul>
+    <div class="tools">
+      <button id="new" title="New design from your defaults, keeping drawer and bed size">New design</button>
+      <button id="open-file" title="Open a design JSON from any folder (e.g. an export folder)">Open file…</button>
+    </div>
+  </fieldset>
   <form id="form" onsubmit="return false">
     <label for="name">Name</label>
     <input id="name">
@@ -124,6 +175,7 @@
   </fieldset>
   <button id="export" class="primary">Export STL…</button>
   <div id="last-folder" class="hint"></div>
+  </section>
   <ul id="log"></ul>
 </aside>
 <main>

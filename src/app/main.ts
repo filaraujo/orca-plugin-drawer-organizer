@@ -1,13 +1,18 @@
 import wasmBytes from "manifold-3d/manifold.wasm";
 import {
+  DEFAULTS,
   DesignError,
+  defaultsOf,
   dividerInfo,
   equalParts,
   generate,
   initGeometry,
+  loadDefaults,
+  loadDesign,
   moveDivider,
   newDesign,
   removeDivider,
+  serializeDesign,
   setDividerHeight,
   setSeam,
   splitCell,
@@ -15,8 +20,10 @@ import {
   type DividerBox,
   type LayoutNode,
   type Position,
+  type UserDefaults,
 } from "../core/index.js";
 import { call, hasHost, toBase64 } from "./bridge.js";
+import { createLibrary, type SavedDesign } from "./library.js";
 import { createPlan, type Selection } from "./plan.js";
 import { createPreview } from "./preview.js";
 import { assemblyMap, tileColor } from "./tiles.js";
@@ -75,6 +82,38 @@ function writeForm(d: Design) {
     input(id).value = String((obj as Record<string, number>)[key]);
   }
   input("divider-height").value = d.defaultDividerHeight == null ? "" : String(d.defaultDividerHeight);
+}
+
+/** Settings tab field id → path in the user defaults. */
+const DEFAULT_FIELDS: Record<string, (d: UserDefaults) => [object, string]> = {
+  "def-bed-margin": (d) => [d, "bedMargin"],
+  "def-clear-x": (d) => [d.clearance, "x"],
+  "def-clear-y": (d) => [d.clearance, "y"],
+  "def-clear-z": (d) => [d.clearance, "z"],
+  "def-tile-gap": (d) => [d, "tileGap"],
+  "def-wall": (d) => [d, "wall"],
+  "def-floor": (d) => [d, "floor"],
+  "def-corner-radius": (d) => [d, "cornerRadius"],
+};
+
+function readDefaultsForm(): UserDefaults {
+  const d = structuredClone(DEFAULTS) as UserDefaults;
+  for (const [id, at] of Object.entries(DEFAULT_FIELDS)) {
+    const [obj, key] = at(d);
+    (obj as Record<string, number>)[key] = Number(input(id).value);
+  }
+  const h = input("def-divider-height").value.trim();
+  d.defaultDividerHeight = h === "" ? null : Number(h);
+  // Anything empty or invalid falls back to the built-in default.
+  return loadDefaults(d);
+}
+
+function writeDefaultsForm(d: UserDefaults) {
+  for (const [id, at] of Object.entries(DEFAULT_FIELDS)) {
+    const [obj, key] = at(d);
+    input(id).value = String((obj as Record<string, number>)[key]);
+  }
+  input("def-divider-height").value = d.defaultDividerHeight == null ? "" : String(d.defaultDividerHeight);
 }
 
 function showWarnings(warnings: string[]) {
@@ -193,12 +232,15 @@ async function main() {
       const ids = new Set([...result.layout.compartments, ...result.layout.dividers].map((x) => x.id));
       if (selection && !ids.has(selection.id)) selection = null;
       redrawPlan();
+      scheduleSave();
       return true;
     } catch (e) {
       if (!force) return false;
       layout = candidateLayout;
       result = undefined;
       showProblems(e instanceof DesignError ? e.problems : [(e as Error).message]);
+      // Invalid designs save too: the work is kept and the problems show on reopen.
+      scheduleSave();
       return false;
     }
   }
@@ -237,28 +279,212 @@ async function main() {
     timer = window.setTimeout(rebuild, 120);
   });
 
-  $("new").addEventListener("click", () => {
-    const current = readForm(layout);
-    const fresh = newDesign("drawer", current.drawer, current.bed);
-    writeForm(fresh);
-    selection = null;
-    edit(fresh.layout);
+  // ---- saved designs ------------------------------------------------------ //
+  // The open design saves itself (debounced) to the plugin's data folder.
+  // `currentId` is null until its first save creates the file.
+
+  const host = hasHost();
+  let defaults: UserDefaults = structuredClone(DEFAULTS) as UserDefaults;
+  let currentId: string | null = null;
+  let lastSaved = "";
+  let saveTimer: number | undefined;
+  let saving: Promise<void> = Promise.resolve();
+  let designs: SavedDesign[] = [];
+
+  const library = createLibrary($("design-list"), {
+    open: (id) => void openSaved(id),
+    rename: (id, name) => void renameSaved(id, name),
+    duplicate: (id) => void duplicateSaved(id),
+    remove: (id) => void deleteSaved(id),
   });
 
-  writeForm(newDesign("drawer", { w: 400, d: 300, h: 60 }, { w: 256, d: 256 }));
-  rebuild();
+  function scheduleSave() {
+    if (!host) return;
+    clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(() => void saveNow(), 600);
+  }
 
-  if (hasHost()) {
+  /** Write the open design if it changed. Saves run one at a time. */
+  function saveNow(): Promise<void> {
+    clearTimeout(saveTimer);
+    saving = saving.then(async () => {
+      const text = serializeDesign(readForm(layout));
+      if (text === lastSaved && currentId) return;
+      try {
+        const res = await call<{ id: string }>("writeDesign", { designId: currentId, text });
+        currentId = res.id;
+        lastSaved = text;
+        await refreshList();
+      } catch (e) {
+        log(`Autosave failed: ${(e as Error).message}`, "err");
+      }
+    });
+    return saving;
+  }
+
+  async function refreshList() {
+    if (!host) return;
+    try {
+      designs = await call<SavedDesign[]>("listDesigns");
+    } catch (e) {
+      log(`Could not list designs: ${(e as Error).message}`, "err");
+    }
+    library.render(designs, currentId);
+  }
+
+  /** Show a design in the editor. `id` null: not saved yet (the next save creates it). */
+  function show(d: Design, id: string | null) {
+    clearTimeout(saveTimer);
+    currentId = id;
+    writeForm(d);
+    selection = null;
+    edit(d.layout);
+    // Opening is not a change: only save once the user edits.
+    clearTimeout(saveTimer);
+    lastSaved = id ? serializeDesign(readForm(layout)) : "";
+    if (!id) scheduleSave();
+    library.render(designs, currentId);
+  }
+
+  async function readSaved(id: string): Promise<Design> {
+    const { text } = await call<{ text: string }>("readDesign", { designId: id });
+    return loadDesign(text);
+  }
+
+  async function openSaved(id: string) {
+    await saveNow(); // never lose the last edits of the design being left
+    try {
+      show(await readSaved(id), id);
+    } catch (e) {
+      log(`Could not open design: ${(e as Error).message}`, "err");
+    }
+  }
+
+  async function renameSaved(id: string, name: string) {
+    if (id === currentId) {
+      input("name").value = name;
+      rebuild();
+      await saveNow();
+      return;
+    }
+    try {
+      const d = await readSaved(id);
+      d.name = name;
+      await call("writeDesign", { designId: id, text: serializeDesign(d) });
+      await refreshList();
+    } catch (e) {
+      log(`Rename failed: ${(e as Error).message}`, "err");
+    }
+  }
+
+  async function duplicateSaved(id: string) {
+    await saveNow();
+    try {
+      const d = await readSaved(id);
+      d.name = `${d.name} copy`;
+      await call("writeDesign", { designId: null, text: serializeDesign(d) });
+      await refreshList();
+    } catch (e) {
+      log(`Duplicate failed: ${(e as Error).message}`, "err");
+    }
+  }
+
+  async function deleteSaved(id: string) {
+    try {
+      if (id === currentId) {
+        clearTimeout(saveTimer);
+        await saving;
+      }
+      await call("deleteDesign", { designId: id });
+      if (id === currentId) {
+        // Keep the editor as it is; it becomes an unsaved design until the next edit.
+        currentId = null;
+        lastSaved = "";
+      }
+      await refreshList();
+    } catch (e) {
+      log(`Delete failed: ${(e as Error).message}`, "err");
+    }
+  }
+
+  function startNew() {
+    const current = readForm(layout);
+    const drawer = Number.isFinite(current.drawer.w) ? current.drawer : { w: 400, d: 300, h: 60 };
+    const bed = Number.isFinite(current.bed.w) ? current.bed : { w: 256, d: 256 };
+    show(newDesign("drawer", drawer, bed, defaults), null);
+  }
+
+  $("new").addEventListener("click", async () => {
+    await saveNow();
+    startNew();
+  });
+
+  $("open-file").addEventListener("click", async () => {
+    if (!host) return log("Opening files needs OrcaSlicer", "err");
+    await saveNow();
+    try {
+      const res = await call<{ cancelled: true } | { cancelled: false; path: string; text: string }>("openDesignFile");
+      if (res.cancelled) return;
+      // A file from elsewhere becomes a new saved design.
+      show(loadDesign(res.text), null);
+      log(`Opened ${res.path}`, "ok");
+    } catch (e) {
+      log(`Could not open file: ${(e as Error).message}`, "err");
+    }
+  });
+
+  // ---- settings tab: the user's defaults for new designs ------------------ //
+
+  for (const tab of document.querySelectorAll<HTMLButtonElement>(".tabs button")) {
+    tab.addEventListener("click", () => {
+      for (const t of document.querySelectorAll<HTMLButtonElement>(".tabs button")) t.classList.toggle("active", t === tab);
+      for (const p of document.querySelectorAll<HTMLElement>(".tab-panel")) p.hidden = p.id !== tab.dataset.panel;
+    });
+  }
+
+  async function saveDefaults(next: UserDefaults) {
+    defaults = next;
+    writeDefaultsForm(defaults);
+    if (!host) return log("Defaults kept for this session only (no OrcaSlicer host)");
+    try {
+      await call("setDefaults", { defaults });
+      log("Defaults saved", "ok");
+    } catch (e) {
+      log(`Could not save defaults: ${(e as Error).message}`, "err");
+    }
+  }
+  $("defaults-form").addEventListener("change", () => void saveDefaults(readDefaultsForm()));
+  $("defaults-from-design").addEventListener("click", () => void saveDefaults(defaultsOf(readForm(layout))));
+  $("defaults-reset").addEventListener("click", () => void saveDefaults(structuredClone(DEFAULTS) as UserDefaults));
+
+  // ---- start-up ------------------------------------------------------------ //
+
+  if (host) {
     try {
       const info = await call<{ lastFolder: string; storage: string }>("hello");
       showLastFolder(info.lastFolder);
       log(`Host connected. Plugin data: ${info.storage}`, "ok");
+      defaults = loadDefaults(await call("getDefaults"));
+      designs = await call<SavedDesign[]>("listDesigns");
     } catch (e) {
-      log(`Host hello failed: ${(e as Error).message}`, "err");
+      log(`Host start-up failed: ${(e as Error).message}`, "err");
     }
   } else {
-    log("No OrcaSlicer host found (opened outside Orca)", "err");
+    log("No OrcaSlicer host found (opened outside Orca): designs are not saved", "err");
   }
+  writeDefaultsForm(defaults);
+  // Reopen the most recent design, else start a new one from the defaults.
+  let opened = false;
+  if (designs.length) {
+    try {
+      show(await readSaved(designs[0].id), designs[0].id);
+      opened = true;
+    } catch (e) {
+      log(`Could not reopen ${designs[0].name}: ${(e as Error).message}`, "err");
+    }
+  }
+  if (!opened) show(newDesign("drawer", { w: 400, d: 300, h: 60 }, { w: 256, d: 256 }, defaults), null);
+  library.render(designs, currentId);
 
   async function exportFiles(defaultName: string, files: { suffix: string; base64: string }[]) {
     try {
@@ -272,7 +498,8 @@ async function main() {
   }
 
   // All tiles: one tray saves under the chosen name; tiles get "_r1c2" after it,
-  // with an assembly map beside them.
+  // with an assembly map beside them. A copy of the design JSON always goes along,
+  // so the export folder can be reopened on its own.
   $("export").addEventListener("click", () => {
     if (!result || !design) return;
     const single = result.tiles.length === 1;
@@ -281,6 +508,7 @@ async function main() {
       const map = assemblyMap(design.name, insertOf(result), result.tiles);
       files.push({ suffix: "_map.svg", base64: toBase64(new TextEncoder().encode(map)) });
     }
+    files.push({ suffix: ".json", base64: toBase64(new TextEncoder().encode(serializeDesign(design))) });
     exportFiles(design.name, files);
   });
 

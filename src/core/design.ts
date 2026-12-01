@@ -36,20 +36,50 @@ export const DEFAULTS = {
   defaultDividerHeight: null,
 } as const;
 
-export function newDesign(name: string, drawer: Design["drawer"], bed: Design["bed"]): Design {
+/** The settings a user keeps as defaults for new designs. */
+export interface UserDefaults {
+  bedMargin: number;
+  clearance: { x: number; y: number; z: number };
+  tileGap: number;
+  wall: number;
+  floor: number;
+  cornerRadius: number;
+  defaultDividerHeight: number | null;
+}
+
+/** New designs start from `defaults` (the built-in DEFAULTS when omitted). */
+export function newDesign(
+  name: string,
+  drawer: Design["drawer"],
+  bed: Design["bed"],
+  defaults: UserDefaults = DEFAULTS,
+): Design {
   return {
     schemaVersion: 1,
     name,
     drawer: { ...drawer },
     bed: { ...bed },
-    bedMargin: DEFAULTS.bedMargin,
-    clearance: { ...DEFAULTS.clearance },
-    tileGap: DEFAULTS.tileGap,
-    wall: DEFAULTS.wall,
-    floor: DEFAULTS.floor,
-    cornerRadius: DEFAULTS.cornerRadius,
-    defaultDividerHeight: DEFAULTS.defaultDividerHeight,
+    bedMargin: defaults.bedMargin,
+    clearance: { ...defaults.clearance },
+    tileGap: defaults.tileGap,
+    wall: defaults.wall,
+    floor: defaults.floor,
+    cornerRadius: defaults.cornerRadius,
+    defaultDividerHeight: defaults.defaultDividerHeight,
     layout: rootCell(),
+  };
+}
+
+/** The defaults part of a design (to keep a design's settings as the user's defaults). */
+export function defaultsOf(d: Design): UserDefaults {
+  return {
+    bedMargin: d.bedMargin,
+    clearance: { ...d.clearance },
+    tileGap: d.tileGap,
+    wall: d.wall,
+    floor: d.floor,
+    cornerRadius: d.cornerRadius,
+    defaultDividerHeight: d.defaultDividerHeight,
   };
 }
 

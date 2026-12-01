@@ -5,7 +5,16 @@ import { computeLayout, type Compartment, type DividerBox } from "./layout.js";
 import { encodeStl } from "./stl.js";
 import { planTiles } from "./tiles.js";
 
-export { DEFAULTS, DesignError, newDesign, validateDesign, type Design } from "./design.js";
+export {
+  DEFAULTS,
+  DesignError,
+  defaultsOf,
+  newDesign,
+  validateDesign,
+  type Design,
+  type UserDefaults,
+} from "./design.js";
+export { CURRENT_SCHEMA, loadDefaults, loadDesign, migrateDesign, serializeDesign, type Migration } from "./persist.js";
 export {
   dividerInfo,
   equalParts,
