@@ -45,5 +45,13 @@ try: m.save_files(target, one); raise SystemExit("created a missing folder")
 except ValueError: pass
 assert not os.path.exists(target)
 assert m.DEFAULT_FOLDER.lower().endswith("desktop"), m.DEFAULT_FOLDER
+assert m.safe_file_name('a/b:c*?"<>|') == "a_b_c______"
+assert m.safe_file_name(" .. ") == "drawer"
+assert m.safe_file_name("top drawer") == "top drawer"
+# Settings that cannot be written must not fail an export whose files were saved.
+os.makedirs(target)
+m.save_settings = lambda _s: (_ for _ in ()).throw(OSError("read-only"))
+page.on_message({"type": "export", "id": 6, "defaultName": "kitchen", "files": one})
+assert sent[-1]["ok"] and sent[-1]["result"]["written"], sent[-1]
 assert "Export STL" in m.page_html()
 print("host smoke ok")

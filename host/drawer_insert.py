@@ -80,6 +80,15 @@ class _OPENFILENAMEW(ctypes.Structure):
     ]
 
 
+_INVALID_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def safe_file_name(name):
+    """Design name -> a default file name Windows accepts."""
+    cleaned = _INVALID_CHARS.sub("_", name).strip(" .")
+    return cleaned or "drawer"
+
+
 def ask_save_path(folder, name, title="Export STL"):
     """Show a Save As dialog for an .stl; return the chosen path or None."""
     if os.name != "nt":
@@ -87,7 +96,7 @@ def ask_save_path(folder, name, title="Export STL"):
     comdlg32 = ctypes.windll.comdlg32
     user32 = ctypes.windll.user32
     user32.GetActiveWindow.restype = ctypes.c_void_p
-    file_buf = ctypes.create_unicode_buffer(name, 1024)
+    file_buf = ctypes.create_unicode_buffer(safe_file_name(name), 1024)
     filter_buf = ctypes.create_unicode_buffer("STL files (*.stl)\0*.stl\0\0", 64)
     ofn = _OPENFILENAMEW()
     ofn.lStructSize = ctypes.sizeof(ofn)
@@ -102,6 +111,9 @@ def ask_save_path(folder, name, title="Export STL"):
     # OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_EXPLORER
     ofn.Flags = 0x2 | 0x8 | 0x800 | 0x80000
     if not comdlg32.GetSaveFileNameW(ctypes.byref(ofn)):
+        code = comdlg32.CommDlgExtendedError()
+        if code:  # 0 means the user cancelled
+            raise OSError(f"Save dialog failed (CommDlgExtendedError {code:#x})")
         return None
     return file_buf.value or None
 
@@ -195,9 +207,12 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
             return {"cancelled": True}
         folder, files = files_for(path, parts)
         written = save_files(folder, files)
-        settings = load_settings()
-        settings["lastFolder"] = folder
-        save_settings(settings)
+        try:  # remembering the folder must never fail a finished export
+            settings = load_settings()
+            settings["lastFolder"] = folder
+            save_settings(settings)
+        except OSError:
+            pass
         return {"cancelled": False, "folder": folder, "written": written}
 
     def on_message(self, msg):
