@@ -1,0 +1,202 @@
+// Compartment layout: a tree of nested splits inside the tray's inner region.
+//
+// A split divides its compartment along one axis into children separated by
+// dividers. Divider positions are measured in *free space*: the compartment's
+// length minus the dividers' own thickness. So {mm: 100} on the first divider
+// means "the compartment before it is 100 mm wide inside", and ratios i/N give
+// exactly equal compartments that stay equal when the drawer is resized.
+
+export type Axis = "x" | "y";
+/** "x": dividers run front-back and positions go left→right. "y": the reverse. */
+export type Position = { mm: number } | { ratio: number };
+
+export interface Cell {
+  kind: "cell";
+  id: string;
+}
+
+export interface Split {
+  kind: "split";
+  axis: Axis;
+  children: LayoutNode[];
+  /** dividers[k] sits between children[k] and children[k+1]. */
+  dividers: { id: string; at: Position }[];
+}
+
+export type LayoutNode = Cell | Split;
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+}
+
+export interface Compartment extends Rect {
+  id: string;
+}
+
+export interface DividerBox extends Rect {
+  id: string;
+  axis: Axis;
+  /** Position in its split's free space, mm, and that free space's length. */
+  u: number;
+  free: number;
+}
+
+export interface ComputedLayout {
+  compartments: Compartment[];
+  dividers: DividerBox[];
+  problems: string[];
+}
+
+export const rootCell = (): Cell => ({ kind: "cell", id: "c1" });
+
+/** Lay the tree out inside `region` with dividers of thickness `t`. */
+export function computeLayout(root: LayoutNode, region: Rect, t: number): ComputedLayout {
+  const out: ComputedLayout = { compartments: [], dividers: [], problems: [] };
+  const seen = new Set<string>();
+  const claim = (id: unknown, what: string) => {
+    if (typeof id !== "string" || !id) out.problems.push(`layout: ${what} without an id`);
+    else if (seen.has(id)) out.problems.push(`layout: duplicate id ${id}`);
+    else seen.add(id);
+  };
+
+  const walk = (node: LayoutNode, r: Rect) => {
+    if (node?.kind === "cell") {
+      claim(node.id, "compartment");
+      out.compartments.push({ id: node.id, ...r });
+      return;
+    }
+    if (node?.kind !== "split" || (node.axis !== "x" && node.axis !== "y")) {
+      out.problems.push("layout: node must be a cell or a split with axis x or y");
+      return;
+    }
+    const n = node.children?.length ?? 0;
+    if (n < 2 || node.dividers?.length !== n - 1) {
+      out.problems.push("layout: a split needs at least 2 children and one divider between each pair");
+      return;
+    }
+    const along = node.axis === "x" ? r.w : r.d;
+    const free = along - (n - 1) * t;
+    let prev = 0;
+    const cuts: number[] = [];
+    for (const div of node.dividers) {
+      claim(div.id, "divider");
+      const at = div.at as Partial<{ mm: number; ratio: number }>;
+      const u = typeof at?.mm === "number" ? at.mm : typeof at?.ratio === "number" ? at.ratio * free : NaN;
+      if (!Number.isFinite(u) || u <= prev || u >= free) {
+        const shown = Number.isFinite(u) ? `${+u.toFixed(2)} mm` : "an invalid position";
+        out.problems.push(
+          `divider ${div.id} at ${shown} is outside its compartment (must be between ${+prev.toFixed(2)} and ${+free.toFixed(2)} mm)`,
+        );
+        return;
+      }
+      cuts.push(u);
+      prev = u;
+    }
+    const edges = [0, ...cuts, free];
+    node.children.forEach((child, k) => {
+      const start = edges[k] + k * t;
+      const size = edges[k + 1] - edges[k];
+      const childRect =
+        node.axis === "x" ? { x: r.x + start, y: r.y, w: size, d: r.d } : { x: r.x, y: r.y + start, w: r.w, d: size };
+      walk(child, childRect);
+      if (k < n - 1) {
+        const at = start + size;
+        const id = node.dividers[k].id;
+        const u = edges[k + 1];
+        out.dividers.push(
+          node.axis === "x"
+            ? { id, axis: "x", x: r.x + at, y: r.y, w: t, d: r.d, u, free }
+            : { id, axis: "y", x: r.x, y: r.y + at, w: r.w, d: t, u, free },
+        );
+      }
+    });
+  };
+
+  walk(root, region);
+  return out;
+}
+
+// --------------------------------------------------------------------------- //
+// Editing: pure functions returning a new tree.
+// --------------------------------------------------------------------------- //
+
+function maxId(root: LayoutNode, prefix: "c" | "d"): number {
+  let max = 0;
+  const visit = (node: LayoutNode) => {
+    const ids = node.kind === "cell" ? [node.id] : node.dividers.map((d) => d.id);
+    for (const id of ids) {
+      if (id.startsWith(prefix)) max = Math.max(max, Number(id.slice(1)) || 0);
+    }
+    if (node.kind === "split") node.children.forEach(visit);
+  };
+  if (prefix === "c" || root.kind === "split") visit(root);
+  return max;
+}
+
+function map(node: LayoutNode, fn: (n: LayoutNode) => LayoutNode | undefined): LayoutNode {
+  const replaced = fn(node);
+  if (replaced) return replaced;
+  if (node.kind === "cell") return node;
+  return { ...node, children: node.children.map((c) => map(c, fn)) };
+}
+
+/** Ratios that cut a compartment into n equal parts. */
+export function equalParts(n: number): Position[] {
+  return Array.from({ length: Math.max(0, n - 1) }, (_, i) => ({ ratio: (i + 1) / n }));
+}
+
+/** Split compartment `cellId`; the first part keeps its id. */
+export function splitCell(root: LayoutNode, cellId: string, axis: Axis, positions: Position[]): LayoutNode {
+  let c = maxId(root, "c");
+  let d = maxId(root, "d");
+  return map(root, (node) => {
+    if (node.kind !== "cell" || node.id !== cellId) return undefined;
+    return {
+      kind: "split",
+      axis,
+      children: [node, ...positions.map(() => ({ kind: "cell" as const, id: `c${++c}` }))],
+      dividers: positions.map((at) => ({ id: `d${++d}`, at })),
+    };
+  });
+}
+
+export function moveDivider(root: LayoutNode, dividerId: string, at: Position): LayoutNode {
+  return map(root, (node) => {
+    if (node.kind !== "split" || !node.dividers.some((d) => d.id === dividerId)) return undefined;
+    return { ...node, dividers: node.dividers.map((d) => (d.id === dividerId ? { ...d, at } : d)) };
+  });
+}
+
+/**
+ * Remove a divider: its two neighbours become one empty compartment (any
+ * splits inside them are dropped). A split left with one child collapses.
+ */
+export function removeDivider(root: LayoutNode, dividerId: string): LayoutNode {
+  const firstCell = (n: LayoutNode): string => (n.kind === "cell" ? n.id : firstCell(n.children[0]));
+  return map(root, (node) => {
+    if (node.kind !== "split") return undefined;
+    const k = node.dividers.findIndex((d) => d.id === dividerId);
+    if (k < 0) return undefined;
+    // The merged compartment keeps the id of the first compartment on the left.
+    const merged: Cell = { kind: "cell", id: firstCell(node.children[k]) };
+    const children = [...node.children.slice(0, k), merged, ...node.children.slice(k + 2)];
+    const dividers = node.dividers.filter((_, i) => i !== k);
+    return children.length === 1 ? children[0] : { ...node, children, dividers };
+  });
+}
+
+/** Where a divider sits now, in the free-space mm of its split (for editing). */
+export function dividerInfo(root: LayoutNode, dividerId: string): { axis: Axis; at: Position } | undefined {
+  let found: { axis: Axis; at: Position } | undefined;
+  const visit = (node: LayoutNode) => {
+    if (node.kind !== "split" || found) return;
+    const div = node.dividers.find((d) => d.id === dividerId);
+    if (div) found = { axis: node.axis, at: div.at };
+    node.children.forEach(visit);
+  };
+  visit(root);
+  return found;
+}

@@ -236,8 +236,7 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
 @orca.plugin
 class DrawerInsertPlugin(orca.base):
     def register_capabilities(self):
-        try:
-            orca.request_permissions(fs_readwrite=[DEFAULT_FOLDER])
-        except Exception:
-            pass  # older builds may not expose the declaration
+        # No upfront permissions: enabling the plugin asks for nothing. Orca
+        # prompts for a folder the first time an export writes to it; the
+        # plugin's own storage folder needs no grant.
         orca.register_capability(DrawerInsertPage)

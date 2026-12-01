@@ -1,9 +1,22 @@
 // Core: pure, deterministic design -> tiles generator. No DOM, no host.
 import Module from "manifold-3d/manifold.js";
-import { insertSize, validateDesign, type Design } from "./design.js";
+import { innerRegion, insertSize, validateDesign, type Design } from "./design.js";
+import { computeLayout, type Compartment, type DividerBox } from "./layout.js";
 import { encodeStl } from "./stl.js";
 
 export { DEFAULTS, DesignError, newDesign, validateDesign, type Design } from "./design.js";
+export {
+  dividerInfo,
+  equalParts,
+  moveDivider,
+  removeDivider,
+  splitCell,
+  type Axis,
+  type Compartment,
+  type DividerBox,
+  type LayoutNode,
+  type Position,
+} from "./layout.js";
 
 export interface Tile {
   id: string;
@@ -31,6 +44,8 @@ export interface GenerateResult {
   tiles: Tile[];
   seams: Seam[];
   warnings: Warning[];
+  /** Compartments and dividers in tile coordinates (top view, mm). */
+  layout: { compartments: Compartment[]; dividers: DividerBox[] };
 }
 
 type Wasm = Awaited<ReturnType<typeof Module>>;
@@ -55,7 +70,7 @@ export async function initGeometry(wasmBinary?: Uint8Array): Promise<void> {
 export function generate(input: Design): GenerateResult {
   if (!wasm) throw new Error("initGeometry() must be awaited before generate()");
   const design = validateDesign(input);
-  const { CrossSection } = wasm;
+  const { CrossSection, Manifold } = wasm;
   // WASM objects are not garbage collected; free every intermediate.
   const owned: Deletable[] = [];
   const own = <T extends Deletable>(o: T) => (owned.push(o), o);
@@ -78,7 +93,11 @@ export function generate(input: Design): GenerateResult {
     const pocketProfile = roundedRect(size.w - 2 * wall, size.d - 2 * wall, Math.max(cornerRadius - wall, 0), wall, wall);
     // Pocket runs past the top so the boolean never leaves a sliver skin.
     const pocket = own(own(pocketProfile.extrude(size.h - floor + 1)).translate([0, 0, floor]));
-    const tray = own(outer.subtract(pocket));
+    const shell = own(outer.subtract(pocket));
+    const { compartments, dividers } = computeLayout(design.layout, innerRegion(design), wall);
+    // Dividers stand on the tray bottom (overlapping the floor) at full height.
+    const walls = dividers.map((v) => own(own(Manifold.cube([v.w, v.d, size.h])).translate([v.x, v.y, 0])));
+    const tray = walls.length ? own(Manifold.union([shell, ...walls])) : shell;
 
     const tile: Tile = {
       id: "r1c1",
@@ -88,7 +107,7 @@ export function generate(input: Design): GenerateResult {
       footprint: { x: 0, y: 0, w: size.w, d: size.d },
       stl: encodeStl(tray.getMesh()),
     };
-    return { tiles: [tile], seams: [], warnings: [] };
+    return { tiles: [tile], seams: [], warnings: [], layout: { compartments, dividers } };
   } finally {
     owned.forEach((o) => o.delete());
   }

@@ -1,6 +1,21 @@
 import wasmBytes from "manifold-3d/manifold.wasm";
-import { DesignError, generate, initGeometry, newDesign, type Design } from "../core/index.js";
+import {
+  DesignError,
+  dividerInfo,
+  equalParts,
+  generate,
+  initGeometry,
+  moveDivider,
+  newDesign,
+  removeDivider,
+  splitCell,
+  type Design,
+  type DividerBox,
+  type LayoutNode,
+  type Position,
+} from "../core/index.js";
 import { call, hasHost, toBase64 } from "./bridge.js";
+import { createPlan, type Selection } from "./plan.js";
 import { createPreview } from "./preview.js";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -35,8 +50,9 @@ const FIELDS: Record<string, (d: Design) => [object, string]> = {
   "corner-radius": (d) => [d, "cornerRadius"],
 };
 
-function readForm(): Design {
+function readForm(layout: LayoutNode): Design {
   const d = newDesign(input("name").value.trim() || "drawer", { w: 0, d: 0, h: 0 }, { w: 0, d: 0 });
+  d.layout = layout;
   for (const [id, at] of Object.entries(FIELDS)) {
     const [obj, key] = at(d);
     const raw = input(id).value.trim();
@@ -73,22 +89,120 @@ async function main() {
   const preview = createPreview($("preview"));
   let result: ReturnType<typeof generate> | undefined;
   let design: Design | undefined;
+  let layout: LayoutNode = newDesign("", { w: 1, d: 1, h: 1 }, { w: 1, d: 1 }).layout;
+  let selection: Selection = null;
 
-  const rebuild = () => {
-    const candidate = readForm();
+  const plan = createPlan($("plan"), {
+    select(sel) {
+      selection = sel;
+      redrawPlan();
+    },
+    dragStart(divider) {
+      cancelAnimationFrame(frame);
+      dragStart = { layout, divider };
+    },
+    drag(deltaMm, done) {
+      dragTo(deltaMm, done);
+    },
+    add(cellId, axis) {
+      // New divider through the middle, in mm, then selected so it can be dragged or typed.
+      const cell = result?.layout.compartments.find((c) => c.id === cellId);
+      if (!cell || !design) return;
+      const free = (axis === "x" ? cell.w : cell.d) - design.wall;
+      const before = new Set(result!.layout.dividers.map((v) => v.id));
+      if (edit(splitCell(layout, cellId, axis, [{ mm: Math.round(free * 5) / 10 }]))) {
+        const added = result!.layout.dividers.find((v) => !before.has(v.id));
+        selection = added ? { kind: "divider", id: added.id } : null;
+        redrawPlan();
+      }
+    },
+    equal(cellId, axis, parts) {
+      edit(splitCell(layout, cellId, axis, equalParts(parts)));
+    },
+    move(dividerId, at) {
+      edit(moveDivider(layout, dividerId, at));
+    },
+    remove(dividerId) {
+      selection = null;
+      edit(removeDivider(layout, dividerId));
+    },
+  });
+
+  /** Every divider's placement (mm or ratio) in a layout tree. */
+  function positionsOf(node: LayoutNode, out = new Map<string, Position>()) {
+    if (node.kind === "split") {
+      node.dividers.forEach((d) => out.set(d.id, d.at));
+      node.children.forEach((c) => positionsOf(c, out));
+    }
+    return out;
+  }
+
+  function redrawPlan() {
+    if (!result || !design) return;
+    const t = result.tiles[0].footprint;
+    plan.render({
+      size: { w: t.w, d: t.d },
+      cornerRadius: design.cornerRadius,
+      compartments: result.layout.compartments,
+      dividers: result.layout.dividers,
+      // From the last layout that generated, matching `result`.
+      positions: positionsOf(design.layout),
+      selection,
+    });
+  }
+
+  /** Try a layout; keep it only if it generates (unless `force`, which shows the problems). */
+  function apply(candidateLayout: LayoutNode, force = true): boolean {
+    const candidate = readForm(candidateLayout);
     try {
       result = generate(candidate);
       design = candidate;
+      layout = candidateLayout;
       showProblems([]);
       const m = candidate.bedMargin;
       preview.update({ tiles: result.tiles, bed: { w: candidate.bed.w - 2 * m, d: candidate.bed.d - 2 * m } });
       const t = result.tiles[0].footprint;
       $("summary").textContent = `Tray ${t.w.toFixed(1)} × ${t.d.toFixed(1)} mm`;
+      const ids = new Set([...result.layout.compartments, ...result.layout.dividers].map((x) => x.id));
+      if (selection && !ids.has(selection.id)) selection = null;
+      redrawPlan();
+      return true;
     } catch (e) {
+      if (!force) return false;
+      layout = candidateLayout;
       result = undefined;
       showProblems(e instanceof DesignError ? e.problems : [(e as Error).message]);
+      return false;
     }
-  };
+  }
+  const rebuild = () => apply(layout);
+
+  // Dragging: positions snap to 0.5 mm (mm dividers) or 0.5 % (ratio dividers).
+  let dragStart: { layout: LayoutNode; divider: DividerBox } | null = null;
+  let frame = 0;
+  function dragTo(deltaMm: number, done: boolean) {
+    // No drag in progress (never started, or ended by an explicit edit): ignore.
+    if (!dragStart) return;
+    const { layout: from, divider: v } = dragStart;
+    const info = dividerInfo(from, v.id);
+    if (!info) return;
+    const u = v.u + deltaMm;
+    const at: Position = "mm" in info.at ? { mm: Math.round(u * 2) / 2 } : { ratio: Math.round((u / v.free) * 200) / 200 };
+    cancelAnimationFrame(frame);
+    if (done) {
+      // The final position applies now, so no later frame can overwrite another edit.
+      dragStart = null;
+      apply(moveDivider(from, v.id, at), false);
+    } else {
+      frame = requestAnimationFrame(() => apply(moveDivider(from, v.id, at), false));
+    }
+  }
+  /** Any explicit edit wins over a drag frame still waiting to run. */
+  function edit(candidateLayout: LayoutNode) {
+    cancelAnimationFrame(frame);
+    dragStart = null;
+    return apply(candidateLayout);
+  }
 
   let timer: number | undefined;
   $("form").addEventListener("input", () => {
@@ -97,9 +211,11 @@ async function main() {
   });
 
   $("new").addEventListener("click", () => {
-    const current = readForm();
-    writeForm(newDesign("drawer", current.drawer, current.bed));
-    rebuild();
+    const current = readForm(layout);
+    const fresh = newDesign("drawer", current.drawer, current.bed);
+    writeForm(fresh);
+    selection = null;
+    edit(fresh.layout);
   });
 
   writeForm(newDesign("drawer", { w: 400, d: 300, h: 60 }, { w: 256, d: 256 }));
