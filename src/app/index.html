@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <title>Drawer Insert</title>
 <style>
-  :root { color-scheme: light dark; --fg:#1d1d1f; --bg:#f6f6f7; --panel:#fff; --muted:#666; --ok:#1a7f37; --err:#c62828; --line:#ddd; --accent:#009688; --preview-bg:#e9ecef; --wall:#8a96a3; --cell:#ffffff; --cell-hover:#f0f7f6; --sel-fill:#d7efec; }
-  @media (prefers-color-scheme: dark) { :root { --fg:#e6e6e6; --bg:#1b1d20; --panel:#24272b; --muted:#9a9a9a; --ok:#4cc26a; --err:#ff6b6b; --line:#3a3d42; --preview-bg:#20242a; --wall:#5f6b78; --cell:#2b3036; --cell-hover:#323940; --sel-fill:#1f4440; } }
+  :root { color-scheme: light dark; --fg:#1d1d1f; --bg:#f6f6f7; --panel:#fff; --muted:#666; --ok:#1a7f37; --err:#c62828; --line:#ddd; --accent:#009688; --preview-bg:#e9ecef; --wall:#8a96a3; --cell:#ffffff; --cell-hover:#f0f7f6; --sel-fill:#d7efec; --warn:#b26a00; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6e6e6; --bg:#1b1d20; --panel:#24272b; --muted:#9a9a9a; --ok:#4cc26a; --err:#ff6b6b; --line:#3a3d42; --preview-bg:#20242a; --wall:#5f6b78; --cell:#2b3036; --cell-hover:#323940; --sel-fill:#1f4440; --warn:#f0b450; } }
   * { box-sizing:border-box; }
   html, body { height:100%; }
   body { margin:0; display:flex; font:13px system-ui, sans-serif; color:var(--fg); background:var(--bg); }
@@ -39,6 +39,18 @@
   .chip .remove { color:var(--err); font-weight:600; }
   .chip .axis { color:var(--muted); margin:0 2px 0 4px; }
   .plan-hint { position:absolute; left:10px; bottom:8px; color:var(--muted); font-size:11px; pointer-events:none; }
+  .plan .tile { fill:none; stroke-width:1.2; stroke-dasharray:4 2; pointer-events:none; }
+  .plan .tile.too-large { stroke:var(--err); stroke-width:1.6; }
+  .plan .tile-id { font-weight:600; pointer-events:none; font-family:system-ui, sans-serif; }
+  .plan .divider.seam { fill:var(--accent); }
+  #warnings { color:var(--warn); margin:8px 0; padding-left:18px; }
+  #tile-list { list-style:none; margin:0; padding:0; }
+  #tile-list li { display:flex; align-items:center; gap:6px; padding:3px 0; }
+  #tile-list .swatch { width:10px; height:10px; border-radius:2px; flex:none; }
+  #tile-list .id { font-weight:600; width:38px; }
+  #tile-list .size { flex:1; color:var(--muted); }
+  #tile-list .bad { color:var(--err); }
+  #tile-list button { padding:1px 6px; font-size:11px; }
   .plan .label { fill:var(--muted); text-anchor:middle; dominant-baseline:middle; pointer-events:none; font-family:system-ui, sans-serif; }
   select { padding:4px; }
   .tools { display:flex; gap:6px; margin-top:6px; } .tools > * { min-width:0; }
@@ -87,6 +99,7 @@
         <div><label for="clear-x">X / side</label><input id="clear-x" type="number" step="0.1"></div>
         <div><label for="clear-y">Y / side</label><input id="clear-y" type="number" step="0.1"></div>
         <div><label for="clear-z">Top</label><input id="clear-z" type="number" step="0.1"></div>
+        <div><label for="tile-gap">Tile gap</label><input id="tile-gap" type="number" step="0.05"></div>
       </div>
     </fieldset>
     <fieldset><legend>Shape (mm)</legend>
@@ -98,6 +111,10 @@
     </fieldset>
   </form>
   <ul id="problems" hidden></ul>
+  <ul id="warnings" hidden></ul>
+  <fieldset id="tiles-box" hidden><legend>Tiles</legend>
+    <ul id="tile-list"></ul>
+  </fieldset>
   <button id="export" class="primary">Export STL…</button>
   <div id="last-folder" class="hint"></div>
   <ul id="log"></ul>

@@ -1,12 +1,39 @@
-// three.js preview: shows tile STLs (Z up) over the usable bed outline.
+// three.js preview: tile STLs (Z up) placed where they sit in the drawer,
+// each in its own colour with its id floating above it.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 
+export interface PreviewTile {
+  id: string;
+  stl: Uint8Array;
+  rotated: boolean;
+  footprint: { x: number; y: number; w: number; d: number };
+  color: string;
+}
+
 export interface PreviewInput {
-  tiles: { stl: Uint8Array }[];
-  /** Usable bed (bed minus margin), drawn as an outline at z=0. */
-  bed: { w: number; d: number };
+  tiles: PreviewTile[];
+}
+
+/** Text sprite for a tile id. */
+function label(text: string, size: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  ctx.beginPath();
+  ctx.roundRect(28, 24, 200, 80, 18);
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.font = "600 56px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 128, 66);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false }));
+  sprite.scale.set(size, size / 2, 1);
+  return sprite;
 }
 
 export function createPreview(host: HTMLElement) {
@@ -25,7 +52,6 @@ export function createPreview(host: HTMLElement) {
   sun.position.set(-1, -2, 3);
   scene.add(sun);
 
-  const material = new THREE.MeshStandardMaterial({ color: 0x4f8cc9, roughness: 0.6, metalness: 0.05 });
   const loader = new STLLoader();
   const content = new THREE.Group();
   scene.add(content);
@@ -56,19 +82,40 @@ export function createPreview(host: HTMLElement) {
   function update(input: PreviewInput) {
     content.children.slice().forEach((c) => {
       content.remove(c);
-      if (c instanceof THREE.Mesh || c instanceof THREE.LineLoop) c.geometry.dispose();
+      if (c instanceof THREE.Mesh) {
+        c.geometry.dispose();
+        (c.material as THREE.Material).dispose();
+      }
+      if (c instanceof THREE.Sprite) {
+        c.material.map?.dispose();
+        c.material.dispose();
+      }
     });
+    const scale = Math.max(...input.tiles.map((t) => Math.max(t.footprint.w, t.footprint.d)), 50);
     for (const tile of input.tiles) {
       const buf = tile.stl.buffer.slice(tile.stl.byteOffset, tile.stl.byteOffset + tile.stl.byteLength) as ArrayBuffer;
       const geometry = loader.parse(buf);
       geometry.computeVertexNormals();
-      content.add(new THREE.Mesh(geometry, material));
+      const mesh = new THREE.Mesh(
+        geometry,
+        new THREE.MeshStandardMaterial({ color: tile.color, roughness: 0.6, metalness: 0.05 }),
+      );
+      // Printed tiles may be turned 90°; put them back where they sit in the drawer.
+      if (tile.rotated) {
+        mesh.rotation.z = -Math.PI / 2;
+        mesh.position.set(tile.footprint.x, tile.footprint.y + tile.footprint.d, 0);
+      } else {
+        mesh.position.set(tile.footprint.x, tile.footprint.y, 0);
+      }
+      content.add(mesh);
+      if (input.tiles.length > 1) {
+        geometry.computeBoundingBox();
+        const top = geometry.boundingBox!.max.z;
+        const tag = label(tile.id, scale * 0.4);
+        tag.position.set(tile.footprint.x + tile.footprint.w / 2, tile.footprint.y + tile.footprint.d / 2, top + scale * 0.06);
+        content.add(tag);
+      }
     }
-    const { w, d } = input.bed;
-    const outline = new THREE.BufferGeometry().setFromPoints(
-      [[0, 0], [w, 0], [w, d], [0, d]].map(([x, y]) => new THREE.Vector3(x, y, 0)),
-    );
-    content.add(new THREE.LineLoop(outline, new THREE.LineBasicMaterial({ color: 0x888888 })));
 
     // Re-frame only when the overall size changes, so live edits keep the view.
     const box = new THREE.Box3().setFromObject(content);

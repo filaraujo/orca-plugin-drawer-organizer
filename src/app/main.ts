@@ -17,6 +17,7 @@ import {
 import { call, hasHost, toBase64 } from "./bridge.js";
 import { createPlan, type Selection } from "./plan.js";
 import { createPreview } from "./preview.js";
+import { assemblyMap, tileColor } from "./tiles.js";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => $<HTMLInputElement>(id);
@@ -45,6 +46,7 @@ const FIELDS: Record<string, (d: Design) => [object, string]> = {
   "clear-x": (d) => [d.clearance, "x"],
   "clear-y": (d) => [d.clearance, "y"],
   "clear-z": (d) => [d.clearance, "z"],
+  "tile-gap": (d) => [d, "tileGap"],
   wall: (d) => [d, "wall"],
   floor: (d) => [d, "floor"],
   "corner-radius": (d) => [d, "cornerRadius"],
@@ -67,6 +69,12 @@ function writeForm(d: Design) {
     const [obj, key] = at(d);
     input(id).value = String((obj as Record<string, number>)[key]);
   }
+}
+
+function showWarnings(warnings: string[]) {
+  const box = $("warnings");
+  box.replaceChildren(...warnings.map((w) => Object.assign(document.createElement("li"), { textContent: w })));
+  box.hidden = warnings.length === 0;
 }
 
 function showProblems(problems: string[]) {
@@ -139,9 +147,14 @@ async function main() {
 
   function redrawPlan() {
     if (!result || !design) return;
-    const t = result.tiles[0].footprint;
+    const size = insertOf(result);
+    const tooLarge = new Set(result.warnings.map((w) => w.tileId));
     plan.render({
-      size: { w: t.w, d: t.d },
+      size,
+      tiles:
+        result.tiles.length > 1 || tooLarge.size
+          ? result.tiles.map((t, i) => ({ id: t.id, ...t.footprint, color: tileColor(i), fits: !tooLarge.has(t.id) }))
+          : [],
       cornerRadius: design.cornerRadius,
       compartments: result.layout.compartments,
       dividers: result.layout.dividers,
@@ -160,9 +173,13 @@ async function main() {
       layout = candidateLayout;
       showProblems([]);
       const m = candidate.bedMargin;
-      preview.update({ tiles: result.tiles, bed: { w: candidate.bed.w - 2 * m, d: candidate.bed.d - 2 * m } });
-      const t = result.tiles[0].footprint;
-      $("summary").textContent = `Tray ${t.w.toFixed(1)} × ${t.d.toFixed(1)} mm`;
+      preview.update({ tiles: result.tiles.map((t, i) => ({ ...t, color: tileColor(i) })) });
+      const size = insertOf(result);
+      const n = result.tiles.length;
+      $("summary").textContent =
+        `Insert ${size.w.toFixed(1)} × ${size.d.toFixed(1)} mm · ${n} tile${n > 1 ? "s" : ""} for a ${candidate.bed.w - 2 * m} × ${candidate.bed.d - 2 * m} mm usable bed`;
+      showWarnings(result.warnings.map((w) => w.message));
+      renderTiles();
       const ids = new Set([...result.layout.compartments, ...result.layout.dividers].map((x) => x.id));
       if (selection && !ids.has(selection.id)) selection = null;
       redrawPlan();
@@ -233,23 +250,63 @@ async function main() {
     log("No OrcaSlicer host found (opened outside Orca)", "err");
   }
 
-  $("export").addEventListener("click", async () => {
-    if (!result || !design) return;
+  async function exportFiles(defaultName: string, files: { suffix: string; base64: string }[]) {
     try {
-      // One tray saves under the chosen name; tiles get "_r1c2" after it.
-      const single = result.tiles.length === 1;
-      const files = result.tiles.map((t) => ({
-        suffix: single ? ".stl" : `_${t.id}.stl`,
-        base64: toBase64(t.stl),
-      }));
-      const res = await call<ExportResult>("export", { defaultName: design.name, files });
+      const res = await call<ExportResult>("export", { defaultName, files });
       if (res.cancelled) return log("Export cancelled");
       showLastFolder(res.folder);
       res.written.forEach((p) => log(`Saved ${p}`, "ok"));
     } catch (e) {
       log(`Export failed: ${(e as Error).message}`, "err");
     }
+  }
+
+  // All tiles: one tray saves under the chosen name; tiles get "_r1c2" after it,
+  // with an assembly map beside them.
+  $("export").addEventListener("click", () => {
+    if (!result || !design) return;
+    const single = result.tiles.length === 1;
+    const files = result.tiles.map((t) => ({ suffix: single ? ".stl" : `_${t.id}.stl`, base64: toBase64(t.stl) }));
+    if (!single) {
+      const map = assemblyMap(design.name, insertOf(result), result.tiles);
+      files.push({ suffix: "_map.svg", base64: toBase64(new TextEncoder().encode(map)) });
+    }
+    exportFiles(design.name, files);
   });
+
+  function renderTiles() {
+    const list = $("tile-list");
+    const tiles = result?.tiles ?? [];
+    $("tiles-box").hidden = tiles.length < 2;
+    const tooLarge = new Set(result?.warnings.map((w) => w.tileId));
+    list.replaceChildren(
+      ...tiles.map((t, i) => {
+        const li = document.createElement("li");
+        const swatch = Object.assign(document.createElement("span"), { className: "swatch" });
+        swatch.style.background = tileColor(i);
+        const id = Object.assign(document.createElement("span"), { className: "id", textContent: t.id });
+        const size = Object.assign(document.createElement("span"), {
+          className: `size${tooLarge.has(t.id) ? " bad" : ""}`,
+          textContent: `${t.footprint.w.toFixed(1)} × ${t.footprint.d.toFixed(1)}${t.rotated ? " ↻" : ""}`,
+          title: t.rotated ? "Printed rotated 90° to fit the bed" : "",
+        });
+        const btn = Object.assign(document.createElement("button"), { textContent: "Export", title: `Export only ${t.id}` });
+        btn.addEventListener("click", () => {
+          if (design) exportFiles(`${design.name}_${t.id}`, [{ suffix: ".stl", base64: toBase64(t.stl) }]);
+        });
+        li.append(swatch, id, size, btn);
+        return li;
+      }),
+    );
+  }
 }
 
 main();
+
+/** Overall insert size, from the tiles' footprints. */
+function insertOf(r: { tiles: { footprint: { x: number; y: number; w: number; d: number } }[] }) {
+  return {
+    w: Math.max(...r.tiles.map((t) => t.footprint.x + t.footprint.w)),
+    d: Math.max(...r.tiles.map((t) => t.footprint.y + t.footprint.d)),
+  };
+}
