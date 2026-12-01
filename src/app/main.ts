@@ -16,7 +16,7 @@ function log(text: string, kind: "ok" | "err" | "info" = "info") {
 type ExportResult = { cancelled: true } | { cancelled: false; folder: string; written: string[] };
 
 function showLastFolder(folder: string) {
-  $("last-folder").textContent = `Opens in: ${folder}`;
+  $("last-folder").textContent = `Last saved to: ${folder}`;
 }
 
 /** Form field id → path in the design. */
@@ -120,9 +120,13 @@ async function main() {
   $("export").addEventListener("click", async () => {
     if (!result || !design) return;
     try {
-      const name = design.name;
-      const files = result.tiles.map((t) => ({ name: `${name}_${t.id}.stl`, base64: toBase64(t.stl) }));
-      const res = await call<ExportResult>("export", { files });
+      // One tray saves under the chosen name; tiles get "_r1c2" after it.
+      const single = result.tiles.length === 1;
+      const files = result.tiles.map((t) => ({
+        suffix: single ? ".stl" : `_${t.id}.stl`,
+        base64: toBase64(t.stl),
+      }));
+      const res = await call<ExportResult>("export", { defaultName: design.name, files });
       if (res.cancelled) return log("Export cancelled");
       showLastFolder(res.folder);
       res.written.forEach((p) => log(`Saved ${p}`, "ok"));

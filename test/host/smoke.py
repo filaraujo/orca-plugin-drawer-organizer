@@ -15,20 +15,25 @@ for bad in ["../x.stl", "a/b.stl", "..", "c:" + chr(92) + "x.stl"]:
 page = m.DrawerInsertPage()
 sent = []
 page.post_message = sent.append
-f = [{"name": "a_r1c1.stl", "base64": base64.b64encode(b"xyz").decode()}]
-starts = []
-m.pick_folder = lambda start=None: (starts.append(start), None)[1]
-page.on_message({"type": "export", "id": 1, "files": f})
+one = [{"suffix": ".stl", "base64": base64.b64encode(b"xyz").decode()}]
+asked = []
+m.ask_save_path = lambda folder, name: (asked.append((folder, name)), None)[1]
+page.on_message({"type": "export", "id": 1, "defaultName": "kitchen", "files": one})
 assert sent[-1] == {"type": "reply", "id": 1, "ok": True, "result": {"cancelled": True}, "error": None}, sent[-1]
+assert asked[-1] == (m.DEFAULT_FOLDER, "kitchen"), asked
 target = os.path.join(d, "out")
 os.makedirs(target)
-m.pick_folder = lambda start=None: (starts.append(start), target)[1]
-page.on_message({"type": "export", "id": 2, "files": f})
+m.ask_save_path = lambda folder, name: (asked.append((folder, name)), os.path.join(target, "top drawer.stl"))[1]
+page.on_message({"type": "export", "id": 2, "defaultName": "kitchen", "files": one})
 r = sent[-1]["result"]
-assert r["folder"] == target and open(r["written"][0], "rb").read() == b"xyz", sent[-1]
-page.on_message({"type": "hello", "id": 3})
+assert r["written"] == [os.path.join(target, "top drawer.stl")], r
+assert open(r["written"][0], "rb").read() == b"xyz"
+tiles = [{"suffix": "_r1c1.stl", "base64": ""}, {"suffix": "_r1c2.stl", "base64": ""}]
+page.on_message({"type": "export", "id": 3, "defaultName": "kitchen", "files": tiles})
+names = [os.path.basename(p) for p in sent[-1]["result"]["written"]]
+assert names == ["top drawer_r1c1.stl", "top drawer_r1c2.stl"], names
+page.on_message({"type": "hello", "id": 4})
 assert sent[-1]["result"]["lastFolder"] == target, sent[-1]
-page.on_message({"type": "export", "id": 4, "files": f})
-assert starts[0] == m.DEFAULT_FOLDER and starts[-1] == target, starts
+assert asked[-1][0] == target, asked
 assert "Export STL" in m.page_html()
 print("host smoke ok")
