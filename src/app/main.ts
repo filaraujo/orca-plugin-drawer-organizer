@@ -9,7 +9,6 @@ import {
   newDesign,
   removeDivider,
   splitCell,
-  type Axis,
   type Design,
   type DividerBox,
   type LayoutNode,
@@ -97,16 +96,46 @@ async function main() {
     select(sel) {
       selection = sel;
       redrawPlan();
-      renderEditor();
     },
     dragStart(divider) {
       cancelAnimationFrame(frame);
       dragStart = { layout, divider };
     },
-    drag(_divider, deltaMm, done) {
+    drag(deltaMm, done) {
       dragTo(deltaMm, done);
     },
+    add(cellId, axis) {
+      // New divider through the middle, in mm, then selected so it can be dragged or typed.
+      const cell = result?.layout.compartments.find((c) => c.id === cellId);
+      if (!cell || !design) return;
+      const free = (axis === "x" ? cell.w : cell.d) - design.wall;
+      const before = new Set(result!.layout.dividers.map((v) => v.id));
+      if (edit(splitCell(layout, cellId, axis, [{ mm: Math.round(free * 5) / 10 }]))) {
+        const added = result!.layout.dividers.find((v) => !before.has(v.id));
+        selection = added ? { kind: "divider", id: added.id } : null;
+        redrawPlan();
+      }
+    },
+    equal(cellId, axis, parts) {
+      edit(splitCell(layout, cellId, axis, equalParts(parts)));
+    },
+    move(dividerId, at) {
+      edit(moveDivider(layout, dividerId, at));
+    },
+    remove(dividerId) {
+      selection = null;
+      edit(removeDivider(layout, dividerId));
+    },
   });
+
+  /** Every divider's placement (mm or ratio) in a layout tree. */
+  function positionsOf(node: LayoutNode, out = new Map<string, Position>()) {
+    if (node.kind === "split") {
+      node.dividers.forEach((d) => out.set(d.id, d.at));
+      node.children.forEach((c) => positionsOf(c, out));
+    }
+    return out;
+  }
 
   function redrawPlan() {
     if (!result || !design) return;
@@ -116,6 +145,8 @@ async function main() {
       cornerRadius: design.cornerRadius,
       compartments: result.layout.compartments,
       dividers: result.layout.dividers,
+      // From the last layout that generated, matching `result`.
+      positions: positionsOf(design.layout),
       selection,
     });
   }
@@ -135,7 +166,6 @@ async function main() {
       const ids = new Set([...result.layout.compartments, ...result.layout.dividers].map((x) => x.id));
       if (selection && !ids.has(selection.id)) selection = null;
       redrawPlan();
-      renderEditor();
       return true;
     } catch (e) {
       if (!force) return false;
@@ -173,71 +203,6 @@ async function main() {
     dragStart = null;
     return apply(candidateLayout);
   }
-
-  // ---- compartment / divider editor in the sidebar ---------------------- //
-
-  function renderEditor() {
-    const box = $("editor");
-    const cell = selection?.kind === "cell" ? result?.layout.compartments.find((c) => c.id === selection!.id) : undefined;
-    const div = selection?.kind === "divider" ? result?.layout.dividers.find((v) => v.id === selection!.id) : undefined;
-    $("cell-tools").hidden = !cell;
-    $("divider-tools").hidden = !div;
-    $("editor-hint").hidden = !!(cell || div);
-    if (cell) {
-      $("cell-title").textContent = `Compartment ${cell.id} · ${cell.w.toFixed(1)} × ${cell.d.toFixed(1)} mm`;
-    }
-    // `result` and `design` are the last layout that generated; `layout` may be a
-    // newer, invalid candidate, so look the divider up in the valid one.
-    const info = div && design ? dividerInfo(design.layout, div.id) : undefined;
-    if (div && info) {
-      const isMm = "mm" in info.at;
-      $("divider-title").textContent = `Divider ${div.id} (${div.axis === "x" ? "left | right" : "front / back"})`;
-      $<HTMLSelectElement>("div-unit").value = isMm ? "mm" : "pct";
-      input("div-pos").value = String(+(isMm ? div.u : (div.u / div.free) * 100).toFixed(2));
-    }
-    box.dataset.mode = cell ? "cell" : div ? "divider" : "none";
-  }
-
-  $("split-mode").addEventListener("change", () => {
-    const mode = $<HTMLSelectElement>("split-mode").value;
-    input("split-value").value = mode === "equal" ? "2" : mode === "pct" ? "50" : "";
-    input("split-value").placeholder = mode === "mm" ? "width mm" : "";
-  });
-
-  $("split").addEventListener("click", () => {
-    if (selection?.kind !== "cell") return;
-    const axis = $<HTMLSelectElement>("split-axis").value as Axis;
-    const mode = $<HTMLSelectElement>("split-mode").value;
-    const value = Number(input("split-value").value);
-    if (!Number.isFinite(value) || value <= 0) return showProblems(["Enter a split value greater than 0"]);
-    const positions: Position[] =
-      mode === "equal" ? equalParts(Math.round(value)) : mode === "pct" ? [{ ratio: value / 100 }] : [{ mm: value }];
-    if (!positions.length) return showProblems(["Equal parts needs 2 or more"]);
-    edit(splitCell(layout, selection.id, axis, positions));
-  });
-
-  const moveSelected = () => {
-    if (selection?.kind !== "divider") return;
-    const value = Number(input("div-pos").value);
-    const unit = $<HTMLSelectElement>("div-unit").value;
-    edit(moveDivider(layout, selection.id, unit === "mm" ? { mm: value } : { ratio: value / 100 }));
-  };
-  $("div-pos").addEventListener("change", moveSelected);
-  $("div-unit").addEventListener("change", () => {
-    // Switching unit keeps the divider where it is.
-    const div = result?.layout.dividers.find((v) => v.id === selection?.id);
-    if (!div) return;
-    const unit = $<HTMLSelectElement>("div-unit").value;
-    input("div-pos").value = String(+(unit === "mm" ? div.u : (div.u / div.free) * 100).toFixed(2));
-    moveSelected();
-  });
-
-  $("remove-divider").addEventListener("click", () => {
-    if (selection?.kind !== "divider") return;
-    const id = selection.id;
-    selection = null;
-    edit(removeDivider(layout, id));
-  });
 
   let timer: number | undefined;
   $("form").addEventListener("input", () => {

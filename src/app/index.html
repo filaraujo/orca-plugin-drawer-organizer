@@ -12,7 +12,7 @@
   aside { width:320px; flex:none; overflow:auto; padding:14px; background:var(--panel); border-right:1px solid var(--line); }
   main { flex:1; min-width:0; display:flex; flex-direction:column; }
   #plan { flex:1 1 55%; min-height:0; position:relative; border-bottom:1px solid var(--line); }
-  #plan svg { position:absolute; inset:0; width:100%; height:100%; }
+  #plan svg { position:absolute; left:0; top:0; right:0; bottom:20px; width:100%; height:calc(100% - 20px); }
   .view3d { flex:1 1 45%; min-height:0; position:relative; }
   #preview { position:absolute; inset:0; }
   #preview canvas { display:block; width:100%; height:100%; }
@@ -26,6 +26,19 @@
   .plan .handle { fill:transparent; }
   .plan .handle.x { cursor:ew-resize; } .plan .handle.y { cursor:ns-resize; }
   .plan .handle:hover { fill:var(--accent); opacity:.35; }
+  .plan .cell.hover { fill:var(--cell-hover); }
+  .plan-overlay { position:absolute; inset:0 0 20px 0; pointer-events:none; }
+  .plan-overlay > * { pointer-events:auto; position:absolute; transform:translate(-50%, -50%); }
+  .plus { width:22px; height:22px; border-radius:50%; border:0; padding:0; background:var(--accent); color:#fff; font:600 15px/22px system-ui, sans-serif; cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,.3); }
+  .plus:hover { transform:translate(-50%, -50%) scale(1.15); }
+  .plan-overlay > .chip { transform:translate(-50%, calc(-100% - 16px)); }
+  .chip { display:flex; gap:4px; align-items:center; padding:4px 6px; border-radius:6px; background:var(--panel); border:1px solid var(--line); box-shadow:0 2px 8px rgba(0,0,0,.25); white-space:nowrap; }
+  .chip input { width:70px; padding:2px 4px; }
+  .chip select { padding:2px; }
+  .chip button { padding:2px 6px; }
+  .chip .remove { color:var(--err); font-weight:600; }
+  .chip .axis { color:var(--muted); margin:0 2px 0 4px; }
+  .plan-hint { position:absolute; left:10px; bottom:8px; color:var(--muted); font-size:11px; pointer-events:none; }
   .plan .label { fill:var(--muted); text-anchor:middle; dominant-baseline:middle; pointer-events:none; font-family:system-ui, sans-serif; }
   select { padding:4px; }
   .tools { display:flex; gap:6px; margin-top:6px; } .tools > * { min-width:0; }
@@ -84,42 +97,13 @@
       </div>
     </fieldset>
   </form>
-  <fieldset id="editor"><legend>Compartments</legend>
-    <div id="editor-hint" class="subtle">Click a compartment to split it, or a divider to move or remove it. Drag dividers in the plan.</div>
-    <div id="cell-tools" hidden>
-      <div id="cell-title" class="subtle"></div>
-      <div class="tools">
-        <select id="split-axis" title="Divider direction">
-          <option value="x">Left | right</option>
-          <option value="y">Front / back</option>
-        </select>
-        <select id="split-mode" title="How to place the divider">
-          <option value="mm">First part, mm</option>
-          <option value="pct">First part, %</option>
-          <option value="equal">Equal parts</option>
-        </select>
-      </div>
-      <div class="tools">
-        <input id="split-value" type="number" step="0.5" placeholder="width mm">
-        <button id="split">Split</button>
-      </div>
-    </div>
-    <div id="divider-tools" hidden>
-      <div id="divider-title" class="subtle"></div>
-      <div class="tools">
-        <input id="div-pos" type="number" step="0.5" title="Size of the compartment before this divider">
-        <select id="div-unit"><option value="mm">mm</option><option value="pct">%</option></select>
-        <button id="remove-divider" class="danger">Remove</button>
-      </div>
-    </div>
-  </fieldset>
   <ul id="problems" hidden></ul>
   <button id="export" class="primary">Export STL…</button>
   <div id="last-folder" class="hint"></div>
   <ul id="log"></ul>
 </aside>
 <main>
-  <div id="plan"></div>
+  <div id="plan"><div class="plan-hint">Hover a compartment and click + to add a divider · drag dividers · click for options · Delete removes</div></div>
   <div class="view3d">
     <div id="preview"></div>
     <div id="summary"></div>
