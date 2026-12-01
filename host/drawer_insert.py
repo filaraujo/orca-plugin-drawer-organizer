@@ -1,6 +1,6 @@
 """Drawer Insert Generator — OrcaSlicer plugin host.
 
-Thin host: opens a dock panel with the bundled HTML/JS app (all geometry runs
+Thin host: adds a 'Drawer Insert' top-bar tab with the bundled HTML/JS app (all geometry runs
 there, in manifold-3d WASM) and does the few things a page cannot: pick a
 folder and write files. All Orca-specific API calls live in this file.
 
@@ -27,7 +27,7 @@ import re
 import orca
 
 PAGE_B64 = "__PAGE_B64__"
-PANEL_TITLE = "Drawer Insert"
+TAB_NAME = "Drawer Insert"
 DEFAULT_FOLDER = os.path.join(os.path.expanduser("~"), "Documents", "DrawerInserts")
 
 
@@ -109,36 +109,21 @@ def save_files(folder, files):
 
 
 # --------------------------------------------------------------------------- #
-# Dock panel
+# Top-bar page (Pages capability, like other device/hub tabs)
 # --------------------------------------------------------------------------- #
 
-class Panel:
-    """Owns the dock panel and answers the page's requests."""
+class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
+    """The 'Drawer Insert' tab. Answers the page's requests."""
 
-    def __init__(self):
-        self.handle = None
+    def get_name(self):
+        return TAB_NAME
 
-    def open(self):
-        if self.handle is not None and self.handle.is_open():
-            self.handle.show()
-            return
-        self.handle = orca.host.ui.create_dock_panel(
-            html=page_html(),
-            title=PANEL_TITLE,
-            width=360,
-            height=640,
-            on_message=self.on_message,
-            on_close=self.on_close,
-            dock="right",
-        )
-
-    def on_close(self, *_args):
-        self.handle = None
+    def get_ui(self):
+        return page_html()
 
     def reply(self, msg_id, ok, result=None, error=None):
-        if self.handle is not None:
-            self.handle.post({"type": "reply", "id": msg_id, "ok": ok,
-                              "result": result, "error": error})
+        self.post_message({"type": "reply", "id": msg_id, "ok": ok,
+                           "result": result, "error": error})
 
     def on_message(self, msg):
         if not isinstance(msg, dict):
@@ -156,22 +141,8 @@ class Panel:
             else:
                 raise ValueError(f"Unknown request: {kind}")
             self.reply(msg_id, True, result)
-        except Exception as exc:  # never let the panel die on a bug
+        except Exception as exc:  # never let the tab die on a bug
             self.reply(msg_id, False, error=f"{type(exc).__name__}: {exc}")
-
-
-PANEL = Panel()
-
-
-class OpenPanel(orca.script.ScriptPluginCapabilityBase):
-    """Plugins dialog → Run opens (or re-shows) the panel."""
-
-    def get_name(self):
-        return "Open Drawer Insert panel"
-
-    def execute(self):
-        PANEL.open()
-        return orca.ExecutionResult.success("Drawer Insert panel opened")
 
 
 @orca.plugin
@@ -181,4 +152,4 @@ class DrawerInsertPlugin(orca.base):
             orca.request_permissions(fs_readwrite=[DEFAULT_FOLDER])
         except Exception:
             pass  # older builds may not expose the declaration
-        orca.register_capability(OpenPanel)
+        orca.register_capability(DrawerInsertPage)
