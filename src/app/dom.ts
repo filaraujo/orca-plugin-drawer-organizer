@@ -57,6 +57,7 @@ const ICONS: Record<string, string> = {
   addH: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18" stroke-width="3"/>',
   empty: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="M3 12h9"/>',
   arrowDown: '<path d="M12 5v14"/><path d="M6 13l6 6 6-6"/>',
+  fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   swap: '<path d="M4 8h14"/><path d="M14 4l4 4-4 4"/><path d="M20 16H6"/><path d="M10 12l-4 4 4 4"/>',
 };
 

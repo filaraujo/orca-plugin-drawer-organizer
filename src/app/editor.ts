@@ -82,7 +82,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const planHost = h("div", { class: "plan-host" });
   const pvEl = h("div", { class: "pv" });
   const swapBtn = h("button", { type: "button", class: "ib sm swap", onClick: () => setSwapped(!swapped) }, icon("swap", 14));
-  const planArea = h("div", { class: "plan-area" }, planHost, pvEl, swapBtn);
+  const resetBtn = h("button", { type: "button", class: "ib sm reset", "aria-label": "Reset view", onClick: () => (swapped ? preview.reset() : plan.fit()) }, icon("fit", 14));
+  const planArea = h("div", { class: "plan-area" }, planHost, pvEl, swapBtn, resetBtn);
   const legend = h(
     "div",
     { class: "legend" },

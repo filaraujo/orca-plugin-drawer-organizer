@@ -7,7 +7,7 @@
 // - tile tints and ids, double orange tile seams, dashed forced floor seams,
 //   hollow finger notches, "H40" custom heights, mm scales with a shared 0
 // - the wheel zooms about the pointer
-// - as an inset (3D is the main view) it is small, fitted and read-only
+// - as an inset (3D is the main view) it is small, fitted and read-only; its zoom and scroll come back with it
 import type { Axis, Compartment, GeneratedDivider, Rect } from "../core/index.js";
 import { h, icon, s } from "./dom.js";
 import { mm } from "./format.js";
@@ -72,6 +72,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
   /** Shown small in a corner, read-only, fitted. */
   let inset = false;
   let pad = PAD;
+  /** Scroll of the zoomed main view while it is the inset. */
+  let scrollKept = { left: 0, top: 0 };
   let k = 1; // px per mm
   let drag: { start: number; axis: Axis; moved: boolean } | null = null;
   let justDragged = false;
@@ -110,7 +112,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     if (!input) return;
     const { w, d } = input.size;
     pad = inset ? INSET_PAD : PAD;
-    k = fitScale() * zoom;
+    // The inset is always fitted; the main view's zoom is kept for when it comes back.
+    k = fitScale() * (inset ? 1 : zoom);
     const W = w * k + pad.l + pad.r;
     const H = d * k + pad.t + pad.b;
     svg.setAttribute("width", String(W));
@@ -456,9 +459,15 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     },
     /** Show small and read-only (another view is the main one), or back in full. */
     setInset(on: boolean) {
+      if (on === inset) return;
+      if (on) scrollKept = { left: scroller.scrollLeft, top: scroller.scrollTop };
       inset = on;
       ghost = null;
-      this.fit();
+      draw();
+      if (!on) {
+        scroller.scrollLeft = scrollKept.left;
+        scroller.scrollTop = scrollKept.top;
+      }
     },
   };
 }

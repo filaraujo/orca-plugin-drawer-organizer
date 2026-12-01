@@ -65,6 +65,7 @@ export function createPreview(host: HTMLElement) {
   const content = new THREE.Group();
   scene.add(content);
   let lastKey = "";
+  let lastBox = new THREE.Box3();
 
   function background() {
     const bg = getComputedStyle(document.body).getPropertyValue("--preview-bg").trim() || "#EEF1F4";
@@ -83,6 +84,10 @@ export function createPreview(host: HTMLElement) {
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
     const dist = Math.max(size.x, size.y, size.z) * 1.6 + 50;
+    // Drop any orbit still coasting (damping), or it carries on past the new frame.
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = true;
     camera.position.set(center.x - dist * 0.55, center.y - dist * 0.9, center.z + dist * 0.75);
     controls.target.copy(center);
     controls.update();
@@ -142,6 +147,7 @@ export function createPreview(host: HTMLElement) {
     // Re-frame only when the overall size changes, so live edits keep the view.
     const box = new THREE.Box3().setFromObject(content);
     const key = box.getSize(new THREE.Vector3()).toArray().map((v) => Math.round(v / 10)).join();
+    lastBox = box;
     if (key !== lastKey) {
       lastKey = key;
       frame(box);
@@ -155,5 +161,9 @@ export function createPreview(host: HTMLElement) {
     controls.update();
     renderer.render(scene, camera);
   });
-  return { update };
+  return {
+    update,
+    /** Camera back to the starting view of the whole insert. */
+    reset: () => frame(lastBox),
+  };
 }
