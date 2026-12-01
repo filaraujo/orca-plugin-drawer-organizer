@@ -1,0 +1,105 @@
+// Design JSON schema v1: what the user edits and what gets saved.
+
+export interface Design {
+  schemaVersion: 1;
+  name: string;
+  /** Drawer inner size, mm. */
+  drawer: { w: number; d: number; h: number };
+  /** Printable bed size for this design, mm. */
+  bed: { w: number; d: number };
+  /** Kept free on every bed edge (brim, skirt, purge), mm. */
+  bedMargin: number;
+  /** Gap to the drawer per side on X and Y, and below the drawer's top on Z, mm. */
+  clearance: { x: number; y: number; z: number };
+  wall: number;
+  floor: number;
+  cornerRadius: number;
+}
+
+export const DEFAULTS = {
+  bedMargin: 5,
+  clearance: { x: 1, y: 1.5, z: 2 },
+  wall: 1.6,
+  floor: 1.2,
+  cornerRadius: 3,
+} as const;
+
+export function newDesign(name: string, drawer: Design["drawer"], bed: Design["bed"]): Design {
+  return {
+    schemaVersion: 1,
+    name,
+    drawer: { ...drawer },
+    bed: { ...bed },
+    bedMargin: DEFAULTS.bedMargin,
+    clearance: { ...DEFAULTS.clearance },
+    wall: DEFAULTS.wall,
+    floor: DEFAULTS.floor,
+    cornerRadius: DEFAULTS.cornerRadius,
+  };
+}
+
+export class DesignError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`Invalid design: ${problems.join("; ")}`);
+    this.name = "DesignError";
+  }
+}
+
+/** Outer size of the insert: drawer minus clearance. */
+export function insertSize(d: Design) {
+  return {
+    w: d.drawer.w - 2 * d.clearance.x,
+    d: d.drawer.d - 2 * d.clearance.y,
+    h: d.drawer.h - d.clearance.z,
+  };
+}
+
+/** Throws a DesignError listing every problem; returns the design when valid. */
+export function validateDesign(input: unknown): Design {
+  const problems: string[] = [];
+  const d = (input ?? {}) as Record<string, any>;
+  const num = (path: string, value: unknown, min: "positive" | "nonNegative") => {
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      problems.push(`${path} must be a number`);
+      return false;
+    }
+    if (min === "positive" ? value <= 0 : value < 0) {
+      problems.push(`${path} must be ${min === "positive" ? "greater than 0" : "0 or more"}`);
+      return false;
+    }
+    return true;
+  };
+
+  if (d.schemaVersion !== 1) problems.push(`schemaVersion must be 1 (got ${JSON.stringify(d.schemaVersion)})`);
+  if (typeof d.name !== "string") problems.push("name must be a string");
+  const sizesOk = [
+    num("drawer.w", d.drawer?.w, "positive"),
+    num("drawer.d", d.drawer?.d, "positive"),
+    num("drawer.h", d.drawer?.h, "positive"),
+    num("bed.w", d.bed?.w, "positive"),
+    num("bed.d", d.bed?.d, "positive"),
+    num("bedMargin", d.bedMargin, "nonNegative"),
+    num("clearance.x", d.clearance?.x, "nonNegative"),
+    num("clearance.y", d.clearance?.y, "nonNegative"),
+    num("clearance.z", d.clearance?.z, "nonNegative"),
+    num("wall", d.wall, "positive"),
+    num("floor", d.floor, "positive"),
+    num("cornerRadius", d.cornerRadius, "nonNegative"),
+  ].every(Boolean);
+
+  if (sizesOk) {
+    const size = insertSize(d as Design);
+    if (size.w <= 0 || size.d <= 0 || size.h <= 0) {
+      problems.push(`clearance leaves no tray (insert would be ${size.w}×${size.d}×${size.h} mm)`);
+    } else {
+      if (2 * d.wall >= Math.min(size.w, size.d)) problems.push(`wall ${d.wall} mm leaves no room inside the tray`);
+      if (d.floor >= size.h) problems.push(`floor ${d.floor} mm is not lower than the tray height ${size.h} mm`);
+      if (2 * d.cornerRadius > Math.min(size.w, size.d)) {
+        problems.push(`cornerRadius ${d.cornerRadius} mm is more than half the tray's shorter side`);
+      }
+    }
+  }
+
+  if (problems.length) throw new DesignError(problems);
+  return d as Design;
+}

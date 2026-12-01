@@ -1,36 +1,107 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry } from "../src/core/index.js";
+import { DesignError, generate, initGeometry, type Design } from "../src/core/index.js";
 import { readStl } from "./stl-reader.js";
 
 beforeAll(async () => {
   await initGeometry();
 });
 
-describe("generate", () => {
-  it("turns a drawer into a single plain box tile with a valid binary STL", () => {
-    const result = generate({
-      schemaVersion: 1,
-      name: "skeleton",
-      drawer: { w: 120, d: 80, h: 40 },
-    });
+// Area of a W×D rectangle whose corners are rounded with radius r.
+const roundedRect = (w: number, d: number, r: number) => w * d - (4 - Math.PI) * r * r;
 
-    expect(result.warnings).toEqual([]);
-    expect(result.seams).toEqual([]);
-    expect(result.tiles).toHaveLength(1);
+function design(overrides: Partial<Design> = {}): Design {
+  return {
+    schemaVersion: 1,
+    name: "kitchen",
+    drawer: { w: 200, d: 150, h: 50 },
+    bed: { w: 256, d: 256 },
+    bedMargin: 5,
+    clearance: { x: 1, y: 1.5, z: 2 },
+    wall: 1.6,
+    floor: 1.2,
+    cornerRadius: 3,
+    ...overrides,
+  };
+}
 
-    const [tile] = result.tiles;
-    expect(tile).toMatchObject({
+describe("generate: single tray", () => {
+  it("builds one closed tray sized to the drawer minus clearance", () => {
+    const { tiles, seams, warnings } = generate(design());
+
+    expect(warnings).toEqual([]);
+    expect(seams).toEqual([]);
+    expect(tiles).toHaveLength(1);
+    expect(tiles[0]).toMatchObject({
       id: "r1c1",
       row: 1,
       col: 1,
       rotated: false,
-      footprint: { x: 0, y: 0, w: 120, d: 80 },
+      footprint: { x: 0, y: 0, w: 198, d: 147 },
     });
 
-    const stl = readStl(tile.stl);
+    const stl = readStl(tiles[0].stl);
     expect(stl.closed).toBe(true);
     expect(stl.bbox.min).toEqual([0, 0, 0]);
-    expect(stl.bbox.max).toEqual([120, 80, 40]);
-    expect(stl.volume).toBeCloseTo(120 * 80 * 40, 3);
+    expect(stl.bbox.max.map((v) => +v.toFixed(3))).toEqual([198, 147, 48]);
+
+    // Outer shell 198×147×48 r3, minus pocket 194.8×143.8 r1.4 from the 1.2 mm floor up.
+    const expected = roundedRect(198, 147, 3) * 48 - roundedRect(194.8, 143.8, 1.4) * 46.8;
+    expect(stl.volume / expected).toBeCloseTo(1, 3);
+  });
+
+  it("shrinks the tray when clearance grows", () => {
+    const stl = readStl(generate(design({ clearance: { x: 3, y: 4, z: 10 } })).tiles[0].stl);
+    expect(stl.bbox.max.map((v) => +v.toFixed(3))).toEqual([194, 142, 40]);
+  });
+
+  it("uses sharp corners when the corner radius is 0", () => {
+    const stl = readStl(generate(design({ cornerRadius: 0 })).tiles[0].stl);
+    const expected = 198 * 147 * 48 - 194.8 * 143.8 * 46.8;
+    // Exact geometry; only float32 STL rounding remains.
+    expect(stl.volume / expected).toBeCloseTo(1, 5);
+  });
+});
+
+describe("generate: design validation", () => {
+  const rejects = (bad: unknown, message: RegExp) => {
+    expect(() => generate(bad as Design)).toThrow(DesignError);
+    expect(() => generate(bad as Design)).toThrow(message);
+  };
+
+  it("rejects an unknown schema version", () => {
+    rejects({ ...design(), schemaVersion: 2 }, /schemaVersion/);
+  });
+
+  it("rejects non-positive drawer and bed sizes", () => {
+    rejects(design({ drawer: { w: 0, d: 150, h: 50 } }), /drawer\.w/);
+    rejects(design({ bed: { w: 256, d: -1 } }), /bed\.d/);
+  });
+
+  it("rejects negative or missing settings", () => {
+    rejects(design({ clearance: { x: -1, y: 1.5, z: 2 } }), /clearance\.x/);
+    rejects(design({ cornerRadius: -2 }), /cornerRadius/);
+    rejects({ ...design(), wall: undefined }, /wall/);
+  });
+
+  it("rejects clearance that leaves no tray", () => {
+    rejects(design({ clearance: { x: 100, y: 1.5, z: 2 } }), /clearance/);
+  });
+
+  it("rejects walls or floor that leave no pocket", () => {
+    rejects(design({ wall: 80 }), /wall/);
+    rejects(design({ floor: 48 }), /floor/);
+  });
+
+  it("rejects a corner radius larger than half the tray", () => {
+    rejects(design({ cornerRadius: 80 }), /cornerRadius/);
+  });
+
+  it("lists every problem at once", () => {
+    try {
+      generate(design({ wall: -1, floor: -1 }));
+      expect.unreachable();
+    } catch (e) {
+      expect((e as DesignError).problems).toHaveLength(2);
+    }
   });
 });

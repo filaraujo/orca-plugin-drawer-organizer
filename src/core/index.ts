@@ -1,13 +1,9 @@
 // Core: pure, deterministic design -> tiles generator. No DOM, no host.
 import Module from "manifold-3d/manifold.js";
-import type { Manifold } from "manifold-3d/manifold.js";
+import { insertSize, validateDesign, type Design } from "./design.js";
 import { encodeStl } from "./stl.js";
 
-export interface Design {
-  schemaVersion: 1;
-  name: string;
-  drawer: { w: number; d: number; h: number };
-}
+export { DEFAULTS, DesignError, newDesign, validateDesign, type Design } from "./design.js";
 
 export interface Tile {
   id: string;
@@ -38,7 +34,11 @@ export interface GenerateResult {
 }
 
 type Wasm = Awaited<ReturnType<typeof Module>>;
+type Deletable = { delete(): void };
 let wasm: Wasm | undefined;
+
+/** Segments per full circle for rounded corners. */
+const CIRCLE_SEGMENTS = 64;
 
 /**
  * Load the geometry kernel once. In the browser pass the wasm bytes
@@ -52,18 +52,44 @@ export async function initGeometry(wasmBinary?: Uint8Array): Promise<void> {
   wasm = loaded;
 }
 
-export function generate(design: Design): GenerateResult {
+export function generate(input: Design): GenerateResult {
   if (!wasm) throw new Error("initGeometry() must be awaited before generate()");
-  const { w, d, h } = design.drawer;
-  const solid: Manifold = wasm.Manifold.cube([w, d, h]);
-  const tile: Tile = {
-    id: "r1c1",
-    row: 1,
-    col: 1,
-    rotated: false,
-    footprint: { x: 0, y: 0, w, d },
-    stl: encodeStl(solid.getMesh()),
+  const design = validateDesign(input);
+  const { CrossSection } = wasm;
+  // WASM objects are not garbage collected; free every intermediate.
+  const owned: Deletable[] = [];
+  const own = <T extends Deletable>(o: T) => (owned.push(o), o);
+
+  const roundedRect = (w: number, d: number, r: number, x = 0, y = 0) => {
+    if (r <= 0) return own(own(CrossSection.square([w, d])).translate([x, y]));
+    const corners = [
+      [x + r, y + r],
+      [x + w - r, y + r],
+      [x + w - r, y + d - r],
+      [x + r, y + d - r],
+    ].map(([cx, cy]) => own(own(CrossSection.circle(r, CIRCLE_SEGMENTS)).translate([cx, cy])));
+    return own(CrossSection.hull(corners));
   };
-  solid.delete();
-  return { tiles: [tile], seams: [], warnings: [] };
+
+  try {
+    const size = insertSize(design);
+    const { wall, floor, cornerRadius } = design;
+    const outer = own(roundedRect(size.w, size.d, cornerRadius).extrude(size.h));
+    const pocketProfile = roundedRect(size.w - 2 * wall, size.d - 2 * wall, Math.max(cornerRadius - wall, 0), wall, wall);
+    // Pocket runs past the top so the boolean never leaves a sliver skin.
+    const pocket = own(own(pocketProfile.extrude(size.h - floor + 1)).translate([0, 0, floor]));
+    const tray = own(outer.subtract(pocket));
+
+    const tile: Tile = {
+      id: "r1c1",
+      row: 1,
+      col: 1,
+      rotated: false,
+      footprint: { x: 0, y: 0, w: size.w, d: size.d },
+      stl: encodeStl(tray.getMesh()),
+    };
+    return { tiles: [tile], seams: [], warnings: [] };
+  } finally {
+    owned.forEach((o) => o.delete());
+  }
 }
