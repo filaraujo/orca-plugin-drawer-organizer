@@ -16,6 +16,10 @@ describe("estimateTiles", () => {
   it("is one tile when the insert fits", () => {
     expect(estimateTiles({ w: 200, d: 150 }, { w: 256, d: 256 }, DEFAULTS)).toBe(1);
   });
+
+  it("has no answer when the margin leaves no usable bed", () => {
+    expect(estimateTiles({ w: 200, d: 150 }, { w: 60, d: 60 }, { ...DEFAULTS, bedMargin: 30 })).toBeNaN();
+  });
 });
 
 describe("newDesignProblems", () => {
@@ -35,5 +39,11 @@ describe("newDesignProblems", () => {
     const p = newDesignProblems({ drawer: { w: NaN, d: 300, h: 60 }, bed: { w: 256, d: 49 } });
     expect(p.fields).toEqual(["w", "bedD"]);
     expect(p.messages).toEqual(["Width and depth must be at least 40 mm.", "Bed must be at least 50 × 50 mm."]);
+  });
+
+  it("flags a bed the margin leaves no room on", () => {
+    const p = newDesignProblems({ ...ok, bed: { w: 60, d: 300 }, bedMargin: 30 });
+    expect(p.fields).toEqual(["bedW"]);
+    expect(p.messages).toEqual(["The 30 mm bed margin leaves no room on this bed."]);
   });
 });

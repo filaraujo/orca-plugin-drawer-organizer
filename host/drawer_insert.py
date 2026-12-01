@@ -156,17 +156,24 @@ def ask_folder(start, title="Export folder"):
     # BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE
     info.ulFlags = 0x1 | 0x40
     info.lpfn = ctypes.cast(callback, ctypes.c_void_p)
-    ole32.CoInitialize(None)
-    pidl = shell32.SHBrowseForFolderW(ctypes.byref(info))
-    if not pidl:
-        return None
+    # S_OK (0) or S_FALSE (1, already initialised) must be balanced by
+    # CoUninitialize; RPC_E_CHANGED_MODE (already MTA) must not.
+    ole32.CoInitialize.restype = ctypes.c_long
+    initialised = ole32.CoInitialize(None) in (0, 1)
     try:
-        path = ctypes.create_unicode_buffer(1024)
-        if not shell32.SHGetPathFromIDListW(pidl, path):
-            raise OSError("That location is not a folder on disk")
-        return path.value or None
+        pidl = shell32.SHBrowseForFolderW(ctypes.byref(info))
+        if not pidl:
+            return None
+        try:
+            path = ctypes.create_unicode_buffer(1024)
+            if not shell32.SHGetPathFromIDListW(pidl, path):
+                raise OSError("That location is not a folder on disk")
+            return path.value or None
+        finally:
+            ole32.CoTaskMemFree(pidl)
     finally:
-        ole32.CoTaskMemFree(pidl)
+        if initialised:
+            ole32.CoUninitialize()
 
 
 # --------------------------------------------------------------------------- #
@@ -374,18 +381,20 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
         self.post_message({"type": "reply", "id": msg_id, "ok": ok,
                            "result": result, "error": error})
 
-    def _export(self, folder, design_id, files, overwrite=False):
+    def _export(self, folder, design_id, files, overwrite=()):
         """Write the files into the folder, then remember it for the design.
 
-        Files already there are only replaced with `overwrite`; otherwise
-        nothing is written and their names come back as `exists`."""
+        A file already there is only replaced when its name is in
+        `overwrite` (the names the user agreed to replace); otherwise nothing
+        is written and the names in the way come back as `exists`."""
         if not folder:
             raise ValueError("No output folder")
         folder = os.path.abspath(os.path.expanduser(folder))
-        if not overwrite:
-            exists = [f.get("name", "") for f in files if os.path.exists(os.path.join(folder, f.get("name", "")))]
-            if exists:
-                return {"folder": folder, "exists": exists}
+        allowed = set(overwrite) if isinstance(overwrite, (list, tuple)) else set()
+        exists = [f.get("name", "") for f in files
+                  if f.get("name", "") not in allowed and os.path.exists(os.path.join(folder, f.get("name", "")))]
+        if exists:
+            return {"folder": folder, "exists": exists}
         written = save_files(folder, files)
         try:  # remembering the folder must never fail a finished export
             remember_folder(folder, design_id)
@@ -412,7 +421,7 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
             elif kind == "pickFolder":
                 result = self._pick_folder(msg.get("start"))
             elif kind == "exportTo":
-                result = self._export(msg.get("folder"), msg.get("designId"), msg.get("files") or [], bool(msg.get("overwrite")))
+                result = self._export(msg.get("folder"), msg.get("designId"), msg.get("files") or [], msg.get("overwrite") or ())
             elif kind == "showFolder":
                 show_folder(export_folder(msg.get("designId")))
                 result = None

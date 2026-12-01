@@ -168,6 +168,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       result = r;
       good = { design: candidate, result: r };
       problems = [];
+      exp.replace = null; // a confirmation to replace files was for the design as it was
       preview.update({ tiles: r.tiles.map((t, i) => ({ ...t, color: tileColors(i).solid })) });
       const ids = new Set([...r.layout.compartments, ...r.layout.dividers].map((x) => x.id));
       if (selection && !ids.has(selection.id)) selection = null;
@@ -177,6 +178,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       if (!force) return false;
       design = candidate;
       result = undefined;
+      exp.replace = null;
       problems = e instanceof DesignError ? e.problems : [(e as Error).message];
     }
     renderAll();
@@ -204,14 +206,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (!info) return;
     const u = v.u + deltaMm;
     const at: Position = "mm" in info.at ? { mm: Math.round(u * 2) / 2 } : { ratio: Math.round((u / v.free) * 200) / 200 };
+    // Not moved: the layout as it was, never re-snapped (a click only selects).
+    const next = deltaMm === 0 ? from : moveDivider(from, v.id, at);
     cancelAnimationFrame(frame);
     const base = design;
     if (done) {
       dragStart = null;
-      apply({ ...base, layout: moveDivider(from, v.id, at) }, false);
+      if (base.layout !== next) apply({ ...base, layout: next }, false);
       commit();
-    } else {
-      frame = requestAnimationFrame(() => apply({ ...base, layout: moveDivider(from, v.id, at) }, false));
+    } else if (base.layout !== next) {
+      frame = requestAnimationFrame(() => apply({ ...base, layout: next }, false));
     }
   }
   function stopDrag() {
@@ -418,7 +422,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function renderPlan() {
-    if (!good) return;
+    if (!good) return plan.clear();
     const { design: d, result: r } = good;
     const raw = rawCells(d);
     const showTiles = r.tiles.length > 1 || r.tiles.some((t) => !t.fits);
@@ -1173,7 +1177,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       const res = await call<{ folder: string; written?: string[]; exists?: string[] }>("exportTo", {
         folder: exp.folder,
         designId: currentId,
-        overwrite,
+        // Only the files the user agreed to replace; any other existing file asks again.
+        overwrite: overwrite ? (exp.replace ?? []) : [],
         files: files.map((f) => ({ name: f.name, base64: toBase64(f.data) })),
       });
       exp.folder = res.folder;
@@ -1243,6 +1248,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       exp.picked = null;
       good = undefined;
       apply(d);
+      // A design that doesn't generate shows no plan or preview (not the last design's).
+      if (!good) preview.update({ tiles: [] });
       renderInspector(true);
       history.reset(snapshot());
       updateUndo();

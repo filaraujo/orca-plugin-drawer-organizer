@@ -52,6 +52,8 @@ const ORANGE = "#C2410C";
 const DIV_PX = 6;
 /** Room kept on the right for the pinned 3D preview, px. */
 const PREVIEW_W = 280;
+/** A divider drag starts once the pointer has moved this far, px. */
+const DRAG_PX = 3;
 
 export function createPlan(host: HTMLElement, events: PlanEvents) {
   const svg = s("svg", { class: "plan" });
@@ -63,7 +65,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
   let input: PlanInput | undefined;
   let zoom = 1;
   let k = 1; // px per mm
-  let drag: { start: number; axis: Axis } | null = null;
+  let drag: { start: number; axis: Axis; moved: boolean } | null = null;
   let justDragged = false;
   let ghost: { cellId: string; axis: Axis; g: Ghost } | null = null;
   let lastPointer: { x: number; y: number } | null = null;
@@ -207,7 +209,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
         } catch {
           // synthetic pointers can't be captured; moves still reach the svg
         }
-        drag = { start: vertical ? e.clientX : e.clientY, axis: v.axis };
+        drag = { start: vertical ? e.clientX : e.clientY, axis: v.axis, moved: false };
         events.select({ kind: "divider", id: v.id });
         events.dragStart(v);
       });
@@ -352,10 +354,16 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
 
   // ---- interaction -------------------------------------------------------- //
 
+  /** mm moved since the drag started; 0 until the pointer has moved a few px (a click selects only). */
+  const dragDelta = (e: PointerEvent) => {
+    if (!drag) return 0;
+    const px = (drag.axis === "x" ? 1 : -1) * ((drag.axis === "x" ? e.clientX : e.clientY) - drag.start);
+    if (Math.abs(px) >= DRAG_PX) drag.moved = true;
+    return drag.moved ? px / k : 0;
+  };
   svg.addEventListener("pointermove", (e) => {
     if (drag) {
-      const now = drag.axis === "x" ? e.clientX : e.clientY;
-      events.drag(((drag.axis === "x" ? 1 : -1) * (now - drag.start)) / k, false);
+      events.drag(dragDelta(e), false);
       return;
     }
     lastPointer = toMm(e);
@@ -368,8 +376,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
   });
   const end = (e: PointerEvent) => {
     if (!drag) return;
-    const now = drag.axis === "x" ? e.clientX : e.clientY;
-    events.drag(((drag.axis === "x" ? 1 : -1) * (now - drag.start)) / k, true);
+    events.drag(dragDelta(e), true);
     drag = null;
     justDragged = true;
   };
@@ -402,6 +409,13 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
   new ResizeObserver(() => draw()).observe(scroller);
 
   return {
+    /** Show nothing (a design with no layout to draw). */
+    clear() {
+      input = undefined;
+      ghost = null;
+      svg.replaceChildren();
+      overlay.replaceChildren();
+    },
     render(next: PlanInput) {
       input = next;
       if (!next.armed) ghost = null;

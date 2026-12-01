@@ -33,10 +33,15 @@ two = [{"name": "kitchen.stl", "base64": base64.b64encode(b"new").decode()}, {"n
 page.on_message({"type": "exportTo", "id": 31, "folder": target, "designId": "k1", "files": two})
 assert sent[-1]["result"] == {"folder": target, "exists": ["kitchen.stl"]}, sent[-1]
 assert open(os.path.join(target, "kitchen.stl"), "rb").read() == b"xyz" and not os.path.exists(os.path.join(target, "kitchen.json"))
-page.on_message({"type": "exportTo", "id": 32, "folder": target, "designId": "k1", "files": two, "overwrite": True})
+# Only the names agreed to are replaced; any other existing file asks again.
+three = two + [{"name": "kitchen_map.svg", "base64": ""}]
+open(os.path.join(target, "kitchen_map.svg"), "w").close()
+page.on_message({"type": "exportTo", "id": 34, "folder": target, "designId": "k1", "files": three, "overwrite": ["kitchen.stl"]})
+assert sent[-1]["result"] == {"folder": target, "exists": ["kitchen_map.svg"]}, sent[-1]
+page.on_message({"type": "exportTo", "id": 32, "folder": target, "designId": "k1", "files": two, "overwrite": ["kitchen.stl"]})
 assert len(sent[-1]["result"]["written"]) == 2 and open(os.path.join(target, "kitchen.stl"), "rb").read() == b"new", sent[-1]
 # Export to the other folder again, so it is the last one used.
-page.on_message({"type": "exportTo", "id": 33, "folder": other_dir, "designId": "k2", "files": one, "overwrite": True})
+page.on_message({"type": "exportTo", "id": 33, "folder": other_dir, "designId": "k2", "files": one, "overwrite": ["kitchen.stl"]})
 page.on_message({"type": "exportFolder", "id": 4, "designId": "k1"})
 assert sent[-1]["result"] == {"folder": target}, sent[-1]
 page.on_message({"type": "exportFolder", "id": 5, "designId": "new"})

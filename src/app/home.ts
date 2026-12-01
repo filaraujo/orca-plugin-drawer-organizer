@@ -32,8 +32,11 @@ export interface HomeDeps {
 export function createHome(root: HTMLElement, deps: HomeDeps) {
   let view: "designs" | "settings" = "designs";
   let designs: SavedDesign[] = [];
-  const summaries = new Map<string, { modified: number; s: DesignSummary }>();
+  /** Per saved design; `s` null when it can't be read. */
+  const summaries = new Map<string, { modified: number; s: DesignSummary | null }>();
   let renaming: string | null = null;
+  /** The next defaults change came from a Settings field: leave the view as it is. */
+  let quiet = false;
 
   const tabBtn = (v: typeof view, label: string) =>
     h("button", { type: "button", class: `tab${view === v ? " on" : ""}`, "aria-current": String(view === v), onClick: () => ((view = v), render()) }, label);
@@ -77,12 +80,12 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     };
     const refresh = () => {
       const v = values();
-      const p = newDesignProblems(v);
+      const p = newDesignProblems({ ...v, bedMargin: deps.defaults().bedMargin });
       for (const [k, el] of Object.entries(fields)) el.classList.toggle("err", p.fields.includes(k as NewDesignField));
-      const drawerMsgs = p.messages.filter((m) => !m.startsWith("Bed"));
+      const drawerMsgs = p.messages.filter((m) => !/bed/i.test(m));
       drawerErr.textContent = drawerMsgs.join(" ");
       drawerErr.hidden = !drawerMsgs.length;
-      const bedMsg = p.messages.find((m) => m.startsWith("Bed"));
+      const bedMsg = p.messages.find((m) => /bed/i.test(m));
       bedErr.textContent = bedMsg ?? "";
       bedErr.hidden = !bedMsg;
       bedFields.hidden = !v.custom;
@@ -119,7 +122,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
 
     create.addEventListener("click", () => {
       const v = values();
-      if (newDesignProblems(v).fields.length) return;
+      if (newDesignProblems({ ...v, bedMargin: deps.defaults().bedMargin }).fields.length) return;
       deps.create(newDesign(form.name.trim() || "Drawer", v.drawer, v.bed, deps.defaults()));
     });
 
@@ -181,7 +184,8 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     if (s) thumb.innerHTML = s.thumb;
     const more = h("button", { type: "button", class: "ib ghost", "aria-label": `More actions for ${d.name}` }, dots());
     let armed = false;
-    more.addEventListener("click", () =>
+    more.addEventListener("click", () => {
+      armed = false; // a Delete click from an earlier, closed menu never counts
       popMenu(more, (close, refresh) => [
         menuItem("Rename", () => {
           close();
@@ -199,12 +203,18 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
             } else {
               armed = true;
               refresh();
+              // Disarm after a few seconds without the second click.
+              window.setTimeout(() => {
+                if (!armed) return;
+                armed = false;
+                if (more.isConnected) refresh();
+              }, 3000);
             }
           },
           armed ? "mi danger armed" : "mi danger",
         ),
-      ]),
-    );
+      ]);
+    });
     let title: HTMLElement;
     if (renaming === d.id) {
       const input = h("input", { value: d.name, "aria-label": "Design name" });
@@ -262,7 +272,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
           const design = await deps.read(todo.id);
           summaries.set(todo.id, { modified: todo.modified, s: summarize(design, 140) });
         } catch {
-          summaries.set(todo.id, { modified: todo.modified, s: { drawer: { w: 0, d: 0, h: 0 }, bed: { w: 0, d: 0 }, tiles: null, warnings: 0, thumb: "" } });
+          summaries.set(todo.id, { modified: todo.modified, s: null });
         }
         const old = cards.get(todo.id);
         const d = designs.find((x) => x.id === todo.id);
@@ -279,9 +289,11 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
 
   function settings() {
     const d = deps.defaults();
-    const save = (change: (x: UserDefaults) => void) => {
+    /** Save a change; only `redraw` rebuilds the view (a field edit keeps focus where it is). */
+    const save = (change: (x: UserDefaults) => void, redraw = false) => {
       const next = structuredClone(deps.defaults());
       change(next);
+      quiet = !redraw;
       deps.setDefaults(loadDefaults(next));
     };
     const f = (label: string, unit: string, value: number, set: (x: UserDefaults, v: number) => void) =>
@@ -357,7 +369,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
                   { value: "custom", label: "Custom" },
                 ],
                 custom ? "custom" : "full",
-                (v) => save((x) => (x.defaultDividerHeight = v === "full" ? null : Math.max(10, Math.round(x.defaultDividerHeight ?? 40)))),
+                (v) => save((x) => (x.defaultDividerHeight = v === "full" ? null : Math.max(10, Math.round(x.defaultDividerHeight ?? 40))), true),
               ),
             ),
             f("Notch width", "mm", d.defaultNotch.width, (x, v) => (x.defaultNotch.width = v)),
@@ -414,7 +426,8 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     },
     /** Settings changed elsewhere (saved, reset): redraw if showing them. */
     defaultsChanged() {
-      if (view === "settings") render();
+      if (view === "settings" && !quiet) render();
+      quiet = false;
     },
   };
 }
