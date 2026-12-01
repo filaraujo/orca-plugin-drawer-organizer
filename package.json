@@ -6,7 +6,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.mjs",
-    "install-plugin": "node scripts/build.mjs --install"
+    "install-plugin": "node scripts/build.mjs --install",
+    "test:host": "npm run build && node scripts/test-host.mjs"
   },
   "repository": {
     "type": "git",

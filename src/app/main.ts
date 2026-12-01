@@ -13,6 +13,12 @@ function log(text: string, kind: "ok" | "err" | "info" = "info") {
   $("log").prepend(li);
 }
 
+type ExportResult = { cancelled: true } | { cancelled: false; folder: string; written: string[] };
+
+function showLastFolder(folder: string) {
+  $("last-folder").textContent = `Opens in: ${folder}`;
+}
+
 /** Form field id → path in the design. */
 const FIELDS: Record<string, (d: Design) => [object, string]> = {
   "drawer-w": (d) => [d.drawer, "w"],
@@ -101,8 +107,8 @@ async function main() {
 
   if (hasHost()) {
     try {
-      const info = await call<{ defaultFolder: string; storage: string }>("hello");
-      input("folder").value = info.defaultFolder;
+      const info = await call<{ lastFolder: string; storage: string }>("hello");
+      showLastFolder(info.lastFolder);
       log(`Host connected. Plugin data: ${info.storage}`, "ok");
     } catch (e) {
       log(`Host hello failed: ${(e as Error).message}`, "err");
@@ -111,22 +117,15 @@ async function main() {
     log("No OrcaSlicer host found (opened outside Orca)", "err");
   }
 
-  $("browse").addEventListener("click", async () => {
-    try {
-      const picked = await call<string | null>("pick_folder", { start: input("folder").value });
-      if (picked) input("folder").value = picked;
-    } catch (e) {
-      log(`Folder picker failed: ${(e as Error).message}`, "err");
-    }
-  });
-
   $("export").addEventListener("click", async () => {
     if (!result || !design) return;
     try {
       const name = design.name;
       const files = result.tiles.map((t) => ({ name: `${name}_${t.id}.stl`, base64: toBase64(t.stl) }));
-      const written = await call<string[]>("save_files", { folder: input("folder").value, files });
-      written.forEach((p) => log(`Saved ${p}`, "ok"));
+      const res = await call<ExportResult>("export", { files });
+      if (res.cancelled) return log("Export cancelled");
+      showLastFolder(res.folder);
+      res.written.forEach((p) => log(`Saved ${p}`, "ok"));
     } catch (e) {
       log(`Export failed: ${(e as Error).message}`, "err");
     }

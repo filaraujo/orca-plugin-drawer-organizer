@@ -21,6 +21,7 @@ app and writes the installable plugin to dist/.
 
 import base64
 import ctypes
+import json
 import os
 import re
 
@@ -52,12 +53,20 @@ class _BROWSEINFOW(ctypes.Structure):
     ]
 
 
-def pick_folder(title="Choose output folder"):
-    """Return the chosen folder, or None if cancelled / unsupported."""
+_BFFCALLBACK = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_uint,
+                                  ctypes.c_void_p, ctypes.c_void_p) if os.name == "nt" else None
+
+
+def pick_folder(start=None, title="Export STLs to folder"):
+    """Return the chosen folder, or None if cancelled / unsupported.
+
+    `start` is preselected in the dialog when it exists."""
     if os.name != "nt":
         return None
     shell32 = ctypes.windll.shell32
     ole32 = ctypes.windll.ole32
+    user32 = ctypes.windll.user32
+    user32.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_void_p]
     shell32.SHBrowseForFolderW.restype = ctypes.c_void_p
     shell32.SHGetPathFromIDListW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
     ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
@@ -68,6 +77,17 @@ def pick_folder(title="Choose output folder"):
     info.pszDisplayName = ctypes.cast(display, ctypes.c_wchar_p)
     info.lpszTitle = title
     info.ulFlags = 0x0001 | 0x0040  # BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE
+    start_buf = ctypes.create_unicode_buffer(start) if start and os.path.isdir(start) else None
+
+    def on_event(hwnd, msg, _lparam, data):
+        if msg == 1 and data:  # BFFM_INITIALIZED -> BFFM_SETSELECTIONW(path)
+            user32.SendMessageW(hwnd, 0x0467, 1, data)
+        return 0
+
+    callback = _BFFCALLBACK(on_event)  # must outlive the dialog call
+    if start_buf is not None:
+        info.lpfn = ctypes.cast(callback, ctypes.c_void_p)
+        info.lParam = ctypes.cast(start_buf, ctypes.c_void_p)
     # BIF_NEWDIALOGSTYLE needs OLE on this thread. S_OK/S_FALSE (>= 0) must be
     # balanced by OleUninitialize; a failure (e.g. RPC_E_CHANGED_MODE) must not.
     ole_ok = ole32.OleInitialize(None) >= 0
@@ -82,6 +102,32 @@ def pick_folder(title="Choose output folder"):
     ok = shell32.SHGetPathFromIDListW(pidl, path)
     ole32.CoTaskMemFree(pidl)
     return path.value if ok else None
+
+
+# --------------------------------------------------------------------------- #
+# Plugin settings (plugin storage folder; remembers the last export folder)
+# --------------------------------------------------------------------------- #
+
+def _settings_path():
+    return os.path.join(str(orca.host.plugin.storage()), "settings.json")
+
+
+def load_settings():
+    try:
+        with open(_settings_path(), encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_settings(settings):
+    with open(_settings_path(), "w", encoding="utf-8") as fh:
+        json.dump(settings, fh, indent=2)
+
+
+def last_folder():
+    return load_settings().get("lastFolder") or DEFAULT_FOLDER
 
 
 # --------------------------------------------------------------------------- #
@@ -125,6 +171,21 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
         self.post_message({"type": "reply", "id": msg_id, "ok": ok,
                            "result": result, "error": error})
 
+    def _export(self, files):
+        """Ask for a folder (starting at the last one), then write the files."""
+        start = last_folder()
+        if not os.path.isdir(start):
+            os.makedirs(DEFAULT_FOLDER, exist_ok=True)
+            start = DEFAULT_FOLDER
+        folder = pick_folder(start)
+        if not folder:
+            return {"cancelled": True}
+        written = save_files(folder, files)
+        settings = load_settings()
+        settings["lastFolder"] = folder
+        save_settings(settings)
+        return {"cancelled": False, "folder": folder, "written": written}
+
     def on_message(self, msg):
         if not isinstance(msg, dict):
             return
@@ -132,12 +193,10 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
         kind = msg.get("type")
         try:
             if kind == "hello":
-                result = {"defaultFolder": DEFAULT_FOLDER,
+                result = {"lastFolder": last_folder(),
                           "storage": str(orca.host.plugin.storage())}
-            elif kind == "pick_folder":
-                result = pick_folder()
-            elif kind == "save_files":
-                result = save_files(msg.get("folder"), msg.get("files") or [])
+            elif kind == "export":
+                result = self._export(msg.get("files") or [])
             else:
                 raise ValueError(f"Unknown request: {kind}")
             self.reply(msg_id, True, result)

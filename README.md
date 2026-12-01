@@ -20,6 +20,7 @@ Notes on the Orca platform (v2.5.x, alpha plugin API):
 npm install
 npm test            # vitest: generate() in Node
 npm run typecheck
+npm run test:host     # Python host smoke test (stub orca module)
 npm run build       # → dist/drawer_insert/drawer_insert.py (+ dist/page.html for browser debugging)
 ```
 

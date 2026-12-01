@@ -24,7 +24,7 @@
   button.primary { background:var(--accent); color:#fff; border:0; border-radius:4px; width:100%; margin-top:8px; }
   button:disabled { opacity:.5; cursor:not-allowed; }
   .head { display:flex; justify-content:space-between; align-items:center; }
-  .folder { display:flex; gap:6px; } .folder button { flex:none; }
+  .hint { color:var(--muted); font-size:11px; margin-top:4px; word-break:break-all; }
   #problems { color:var(--err); margin:8px 0; padding-left:18px; }
   ul#log { list-style:none; padding:0; margin:12px 0 0; border-top:1px solid var(--line); }
   #log li { padding:4px 0; border-bottom:1px solid var(--line); word-break:break-all; }
@@ -67,9 +67,8 @@
     </fieldset>
   </form>
   <ul id="problems" hidden></ul>
-  <label for="folder">Output folder</label>
-  <div class="folder"><input id="folder"><button id="browse">Browse…</button></div>
-  <button id="export" class="primary">Export STL</button>
+  <button id="export" class="primary">Export STL…</button>
+  <div id="last-folder" class="hint"></div>
   <ul id="log"></ul>
 </aside>
 <main>
