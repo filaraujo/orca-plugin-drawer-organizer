@@ -207,23 +207,21 @@ export function generate(input: Design): GenerateResult {
       return out.map((p) => own(p.subtract(cutter)));
     });
     const finishes = junctionCorners(design, compartments, dividers, cuts).map(({ x, y, sx, sy, h, size: r, dividerIds }) => {
-      // Local corner: the compartment is a, b > 0. e reaches back into both faces so the
-      // finish overlaps the wall or divider it sits against, but not as far as a finish on
-      // the divider's other side; it starts inside the floor. Touching faces would leave slivers.
-      const e = wall / 4;
-      // The edge from (r, 0) to (0, r): straight for a chamfer, a concave quarter circle
-      // about (r, r) for a round, with both ends exactly on the faces (no tangent slivers).
+      // Local corner: the compartment is a, b > 0. The finish touches both faces exactly,
+      // as dividers touch the walls; overlapping them leaves slivers where tops meet.
+      // Its edge runs from (r, 0) to (0, r): straight for a chamfer, a concave quarter
+      // circle about (r, r) for a round. The ends are set exactly on the faces.
       const steps = design.junction.style === "chamfer" ? 1 : CIRCLE_SEGMENTS / 4;
       const edge = Array.from({ length: steps + 1 }, (_, i): [number, number] => {
-        if (steps === 1) return i ? [0, r] : [r, 0];
         const t = (-Math.PI / 2) * (1 + i / steps);
         return [r + r * Math.cos(t), r + r * Math.sin(t)];
       });
       edge[0] = [r, 0];
       edge[steps] = [0, r];
-      let profile = own(new CrossSection([[[-e, -e], [r, -e], ...edge, [-e, r]]]));
+      let profile = own(new CrossSection([[[0, 0], ...edge]]));
       if (sx < 0) profile = own(profile.mirror([1, 0]));
       if (sy < 0) profile = own(profile.mirror([0, 1]));
+      // Starts inside the floor so it joins it without a coplanar bottom.
       let finish = own(own(own(profile.translate([x, y])).extrude(h - floor / 2)).translate([0, 0, floor / 2]));
       // A finger notch in either face cuts the finish too.
       for (const id of dividerIds) {
@@ -346,17 +344,22 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
  */
 function junctionCorners(design: Design, compartments: Compartment[], dividers: DividerBox[], cuts: Cut[]): JunctionCorner[] {
   if (design.junction.style === "none" || design.junction.size <= 0) return [];
+  const { wall, tileGap: gap } = design;
   const rim = insertSize(design).h;
-  const shift = (design.wall + design.tileGap) / 2;
-  // The face at x = at (axis "x") or y = at (axis "y"), through `p` on the other axis.
+  // The face at x = at (axis "x") or y = at (axis "y"), through `p` on the other axis,
+  // and where it really stands: computed as generate() places the divider's wall pieces,
+  // so the finish meets it exactly (a face off by rounding leaves slivers).
   const face = (axis: "x" | "y", at: number, p: number) => {
     const v = dividers.find((v) => {
       const [lo, len, s0, sLen] = axis === "x" ? [v.x, v.w, v.y, v.d] : [v.y, v.d, v.x, v.w];
       return v.axis === axis && (near(lo, at) || near(lo + len, at)) && s0 - 1e-6 <= p && p <= s0 + sLen + 1e-6;
     });
-    if (!v) return { h: rim, id: null, shift: 0 };
+    if (!v) return { h: rim, id: null, at };
+    const centre = axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
     const cut = cuts.some((k) => k.dividerId === v.id && k.span[0] - 1e-6 <= p && p <= k.span[1] + 1e-6);
-    return { h: dividerHeight(design, v.height), id: v.id, shift: cut ? shift : 0 };
+    const high = at > centre;
+    const face = cut ? (high ? centre + gap / 2 + wall : centre - gap / 2 - wall) : high ? centre - wall / 2 + wall : centre - wall / 2;
+    return { h: dividerHeight(design, v.height), id: v.id, at: face };
   };
   const out: JunctionCorner[] = [];
   for (const c of compartments) {
@@ -368,8 +371,8 @@ function junctionCorners(design: Design, compartments: Compartment[], dividers: 
         const b = face("y", y, x);
         if (a.id === null && b.id === null) continue;
         out.push({
-          x: x + sx * a.shift,
-          y: y + sy * b.shift,
+          x: a.at,
+          y: b.at,
           sx,
           sy,
           h: Math.min(a.h, b.h),

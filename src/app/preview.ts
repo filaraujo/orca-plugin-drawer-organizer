@@ -5,6 +5,9 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
+/** Faces meeting at more than this are a sharp edge (outlined); less, smooth (shaded as one), degrees. */
+const CREASE_DEG = 30;
+
 export interface PreviewTile {
   id: string;
   stl: Uint8Array;
@@ -104,7 +107,7 @@ export function createPreview(host: HTMLElement) {
     for (const tile of input.tiles) {
       const buf = tile.stl.buffer.slice(tile.stl.byteOffset, tile.stl.byteOffset + tile.stl.byteLength) as ArrayBuffer;
       // Smooth across shallow angles (rounded junctions and corners), sharp at real edges.
-      const geometry = toCreasedNormals(loader.parse(buf), Math.PI / 6);
+      const geometry = toCreasedNormals(loader.parse(buf), THREE.MathUtils.degToRad(CREASE_DEG));
       geometry.computeBoundingBox();
       const top = geometry.boundingBox!.max.z;
       // Darker toward the floor, so lower dividers read against the rim.
@@ -117,7 +120,7 @@ export function createPreview(host: HTMLElement) {
         new THREE.MeshStandardMaterial({ color: tile.color, roughness: 0.6, metalness: 0.05, vertexColors: true }),
       );
       const edges = new THREE.LineSegments(
-        new THREE.EdgesGeometry(geometry, 30),
+        new THREE.EdgesGeometry(geometry, CREASE_DEG),
         new THREE.LineBasicMaterial({ color: new THREE.Color(tile.color).multiplyScalar(0.45), transparent: true, opacity: 0.55 }),
       );
       mesh.add(edges);

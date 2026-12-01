@@ -7,7 +7,16 @@ export interface StlInfo {
   bbox: { min: [number, number, number]; max: [number, number, number] };
   /** Every edge is shared by exactly two triangles in opposite directions. */
   closed: boolean;
+  /**
+   * Distinct vertices closer than 1e-4 mm to another one: slivers a slicer's
+   * repair would weld together. A clean mesh has none.
+   */
+  nearDuplicates: number;
+  /** Every distinct vertex height, ascending, to 4 decimals. */
+  zLevels: number[];
 }
+
+const NEAR = 1e-4;
 
 export function readStl(bytes: Uint8Array): StlInfo {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -18,8 +27,8 @@ export function readStl(bytes: Uint8Array): StlInfo {
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
   const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
   const edges = new Map<string, number>();
-  // Weld on exact float32 coordinates, as slicers do: booleans can leave distinct vertices
-  // micrometres apart, which rounding would wrongly merge into one.
+  // Topology on exact float32 coordinates; vertices that are close but not equal are
+  // counted separately in nearDuplicates rather than silently merged here.
   const key = (p: number[]) => p.join(",");
   let volume = 0;
 
@@ -54,5 +63,24 @@ export function readStl(bytes: Uint8Array): StlInfo {
       break;
     }
   }
-  return { triangles, volume, bbox: { min, max }, closed };
+  // Grid cells of NEAR: any close pair is in the same or a neighbouring cell.
+  const verts = [...new Set([...edges.keys()].map((e) => e.split(">")[0]))].map((k) => k.split(",").map(Number));
+  const cell = (v: number) => Math.floor(v / NEAR);
+  const grid = new Map<string, number[][]>();
+  for (const v of verts) {
+    const k = v.map(cell).join(",");
+    grid.set(k, [...(grid.get(k) ?? []), v]);
+  }
+  let nearDuplicates = 0;
+  for (const v of verts) {
+    const [cx, cy, cz] = v.map(cell);
+    let found = false;
+    for (let dx = -1; dx <= 1 && !found; dx++)
+      for (let dy = -1; dy <= 1 && !found; dy++)
+        for (let dz = -1; dz <= 1 && !found; dz++)
+          found = (grid.get(`${cx + dx},${cy + dy},${cz + dz}`) ?? []).some((o) => o !== v && Math.hypot(o[0] - v[0], o[1] - v[1], o[2] - v[2]) < NEAR);
+    if (found) nearDuplicates++;
+  }
+  const zLevels = [...new Set(verts.map((v) => +v[2].toFixed(4)))].sort((a, b) => a - b);
+  return { triangles, volume, bbox: { min, max }, closed, nearDuplicates, zLevels };
 }

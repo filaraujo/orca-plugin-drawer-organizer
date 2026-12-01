@@ -14,7 +14,10 @@ beforeAll(async () => {
 const FLOOR = 1.2;
 const H = 43;
 const CHAMFER = (s: number) => (s * s) / 2;
-const ROUND = (s: number) => s * s * (1 - Math.PI / 4);
+// The arc is 16 chords (a quarter of a 64-gon): the corner square less 16 triangles.
+const ROUND = (s: number) => s * s * (1 - 8 * Math.sin(Math.PI / 32));
+const AREA = { chamfer: CHAMFER, round: ROUND };
+const STYLES = ["chamfer", "round"] as const;
 
 function twoDividers(): Design {
   const d = newDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
@@ -22,9 +25,11 @@ function twoDividers(): Design {
   d.layout = splitCell(d.layout, "c2", "y", [{ mm: 70 }]);
   return d;
 }
+/** Total volume of the tiles, each checked to be a clean closed mesh. */
 const volumes = (d: Design) => {
   const stls = generate(d).tiles.map((t) => readStl(t.stl));
   expect(stls.every((s) => s.closed)).toBe(true);
+  expect(stls.map((s) => s.nearDuplicates)).toEqual(stls.map(() => 0));
   return stls.reduce((a, s) => a + s.volume, 0);
 };
 const extra = (d: Design) => {
@@ -46,8 +51,7 @@ describe("junction finish", () => {
   it("a round fills every divider junction corner with a concave quarter circle", () => {
     const d = twoDividers();
     d.junction = { style: "round", size: 3 };
-    // The arc is a polygon, so a little more than the true quarter circle is left.
-    expect(extra(d) / (8 * ROUND(3) * (H - FLOOR))).toBeCloseTo(1, 1);
+    expect(extra(d) / (8 * ROUND(3) * (H - FLOOR))).toBeCloseTo(1, 2);
   });
 
   it("none adds nothing", () => {
@@ -56,12 +60,28 @@ describe("junction finish", () => {
     expect(extra(d)).toBeCloseTo(0, 6);
   });
 
-  it("runs only as high as the lower of the two surfaces", () => {
+  it.each(STYLES)("a %s runs only as high as the lower of the two surfaces", (style) => {
     // d2 at 20 mm: its 4 corners (2 at d1, 2 at the right wall) stop at 20.
     const d = twoDividers();
     d.layout = setDividerHeight(d.layout, "d2", 20);
-    d.junction = { style: "chamfer", size: 2 };
-    expect(extra(d) / (4 * CHAMFER(2) * (H - FLOOR) + 4 * CHAMFER(2) * (20 - FLOOR))).toBeCloseTo(1, 2);
+    d.junction = { style, size: 2 };
+    const a = AREA[style](2);
+    expect(extra(d) / (4 * a * (H - FLOOR) + 4 * a * (20 - FLOOR))).toBeCloseTo(1, 2);
+  });
+
+  it.each(STYLES)("a %s ends flush with the top of the lower surface", (style) => {
+    // No step: the only heights in the mesh are the floor, the dividers' tops and the rim.
+    const d = twoDividers();
+    d.layout = setDividerHeight(d.layout, "d2", 20);
+    d.junction = { style, size: 2 };
+    expect(readStl(generate(d).tiles[0].stl).zLevels).toEqual([0, FLOOR, 20, H, 48]);
+  });
+
+  it.each(STYLES)("a %s on full-height dividers (older designs) leaves a clean mesh", (style) => {
+    const d = twoDividers();
+    d.dividerDrop = 0;
+    d.junction = { style, size: 2 };
+    expect(extra(d) / (8 * AREA[style](2) * (48 - FLOOR))).toBeCloseTo(1, 2);
   });
 
   it("keeps every tile manifold across seams", () => {
@@ -76,13 +96,13 @@ describe("junction finish", () => {
     expect(extra(d)).toBeGreaterThan(0);
   });
 
-  it("sits against the walls of a seam divider at full size", () => {
+  it.each(STYLES)("a %s sits against the walls of a seam divider at full size", (style) => {
     // 400 wide: insert 398×197×38, d1 carries the seam; 4 corners at the front and back walls, 33 mm.
     const d = newDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
+    d.junction = { style, size: 2 };
     expect(generate(d).layout.dividers[0].seam).toBe(true);
-    d.junction = { style: "chamfer", size: 2 };
-    expect(extra(d) / (4 * CHAMFER(2) * (33 - FLOOR))).toBeCloseTo(1, 2);
+    expect(extra(d) / (4 * AREA[style](2) * (33 - FLOOR))).toBeCloseTo(1, 2);
   });
 
   it("stays out of finger notches", () => {
