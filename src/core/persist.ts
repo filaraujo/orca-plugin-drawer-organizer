@@ -3,7 +3,7 @@
 // Loading never validates geometry (an invalid design still opens, so the
 // editor can show its problems); it parses, migrates old schema versions up to
 // the current one, and fills fields that newer versions added with defaults.
-import { DEFAULTS, isRatio, type Design, type UserDefaults } from "./design.js";
+import { DEFAULTS, JUNCTION_STYLES, isRatio, type Design, type UserDefaults } from "./design.js";
 
 export const CURRENT_SCHEMA = 1;
 
@@ -52,7 +52,11 @@ export function loadDesign(input: string | unknown): Design {
   const d = migrateDesign(raw);
   // Fields added within schema v1, absent from older v1 files.
   if (d.defaultDividerHeight === undefined) d.defaultDividerHeight = null;
+  // Dividers used to be full height; keep older files as they were.
+  if (d.dividerDrop === undefined) d.dividerDrop = 0;
   if (d.defaultNotch === undefined) d.defaultNotch = { ...DEFAULTS.defaultNotch };
+  // Junctions used to be square; keep older files as they were.
+  if (d.junction === undefined) d.junction = { style: "none", size: DEFAULTS.junction.size };
   return d as Design;
 }
 
@@ -74,9 +78,14 @@ export function loadDefaults(raw: unknown): UserDefaults {
     floor: pick(r.floor, DEFAULTS.floor, "positive"),
     cornerRadius: pick(r.cornerRadius, DEFAULTS.cornerRadius, "nonNegative"),
     defaultDividerHeight: typeof h === "number" && Number.isFinite(h) && h > 0 ? h : null,
+    dividerDrop: pick(r.dividerDrop, DEFAULTS.dividerDrop, "nonNegative"),
     defaultNotch: {
       width: pick(r.defaultNotch?.width, DEFAULTS.defaultNotch.width, "positive"),
       depthRatio: isRatio(r.defaultNotch?.depthRatio) ? r.defaultNotch.depthRatio : DEFAULTS.defaultNotch.depthRatio,
+    },
+    junction: {
+      style: JUNCTION_STYLES.includes(r.junction?.style) ? r.junction.style : DEFAULTS.junction.style,
+      size: pick(r.junction?.size, DEFAULTS.junction.size, "nonNegative"),
     },
   };
 }

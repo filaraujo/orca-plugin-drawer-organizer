@@ -21,9 +21,14 @@
   "floor": 1.2,
   "cornerRadius": 3,
   "defaultDividerHeight": null,
+  "dividerDrop": 5,
   "defaultNotch": {
     "width": 25,
     "depthRatio": 0.5
+  },
+  "junction": {
+    "style": "round",
+    "size": 2
   },
   "layout": {
     "kind": "split",

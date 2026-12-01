@@ -23,6 +23,7 @@ function twoDividers(): Design {
   const d = newDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
   d.layout = splitCell(d.layout, "c2", "y", [{ mm: 70 }]);
+  d.junction = { style: "none", size: 2 };
   return d;
 }
 const volume = (d: Design) => {
@@ -34,11 +35,24 @@ const volume = (d: Design) => {
 };
 
 describe("divider heights", () => {
-  it("builds dividers as tall as the outer walls by default", () => {
+  it("stops dividers 5 mm below the outer wall top by default", () => {
     const d = twoDividers();
     expect(d.defaultDividerHeight).toBeNull();
+    expect(volume(d) / (TRAY + wallVol(L1, OUTER - 5) + wallVol(L2, OUTER - 5))).toBeCloseTo(1, 3);
+    expect(generate(d).layout.dividers.map((v) => v.effectiveHeight)).toEqual([OUTER - 5, OUTER - 5]);
+  });
+
+  it("builds dividers as tall as the outer walls with no drop (designs saved before it existed)", () => {
+    const d = twoDividers();
+    d.dividerDrop = 0;
     expect(volume(d) / (TRAY + wallVol(L1, OUTER) + wallVol(L2, OUTER))).toBeCloseTo(1, 3);
     expect(generate(d).layout.dividers.map((v) => v.effectiveHeight)).toEqual([OUTER, OUTER]);
+  });
+
+  it("rejects a drop that leaves dividers at or below the floor", () => {
+    const d = twoDividers();
+    d.dividerDrop = OUTER - 1;
+    expect(() => generate(d)).toThrow(/dividerDrop/);
   });
 
   it("applies the default height to every divider without an override", () => {
@@ -78,6 +92,8 @@ describe("divider heights", () => {
   it("keeps seam walls at the divider's height and tiles manifold", () => {
     // 400 wide: d1 at x = 192.4 carries the seam; both doubled walls are 15 mm tall.
     const d = newDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
+    d.dividerDrop = 0;
+    d.junction = { style: "none", size: 2 };
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
     const full = generate(d).tiles.map((t) => readStl(t.stl));
     d.layout = setDividerHeight(d.layout, "d1", 15);
