@@ -1,0 +1,31 @@
+{
+  "name": "orca-plugin-drawer-insert",
+  "version": "1.0.0",
+  "description": "OrcaSlicer plugin: parametric cabinet drawer inserts",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build.mjs",
+    "install-plugin": "node scripts/build.mjs --install"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/filaraujo/orca-plugin-drawer-insert.git"
+  },
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/filaraujo/orca-plugin-drawer-insert/issues"
+  },
+  "homepage": "https://github.com/filaraujo/orca-plugin-drawer-insert#readme",
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "manifold-3d": "^3.5.5"
+  },
+  "private": true,
+  "type": "module"
+}

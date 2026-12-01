@@ -1,0 +1,38 @@
+# Drawer Insert Generator (OrcaSlicer plugin)
+
+Design cabinet drawer inserts, split them into tiles that fit your bed, and export STLs. See issue #1 for the spec.
+
+## How it's built
+
+- **`src/core`**: a pure generator, `generate(design) → { tiles, seams, warnings }`, running on [manifold-3d](https://github.com/elalish/manifold) (WASM). It has no DOM or host dependencies, and it's the only seam under test.
+- **`src/app`**: the tab UI (HTML/TS). It runs the core in the browser and talks to the host via `orca.postMessage` / `orca.onMessage`, using request/response with ids.
+- **`host/drawer_insert.py`**: the thin Python host. It adds a top-bar **Drawer Insert** tab (Pages capability), picks folders (Windows shell dialog via ctypes; Orca's Python has no tkinter) and writes files. Every Orca API call lives here.
+- **`scripts/build.mjs`**: bundles the app and the WASM into one HTML page, embeds it base64 in the host, and writes a single-file plugin to `dist/drawer_insert/drawer_insert.py`.
+
+Notes on the Orca platform (v2.5.x, alpha plugin API):
+- Page HTML must be an inline string, so the WASM is embedded rather than fetched.
+- Messages are JSON only, so STL bytes travel as base64.
+- No file dialogs are exposed. The folder picker uses the Win32 `SHBrowseForFolderW`.
+
+## Develop
+
+```sh
+npm install
+npm test            # vitest: generate() in Node
+npm run typecheck
+npm run build       # → dist/drawer_insert/drawer_insert.py (+ dist/page.html for browser debugging)
+```
+
+## Install into OrcaSlicer (Windows)
+
+```sh
+npm run install-plugin   # copies to %APPDATA%\OrcaSlicer\orca_plugins\drawer_insert\
+```
+
+Use this **or** Orca's *install from file*, not both: two copies with one key make Orca reject the plugin ("duplicate plugin key"). The script removes a dialog-installed copy for you.
+
+Then restart OrcaSlicer. Accept the permission prompt, and open the **Drawer Insert** tab in the top bar.
+
+## License
+
+MIT
