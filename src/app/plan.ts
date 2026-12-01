@@ -318,16 +318,16 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     label.append(toggle, document.createTextNode("notch"));
     toggle.addEventListener("change", () => events.notch(v.id, toggle.checked ? {} : undefined));
     if (!v.notch || !v.effectiveNotch) return [label];
-    const own = v.notch;
+    const override = v.notch;
     const size = (value: number | undefined, placeholder: string, title: string) => {
       const box = html("input", { type: "number", step: "1", value: value === undefined ? "" : String(value), placeholder, title }, "notch-size");
       box.addEventListener("keydown", (e) => e.stopPropagation());
       return box;
     };
-    const width = size(own.width, `w ${+v.effectiveNotch.width.toFixed(1)}`, "Notch width in mm; empty uses the design default");
+    const width = size(override.width, `w ${+v.effectiveNotch.width.toFixed(1)}`, "Notch width in mm; empty uses the design default");
     const pct = (v.effectiveNotch.depth / v.effectiveHeight) * 100;
     const depth = size(
-      own.depthRatio === undefined ? undefined : +(own.depthRatio * 100).toFixed(2),
+      override.depthRatio === undefined ? undefined : +(override.depthRatio * 100).toFixed(2),
       `${+pct.toFixed(0)}%`,
       "Notch depth in % of the divider's height; empty uses the design default",
     );

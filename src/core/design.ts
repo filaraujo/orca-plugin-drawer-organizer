@@ -1,5 +1,5 @@
 // Design JSON schema v1: what the user edits and what gets saved.
-import { computeLayout, rootCell, type DividerBox, type LayoutNode, type NotchOverride, type Rect } from "./layout.js";
+import { computeLayout, rootCell, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Rect } from "./layout.js";
 
 export interface Design {
   schemaVersion: 1;
@@ -26,14 +26,6 @@ export interface Design {
   defaultNotch: NotchSize;
   /** Compartments: nested splits inside the tray. */
   layout: LayoutNode;
-}
-
-/** A U-shaped finger notch centred on a divider. */
-export interface NotchSize {
-  /** mm */
-  width: number;
-  /** Fraction of the divider's height, measured down from its top (0..1). */
-  depthRatio: number;
 }
 
 export const DEFAULTS = {
@@ -114,7 +106,7 @@ export function dividerHeight(d: Design, override: number | undefined): number {
 export const isRatio = (v: unknown): v is number => typeof v === "number" && v > 0 && v < 1;
 
 /** A divider's notch (width and depth in mm) when its notch is on, else null. */
-export function dividerNotch(d: Design, height: number, notch: NotchOverride | undefined) {
+export function dividerNotch(d: Design, height: number, notch: NotchOverride | undefined): EffectiveNotch | null {
   if (!notch) return null;
   return {
     width: notch.width ?? d.defaultNotch.width,

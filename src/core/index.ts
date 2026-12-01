@@ -1,7 +1,7 @@
 // Core: pure, deterministic design -> tiles generator. No DOM, no host.
 import Module from "manifold-3d/manifold.js";
 import { dividerHeight, dividerNotch, innerRegion, insertSize, validateDesign, type Design } from "./design.js";
-import { computeLayout, type Compartment, type DividerBox } from "./layout.js";
+import { computeLayout, type Compartment, type DividerBox, type EffectiveNotch } from "./layout.js";
 import { encodeStl } from "./stl.js";
 import { planTiles } from "./tiles.js";
 
@@ -12,7 +12,6 @@ export {
   newDesign,
   validateDesign,
   type Design,
-  type NotchSize,
   type UserDefaults,
 } from "./design.js";
 export { CURRENT_SCHEMA, loadDefaults, loadDesign, migrateDesign, serializeDesign, type Migration } from "./persist.js";
@@ -29,7 +28,9 @@ export {
   type Compartment,
   type DividerBox,
   type LayoutNode,
+  type EffectiveNotch,
   type NotchOverride,
+  type NotchSize,
   type Position,
   type SeamMode,
 } from "./layout.js";
@@ -73,7 +74,7 @@ export type Warning =
 export type GeneratedDivider = DividerBox & {
   seam: boolean;
   effectiveHeight: number;
-  effectiveNotch: { width: number; depth: number } | null;
+  effectiveNotch: EffectiveNotch | null;
 };
 
 export interface GenerateResult {

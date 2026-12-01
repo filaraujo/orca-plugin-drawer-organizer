@@ -13,12 +13,21 @@ export type Position = { mm: number } | { ratio: number };
 export type SeamMode = "auto" | "on" | "off";
 export const SEAM_MODES: readonly SeamMode[] = ["auto", "on", "off"];
 
-/** Per-divider notch: absent fields use the design's defaultNotch. */
-export interface NotchOverride {
+/** A U-shaped finger notch centred on a divider. */
+export interface NotchSize {
   /** mm */
-  width?: number;
+  width: number;
   /** Fraction of the divider's height, measured down from its top (0..1). */
-  depthRatio?: number;
+  depthRatio: number;
+}
+
+/** Per-divider notch: absent fields use the design's defaultNotch. */
+export type NotchOverride = Partial<NotchSize>;
+
+/** A notch as built: width and depth in mm. */
+export interface EffectiveNotch {
+  width: number;
+  depth: number;
 }
 
 export interface Cell {
