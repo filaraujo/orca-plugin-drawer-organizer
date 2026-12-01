@@ -244,24 +244,32 @@ export function generate(input: Design): GenerateResult {
 
     // Scoop: a cove where the floor meets every wall, divider and junction finish,
     // built from the free floor outline (so it follows whatever stands on the floor)
-    // as a stack of thin layers, each the band within the cove's reach at its height.
+    // in thin layers: one solid block over the free floor, less a stack of hollows,
+    // each the floor outline drawn in by the cove's reach at that height. (Carving a
+    // block is many times faster than merging stacked bands, whose sides all coincide.)
     // A seam gap is filled too; clipping the tiles takes it out again.
     if (design.scoop > 0) {
       const r = design.scoop;
       const free = own(pocketProfile.subtract(own(tray.slice(floor + SLICE_OFF))));
-      // Each band reaches a quarter wall into the walls so no face lies on theirs.
-      const into = own(free.offset(wall / 4, "Miter"));
       const n = layerCount(r, LAYER);
-      const layers = Array.from({ length: n }, (_, i) => i).flatMap((i) => {
-        const mid = (r * (i + 0.5)) / n;
-        const reach = arcInset(r, mid);
-        // A band thinner than this is a sliver no printer shows; it only breaks the mesh.
-        if (reach < MIN_BAND) return [];
-        const band = own(into.subtract(own(own(free.offset(-reach, "Round", 2, CIRCLE_SEGMENTS)).simplify(MIN_BAND / 10))));
-        // Starts inside the floor so it joins it without a coplanar bottom.
-        return [own(own(band.extrude(floor / 2 + (r * (i + 1)) / n)).translate([0, 0, floor / 2]))];
-      });
-      tray = own(Manifold.union([tray, ...layers]));
+      const z = (i: number) => floor + (r * i) / n;
+      // A band thinner than MIN_BAND is a sliver no printer shows; it only breaks the
+      // mesh. The reach shrinks with height, so the layers kept are the lowest ones.
+      const reaches = Array.from({ length: n }, (_, i) => arcInset(r, (r * i) / n, (r * (i + 1)) / n)).filter((v) => v >= MIN_BAND);
+      const m = reaches.length;
+      if (m) {
+        // Reaches a quarter wall into the walls so no face lies on theirs, and starts
+        // inside the floor so it joins it without a coplanar bottom.
+        const block = own(own(own(free.offset(wall / 4, "Miter")).extrude(z(m) - floor / 2)).translate([0, 0, floor / 2]));
+        const hollows = reaches.map((reach, i) => {
+          const kept = own(own(free.offset(-reach, "Round", 2, CIRCLE_SEGMENTS)).simplify(MIN_BAND / 10));
+          // The lowest runs down through the block; each overlaps the next by half a layer.
+          const z0 = i === 0 ? 0 : z(i);
+          const z1 = i === m - 1 ? z(m) + 1 : z(i + 1) + r / n / 2;
+          return own(own(kept.extrude(z1 - z0)).translate([0, 0, z0]));
+        });
+        tray = own(Manifold.union([tray, own(block.subtract(own(Manifold.union(hollows))))]));
+      }
     }
 
     // Top edges: for each top height (the rim, each divider height), whatever ends
@@ -274,7 +282,7 @@ export function generate(input: Design): GenerateResult {
     const finishTop = (solid: typeof tray) => {
       if (top.style === "none" || top.size <= 0) return solid;
       const r = top.size;
-      const n = layerCount(r, LAYER / 2);
+      const n = layerCount(r, LAYER);
       const cuts = heights.flatMap((H) => {
         const at = own(solid.slice(H - SLICE_OFF));
         const above = own(solid.slice(H + SLICE_OFF));
@@ -282,15 +290,25 @@ export function generate(input: Design): GenerateResult {
         // taller material, so no face of the cut lies on a face of the tray.
         const taller = own(above.offset(EDGE_OVERSHOOT, "Miter"));
         const reach = own(own(at.offset(EDGE_OVERSHOOT, "Miter")).subtract(taller));
-        return Array.from({ length: n }, (_, i) => i).flatMap((i) => {
-          const depth = (r * (i + 0.5)) / n;
-          const inset = top.style === "chamfer" ? r - depth : arcInset(r, depth);
-          if (inset < MIN_BAND) return [];
+        // The inset shrinks with depth, so the layers kept are the top ones.
+        const insets = Array.from({ length: n }, (_, i) => {
+          const [a, b] = [(r * i) / n, (r * (i + 1)) / n];
+          return top.style === "chamfer" ? r - (a + b) / 2 : arcInset(r, a, b);
+        }).filter((v) => v >= MIN_BAND);
+        const m = insets.length;
+        if (!m) return [];
+        // One block over the edges, less what each layer keeps (as with the scoop,
+        // carving is far faster than merging stacked bands). Deeper layers keep more,
+        // so each kept layer runs down through the block from its own top; the top
+        // one runs up past it.
+        const z = (i: number) => H - (r * i) / n;
+        const block = own(own(reach.extrude(H + 1 - z(m))).translate([0, 0, z(m)]));
+        const keeps = insets.map((inset, i) => {
           const kept = own(own(at.offset(-inset, "Round", 2, CIRCLE_SEGMENTS)).simplify(MIN_BAND / 10));
-          const band = own(reach.subtract(kept));
-          const z0 = H - (r * (i + 1)) / n;
-          return [own(own(band.extrude(H + 1 - z0)).translate([0, 0, z0]))];
+          const z1 = i === 0 ? H + 2 : z(i);
+          return own(own(kept.extrude(z1 - z(m) + 1)).translate([0, 0, z(m) - 1]));
         });
+        return [own(block.subtract(own(Manifold.union(keeps))))];
       });
       if (!cuts.length) return solid;
       // The cuts leave edges a float apart where their layers meet the tray; collapse them.
@@ -388,8 +406,16 @@ export function generate(input: Design): GenerateResult {
 /** Layers for a finish of size `r` at about `step` each. */
 const layerCount = (r: number, step: number) => Math.min(Math.max(Math.ceil(r / step), 4), MAX_LAYERS);
 
-/** How far a quarter circle of radius r stands off its tangent face at `depth` into it. */
-const arcInset = (r: number, depth: number) => r - Math.sqrt(r * r - (r - depth) ** 2);
+/**
+ * How far, on average between depths `a` and `b`, a quarter circle of radius r stands
+ * off the face it meets at depth r: r - sqrt(r² - (r - t)²) averaged over t. A layer
+ * set in by this much holds exactly the volume of the curve over it.
+ */
+function arcInset(r: number, a: number, b: number) {
+  // ∫ sqrt(r² - u²) du
+  const area = (u: number) => (u * Math.sqrt(r * r - u * u) + r * r * Math.asin(u / r)) / 2;
+  return r - (area(r - a) - area(r - b)) / (b - a);
+}
 
 /** An inside corner to finish: where, which way the compartment lies, how tall and how big. */
 interface JunctionCorner {
