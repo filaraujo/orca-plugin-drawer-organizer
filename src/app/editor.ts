@@ -1032,7 +1032,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           finishField("Top edges", d.topEdge.style, (v) => {
             formEdit((x) => (x.topEdge.style = v));
             flushFormEdit();
-            renderInspector();
+            renderInspector(true);
           }),
           d.topEdge.style !== "none" && f("Size", "mm", (x) => x.topEdge.size, (x, v) => (x.topEdge.size = v)),
         ),
@@ -1054,7 +1054,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           finishField("Junctions", d.junction.style, (v) => {
             formEdit((x) => (x.junction.style = v));
             flushFormEdit();
-            renderInspector();
+            renderInspector(true);
           }),
           d.junction.style !== "none" && f("Size", "mm", (x) => x.junction.size, (x, v) => (x.junction.size = v)),
         ),
