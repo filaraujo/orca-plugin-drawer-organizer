@@ -1,0 +1,77 @@
+// Design and defaults JSON: what is written to disk and read back.
+//
+// Loading never validates geometry (an invalid design still opens, so the
+// editor can show its problems); it parses, migrates old schema versions up to
+// the current one, and fills fields that newer versions added with defaults.
+import { DEFAULTS, type Design, type UserDefaults } from "./design.js";
+
+export const CURRENT_SCHEMA = 1;
+
+/** Upgrades a design object from version `from` to `from + 1`. */
+export type Migration = (old: Record<string, any>) => Record<string, any>;
+
+/**
+ * Migrations by the version they upgrade from. Add one here with every
+ * schemaVersion bump: MIGRATIONS[1] turns a v1 design into v2, and so on.
+ */
+const MIGRATIONS: Record<number, Migration> = {};
+
+/** Stable, readable JSON for a design (same design → same text). */
+export function serializeDesign(d: Design): string {
+  return JSON.stringify(d, null, 2) + "\n";
+}
+
+/** Bring a parsed design up to `target`, one version at a time. */
+export function migrateDesign(
+  raw: unknown,
+  migrations: Record<number, Migration> = MIGRATIONS,
+  target = CURRENT_SCHEMA,
+): Record<string, any> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("A design must be a JSON object");
+  let d = structuredClone(raw) as Record<string, any>;
+  // Files from before schemaVersion existed count as version 0.
+  let version = d.schemaVersion ?? 0;
+  if (typeof version !== "number" || !Number.isInteger(version) || version < 0) {
+    throw new Error(`Unknown schemaVersion ${JSON.stringify(d.schemaVersion)}`);
+  }
+  if (version > target) {
+    throw new Error(`This design was saved by a newer version of the plugin (schemaVersion ${version}); update the plugin to open it`);
+  }
+  while (version < target) {
+    const step = migrations[version];
+    if (!step) throw new Error(`No migration from schemaVersion ${version}`);
+    d = step(d);
+    d.schemaVersion = ++version;
+  }
+  return d;
+}
+
+/** Parse design JSON (text or object), migrate it, and fill missing optional fields. */
+export function loadDesign(input: string | unknown): Design {
+  const raw = typeof input === "string" ? JSON.parse(input) : input;
+  const d = migrateDesign(raw);
+  // Fields added within schema v1, absent from older v1 files.
+  if (d.defaultDividerHeight === undefined) d.defaultDividerHeight = null;
+  return d as Design;
+}
+
+/** User defaults from storage: any missing or invalid field falls back to the built-in default. */
+export function loadDefaults(raw: unknown): UserDefaults {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, any>;
+  const pick = (v: unknown, fallback: number, min: "positive" | "nonNegative") =>
+    typeof v === "number" && Number.isFinite(v) && (min === "positive" ? v > 0 : v >= 0) ? v : fallback;
+  const h = r.defaultDividerHeight;
+  return {
+    bedMargin: pick(r.bedMargin, DEFAULTS.bedMargin, "nonNegative"),
+    clearance: {
+      x: pick(r.clearance?.x, DEFAULTS.clearance.x, "nonNegative"),
+      y: pick(r.clearance?.y, DEFAULTS.clearance.y, "nonNegative"),
+      z: pick(r.clearance?.z, DEFAULTS.clearance.z, "nonNegative"),
+    },
+    tileGap: pick(r.tileGap, DEFAULTS.tileGap, "nonNegative"),
+    wall: pick(r.wall, DEFAULTS.wall, "positive"),
+    floor: pick(r.floor, DEFAULTS.floor, "positive"),
+    cornerRadius: pick(r.cornerRadius, DEFAULTS.cornerRadius, "nonNegative"),
+    defaultDividerHeight: typeof h === "number" && Number.isFinite(h) && h > 0 ? h : null,
+  };
+}

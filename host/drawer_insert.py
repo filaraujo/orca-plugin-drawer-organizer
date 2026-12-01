@@ -2,7 +2,9 @@
 
 Thin host: adds a 'Drawer Insert' top-bar tab with the bundled HTML/JS app
 (all geometry runs there, in manifold-3d WASM) and does the few things a page
-cannot: show a Save As dialog and write files. All Orca-specific API calls live in this file.
+cannot: show Save As / Open dialogs, write exported files, and keep designs and
+user defaults in the plugin's storage folder. All Orca-specific API calls live
+in this file.
 
 This file is the template; `npm run build` replaces PAGE_B64 with the bundled
 app and writes the installable plugin to dist/.
@@ -24,6 +26,8 @@ import ctypes
 import json
 import os
 import re
+import time
+import uuid
 
 import orca
 
@@ -89,6 +93,34 @@ def safe_file_name(name):
     return cleaned or "drawer"
 
 
+def ask_open_path(folder, title="Open design"):
+    """Show an Open dialog for a design .json; return the chosen path or None."""
+    if os.name != "nt":
+        return None
+    comdlg32 = ctypes.windll.comdlg32
+    user32 = ctypes.windll.user32
+    user32.GetActiveWindow.restype = ctypes.c_void_p
+    file_buf = ctypes.create_unicode_buffer("", 1024)
+    filter_buf = ctypes.create_unicode_buffer("Design files (*.json)\0*.json\0\0", 64)
+    ofn = _OPENFILENAMEW()
+    ofn.lStructSize = ctypes.sizeof(ofn)
+    ofn.hwndOwner = user32.GetActiveWindow()
+    ofn.lpstrFilter = ctypes.cast(filter_buf, ctypes.c_wchar_p)
+    ofn.nFilterIndex = 1
+    ofn.lpstrFile = ctypes.cast(file_buf, ctypes.c_wchar_p)
+    ofn.nMaxFile = 1024
+    ofn.lpstrInitialDir = folder
+    ofn.lpstrTitle = title
+    # OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_EXPLORER
+    ofn.Flags = 0x8 | 0x800 | 0x1000 | 0x80000
+    if not comdlg32.GetOpenFileNameW(ctypes.byref(ofn)):
+        code = comdlg32.CommDlgExtendedError()
+        if code:  # 0 means the user cancelled
+            raise OSError(f"Open dialog failed (CommDlgExtendedError {code:#x})")
+        return None
+    return file_buf.value or None
+
+
 def ask_save_path(folder, name, title="Export STL"):
     """Show a Save As dialog for an .stl; return the chosen path or None."""
     if os.name != "nt":
@@ -144,6 +176,106 @@ def last_folder():
     """Last folder saved to, or the Desktop when unset or since removed."""
     folder = load_settings().get("lastFolder")
     return folder if folder and os.path.isdir(folder) else DEFAULT_FOLDER
+
+
+def get_defaults():
+    """The user's defaults for new designs (validated by the page), or None."""
+    value = load_settings().get("defaults")
+    return value if isinstance(value, dict) else None
+
+
+def set_defaults(defaults):
+    if not isinstance(defaults, dict):
+        raise ValueError("defaults must be an object")
+    settings = load_settings()
+    settings["defaults"] = defaults
+    save_settings(settings)
+
+
+# --------------------------------------------------------------------------- #
+# Saved designs: <storage>/designs/<id>.json
+# --------------------------------------------------------------------------- #
+
+_DESIGN_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+MAX_DESIGN_BYTES = 5 * 1024 * 1024
+
+
+def designs_folder():
+    folder = os.path.join(str(orca.host.plugin.storage()), "designs")
+    os.makedirs(folder, exist_ok=True)
+    return folder
+
+
+def _design_path(design_id):
+    if not isinstance(design_id, str) or not _DESIGN_ID.match(design_id):
+        raise ValueError(f"Bad design id: {design_id!r}")
+    return os.path.join(designs_folder(), design_id + ".json")
+
+
+def _check_design_text(text):
+    if not isinstance(text, str) or len(text.encode("utf-8")) > MAX_DESIGN_BYTES:
+        raise ValueError("Design must be JSON text under 5 MB")
+    if not isinstance(json.loads(text), dict):
+        raise ValueError("Design must be a JSON object")
+
+
+def list_designs():
+    """Saved designs, most recently changed first: [{id, name, modified}] (ms)."""
+    out = []
+    for entry in os.scandir(designs_folder()):
+        if not entry.is_file() or not entry.name.endswith(".json"):
+            continue
+        design_id = entry.name[:-5]
+        if not _DESIGN_ID.match(design_id):
+            continue
+        try:
+            with open(entry.path, encoding="utf-8") as fh:
+                name = json.load(fh).get("name")
+        except (OSError, ValueError, AttributeError):
+            name = None
+        out.append({
+            "id": design_id,
+            "name": name if isinstance(name, str) else f"{design_id} (unreadable)",
+            "modified": int(entry.stat().st_mtime * 1000),
+        })
+    out.sort(key=lambda d: (-d["modified"], d["id"]))
+    return out
+
+
+def read_design(design_id):
+    with open(_design_path(design_id), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def write_design(design_id, text):
+    """Save a design; a missing id creates a new one. Returns the id."""
+    _check_design_text(text)
+    if not design_id:
+        design_id = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
+    path = _design_path(design_id)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    os.replace(tmp, path)  # never leave a half-written design
+    return design_id
+
+
+def delete_design(design_id):
+    path = _design_path(design_id)
+    if os.path.exists(path):
+        os.remove(path)
+
+
+def open_design_file():
+    """Open dialog for a design JSON in any folder; returns its text."""
+    path = ask_open_path(last_folder())
+    if not path:
+        return {"cancelled": True}
+    if os.path.getsize(path) > MAX_DESIGN_BYTES:
+        raise ValueError("That file is too large to be a design")
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    return {"cancelled": False, "path": path, "text": text}
 
 
 # --------------------------------------------------------------------------- #
@@ -226,6 +358,22 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
                           "storage": str(orca.host.plugin.storage())}
             elif kind == "export":
                 result = self._export(str(msg.get("defaultName") or "drawer"), msg.get("files") or [])
+            elif kind == "listDesigns":
+                result = list_designs()
+            elif kind == "readDesign":
+                result = {"id": msg.get("designId"), "text": read_design(msg.get("designId"))}
+            elif kind == "writeDesign":
+                result = {"id": write_design(msg.get("designId"), msg.get("text"))}
+            elif kind == "deleteDesign":
+                delete_design(msg.get("designId"))
+                result = None
+            elif kind == "openDesignFile":
+                result = open_design_file()
+            elif kind == "getDefaults":
+                result = get_defaults()
+            elif kind == "setDefaults":
+                set_defaults(msg.get("defaults"))
+                result = None
             else:
                 raise ValueError(f"Unknown request: {kind}")
             self.reply(msg_id, True, result)

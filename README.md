@@ -6,7 +6,7 @@ Design cabinet drawer inserts, split them into tiles that fit your bed, and expo
 
 - **`src/core`**: a pure generator, `generate(design) → { tiles, seams, warnings }`, running on [manifold-3d](https://github.com/elalish/manifold) (WASM). It has no DOM or host dependencies, and it's the only seam under test.
 - **`src/app`**: the tab UI (HTML/TS). It runs the core in the browser and talks to the host via `orca.postMessage` / `orca.onMessage`, using request/response with ids.
-- **`host/drawer_insert.py`**: the thin Python host. It adds a top-bar **Drawer Insert** tab (Pages capability), picks folders (Windows shell dialog via ctypes; Orca's Python has no tkinter) and writes files. Every Orca API call lives here.
+- **`host/drawer_insert.py`**: the thin Python host. It adds a top-bar **Drawer Insert** tab (Pages capability), shows Save As / Open dialogs (Win32 via ctypes; Orca's Python has no tkinter), writes exported files, and keeps designs (`<plugin storage>/designs/<id>.json`, autosaved) and user defaults (`settings.json`) in the plugin's storage folder. Every Orca API call lives here.
 - **`scripts/build.mjs`**: bundles the app and the WASM into one HTML page, embeds it base64 in the host, and writes a single-file plugin to `dist/drawer_insert/drawer_insert.py`.
 
 Notes on the Orca platform (v2.5.x, alpha plugin API):
