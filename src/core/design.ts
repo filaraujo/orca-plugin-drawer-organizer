@@ -12,6 +12,8 @@ export interface Design {
   bedMargin: number;
   /** Gap to the drawer per side on X and Y, and below the drawer's top on Z, mm. */
   clearance: { x: number; y: number; z: number };
+  /** Gap between neighbouring tiles at a seam, mm. */
+  tileGap: number;
   wall: number;
   floor: number;
   cornerRadius: number;
@@ -22,6 +24,7 @@ export interface Design {
 export const DEFAULTS = {
   bedMargin: 5,
   clearance: { x: 1, y: 1.5, z: 2 },
+  tileGap: 0.2,
   wall: 1.6,
   floor: 1.2,
   cornerRadius: 3,
@@ -35,6 +38,7 @@ export function newDesign(name: string, drawer: Design["drawer"], bed: Design["b
     bed: { ...bed },
     bedMargin: DEFAULTS.bedMargin,
     clearance: { ...DEFAULTS.clearance },
+    tileGap: DEFAULTS.tileGap,
     wall: DEFAULTS.wall,
     floor: DEFAULTS.floor,
     cornerRadius: DEFAULTS.cornerRadius,
@@ -92,12 +96,16 @@ export function validateDesign(input: unknown): Design {
     num("clearance.x", d.clearance?.x, "nonNegative"),
     num("clearance.y", d.clearance?.y, "nonNegative"),
     num("clearance.z", d.clearance?.z, "nonNegative"),
+    num("tileGap", d.tileGap, "nonNegative"),
     num("wall", d.wall, "positive"),
     num("floor", d.floor, "positive"),
     num("cornerRadius", d.cornerRadius, "nonNegative"),
   ].every(Boolean);
 
   if (sizesOk) {
+    if (2 * d.bedMargin >= Math.min(d.bed.w, d.bed.d)) {
+      problems.push(`bedMargin ${d.bedMargin} mm leaves no usable bed`);
+    }
     const size = insertSize(d as Design);
     if (size.w <= 0 || size.d <= 0 || size.h <= 0) {
       problems.push(`clearance leaves no tray (insert would be ${size.w}×${size.d}×${size.h} mm)`);

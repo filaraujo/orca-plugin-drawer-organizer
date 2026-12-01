@@ -17,6 +17,7 @@ function design(overrides: Partial<Design> = {}): Design {
     bed: { w: 256, d: 256 },
     bedMargin: 5,
     clearance: { x: 1, y: 1.5, z: 2 },
+    tileGap: 0.2,
     wall: 1.6,
     floor: 1.2,
     cornerRadius: 3,

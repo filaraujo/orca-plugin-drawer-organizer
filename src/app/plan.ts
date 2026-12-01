@@ -11,7 +11,9 @@ export interface PlanInput {
   size: { w: number; d: number };
   cornerRadius: number;
   compartments: Compartment[];
-  dividers: DividerBox[];
+  dividers: (DividerBox & { seam?: boolean })[];
+  /** Tile outlines (insert coordinates) with their colours; none for a single tile. */
+  tiles: { id: string; x: number; y: number; w: number; d: number; color: string; fits: boolean }[];
   /** How each divider is placed (mm or ratio), for its value chip. */
   positions: Map<string, Position>;
   selection: Selection;
@@ -114,10 +116,39 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       }
     }
 
+    // Tile outlines sit above compartments; pointer events pass through them.
+    for (const t of input.tiles) {
+      svg.appendChild(
+        svgEl("rect", {
+          class: `tile${t.fits ? "" : " too-large"}`,
+          x: t.x + 0.6,
+          y: flipY(t.y + t.d) + 0.6,
+          width: Math.max(t.w - 1.2, 0),
+          height: Math.max(t.d - 1.2, 0),
+          stroke: t.fits ? t.color : "",
+        }),
+      );
+      const tag = svgEl("text", {
+        class: "tile-id",
+        x: t.x + fontSize * 0.5,
+        y: flipY(t.y + t.d) + fontSize * 1.2,
+        "font-size": fontSize,
+        fill: t.color,
+      });
+      tag.textContent = t.id;
+      svg.appendChild(tag);
+    }
+
     for (const v of input.dividers) {
       const sel = input.selection?.kind === "divider" && input.selection.id === v.id;
       svg.appendChild(
-        svgEl("rect", { class: `divider${sel ? " selected" : ""}`, x: v.x, y: flipY(v.y + v.d), width: v.w, height: v.d }),
+        svgEl("rect", {
+          class: `divider${v.seam ? " seam" : ""}${sel ? " selected" : ""}`,
+          x: v.x,
+          y: flipY(v.y + v.d),
+          width: v.w,
+          height: v.d,
+        }),
       );
       // Grab area wider than the 1.6 mm wall.
       const grow = Math.max(fontSize * 0.8, v.axis === "x" ? v.w : v.d);
