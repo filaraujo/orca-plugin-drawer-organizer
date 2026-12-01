@@ -1,5 +1,5 @@
 // Design JSON schema v1: what the user edits and what gets saved.
-import { computeLayout, rootCell, type LayoutNode, type Rect } from "./layout.js";
+import { computeLayout, rootCell, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Rect } from "./layout.js";
 
 export interface Design {
   schemaVersion: 1;
@@ -22,6 +22,8 @@ export interface Design {
    * null: as tall as the outer walls. Never taller than the outer walls.
    */
   defaultDividerHeight: number | null;
+  /** Finger notch size for dividers with the notch on and no override of their own. */
+  defaultNotch: NotchSize;
   /** Compartments: nested splits inside the tray. */
   layout: LayoutNode;
 }
@@ -34,6 +36,7 @@ export const DEFAULTS = {
   floor: 1.2,
   cornerRadius: 3,
   defaultDividerHeight: null,
+  defaultNotch: { width: 25, depthRatio: 0.5 },
 } as const;
 
 /** The settings a user keeps as defaults for new designs. */
@@ -45,6 +48,7 @@ export interface UserDefaults {
   floor: number;
   cornerRadius: number;
   defaultDividerHeight: number | null;
+  defaultNotch: NotchSize;
 }
 
 /** New designs start from `defaults` (the built-in DEFAULTS when omitted). */
@@ -66,6 +70,7 @@ export function newDesign(
     floor: defaults.floor,
     cornerRadius: defaults.cornerRadius,
     defaultDividerHeight: defaults.defaultDividerHeight,
+    defaultNotch: { ...defaults.defaultNotch },
     layout: rootCell(),
   };
 }
@@ -80,6 +85,7 @@ export function defaultsOf(d: Design): UserDefaults {
     floor: d.floor,
     cornerRadius: d.cornerRadius,
     defaultDividerHeight: d.defaultDividerHeight,
+    defaultNotch: { ...d.defaultNotch },
   };
 }
 
@@ -94,6 +100,18 @@ export class DesignError extends Error {
 export function dividerHeight(d: Design, override: number | undefined): number {
   const outer = insertSize(d).h;
   return Math.min(override ?? d.defaultDividerHeight ?? outer, outer);
+}
+
+/** A notch depth ratio: more than 0, less than 1 (a notch can't cut a divider through). */
+export const isRatio = (v: unknown): v is number => typeof v === "number" && v > 0 && v < 1;
+
+/** A divider's notch (width and depth in mm) when its notch is on, else null. */
+export function dividerNotch(d: Design, height: number, notch: NotchOverride | undefined): EffectiveNotch | null {
+  if (!notch) return null;
+  return {
+    width: notch.width ?? d.defaultNotch.width,
+    depth: (notch.depthRatio ?? d.defaultNotch.depthRatio) * height,
+  };
 }
 
 /** Outer size of the insert: drawer minus clearance. */
@@ -111,6 +129,31 @@ export function innerRegion(d: Design): Rect {
   return { x: d.wall, y: d.wall, w: size.w - 2 * d.wall, d: size.d - 2 * d.wall };
 }
 
+/** What is wrong with a divider's notch, if anything. */
+function notchProblems(d: Design, v: DividerBox): string[] {
+  const n = v.notch as Record<string, unknown> | undefined;
+  if (n === undefined) return [];
+  if (!n || typeof n !== "object") return [`divider ${v.id} notch must be an object`];
+  const out: string[] = [];
+  if (n.width !== undefined && !(typeof n.width === "number" && Number.isFinite(n.width) && n.width > 0)) {
+    out.push(`divider ${v.id} notch width must be greater than 0`);
+  }
+  if (n.depthRatio !== undefined && !isRatio(n.depthRatio)) {
+    out.push(`divider ${v.id} notch depth must be more than 0% and less than 100% of its height`);
+  }
+  if (out.length) return out;
+  const h = dividerHeight(d, v.height);
+  const notch = dividerNotch(d, h, v.notch)!;
+  const length = v.axis === "x" ? v.d : v.w;
+  if (notch.width >= length) {
+    out.push(`divider ${v.id} notch ${notch.width} mm is not narrower than the divider (${+length.toFixed(1)} mm)`);
+  }
+  if (h - notch.depth <= d.floor) {
+    out.push(`divider ${v.id} notch reaches the floor: ${+notch.depth.toFixed(1)} mm deep in a ${+h.toFixed(1)} mm divider (floor ${d.floor} mm)`);
+  }
+  return out;
+}
+
 /** Throws a DesignError listing every problem; returns the design when valid. */
 export function validateDesign(input: unknown): Design {
   const problems: string[] = [];
@@ -126,6 +169,9 @@ export function validateDesign(input: unknown): Design {
     }
     return true;
   };
+
+  const ratio = (path: string, value: unknown) =>
+    isRatio(value) || (problems.push(`${path} must be more than 0 and less than 1`), false);
 
   if (d.schemaVersion !== 1) problems.push(`schemaVersion must be 1 (got ${JSON.stringify(d.schemaVersion)})`);
   if (typeof d.name !== "string") problems.push("name must be a string");
@@ -145,8 +191,12 @@ export function validateDesign(input: unknown): Design {
     num("cornerRadius", d.cornerRadius, "nonNegative"),
     d.defaultDividerHeight == null || num("defaultDividerHeight", d.defaultDividerHeight, "positive"),
   ].every(Boolean);
+  const notchOk = [
+    num("defaultNotch.width", d.defaultNotch?.width, "positive"),
+    ratio("defaultNotch.depthRatio", d.defaultNotch?.depthRatio),
+  ].every(Boolean);
 
-  if (sizesOk) {
+  if (sizesOk && notchOk) {
     if (2 * d.bedMargin >= Math.min(d.bed.w, d.bed.d)) {
       problems.push(`bedMargin ${d.bedMargin} mm leaves no usable bed`);
     }
@@ -169,6 +219,7 @@ export function validateDesign(input: unknown): Design {
           if (v.height !== undefined && v.height <= d.floor) {
             problems.push(`divider ${v.id} height ${v.height} mm is not above the floor (${d.floor} mm)`);
           }
+          problems.push(...notchProblems(d as Design, v));
         }
       }
     }

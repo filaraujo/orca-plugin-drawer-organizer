@@ -5,7 +5,7 @@
 //   override (auto / on / off) and ×
 // - forced floor seams (through compartments larger than the bed) are dashed
 // - click a compartment for a chip with equal-part splits
-import type { Axis, Compartment, DividerBox, Position, SeamMode } from "../core/index.js";
+import type { Axis, Compartment, DividerBox, GeneratedDivider, NotchOverride, Position, SeamMode } from "../core/index.js";
 
 export type Selection = { kind: "cell" | "divider"; id: string } | null;
 
@@ -14,7 +14,7 @@ export interface PlanInput {
   cornerRadius: number;
   compartments: Compartment[];
   /** `seam`: the divider carries a seam now (auto or on). */
-  dividers: (DividerBox & { seam: boolean; effectiveHeight: number })[];
+  dividers: GeneratedDivider[];
   /** Forced floor seams, drawn as dashed lines. */
   forcedSeams: { axis: Axis; position: number; span: [number, number] }[];
   /** Tile outlines (insert coordinates) with their colours; none for a single tile. */
@@ -37,6 +37,8 @@ export interface PlanEvents {
   seam(dividerId: string, mode: SeamMode): void;
   /** Height override in mm; undefined clears it (back to the design default). */
   height(dividerId: string, mm: number | undefined): void;
+  /** Finger notch on (with its own overrides, {} for none) or off (undefined). */
+  notch(dividerId: string, notch: NotchOverride | undefined): void;
 }
 
 const NS = "http://www.w3.org/2000/svg";
@@ -168,6 +170,18 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
           height: v.d,
         }),
       );
+      // Finger notch: a gap in the divider's middle, as wide as the notch.
+      if (v.effectiveNotch) {
+        const n = v.effectiveNotch.width;
+        svg.appendChild(
+          svgEl(
+            "rect",
+            v.axis === "x"
+              ? { class: "notch", x: v.x, y: flipY(v.y + v.d / 2 + n / 2), width: v.w, height: n }
+              : { class: "notch", x: v.x + v.w / 2 - n / 2, y: flipY(v.y + v.d), width: n, height: v.d },
+          ),
+        );
+      }
       // Grab area wider than the 1.6 mm wall.
       const grow = Math.max(fontSize * 0.8, v.axis === "x" ? v.w : v.d);
       const hit =
@@ -240,7 +254,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     return chip;
   }
 
-  function dividerChip(v: DividerBox & { seam: boolean; effectiveHeight: number }, at: Position) {
+  function dividerChip(v: GeneratedDivider, at: Position) {
     const chip = html("div", {}, "chip");
     const isMm = "mm" in at;
     const value = html("input", {
@@ -292,8 +306,44 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     height.addEventListener("keydown", (e) => e.stopPropagation());
     const remove = html("button", { textContent: "×", title: "Remove divider (Delete)" }, "remove");
     remove.addEventListener("click", () => events.remove(v.id));
-    chip.append(value, unit, height, seam, remove);
+    chip.append(value, unit, height, ...notchControls(v), seam, remove);
     return place(chip, v.x + v.w / 2, v.y + v.d / 2);
+  }
+
+  /** Notch toggle; when on, width (mm) and depth (%) overrides, empty = design default. */
+  function notchControls(v: GeneratedDivider) {
+    const toggle = html("input", { type: "checkbox" });
+    toggle.checked = !!v.notch;
+    const label = html("label", { title: "Finger notch: a U cut in the middle of the divider's top" }, "notch");
+    label.append(toggle, document.createTextNode("notch"));
+    toggle.addEventListener("change", () => events.notch(v.id, toggle.checked ? {} : undefined));
+    if (!v.notch || !v.effectiveNotch) return [label];
+    const override = v.notch;
+    const size = (value: number | undefined, placeholder: string, title: string) => {
+      const box = html("input", { type: "number", step: "1", value: value === undefined ? "" : String(value), placeholder, title }, "notch-size");
+      box.addEventListener("keydown", (e) => e.stopPropagation());
+      return box;
+    };
+    const width = size(override.width, `w ${+v.effectiveNotch.width.toFixed(1)}`, "Notch width in mm; empty uses the design default");
+    const pct = (v.effectiveNotch.depth / v.effectiveHeight) * 100;
+    const depth = size(
+      override.depthRatio === undefined ? undefined : +(override.depthRatio * 100).toFixed(2),
+      `${+pct.toFixed(0)}%`,
+      "Notch depth in % of the divider's height; empty uses the design default",
+    );
+    const commit = () => {
+      const read = (box: HTMLInputElement) => (box.value.trim() === "" ? undefined : Number(box.value));
+      const w = read(width);
+      const dp = read(depth);
+      if ((w !== undefined && !Number.isFinite(w)) || (dp !== undefined && !Number.isFinite(dp))) return;
+      const next: NotchOverride = {};
+      if (w !== undefined) next.width = w;
+      if (dp !== undefined) next.depthRatio = dp / 100;
+      events.notch(v.id, next);
+    };
+    width.addEventListener("change", commit);
+    depth.addEventListener("change", commit);
+    return [label, width, depth];
   }
 
   function cellChip(c: Compartment) {

@@ -1,7 +1,7 @@
 // Core: pure, deterministic design -> tiles generator. No DOM, no host.
 import Module from "manifold-3d/manifold.js";
-import { dividerHeight, innerRegion, insertSize, validateDesign, type Design } from "./design.js";
-import { computeLayout, type Compartment, type DividerBox } from "./layout.js";
+import { dividerHeight, dividerNotch, innerRegion, insertSize, validateDesign, type Design } from "./design.js";
+import { computeLayout, type Compartment, type DividerBox, type EffectiveNotch } from "./layout.js";
 import { encodeStl } from "./stl.js";
 import { planTiles } from "./tiles.js";
 
@@ -21,12 +21,16 @@ export {
   moveDivider,
   removeDivider,
   setDividerHeight,
+  setNotch,
   setSeam,
   splitCell,
   type Axis,
   type Compartment,
   type DividerBox,
   type LayoutNode,
+  type EffectiveNotch,
+  type NotchOverride,
+  type NotchSize,
   type Position,
   type SeamMode,
 } from "./layout.js";
@@ -67,6 +71,12 @@ export type Warning =
     }
   | { kind: "seamNotPossible"; message: string; dividerId: string };
 
+export type GeneratedDivider = DividerBox & {
+  seam: boolean;
+  effectiveHeight: number;
+  effectiveNotch: EffectiveNotch | null;
+};
+
 export interface GenerateResult {
   tiles: Tile[];
   seams: Seam[];
@@ -74,9 +84,10 @@ export interface GenerateResult {
   /**
    * Compartments (inner sizes after seams) and dividers in insert
    * coordinates (top view, mm). Dividers carrying a seam have `seam: true`;
-   * `effectiveHeight` is the height the divider is built at (mm, from the tray bottom).
+   * `effectiveHeight` is the height the divider is built at (mm, from the tray bottom);
+   * `effectiveNotch` its finger notch (mm), null when off.
    */
-  layout: { compartments: Compartment[]; dividers: (DividerBox & { seam: boolean; effectiveHeight: number })[] };
+  layout: { compartments: Compartment[]; dividers: GeneratedDivider[] };
 }
 
 type Wasm = Awaited<ReturnType<typeof Module>>;
@@ -115,6 +126,25 @@ export function generate(input: Design): GenerateResult {
       [x + r, y + d - r],
     ].map(([cx, cy]) => own(own(CrossSection.circle(r, CIRCLE_SEGMENTS)).translate([cx, cy])));
     return own(CrossSection.hull(corners));
+  };
+
+  /**
+   * A U-shaped notch cutter for a divider `h` tall: `width` wide, `depth` down
+   * from its top (bottom corners rounded with radius min(width/2, depth)),
+   * centred at `along` on the divider and reaching `half` either side of its
+   * centreline `across`. Runs 1 mm past the top so no skin is left.
+   */
+  const notchCutter = (width: number, depth: number, h: number, along: number, across: number, half: number, axis: "x" | "y") => {
+    const r = Math.min(width / 2, depth);
+    const z0 = h - depth;
+    const corner = (u: number) => own(own(CrossSection.circle(r, CIRCLE_SEGMENTS)).translate([u, z0 + r]));
+    const top = own(own(CrossSection.square([width, h + 1 - z0 - r])).translate([along - width / 2, z0 + r]));
+    const profile = own(CrossSection.hull([corner(along - width / 2 + r), corner(along + width / 2 - r), top]));
+    // Profile (u, z) extruded along e, then turned so e runs across the divider:
+    // rotating 90° about X takes (u, z, e) to (u, -e, z).
+    const prism = own(own(own(profile.extrude(2 * half)).rotate([90, 0, 0])).translate([0, across + half, 0]));
+    // A divider on axis "x" runs along Y: swap X and Y.
+    return axis === "y" ? prism : own(prism.mirror([1, -1, 0]));
   };
 
   try {
@@ -156,7 +186,12 @@ export function generate(input: Design): GenerateResult {
         from = Math.max(from, b);
       }
       if (from < s1) out.push(piece(from, s1, c - wall / 2, wall));
-      return out;
+      const notch = dividerNotch(design, h, v.notch);
+      if (!notch) return out;
+      // The notch is cut from this divider's own pieces only, so it never
+      // touches the outer walls or a divider that butts against this one.
+      const cutter = notchCutter(notch.width, notch.depth, h, (s0 + s1) / 2, c, wall + gap / 2 + 1, v.axis);
+      return out.map((p) => own(p.subtract(cutter)));
     });
     const tray = walls.length ? own(Manifold.union([shell, ...walls])) : shell;
 
@@ -237,7 +272,10 @@ export function generate(input: Design): GenerateResult {
       layout: {
         // Forced seams cut only the floor; no wall is added beside them.
         compartments: compartments.map((c) => shrinkBesideSeams(c, dividerCuts, wall, gap)),
-        dividers: dividers.map((v) => ({ ...v, seam: seamIds.has(v.id), effectiveHeight: dividerHeight(design, v.height) })),
+        dividers: dividers.map((v) => {
+          const h = dividerHeight(design, v.height);
+          return { ...v, seam: seamIds.has(v.id), effectiveHeight: h, effectiveNotch: dividerNotch(design, h, v.notch) };
+        }),
       },
     };
   } finally {

@@ -3,7 +3,7 @@
 // Loading never validates geometry (an invalid design still opens, so the
 // editor can show its problems); it parses, migrates old schema versions up to
 // the current one, and fills fields that newer versions added with defaults.
-import { DEFAULTS, type Design, type UserDefaults } from "./design.js";
+import { DEFAULTS, isRatio, type Design, type UserDefaults } from "./design.js";
 
 export const CURRENT_SCHEMA = 1;
 
@@ -52,6 +52,7 @@ export function loadDesign(input: string | unknown): Design {
   const d = migrateDesign(raw);
   // Fields added within schema v1, absent from older v1 files.
   if (d.defaultDividerHeight === undefined) d.defaultDividerHeight = null;
+  if (d.defaultNotch === undefined) d.defaultNotch = { ...DEFAULTS.defaultNotch };
   return d as Design;
 }
 
@@ -73,5 +74,9 @@ export function loadDefaults(raw: unknown): UserDefaults {
     floor: pick(r.floor, DEFAULTS.floor, "positive"),
     cornerRadius: pick(r.cornerRadius, DEFAULTS.cornerRadius, "nonNegative"),
     defaultDividerHeight: typeof h === "number" && Number.isFinite(h) && h > 0 ? h : null,
+    defaultNotch: {
+      width: pick(r.defaultNotch?.width, DEFAULTS.defaultNotch.width, "positive"),
+      depthRatio: isRatio(r.defaultNotch?.depthRatio) ? r.defaultNotch.depthRatio : DEFAULTS.defaultNotch.depthRatio,
+    },
   };
 }
