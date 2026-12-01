@@ -81,15 +81,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const chipsEl = h("div", { class: "chips" });
   const planHost = h("div", { class: "plan-host" });
   const pvEl = h("div", { class: "pv" });
-  const zoomLabel = h("button", { type: "button", class: "btn ghost zl" }, "Fit");
-  const zoomEl = h(
-    "div",
-    { class: "zoom" },
-    h("button", { type: "button", class: "ib ghost", "aria-label": "Zoom out", onClick: () => setZoom(plan.zoomBy(-0.25)) }, "−"),
-    zoomLabel,
-    h("button", { type: "button", class: "ib ghost", "aria-label": "Zoom in", onClick: () => setZoom(plan.zoomBy(0.25)) }, "+"),
-  );
-  const planArea = h("div", { class: "plan-area" }, planHost, h("div", { class: "pv-stack" }, pvEl, zoomEl));
+  const swapBtn = h("button", { type: "button", class: "ib sm swap", onClick: () => setSwapped(!swapped) }, icon("swap", 14));
+  const planArea = h("div", { class: "plan-area" }, planHost, pvEl, swapBtn);
   const legend = h(
     "div",
     { class: "legend" },
@@ -123,6 +116,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let split: SplitUi = { axis: "x", mode: "equal", n: 2, mm: "50", ratio: "1:1" };
   let posError = "";
   let renaming = false;
+  /** 3D is the main view and the plan the inset; kept for the session, not per design. */
+  let swapped = false;
   const exp = { open: false, folder: "", picked: null as Set<string> | null, map: true, json: true, replace: null as string[] | null };
 
   const preview = createPreview(pvEl);
@@ -156,8 +151,17 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       }
     },
   });
-  const setZoom = (z: number) => (zoomLabel.textContent = z === 1 ? "Fit" : `${Math.round(z * 100)}%`);
-  zoomLabel.addEventListener("click", () => setZoom(plan.fit()));
+  function setSwapped(on: boolean) {
+    swapped = on;
+    planArea.classList.toggle("swapped", on);
+    const label = on ? "Show the plan" : "Show 3D";
+    swapBtn.setAttribute("aria-label", label);
+    // The plan inset is read-only: nothing stays armed for placing.
+    if (on) armed = null;
+    plan.setInset(on);
+    renderPlan();
+  }
+  setSwapped(false);
 
   // ---- generating ------------------------------------------------------------ //
 
@@ -1253,7 +1257,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       } else if (exp.open) closeExport();
       else if (selection) clearSelection();
     }
-    if ((e.key === "Delete" || e.key === "Backspace") && selection?.kind === "divider") {
+    // Read-only while 3D is the main view.
+    if ((e.key === "Delete" || e.key === "Backspace") && selection?.kind === "divider" && !swapped) {
       e.preventDefault();
       removeSelected();
     }
@@ -1299,7 +1304,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       else if (id) showSaveState("saved");
       else void saveNow();
       plan.fit();
-      setZoom(1);
     },
     /** Finish pending edits and saves (before leaving or opening another design). */
     async flush() {

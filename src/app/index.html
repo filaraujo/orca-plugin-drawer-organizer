@@ -132,12 +132,13 @@
   .plan-stage { position:relative; margin:auto; flex:none; }
   .plan-stage svg { display:block; }
   .plan-overlay { position:absolute; inset:0; pointer-events:none; }
-  .pv-stack { position:absolute; right:12px; top:12px; display:flex; flex-direction:column; align-items:flex-end; gap:8px; z-index:5; }
-  .pv { width:250px; height:170px; border:1px solid var(--line2); border-radius:12px; overflow:hidden; background:var(--preview-bg); box-shadow:var(--shadow); }
+  .pv { position:absolute; right:12px; top:12px; width:250px; height:170px; z-index:5; border:1px solid var(--line2); border-radius:12px; overflow:hidden; background:var(--preview-bg); box-shadow:var(--shadow); }
   .pv canvas { display:block; width:100%; height:100%; }
-  .zoom { display:flex; align-items:center; gap:4px; padding:3px; background:#fff; border:1px solid var(--line); border-radius:9px; }
-  .zoom .ib { width:28px; height:28px; font-size:16px; }
-  .zoom .zl { height:28px; padding:0 8px; font-size:12px; min-width:46px; }
+  .swap { position:absolute; right:18px; top:18px; z-index:6; }
+  .swapped .pv { inset:0; width:auto; height:auto; z-index:0; border:0; border-radius:0; box-shadow:none; }
+  .swapped .plan-host { inset:auto; right:12px; top:12px; width:250px; height:170px; z-index:5; border:1px solid var(--line2); border-radius:12px; overflow:hidden; background:#fff; box-shadow:var(--shadow); }
+  .swapped .plan-host .plan-scroll { overflow:hidden; }
+  .swapped .plan-host svg { pointer-events:none; }
   .plan text { font-family:inherit; }
   .plan .cmp { fill:transparent; cursor:pointer; }
   .plan .cmp:hover { fill:rgba(11,122,112,.07); }

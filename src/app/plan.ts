@@ -6,11 +6,14 @@
 // - drag a divider to move it; click one to select it
 // - tile tints and ids, double orange tile seams, dashed forced floor seams,
 //   hollow finger notches, "H40" custom heights, mm scales with a shared 0
+// - the wheel zooms about the pointer
+// - as an inset (3D is the main view) it is small, fitted and read-only
 import type { Axis, Compartment, GeneratedDivider, Rect } from "../core/index.js";
 import { h, icon, s } from "./dom.js";
 import { mm } from "./format.js";
 import { placeGhost, type Ghost } from "./placement.js";
 import type { TileColor } from "./tiles.js";
+import { wheelZoom } from "./zoom.js";
 
 export type Selection = { kind: "cell" | "divider"; id: string } | null;
 
@@ -46,6 +49,8 @@ export interface PlanEvents {
 }
 
 const PAD = { l: 58, r: 30, t: 34, b: 62 };
+/** Margins of the small inset plan: no scales or side labels; room on the right for the swap button. */
+const INSET_PAD = { l: 10, r: 36, t: 10, b: 10 };
 const INK = "#2A3038";
 const TEAL = "#0B7A70";
 const ORANGE = "#C2410C";
@@ -64,6 +69,9 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
 
   let input: PlanInput | undefined;
   let zoom = 1;
+  /** Shown small in a corner, read-only, fitted. */
+  let inset = false;
+  let pad = PAD;
   let k = 1; // px per mm
   let drag: { start: number; axis: Axis; moved: boolean } | null = null;
   let justDragged = false;
@@ -72,24 +80,24 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
   let shift = false;
   const ghostLayer = s("g", { class: "ghost" });
 
-  const X = (x: number) => PAD.l + x * k;
-  const Y = (y: number) => PAD.t + ((input?.size.d ?? 0) - y) * k;
+  const X = (x: number) => pad.l + x * k;
+  const Y = (y: number) => pad.t + ((input?.size.d ?? 0) - y) * k;
   /** Pointer → insert mm. */
   const toMm = (e: { clientX: number; clientY: number }) => {
     const r = svg.getBoundingClientRect();
-    return { x: (e.clientX - r.left - PAD.l) / k, y: (input?.size.d ?? 0) - (e.clientY - r.top - PAD.t) / k };
+    return { x: (e.clientX - r.left - pad.l) / k, y: (input?.size.d ?? 0) - (e.clientY - r.top - pad.t) / k };
   };
 
   /** px per mm that fits the pane; keeps clear of the pinned 3D preview when that costs little. */
   function fitScale() {
     if (!input) return 1;
-    const d = Math.max(scroller.clientHeight - PAD.t - PAD.b, 50) / input.size.d;
-    const scale = (right: number) => Math.min(Math.max(scroller.clientWidth - PAD.l - right, 50) / input!.size.w, d);
-    const full = scale(PAD.r);
+    const d = Math.max(scroller.clientHeight - pad.t - pad.b, 50) / input.size.d;
+    const scale = (right: number) => Math.min(Math.max(scroller.clientWidth - pad.l - right, 50) / input!.size.w, d);
+    const full = scale(pad.r);
     const clear = scale(PREVIEW_W);
-    const reserve = clear >= 0.85 * full;
+    const reserve = !inset && clear >= 0.85 * full;
     // The plan centres in what is left beside the preview.
-    scroller.style.paddingRight = reserve ? `${PREVIEW_W - PAD.r}px` : "0";
+    scroller.style.paddingRight = reserve ? `${PREVIEW_W - pad.r}px` : "0";
     return Math.max(reserve ? clear : full, 0.05);
   }
 
@@ -101,9 +109,10 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
   function draw() {
     if (!input) return;
     const { w, d } = input.size;
+    pad = inset ? INSET_PAD : PAD;
     k = fitScale() * zoom;
-    const W = w * k + PAD.l + PAD.r;
-    const H = d * k + PAD.t + PAD.b;
+    const W = w * k + pad.l + pad.r;
+    const H = d * k + pad.t + pad.b;
     svg.setAttribute("width", String(W));
     svg.setAttribute("height", String(H));
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -202,7 +211,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       const grab = vertical ? { x1: X(c), x2: X(c), y1: Y(a), y2: Y(b) } : { x1: X(a), x2: X(b), y1: Y(c), y2: Y(c) };
       const hit = s("line", { ...grab, class: `dv-hit ${v.axis}`, "data-div": v.id });
       hit.addEventListener("pointerdown", (e) => {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || inset) return;
         e.stopPropagation();
         try {
           svg.setPointerCapture(e.pointerId);
@@ -234,7 +243,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
 
     // Compartment sizes
     const labels: { id: string; x: number; y: number }[] = [];
-    for (const c of input.compartments) {
+    for (const c of inset ? [] : input.compartments) {
       const raw = input.raw.get(c.id);
       const sel = input.selection?.kind === "cell" && input.selection.id === c.id;
       const text = `${mm(c.w)} × ${mm(c.d)}`;
@@ -254,7 +263,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       labels.push({ id: c.id, x: cx, y: cy });
     }
 
-    out.push(...scales(w, d));
+    if (!inset) out.push(...scales(w, d));
     out.push(ghostLayer);
     svg.replaceChildren(...out);
     drawGhost();
@@ -326,7 +335,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     overlay.replaceChildren();
     if (!input) return;
     const sel = input.selection;
-    if (sel?.kind !== "cell") return;
+    if (inset || sel?.kind !== "cell") return;
     const at = labels.find((l) => l.id === sel.id);
     if (!at) return;
     const armedAxis = input.armed?.cellId === sel.id ? input.armed.axis : null;
@@ -366,6 +375,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       events.drag(dragDelta(e), false);
       return;
     }
+    if (inset) return;
     lastPointer = toMm(e);
     shift = e.shiftKey;
     if (input?.armed) updateGhost();
@@ -388,6 +398,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       justDragged = false;
       return;
     }
+    if (inset) return;
     const target = e.target as Element;
     if (target.closest("[data-div]")) return;
     const cellId = target.closest("[data-cell]")?.getAttribute("data-cell");
@@ -406,6 +417,23 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
   };
   document.addEventListener("keydown", onShift);
   document.addEventListener("keyup", onShift);
+  // The wheel zooms about the pointer: the mm under it stays under it.
+  scroller.addEventListener(
+    "wheel",
+    (e) => {
+      if (inset || !input) return;
+      e.preventDefault();
+      const next = wheelZoom(zoom, e.deltaY);
+      if (next === zoom) return;
+      const at = toMm(e);
+      zoom = next;
+      draw();
+      const r = svg.getBoundingClientRect();
+      scroller.scrollLeft += r.left + X(at.x) - e.clientX;
+      scroller.scrollTop += r.top + Y(at.y) - e.clientY;
+    },
+    { passive: false },
+  );
   new ResizeObserver(() => draw()).observe(scroller);
 
   return {
@@ -422,15 +450,15 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       draw();
       if (next.armed) updateGhost();
     },
-    zoomBy(step: number) {
-      zoom = Math.min(4, Math.max(0.5, Math.round((zoom + step) * 100) / 100));
-      draw();
-      return zoom;
-    },
     fit() {
       zoom = 1;
       draw();
-      return zoom;
+    },
+    /** Show small and read-only (another view is the main one), or back in full. */
+    setInset(on: boolean) {
+      inset = on;
+      ghost = null;
+      this.fit();
     },
   };
 }
