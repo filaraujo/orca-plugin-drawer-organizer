@@ -29,7 +29,19 @@ import orca
 
 PAGE_B64 = "__PAGE_B64__"
 TAB_NAME = "Drawer Insert"
-DEFAULT_FOLDER = os.path.join(os.path.expanduser("~"), "Documents", "DrawerInserts")
+
+
+def desktop_folder():
+    """The user's real Desktop (follows OneDrive/redirection), else ~/Desktop."""
+    if os.name == "nt":
+        buf = ctypes.create_unicode_buffer(1024)
+        # SHGetFolderPathW(hwnd, CSIDL_DESKTOPDIRECTORY, token, SHGFP_TYPE_CURRENT, path)
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, buf) == 0 and buf.value:
+            return buf.value
+    return os.path.join(os.path.expanduser("~"), "Desktop")
+
+
+DEFAULT_FOLDER = desktop_folder()
 
 
 def page_html():
@@ -117,7 +129,9 @@ def save_settings(settings):
 
 
 def last_folder():
-    return load_settings().get("lastFolder") or DEFAULT_FOLDER
+    """Last folder saved to, or the Desktop when unset or since removed."""
+    folder = load_settings().get("lastFolder")
+    return folder if folder and os.path.isdir(folder) else DEFAULT_FOLDER
 
 
 # --------------------------------------------------------------------------- #
@@ -132,10 +146,9 @@ def save_files(folder, files):
     if not folder:
         raise ValueError("No output folder")
     folder = os.path.abspath(os.path.expanduser(folder))
-    # Only create when missing: Orca's audit hook treats makedirs on an existing
-    # folder as a "create" request and prompts for it.
+    # Never create folders: the Save As dialog only returns existing ones.
     if not os.path.isdir(folder):
-        os.makedirs(folder)
+        raise ValueError(f"Folder does not exist: {folder}")
     written = []
     for f in files:
         name = f.get("name", "")
@@ -177,12 +190,7 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
 
     def _export(self, default_name, parts):
         """Ask where to save (starting at the last folder), then write the files."""
-        start = last_folder()
-        if not os.path.isdir(start):
-            start = DEFAULT_FOLDER
-            if not os.path.isdir(start):
-                os.makedirs(start)
-        path = ask_save_path(start, default_name)
+        path = ask_save_path(last_folder(), default_name)
         if not path:
             return {"cancelled": True}
         folder, files = files_for(path, parts)

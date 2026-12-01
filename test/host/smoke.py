@@ -35,5 +35,15 @@ assert names == ["top drawer_r1c1.stl", "top drawer_r1c2.stl"], names
 page.on_message({"type": "hello", "id": 4})
 assert sent[-1]["result"]["lastFolder"] == target, sent[-1]
 assert asked[-1][0] == target, asked
+# A remembered folder that was deleted falls back to the Desktop; nothing is created.
+import shutil
+shutil.rmtree(target)
+page.on_message({"type": "hello", "id": 5})
+assert sent[-1]["result"]["lastFolder"] == m.DEFAULT_FOLDER, sent[-1]
+assert not os.path.exists(target)
+try: m.save_files(target, one); raise SystemExit("created a missing folder")
+except ValueError: pass
+assert not os.path.exists(target)
+assert m.DEFAULT_FOLDER.lower().endswith("desktop"), m.DEFAULT_FOLDER
 assert "Export STL" in m.page_html()
 print("host smoke ok")
