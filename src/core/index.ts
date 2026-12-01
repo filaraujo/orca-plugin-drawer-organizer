@@ -8,7 +8,10 @@ import { planTiles } from "./tiles.js";
 export {
   DEFAULTS,
   DesignError,
+  addDividerAtSeam,
   defaultsOf,
+  insertSize,
+  layoutOf,
   newDesign,
   validateDesign,
   type Design,
@@ -17,7 +20,9 @@ export {
 export { createHistory, type History } from "./history.js";
 export { CURRENT_SCHEMA, loadDefaults, loadDesign, migrateDesign, serializeDesign, type Migration } from "./persist.js";
 export {
+  canRemoveDivider,
   dividerInfo,
+  enableSeam,
   equalParts,
   moveDivider,
   removeDivider,
@@ -33,6 +38,7 @@ export {
   type NotchOverride,
   type NotchSize,
   type Position,
+  type Rect,
   type SeamMode,
 } from "./layout.js";
 

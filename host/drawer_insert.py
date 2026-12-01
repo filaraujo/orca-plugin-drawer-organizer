@@ -2,7 +2,7 @@
 
 Thin host: adds a 'Drawer Insert' top-bar tab with the bundled HTML/JS app
 (all geometry runs there, in manifold-3d WASM) and does the few things a page
-cannot: show Save As / Open dialogs, write exported files, and keep designs and
+cannot: show folder pickers and Open dialogs, write exported files, and keep designs and
 user defaults in the plugin's storage folder. All Orca-specific API calls live
 in this file.
 
@@ -84,15 +84,6 @@ class _OPENFILENAMEW(ctypes.Structure):
     ]
 
 
-_INVALID_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
-
-
-def safe_file_name(name):
-    """Design name -> a default file name Windows accepts."""
-    cleaned = _INVALID_CHARS.sub("_", name).strip(" .")
-    return cleaned or "drawer"
-
-
 def ask_open_path(folder, title="Open design"):
     """Show an Open dialog for a design .json; return the chosen path or None."""
     if os.name != "nt":
@@ -121,33 +112,68 @@ def ask_open_path(folder, title="Open design"):
     return file_buf.value or None
 
 
-def ask_save_path(folder, name, title="Export STL"):
-    """Show a Save As dialog for an .stl; return the chosen path or None."""
+class _BROWSEINFOW(ctypes.Structure):
+    _fields_ = [
+        ("hwndOwner", ctypes.c_void_p),
+        ("pidlRoot", ctypes.c_void_p),
+        ("pszDisplayName", ctypes.c_wchar_p),
+        ("lpszTitle", ctypes.c_wchar_p),
+        ("ulFlags", ctypes.c_uint32),
+        ("lpfn", ctypes.c_void_p),
+        ("lParam", ctypes.c_void_p),
+        ("iImage", ctypes.c_int),
+    ]
+
+
+def ask_folder(start, title="Export folder"):
+    """Show a folder picker (SHBrowseForFolderW); return the chosen folder or None.
+
+    `start` is selected when the dialog opens, if it exists."""
     if os.name != "nt":
         return None
-    comdlg32 = ctypes.windll.comdlg32
+    shell32 = ctypes.windll.shell32
+    ole32 = ctypes.windll.ole32
     user32 = ctypes.windll.user32
     user32.GetActiveWindow.restype = ctypes.c_void_p
-    file_buf = ctypes.create_unicode_buffer(safe_file_name(name), 1024)
-    filter_buf = ctypes.create_unicode_buffer("STL files (*.stl)\0*.stl\0\0", 64)
-    ofn = _OPENFILENAMEW()
-    ofn.lStructSize = ctypes.sizeof(ofn)
-    ofn.hwndOwner = user32.GetActiveWindow()
-    ofn.lpstrFilter = ctypes.cast(filter_buf, ctypes.c_wchar_p)
-    ofn.nFilterIndex = 1
-    ofn.lpstrFile = ctypes.cast(file_buf, ctypes.c_wchar_p)
-    ofn.nMaxFile = 1024
-    ofn.lpstrInitialDir = folder
-    ofn.lpstrTitle = title
-    ofn.lpstrDefExt = "stl"
-    # OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_EXPLORER
-    ofn.Flags = 0x2 | 0x8 | 0x800 | 0x80000
-    if not comdlg32.GetSaveFileNameW(ctypes.byref(ofn)):
-        code = comdlg32.CommDlgExtendedError()
-        if code:  # 0 means the user cancelled
-            raise OSError(f"Save dialog failed (CommDlgExtendedError {code:#x})")
-        return None
-    return file_buf.value or None
+    shell32.SHBrowseForFolderW.restype = ctypes.c_void_p
+    shell32.SHGetPathFromIDListW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
+    ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+    # BFFM_INITIALIZED (1) → BFFM_SETSELECTIONW (WM_USER + 103) with the start folder.
+    callback_type = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p)
+    start_buf = ctypes.create_unicode_buffer(start if start and os.path.isdir(start) else "")
+
+    def on_event(hwnd, msg, _lparam, _data):
+        if msg == 1 and start_buf.value:
+            user32.SendMessageW(ctypes.c_void_p(hwnd), 0x400 + 103, 1, ctypes.cast(start_buf, ctypes.c_void_p))
+        return 0
+
+    callback = callback_type(on_event)
+    name_buf = ctypes.create_unicode_buffer(260)
+    info = _BROWSEINFOW()
+    info.hwndOwner = user32.GetActiveWindow()
+    info.pszDisplayName = ctypes.cast(name_buf, ctypes.c_wchar_p)
+    info.lpszTitle = title
+    # BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE
+    info.ulFlags = 0x1 | 0x40
+    info.lpfn = ctypes.cast(callback, ctypes.c_void_p)
+    # S_OK (0) or S_FALSE (1, already initialised) must be balanced by
+    # CoUninitialize; RPC_E_CHANGED_MODE (already MTA) must not.
+    ole32.CoInitialize.restype = ctypes.c_long
+    initialised = ole32.CoInitialize(None) in (0, 1)
+    try:
+        pidl = shell32.SHBrowseForFolderW(ctypes.byref(info))
+        if not pidl:
+            return None
+        try:
+            path = ctypes.create_unicode_buffer(1024)
+            if not shell32.SHGetPathFromIDListW(pidl, path):
+                raise OSError("That location is not a folder on disk")
+            return path.value or None
+        finally:
+            ole32.CoTaskMemFree(pidl)
+    finally:
+        if initialised:
+            ole32.CoUninitialize()
 
 
 # --------------------------------------------------------------------------- #
@@ -176,6 +202,39 @@ def last_folder():
     """Last folder saved to, or the Desktop when unset or since removed."""
     folder = load_settings().get("lastFolder")
     return folder if folder and os.path.isdir(folder) else DEFAULT_FOLDER
+
+
+def export_folder(design_id=None):
+    """The folder a design last exported to, else the last export folder, else the Desktop."""
+    settings = load_settings()
+    folders = settings.get("exportFolders")
+    if design_id and isinstance(folders, dict):
+        folder = folders.get(design_id)
+        if isinstance(folder, str) and os.path.isdir(folder):
+            return folder
+    return last_folder()
+
+
+def remember_folder(folder, design_id=None):
+    """Remember an export folder (globally, and for the design when given)."""
+    settings = load_settings()
+    settings["lastFolder"] = folder
+    if design_id:
+        folders = settings.get("exportFolders")
+        folders = folders if isinstance(folders, dict) else {}
+        folders[design_id] = folder
+        settings["exportFolders"] = folders
+    save_settings(settings)
+
+
+def show_folder(folder):
+    """Open a folder in the file manager."""
+    if not os.path.isdir(folder):
+        raise ValueError(f"Folder does not exist: {folder}")
+    if os.name == "nt":
+        os.startfile(folder)  # noqa: S606 - a folder path, opened in Explorer
+    else:
+        raise OSError("Showing folders needs Windows")
 
 
 def get_defaults():
@@ -290,7 +349,7 @@ def save_files(folder, files):
     if not folder:
         raise ValueError("No output folder")
     folder = os.path.abspath(os.path.expanduser(folder))
-    # Never create folders: the Save As dialog only returns existing ones.
+    # Never create folders: the folder picker only returns existing ones.
     if not os.path.isdir(folder):
         raise ValueError(f"Folder does not exist: {folder}")
     written = []
@@ -303,16 +362,6 @@ def save_files(folder, files):
             fh.write(base64.b64decode(f["base64"]))
         written.append(path)
     return written
-
-
-def files_for(path, parts):
-    """Chosen save path + [{suffix, base64}] -> folder, [{name, base64}].
-
-    A single tray uses suffix ".stl" (the chosen name as is); tiles use
-    "_r1c2.stl" etc., so the chosen name becomes their common prefix."""
-    folder, filename = os.path.split(path)
-    base = filename[:-4] if filename.lower().endswith(".stl") else filename
-    return folder, [{"name": base + p["suffix"], "base64": p["base64"]} for p in parts]
 
 
 # --------------------------------------------------------------------------- #
@@ -332,20 +381,31 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
         self.post_message({"type": "reply", "id": msg_id, "ok": ok,
                            "result": result, "error": error})
 
-    def _export(self, default_name, parts):
-        """Ask where to save (starting at the last folder), then write the files."""
-        path = ask_save_path(last_folder(), default_name)
-        if not path:
-            return {"cancelled": True}
-        folder, files = files_for(path, parts)
+    def _export(self, folder, design_id, files, overwrite=()):
+        """Write the files into the folder, then remember it for the design.
+
+        A file already there is only replaced when its name is in
+        `overwrite` (the names the user agreed to replace); otherwise nothing
+        is written and the names in the way come back as `exists`."""
+        if not folder:
+            raise ValueError("No output folder")
+        folder = os.path.abspath(os.path.expanduser(folder))
+        allowed = set(overwrite) if isinstance(overwrite, (list, tuple)) else set()
+        exists = [f.get("name", "") for f in files
+                  if f.get("name", "") not in allowed and os.path.exists(os.path.join(folder, f.get("name", "")))]
+        if exists:
+            return {"folder": folder, "exists": exists}
         written = save_files(folder, files)
         try:  # remembering the folder must never fail a finished export
-            settings = load_settings()
-            settings["lastFolder"] = folder
-            save_settings(settings)
+            remember_folder(folder, design_id)
         except OSError:
             pass
-        return {"cancelled": False, "folder": folder, "written": written}
+        return {"folder": folder, "written": written}
+
+    def _pick_folder(self, start):
+        """Folder picker starting at `start` (else the last export folder)."""
+        folder = ask_folder(start or last_folder())
+        return {"cancelled": True} if not folder else {"cancelled": False, "folder": folder}
 
     def on_message(self, msg):
         if not isinstance(msg, dict):
@@ -356,8 +416,15 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
             if kind == "hello":
                 result = {"lastFolder": last_folder(),
                           "storage": str(orca.host.plugin.storage())}
-            elif kind == "export":
-                result = self._export(str(msg.get("defaultName") or "drawer"), msg.get("files") or [])
+            elif kind == "exportFolder":
+                result = {"folder": export_folder(msg.get("designId"))}
+            elif kind == "pickFolder":
+                result = self._pick_folder(msg.get("start"))
+            elif kind == "exportTo":
+                result = self._export(msg.get("folder"), msg.get("designId"), msg.get("files") or [], msg.get("overwrite") or ())
+            elif kind == "showFolder":
+                show_folder(export_folder(msg.get("designId")))
+                result = None
             elif kind == "listDesigns":
                 result = list_designs()
             elif kind == "readDesign":

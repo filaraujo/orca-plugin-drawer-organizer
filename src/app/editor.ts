@@ -1,0 +1,1280 @@
+// The Editor: header, summary chips, plan with 3D preview, legend, tiles bar,
+// and the Selection / Design inspector. Owns undo history and autosave of the
+// open design; main.ts owns navigation and the host's design store.
+import {
+  DesignError,
+  addDividerAtSeam,
+  canRemoveDivider,
+  createHistory,
+  defaultsOf,
+  dividerInfo,
+  enableSeam,
+  generate,
+  insertSize,
+  layoutOf,
+  loadDesign,
+  moveDivider,
+  removeDivider,
+  serializeDesign,
+  setDividerHeight,
+  setNotch,
+  setSeam,
+  splitCell,
+  type Axis,
+  type Design,
+  type GenerateResult,
+  type GeneratedDivider,
+  type LayoutNode,
+  type NotchOverride,
+  type Position,
+  type Rect,
+  type UserDefaults,
+  type Warning,
+} from "../core/index.js";
+import { call, toBase64 } from "./bridge.js";
+import { h, icon, isTextEntry, menuItem, numField, popMenu, seg, toggle, dots, type Child } from "./dom.js";
+import { exportFiles } from "./exportfiles.js";
+import { mm } from "./format.js";
+import { createPlan, type Selection } from "./plan.js";
+import { createPreview } from "./preview.js";
+import { planSplit, type SplitSpec } from "./split.js";
+import { assemblyMap, tileColors } from "./tiles.js";
+
+export interface EditorDeps {
+  host: boolean;
+  toast(text: string, kind?: "ok" | "err"): void;
+  goHome(): void;
+  /** Open dialog for a design file; main shows it in the editor. */
+  openFile(): void;
+  /** A copy of `design` saved as a new design and opened. */
+  duplicate(design: Design): void;
+  showFolder(designId: string | null): void;
+  saveDefaults(d: UserDefaults): void;
+}
+
+type SplitUi = { axis: Axis; mode: SplitSpec["mode"]; n: number; mm: string; ratio: string };
+type Section = "drawer" | "bed" | "fit" | "walls" | "dividers" | "";
+
+export function createEditor(root: HTMLElement, deps: EditorDeps) {
+  // ---- layout --------------------------------------------------------------- //
+  const nameSlot = h("div", { class: "name-slot" });
+  const savedEl = h("span", { class: "saved" });
+  const moreBtn = h("button", { type: "button", class: "ib ghost", "aria-label": "More" }, dots());
+  const undoBtn = h("button", { type: "button", class: "ib", "aria-label": "Undo", title: "Undo · Ctrl+Z", disabled: true }, icon("undo", 18));
+  const redoBtn = h("button", { type: "button", class: "ib", "aria-label": "Redo", title: "Redo · Ctrl+Y", disabled: true }, icon("redo", 18));
+  const exportBtn = h("button", { type: "button", class: "btn pri" }, icon("download"), "Export…");
+  const exportPop = h("div", { class: "popover export", role: "dialog", "aria-label": "Export", hidden: true });
+  const header = h(
+    "header",
+    { class: "ed-head" },
+    h("button", { type: "button", class: "btn ghost back", onClick: () => leave() }, icon("back", 18), "Designs"),
+    h("div", { class: "vsep" }),
+    nameSlot,
+    savedEl,
+    moreBtn,
+    h("div", { class: "undo" }, undoBtn, redoBtn),
+    h("div", { class: "grow" }),
+    exportBtn,
+    exportPop,
+  );
+  const chipsEl = h("div", { class: "chips" });
+  const planHost = h("div", { class: "plan-host" });
+  const pvEl = h("div", { class: "pv" });
+  const zoomLabel = h("button", { type: "button", class: "btn ghost zl" }, "Fit");
+  const zoomEl = h(
+    "div",
+    { class: "zoom" },
+    h("button", { type: "button", class: "ib ghost", "aria-label": "Zoom out", onClick: () => setZoom(plan.zoomBy(-0.25)) }, "−"),
+    zoomLabel,
+    h("button", { type: "button", class: "ib ghost", "aria-label": "Zoom in", onClick: () => setZoom(plan.zoomBy(0.25)) }, "+"),
+  );
+  const planArea = h("div", { class: "plan-area" }, planHost, h("div", { class: "pv-stack" }, pvEl, zoomEl));
+  const legend = h(
+    "div",
+    { class: "legend" },
+    h("span", {}, h("i", { class: "lg-div" }), "Divider"),
+    h("span", {}, h("i", { class: "lg-seam" }), "Tile seam"),
+    h("span", {}, h("i", { class: "lg-forced" }), "Forced floor seam"),
+    h("span", {}, h("i", { class: "lg-notch" }, h("b"), h("u"), h("b")), "Finger notch"),
+    h("span", {}, h("i", { class: "lg-h" }, "H40"), "Custom height"),
+    h("span", {}, h("i", { class: "lg-shrunk" }, "72"), "Size reduced by a seam"),
+  );
+  const tilesBar = h("section", { class: "tilesbar", "aria-label": "Tiles" });
+  const inspector = h("aside", { class: "inspector" });
+  root.append(
+    header,
+    h("div", { class: "ed-body" }, h("main", { class: "ed-main" }, chipsEl, planArea, legend, tilesBar), inspector),
+  );
+
+  // ---- state ---------------------------------------------------------------- //
+  let design: Design | undefined;
+  let result: GenerateResult | undefined;
+  /** The last design that generated, with its result: what the plan shows. */
+  let good: { design: Design; result: GenerateResult } | undefined;
+  let problems: string[] = [];
+  let currentId: string | null = null;
+  let selection: Selection = null;
+  let armed: { cellId: string; axis: Axis } | null = null;
+  let tab: "sel" | "design" = "sel";
+  let focusSec: Section = "";
+  let hiTile: string | null = null;
+  let tilesOpen = true;
+  let split: SplitUi = { axis: "x", mode: "equal", n: 2, mm: "50", ratio: "1:1" };
+  let posError = "";
+  let renaming = false;
+  const exp = { open: false, folder: "", picked: null as Set<string> | null, map: true, json: true, replace: null as string[] | null };
+
+  const preview = createPreview(pvEl);
+  const plan = createPlan(planHost, {
+    select(sel) {
+      selection = sel;
+      armed = null;
+      posError = "";
+      if (sel) tab = "sel";
+      renderPlan();
+      renderInspector();
+    },
+    dragStart(divider) {
+      cancelAnimationFrame(frame);
+      if (design) dragStart = { layout: design.layout, divider };
+    },
+    drag: (delta, done) => dragTo(delta, done),
+    arm(cellId, axis) {
+      armed = axis ? { cellId, axis } : null;
+      renderPlan();
+    },
+    place(cellId, axis, u) {
+      if (!design || !result) return;
+      const before = new Set(result.layout.dividers.map((v) => v.id));
+      armed = null;
+      if (editLayout(splitCell(design.layout, cellId, axis, [{ mm: Math.round(u * 1000) / 1000 }]))) {
+        const added = result.layout.dividers.find((v) => !before.has(v.id));
+        if (added) selection = { kind: "divider", id: added.id };
+        renderPlan();
+        renderInspector();
+      }
+    },
+  });
+  const setZoom = (z: number) => (zoomLabel.textContent = z === 1 ? "Fit" : `${Math.round(z * 100)}%`);
+  zoomLabel.addEventListener("click", () => setZoom(plan.fit()));
+
+  // ---- generating ------------------------------------------------------------ //
+
+  /** Try a design; keep it only if it generates (unless `force`, which shows its problems). */
+  function apply(candidate: Design, force = true): boolean {
+    try {
+      const r = generate(candidate);
+      design = candidate;
+      result = r;
+      good = { design: candidate, result: r };
+      problems = [];
+      exp.replace = null; // a confirmation to replace files was for the design as it was
+      preview.update({ tiles: r.tiles.map((t, i) => ({ ...t, color: tileColors(i).solid })) });
+      const ids = new Set([...r.layout.compartments, ...r.layout.dividers].map((x) => x.id));
+      if (selection && !ids.has(selection.id)) selection = null;
+      if (armed && !ids.has(armed.cellId)) armed = null;
+      if (exp.picked) exp.picked = new Set(r.tiles.filter((t) => exp.picked!.has(t.id)).map((t) => t.id));
+    } catch (e) {
+      if (!force) return false;
+      design = candidate;
+      result = undefined;
+      exp.replace = null;
+      problems = e instanceof DesignError ? e.problems : [(e as Error).message];
+    }
+    renderAll();
+    scheduleSave();
+    return problems.length === 0;
+  }
+
+  /** An explicit edit to the layout: one undo step. */
+  function editLayout(layout: LayoutNode, force = true) {
+    if (!design) return false;
+    stopDrag();
+    flushFormEdit();
+    const ok = apply({ ...design, layout }, force);
+    if (ok || force) commit();
+    return ok;
+  }
+
+  // Dragging: positions snap to 0.5 mm (mm dividers) or 0.5 % (ratio dividers).
+  let dragStart: { layout: LayoutNode; divider: GeneratedDivider } | null = null;
+  let frame = 0;
+  function dragTo(deltaMm: number, done: boolean) {
+    if (!dragStart || !design) return;
+    const { layout: from, divider: v } = dragStart;
+    const info = dividerInfo(from, v.id);
+    if (!info) return;
+    const u = v.u + deltaMm;
+    const at: Position = "mm" in info.at ? { mm: Math.round(u * 2) / 2 } : { ratio: Math.round((u / v.free) * 200) / 200 };
+    // Not moved: the layout as it was, never re-snapped (a click only selects).
+    const next = deltaMm === 0 ? from : moveDivider(from, v.id, at);
+    cancelAnimationFrame(frame);
+    const base = design;
+    if (done) {
+      dragStart = null;
+      if (base.layout !== next) apply({ ...base, layout: next }, false);
+      commit();
+    } else if (base.layout !== next) {
+      frame = requestAnimationFrame(() => apply({ ...base, layout: next }, false));
+    }
+  }
+  function stopDrag() {
+    cancelAnimationFrame(frame);
+    dragStart = null;
+  }
+
+  // Design-tab fields: edits collect in a draft, applied after a pause in typing.
+  let draft: Design | undefined;
+  let formTimer: number | undefined;
+  function formEdit(change: (d: Design) => void) {
+    if (!design) return;
+    draft ??= structuredClone(design);
+    change(draft);
+    clearTimeout(formTimer);
+    formTimer = window.setTimeout(flushFormEdit, 150);
+  }
+  function flushFormEdit() {
+    clearTimeout(formTimer);
+    formTimer = undefined;
+    if (!draft) return;
+    const d = draft;
+    draft = undefined;
+    apply(d);
+    commit();
+    renderDesignLive();
+  }
+
+  // ---- undo / redo: whole-design snapshots, one per finished edit ----------- //
+
+  const history = createHistory("");
+  const snapshot = () => (design ? serializeDesign(design) : "");
+  function updateUndo() {
+    undoBtn.disabled = !history.canUndo();
+    redoBtn.disabled = !history.canRedo();
+  }
+  function commit() {
+    history.record(snapshot());
+    updateUndo();
+  }
+  function step(direction: "undo" | "redo") {
+    if (dragStart) return;
+    flushFormEdit();
+    const text = direction === "undo" ? history.undo() : history.redo();
+    updateUndo();
+    if (text === undefined) return;
+    posError = "";
+    apply(loadDesign(text));
+    renderInspector(true);
+  }
+  undoBtn.addEventListener("click", () => step("undo"));
+  redoBtn.addEventListener("click", () => step("redo"));
+
+  // ---- saving ------------------------------------------------------------------ //
+
+  let lastSaved = "";
+  let saveTimer: number | undefined;
+  let saving: Promise<void> = Promise.resolve();
+  let saveState: "saved" | "saving" | "failed" | "off" = "saved";
+  function showSaveState(next: typeof saveState) {
+    saveState = next;
+    savedEl.replaceChildren(
+      ...(next === "saved" ? [icon("check", 14, 2.4), "Saved"] : next === "saving" ? ["Saving…"] : next === "failed" ? ["Not saved"] : ["Not saved"]),
+    );
+    savedEl.classList.toggle("bad", next === "failed" || next === "off");
+  }
+  function scheduleSave() {
+    if (!deps.host) return showSaveState("off");
+    if (design && serializeDesign(design) === lastSaved && currentId) return;
+    showSaveState("saving");
+    clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(() => void saveNow(), 600);
+  }
+  /** Write the open design if it changed. Saves run one at a time. */
+  function saveNow(): Promise<void> {
+    clearTimeout(saveTimer);
+    if (!deps.host) return saving;
+    saving = saving.then(async () => {
+      if (!design) return;
+      const text = serializeDesign(design);
+      if (text === lastSaved && currentId) return showSaveState("saved");
+      try {
+        const res = await call<{ id: string }>("writeDesign", { designId: currentId, text });
+        currentId = res.id;
+        lastSaved = text;
+        showSaveState("saved");
+      } catch (e) {
+        showSaveState("failed");
+        deps.toast(`Autosave failed: ${(e as Error).message}`, "err");
+      }
+    });
+    return saving;
+  }
+
+  async function leave() {
+    flushFormEdit();
+    await saveNow();
+    closeExport();
+    deps.goHome();
+  }
+
+  // ---- header ------------------------------------------------------------------ //
+
+  function renderHeader() {
+    if (!design) return;
+    if (renaming) return;
+    nameSlot.replaceChildren(
+      h(
+        "button",
+        {
+          type: "button",
+          class: "btn ghost name",
+          onClick: () => {
+            renaming = true;
+            const input = h("input", { class: "name-input", value: design!.name, "aria-label": "Design name" });
+            let done = false;
+            const finish = (save: boolean) => {
+              if (done) return;
+              done = true;
+              renaming = false;
+              const v = input.value.trim();
+              if (save && v && design && v !== design.name) {
+                flushFormEdit();
+                apply({ ...design, name: v });
+                commit();
+              } else renderHeader();
+            };
+            input.addEventListener("keydown", (e) => {
+              if (e.key === "Enter") finish(true);
+              if (e.key === "Escape") finish(false);
+            });
+            input.addEventListener("blur", () => finish(true));
+            nameSlot.replaceChildren(input);
+            input.focus();
+            input.select();
+          },
+        },
+        design.name,
+        icon("pencil", 14),
+      ),
+    );
+  }
+
+  moreBtn.addEventListener("click", () =>
+    popMenu(moreBtn, (close) => [
+      menuItem("Duplicate", () => {
+        close();
+        flushFormEdit();
+        if (design) deps.duplicate(structuredClone(design));
+      }),
+      menuItem("Open design file…", () => {
+        close();
+        deps.openFile();
+      }),
+      menuItem("Show export folder", () => {
+        close();
+        deps.showFolder(currentId);
+      }),
+    ]),
+  );
+
+  // ---- summary chips -------------------------------------------------------------- //
+
+  function renderChips() {
+    if (!design) return;
+    const d = design;
+    const chip = (sec: Section, label: string, value: string) =>
+      h("button", { type: "button", class: "chip", onClick: () => showDesignTab(sec) }, h("strong", {}, label), value);
+    chipsEl.replaceChildren(
+      chip("drawer", "Drawer", `${mm(d.drawer.w)} × ${mm(d.drawer.d)} × ${mm(d.drawer.h)} mm`),
+      chip("bed", "Bed", `${mm(d.bed.w)} × ${mm(d.bed.d)} · ${mm(d.bedMargin)} mm margin`),
+      chip("fit", "Fit", `${mm(d.clearance.x)} / ${mm(d.clearance.y)} / ${mm(d.clearance.z)} mm`),
+    );
+  }
+
+  function showDesignTab(sec: Section) {
+    tab = "design";
+    focusSec = sec;
+    renderInspector(true);
+    inspector.querySelector(`[data-sec="${sec}"]`)?.scrollIntoView({ block: "nearest" });
+  }
+
+  // ---- plan ------------------------------------------------------------------------ //
+
+  /** Tile id whose footprint holds a point. */
+  const tileAt = (r: GenerateResult, x: number, y: number) =>
+    r.tiles.find((t) => x >= t.footprint.x && x <= t.footprint.x + t.footprint.w && y >= t.footprint.y && y <= t.footprint.y + t.footprint.d)?.id;
+
+  function rawCells(d: Design) {
+    return new Map<string, Rect>(layoutOf(d).compartments.map((c) => [c.id, c]));
+  }
+
+  function splitPreview(d: Design, raw: Map<string, Rect>) {
+    if (tab !== "sel" || armed || selection?.kind !== "cell") return null;
+    const c = raw.get(selection.id);
+    if (!c) return null;
+    const p = planSplit(split.axis === "x" ? c.w : c.d, d.wall, splitSpec());
+    if (p.error || !p.positions.length) return null;
+    const len = split.axis === "x" ? c.w : c.d;
+    const free = len - p.positions.length * d.wall;
+    const start = split.axis === "x" ? c.x : c.y;
+    const centres = p.positions.map((at, k) => start + ("mm" in at ? at.mm : at.ratio * free) + k * d.wall + d.wall / 2);
+    return { cell: c, axis: split.axis, centres };
+  }
+
+  function renderPlan() {
+    if (!good) return plan.clear();
+    const { design: d, result: r } = good;
+    const raw = rawCells(d);
+    const showTiles = r.tiles.length > 1 || r.tiles.some((t) => !t.fits);
+    plan.render({
+      size: insertSize(d),
+      cornerRadius: d.cornerRadius,
+      wall: d.wall,
+      compartments: r.layout.compartments,
+      raw,
+      dividers: r.layout.dividers,
+      forcedSeams: r.seams.filter((s) => s.kind === "forced"),
+      tiles: showTiles ? r.tiles.map((t, i) => ({ id: t.id, ...t.footprint, color: tileColors(i), fits: t.fits })) : [],
+      selection,
+      hiTile,
+      armed,
+      preview: splitPreview(d, raw),
+    });
+  }
+
+  // ---- tiles bar ------------------------------------------------------------------------ //
+
+  function warningCard(w: Warning) {
+    if (!design || !result) return null;
+    const usable = `${mm(design.bed.w - 2 * design.bedMargin)} × ${mm(design.bed.d - 2 * design.bedMargin)} mm`;
+    const card = (title: string, body: string, action?: [string, () => void]) =>
+      h(
+        "div",
+        { class: "warn" },
+        icon("warn", 18),
+        h(
+          "div",
+          {},
+          h("b", {}, title),
+          h("span", {}, body),
+          action && h("button", { type: "button", class: "btn sm", onClick: action[1] }, action[0]),
+        ),
+      );
+    if (w.kind === "oversizeCompartment") {
+      const c = result.layout.compartments.find((x) => x.id === w.compartmentId);
+      const size = c ? `${mm(c.w)} × ${mm(c.d)}` : w.compartmentId;
+      return card("Compartment larger than the bed", `The ${size} compartment's floor is cut at the dashed line.`, [
+        "Add a divider at the seam",
+        () => {
+          if (!design) return;
+          const before = new Set(result?.layout.dividers.map((v) => v.id));
+          if (editLayout(addDividerAtSeam(design, w.compartmentId, w.axis, w.forcedSeamPosition))) {
+            const added = result?.layout.dividers.find((v) => !before.has(v.id));
+            if (added) selection = { kind: "divider", id: added.id };
+            renderPlan();
+            renderInspector();
+          }
+        },
+      ]);
+    }
+    if (w.kind === "seamNotPossible") {
+      return card("Seam can't run here", `Divider ${w.dividerId} doesn't cross a whole tile.`, [
+        "Restore the auto seam",
+        () => design && editLayout(setSeam(design.layout, w.dividerId, "auto")),
+      ]);
+    }
+    const t = result.tiles.find((x) => x.id === w.tileId);
+    const f = t?.footprint;
+    const off = f
+      ? result.layout.dividers.filter((v) => {
+          if (v.seamMode !== "off") return false;
+          const cx = v.x + v.w / 2;
+          const cy = v.y + v.d / 2;
+          return cx > f.x && cx < f.x + f.w && cy > f.y && cy < f.y + f.d;
+        })
+      : [];
+    return card(
+      `Tile ${w.tileId} doesn't fit the bed`,
+      f ? `${mm(f.w)} × ${mm(f.d)} mm; the usable bed is ${usable}.` : w.message,
+      off.length
+        ? [
+            "Restore the auto seam",
+            () => {
+              if (!design) return;
+              let layout = design.layout;
+              for (const v of off) layout = setSeam(layout, v.id, "auto");
+              editLayout(layout);
+            },
+          ]
+        : undefined,
+    );
+  }
+
+  function renderTiles() {
+    const head = h("button", { type: "button", class: "tb-head", "aria-expanded": String(tilesOpen), onClick: () => ((tilesOpen = !tilesOpen), renderTiles()) });
+    const body: Child[] = [];
+    if (!result) {
+      head.append(h("span", { class: "st" }, "Tiles"), h("span", { class: "bad" }, `${problems.length} problem${problems.length === 1 ? "" : "s"}`));
+      body.push(
+        h(
+          "div",
+          { class: "warns" },
+          problems.map((p) => h("div", { class: "warn err" }, icon("warn", 18), h("div", {}, h("span", {}, p)))),
+        ),
+      );
+    } else {
+      const tiles = result.tiles;
+      const bad = tiles.filter((t) => !t.fits).length;
+      const rotated = tiles.some((t) => t.rotated);
+      const n = tiles.length;
+      const summary = bad
+        ? h("span", { class: "bad" }, `${bad} of ${n} don't fit`)
+        : h("span", { class: "good" }, `${n} tile${n === 1 ? "" : "s"} · all fit${rotated ? " (rotated 90°)" : ""}`);
+      const wn = result.warnings.length;
+      head.append(h("span", { class: "st" }, "Tiles"), summary);
+      if (wn) head.append(h("span", { class: "bad" }, `${wn} warning${wn === 1 ? "" : "s"}`));
+      body.push(
+        tiles.map((t, i) => {
+          const c = tileColors(i);
+          const card = h(
+            "div",
+            { class: `tcard${t.fits ? "" : " bad"}${hiTile === t.id ? " hi" : ""}`, style: hiTile === t.id ? `border-color:${c.dot}` : "" },
+            h(
+              "div",
+              { class: "tc-top" },
+              h("i", { class: "dot", style: `background:${c.dot}` }),
+              t.id,
+              h("span", { class: "grow" }),
+              h("button", { type: "button", class: "ib ghost sm", "aria-label": `Export ${t.id}`, title: `Export ${t.id}`, onClick: () => openExport(new Set([t.id])) }, icon("download", 14)),
+            ),
+            h("div", { class: "muted" }, `${mm(t.footprint.w)} × ${mm(t.footprint.d)} mm`),
+            h(
+              "div",
+              { class: "tc-tags" },
+              h("span", { class: t.fits ? "good" : "bad" }, t.fits ? "Fits" : "Doesn't fit"),
+              t.rotated && h("span", { class: "badge" }, icon("rotate", 11, 2.4), "Rotated 90°"),
+            ),
+          );
+          card.addEventListener("mouseenter", () => {
+            hiTile = t.id;
+            renderPlan();
+          });
+          card.addEventListener("mouseleave", () => {
+            hiTile = null;
+            renderPlan();
+          });
+          return card;
+        }),
+        h("div", { class: "warns" }, result.warnings.map(warningCard)),
+      );
+    }
+    head.append(h("span", { class: "grow" }), h("span", { class: "muted" }, tilesOpen ? "Hide" : "Show"));
+    tilesBar.replaceChildren(head);
+    if (tilesOpen) tilesBar.append(h("div", { class: "tb-body" }, body));
+  }
+
+  // ---- inspector ---------------------------------------------------------------------- //
+
+  const tabs = h("div");
+  const panel = h("div", { class: "insp-panel" });
+  inspector.append(tabs, panel);
+  let designTabLive: (() => void) | undefined;
+
+  function renderDesignLive() {
+    designTabLive?.();
+  }
+
+  /** Re-render the inspector. The Design tab is only rebuilt when `rebuildDesign` (it holds typing). */
+  function renderInspector(rebuildDesign = false) {
+    tabs.replaceChildren(
+      seg(
+        [
+          { value: "sel", label: "Selection" },
+          { value: "design", label: "Design" },
+        ],
+        tab,
+        (v) => {
+          tab = v as typeof tab;
+          focusSec = "";
+          renderInspector(true);
+          renderPlan();
+        },
+      ),
+    );
+    if (tab === "design") {
+      if (rebuildDesign || !panel.dataset.design) {
+        panel.dataset.design = "1";
+        panel.replaceChildren(designTab());
+      } else renderDesignLive();
+      return;
+    }
+    delete panel.dataset.design;
+    designTabLive = undefined;
+    panel.replaceChildren(selectionTab());
+  }
+
+  function selectionTab(): HTMLElement {
+    if (!design || !good) return h("div");
+    const r = good.result;
+    if (selection?.kind === "cell") {
+      const c = r.layout.compartments.find((x) => x.id === selection!.id);
+      const raw = rawCells(good.design).get(selection.id);
+      if (c && raw) return compartmentPanel(c, raw);
+    }
+    if (selection?.kind === "divider") {
+      const v = r.layout.dividers.find((x) => x.id === selection!.id);
+      if (v) return dividerPanel(v);
+    }
+    return h("div", { class: "empty" }, icon("empty", 40, 1.5), h("span", {}, "Nothing selected"));
+  }
+
+  const clearBtn = () =>
+    h("button", { type: "button", class: "ib", "aria-label": "Clear selection", onClick: () => plan && clearSelection() }, icon("close", 16));
+  function clearSelection() {
+    selection = null;
+    armed = null;
+    renderPlan();
+    renderInspector();
+  }
+
+  function splitSpec(): SplitSpec {
+    if (split.mode === "equal") return { mode: "equal", n: split.n };
+    if (split.mode === "mm") return { mode: "mm", mm: split.mm.trim() === "" ? NaN : Number(split.mm) };
+    return { mode: "ratio", text: split.ratio };
+  }
+
+  function compartmentPanel(c: Rect & { id: string }, raw: Rect): HTMLElement {
+    const d = design!;
+    const tile = good!.result.tiles.length > 1 ? tileAt(good!.result, c.x + c.w / 2, c.y + c.d / 2) : undefined;
+    const len = () => (split.axis === "x" ? raw.w : raw.d);
+    const info = h("p", { class: "hint" });
+    const err = h("p", { class: "errt" });
+    const doSplit = h("button", { type: "button", class: "btn pri big" });
+    let field: HTMLElement | undefined;
+
+    const refresh = () => {
+      const p = planSplit(len(), d.wall, splitSpec());
+      err.textContent = p.error ?? "";
+      err.hidden = !p.error;
+      field?.classList.toggle("err", !!p.error && split.mode !== "equal");
+      doSplit.disabled = !!p.error;
+      doSplit.textContent = split.mode === "equal" ? `Split into ${split.n}` : "Split compartment";
+      info.hidden = !!p.error;
+      if (!p.error) {
+        if (split.mode === "equal") info.textContent = `Each part about ${mm(p.parts[0])} mm`;
+        else if (split.mode === "mm") info.textContent = `Other part: ${mm(p.parts[1])} mm`;
+        else info.textContent = `Parts ${mm(p.parts[0])} and ${mm(p.parts[1])} mm`;
+      }
+      renderPlan();
+    };
+    const rerender = () => renderInspector();
+
+    doSplit.addEventListener("click", () => {
+      const p = planSplit(len(), d.wall, splitSpec());
+      if (p.error || !design) return;
+      const before = new Set(result?.layout.dividers.map((v) => v.id));
+      if (editLayout(splitCell(design.layout, c.id, split.axis, p.positions))) {
+        const added = result?.layout.dividers.filter((v) => !before.has(v.id)) ?? [];
+        selection = added.length === 1 ? { kind: "divider", id: added[0].id } : null;
+        renderPlan();
+        renderInspector();
+      }
+    });
+
+    let how: HTMLElement;
+    if (split.mode === "equal") {
+      how = h(
+        "div",
+        { class: "row" },
+        h("span", {}, "Number of parts"),
+        h(
+          "div",
+          { class: "stepper" },
+          h("button", { type: "button", class: "ib", "aria-label": "Fewer parts", disabled: split.n <= 2, onClick: () => ((split.n = Math.max(2, split.n - 1)), rerender(), renderPlan()) }, "−"),
+          h("b", {}, String(split.n)),
+          h("button", { type: "button", class: "ib", "aria-label": "More parts", disabled: split.n >= 12, onClick: () => ((split.n = Math.min(12, split.n + 1)), rerender(), renderPlan()) }, "+"),
+        ),
+      );
+    } else if (split.mode === "mm") {
+      const f = numField({
+        label: `First part, from the ${split.axis === "x" ? "left" : "front"}`,
+        unit: "mm",
+        value: split.mm.trim() === "" ? null : Number(split.mm),
+        onInput: (_, input) => ((split.mm = input.value), refresh()),
+      });
+      field = f.box;
+      how = f.el;
+    } else {
+      const input = h("input", { value: split.ratio, placeholder: "3:5", "aria-label": "Ratio" });
+      input.addEventListener("input", () => {
+        split.ratio = input.value;
+        presets.forEach((b) => b.classList.toggle("on", b.dataset.v === split.ratio));
+        refresh();
+      });
+      const presets = ["1:2", "1:1", "2:1"].map((v) =>
+        h("button", { type: "button", class: `chip${split.ratio === v ? " on" : ""}`, "data-v": v, onClick: () => ((split.ratio = v), rerender(), renderPlan()) }, v.replace(":", " : ")),
+      );
+      field = h("span", { class: "fi" }, input);
+      how = h("div", { class: "col" }, h("div", { class: "presets" }, presets), h("label", { class: "f" }, "Ratio", field));
+    }
+
+    const panelEl = h(
+      "div",
+      { class: "col gap16" },
+      h("div", { class: "insp-head" }, h("div", {}, h("p", { class: "h" }, "Compartment"), h("h2", {}, `${mm(c.w)} × ${mm(c.d)}`), h("p", { class: "muted" }, tile ? `mm · tile ${tile}` : "mm")), clearBtn()),
+      h(
+        "div",
+        { class: "col" },
+        h("span", { class: "f" }, "Split"),
+        seg(
+          [
+            { value: "x", label: [icon("side"), "Side by side"] },
+            { value: "y", label: [icon("stack"), "Stacked"] },
+          ],
+          split.axis,
+          (v) => ((split.axis = v as Axis), rerender(), renderPlan()),
+        ),
+      ),
+      h(
+        "div",
+        { class: "col" },
+        h("span", { class: "f" }, "How"),
+        seg(
+          [
+            { value: "equal", label: "Equal parts" },
+            { value: "mm", label: "At mm" },
+            { value: "ratio", label: "Ratio" },
+          ],
+          split.mode,
+          (v) => ((split.mode = v as SplitUi["mode"]), rerender(), renderPlan()),
+        ),
+      ),
+      how,
+      info,
+      err,
+      doSplit,
+    );
+    refreshLater(refresh);
+    return panelEl;
+  }
+
+  /** Run after the panel is in the DOM (refresh re-renders the plan). */
+  const refreshLater = (fn: () => void) => queueMicrotask(fn);
+
+  function dividerPanel(v: GeneratedDivider): HTMLElement {
+    const d = design!;
+    const info = dividerInfo(d.layout, v.id);
+    const isMm = !info || "mm" in info.at;
+    const vertical = v.axis === "x";
+    const length = vertical ? v.d : v.w;
+
+    // Position
+    const posErr = h("p", { class: "errt", hidden: !posError }, posError);
+    const pos = h("input", {
+      type: "number",
+      step: "any",
+      inputMode: "decimal",
+      "aria-label": "Divider position",
+      value: isMm ? mm(v.u) : String(+(v.u / v.free).toFixed(4)),
+    });
+    pos.addEventListener("change", () => {
+      if (!design) return;
+      const n = Number(pos.value);
+      const at: Position = isMm ? { mm: n } : { ratio: n };
+      if (pos.value.trim() === "" || !Number.isFinite(n) || !editLayout(moveDivider(design.layout, v.id, at), false)) {
+        posError = `Use a value between its neighbours.`;
+        posErr.textContent = posError;
+        posErr.hidden = false;
+        posBox.classList.add("err");
+        return;
+      }
+      posError = "";
+      renderInspector();
+    });
+    const posBox = h("span", { class: `fi${posError ? " err" : ""}` }, icon("lock", 13), pos, h("span", {}, isMm ? "mm" : "ratio"));
+    const unitSeg = seg(
+      [
+        { value: "mm", label: "mm" },
+        { value: "ratio", label: "ratio" },
+      ],
+      isMm ? "mm" : "ratio",
+      (u) => {
+        if (!design || (u === "mm") === isMm) return;
+        posError = "";
+        // Same place, other unit.
+        const at: Position = u === "mm" ? { mm: Math.round(v.u * 1000) / 1000 } : { ratio: Math.round((v.u / v.free) * 1e6) / 1e6 };
+        editLayout(moveDivider(design.layout, v.id, at));
+        renderInspector();
+      },
+      "seg sm",
+    );
+
+    // Height
+    const custom = v.height !== undefined;
+    const defLabel = d.defaultDividerHeight == null ? "Default · full" : `Default · ${mm(d.defaultDividerHeight)} mm`;
+    const heightErr = h("p", { class: "errt", hidden: true });
+    const heightField = custom
+      ? numField({
+          label: "Divider height",
+          unit: "mm",
+          value: v.height!,
+          onChange: (n, input) => {
+            if (!design) return;
+            if (!Number.isFinite(n) || !editLayout(setDividerHeight(design.layout, v.id, n), false)) {
+              heightErr.textContent = `Must be above the floor (${mm(d.floor)} mm).`;
+              heightErr.hidden = false;
+              input.parentElement?.classList.add("err");
+              return;
+            }
+            renderInspector();
+          },
+        }).el
+      : null;
+
+    // Notch
+    const notchFields: Child[] = [];
+    if (v.notch && v.effectiveNotch) {
+      const commitNotch = (key: keyof NotchOverride, value: number | undefined) => {
+        if (!design) return;
+        const next: NotchOverride = { ...v.notch };
+        if (value === undefined) delete next[key];
+        else next[key] = value;
+        if (!editLayout(setNotch(design.layout, v.id, next), false)) {
+          notchErr.textContent = key === "width" ? `Must be under ${mm(length)} mm.` : "Use 1–99 %, above the floor.";
+          notchErr.hidden = false;
+          return;
+        }
+        renderInspector();
+      };
+      const notchErr = h("p", { class: "errt", hidden: true });
+      notchFields.push(
+        h(
+          "div",
+          { class: "g2" },
+          numField({
+            label: "Width",
+            unit: "mm",
+            value: v.notch.width,
+            placeholder: mm(d.defaultNotch.width),
+            onChange: (n) => commitNotch("width", Number.isFinite(n) ? n : undefined),
+          }).el,
+          numField({
+            label: "Depth",
+            unit: "%",
+            value: v.notch.depthRatio === undefined ? null : v.notch.depthRatio * 100,
+            placeholder: mm(d.defaultNotch.depthRatio * 100),
+            onChange: (n) => commitNotch("depthRatio", Number.isFinite(n) ? n / 100 : undefined),
+          }).el,
+        ),
+        h("p", { class: "hint" }, `${mm(v.effectiveNotch.depth)} mm deep`),
+        notchErr,
+      );
+    }
+
+    const removable = canRemoveDivider(d.layout, v.id);
+    const remove = h("button", { type: "button", class: "btn danger", disabled: !removable, onClick: () => removeSelected() }, "Remove divider (merge) · Del");
+
+    return h(
+      "div",
+      { class: "col gap16" },
+      h(
+        "div",
+        { class: "insp-head" },
+        h(
+          "div",
+          {},
+          h("p", { class: "h" }, "Divider"),
+          h("h2", {}, vertical ? "Runs front to back" : "Runs left to right"),
+          h("p", { class: "muted" }, `${mm(length)} mm long${v.seam ? " · tile seam" : ""}`),
+        ),
+        clearBtn(),
+      ),
+      h("div", { class: "col" }, h("div", { class: "row f" }, h("span", {}, `Position from the ${vertical ? "left" : "front"}`), unitSeg), posBox, posErr),
+      h(
+        "div",
+        { class: "col" },
+        h("span", { class: "f" }, "Height"),
+        seg(
+          [
+            { value: "def", label: defLabel },
+            { value: "custom", label: "Custom" },
+          ],
+          custom ? "custom" : "def",
+          (val) => {
+            if (!design || (val === "custom") === custom) return;
+            editLayout(setDividerHeight(design.layout, v.id, val === "custom" ? Math.round(v.effectiveHeight * 10) / 10 : undefined));
+            renderInspector();
+          },
+        ),
+        heightField,
+        heightErr,
+      ),
+      h(
+        "div",
+        { class: "col" },
+        h(
+          "div",
+          { class: "row" },
+          h("span", {}, "Finger notch"),
+          toggle(!!v.notch, "Finger notch", (on) => {
+            if (!design) return;
+            editLayout(setNotch(design.layout, v.id, on ? {} : undefined), true);
+            renderInspector();
+          }),
+        ),
+        notchFields,
+      ),
+      h(
+        "div",
+        { class: "col" },
+        h("span", { class: "f" }, "Tile seam"),
+        seg(
+          [
+            { value: "auto", label: "Auto" },
+            { value: "on", label: "Seam here" },
+            { value: "off", label: "No seam" },
+          ],
+          v.seamMode,
+          (mode) => {
+            if (!design) return;
+            editLayout(mode === "on" ? enableSeam(design.layout, v.id) : setSeam(design.layout, v.id, mode as "auto" | "off"));
+            renderInspector();
+          },
+        ),
+      ),
+      remove,
+    );
+  }
+
+  function removeSelected() {
+    if (!design || selection?.kind !== "divider") return;
+    const id = selection.id;
+    if (!canRemoveDivider(design.layout, id)) return;
+    const v = layoutOf(design).dividers.find((x) => x.id === id);
+    if (!editLayout(removeDivider(design.layout, id))) return;
+    // Select the merged compartment: the one where the divider was.
+    const at = v ? { x: v.x + v.w / 2, y: v.y + v.d / 2 } : undefined;
+    const merged = at && design && layoutOf(design).compartments.find((c) => at.x >= c.x && at.x <= c.x + c.w && at.y >= c.y && at.y <= c.y + c.d);
+    selection = merged ? { kind: "cell", id: merged.id } : null;
+    renderPlan();
+    renderInspector();
+  }
+
+  function designTab(): HTMLElement {
+    const d = design!;
+    const sec = (key: Section, title: string, ...body: Child[]) =>
+      h("div", { class: `sec${focusSec === key ? " hi" : ""}`, "data-sec": key }, h("span", { class: "st" }, title), body);
+    const f = (label: string, unit: string, get: (x: Design) => number | null, set: (x: Design, v: number) => void, placeholder?: string) =>
+      numField({ label, unit, value: get(d), placeholder, onInput: (v) => formEdit((x) => set(x, v)) }).el;
+    const usable = h("p", { class: "hint" });
+    const outerH = h("input", { readOnly: true, tabIndex: -1, "aria-label": "Outer wall height" });
+    designTabLive = () => {
+      const cur = draft ?? design;
+      if (!cur) return;
+      usable.textContent = `Usable ${mm(cur.bed.w - 2 * cur.bedMargin)} × ${mm(cur.bed.d - 2 * cur.bedMargin)} mm`;
+      outerH.value = mm(insertSize(cur).h);
+    };
+    designTabLive();
+    return h(
+      "div",
+      { class: "col design-tab" },
+      sec(
+        "drawer",
+        "Drawer, measured inside",
+        h(
+          "div",
+          { class: "g3" },
+          f("Width", "mm", (x) => x.drawer.w, (x, v) => (x.drawer.w = v)),
+          f("Depth", "mm", (x) => x.drawer.d, (x, v) => (x.drawer.d = v)),
+          f("Height", "mm", (x) => x.drawer.h, (x, v) => (x.drawer.h = v)),
+        ),
+      ),
+      sec(
+        "bed",
+        "Printer bed",
+        h(
+          "div",
+          { class: "g3" },
+          f("Width", "mm", (x) => x.bed.w, (x, v) => ((x.bed.w = v), designTabLive?.())),
+          f("Depth", "mm", (x) => x.bed.d, (x, v) => ((x.bed.d = v), designTabLive?.())),
+          f("Margin", "mm", (x) => x.bedMargin, (x, v) => ((x.bedMargin = v), designTabLive?.())),
+        ),
+        usable,
+      ),
+      sec(
+        "fit",
+        "Fit and clearance",
+        h(
+          "div",
+          { class: "g2" },
+          f("Each side, X", "mm", (x) => x.clearance.x, (x, v) => (x.clearance.x = v)),
+          f("Each side, Y", "mm", (x) => x.clearance.y, (x, v) => (x.clearance.y = v)),
+          f("Top", "mm", (x) => x.clearance.z, (x, v) => ((x.clearance.z = v), designTabLive?.())),
+          f("Gap between tiles", "mm", (x) => x.tileGap, (x, v) => (x.tileGap = v)),
+        ),
+      ),
+      sec(
+        "walls",
+        "Walls",
+        h(
+          "div",
+          { class: "g2" },
+          f("Wall", "mm", (x) => x.wall, (x, v) => (x.wall = v)),
+          f("Floor", "mm", (x) => x.floor, (x, v) => (x.floor = v)),
+          f("Corner radius", "mm", (x) => x.cornerRadius, (x, v) => (x.cornerRadius = v)),
+          h("label", { class: "f" }, "Outer wall height", h("span", { class: "fi ro" }, outerH, h("span", {}, "auto"))),
+        ),
+      ),
+      sec(
+        "dividers",
+        "Dividers",
+        h(
+          "div",
+          { class: "g3" },
+          f("Height", "mm", (x) => x.defaultDividerHeight, (x, v) => (x.defaultDividerHeight = Number.isNaN(v) ? null : v), "Full"),
+          f("Notch width", "mm", (x) => x.defaultNotch.width, (x, v) => (x.defaultNotch.width = v)),
+          f("Notch depth", "%", (x) => +(x.defaultNotch.depthRatio * 100).toFixed(2), (x, v) => (x.defaultNotch.depthRatio = v / 100)),
+        ),
+      ),
+      h(
+        "button",
+        {
+          type: "button",
+          class: "link",
+          onClick: () => {
+            flushFormEdit();
+            if (design) deps.saveDefaults(defaultsOf(design));
+          },
+        },
+        "Save to settings",
+      ),
+    );
+  }
+
+  // ---- export ---------------------------------------------------------------------------- //
+
+  async function openExport(picked: Set<string> | null) {
+    exp.open = true;
+    exp.picked = picked;
+    exp.replace = null;
+    renderExport();
+    if (!deps.host) return;
+    try {
+      exp.folder = (await call<{ folder: string }>("exportFolder", { designId: currentId })).folder;
+    } catch (e) {
+      deps.toast(`Could not read the export folder: ${(e as Error).message}`, "err");
+    }
+    renderExport();
+  }
+  function closeExport() {
+    exp.open = false;
+    renderExport();
+  }
+  exportBtn.addEventListener("click", () => (exp.open ? closeExport() : void openExport(null)));
+
+  function renderExport() {
+    exportPop.hidden = !exp.open;
+    exportBtn.setAttribute("aria-expanded", String(exp.open));
+    if (!exp.open) return exportPop.replaceChildren();
+    const tiles = result?.tiles ?? [];
+    const isOn = (id: string) => !exp.picked || exp.picked.has(id);
+    const count = tiles.filter((t) => isOn(t.id)).length;
+    const multi = tiles.length > 1;
+    const ck = (label: string, on: boolean, set: (v: boolean) => void) =>
+      h("label", { class: "ck" }, h("input", { type: "checkbox", checked: on, onChange: (e: Event) => set((e.target as HTMLInputElement).checked) }), label);
+    const n = exp.replace?.length ?? 0;
+    const go = exp.replace
+      ? h("button", { type: "button", class: "btn pri big", onClick: () => void runExport(true) }, `Replace ${n} existing file${n === 1 ? "" : "s"}`)
+      : h(
+          "button",
+          { type: "button", class: "btn pri big", disabled: !result || count === 0 || (deps.host && !exp.folder), onClick: () => void runExport(false) },
+          count === 0 ? "Export" : count === tiles.length ? `Export ${count} STL${count === 1 ? "" : "s"}` : `Export ${count} of ${tiles.length} STLs`,
+        );
+    /** Any change to what or where is exported asks again before replacing. */
+    const changed = () => ((exp.replace = null), renderExport());
+    exportPop.replaceChildren();
+    exportPop.append(
+      ...h("div", {},
+      h("div", { class: "row" }, h("span", { class: "st" }, "Export"), h("button", { type: "button", class: "ib ghost sm", "aria-label": "Close", onClick: closeExport }, icon("close", 14))),
+      h(
+        "div",
+        { class: "f" },
+        "Folder",
+        h(
+          "div",
+          { class: "folder" },
+          h("span", { class: "fi path", title: exp.folder }, exp.folder || "—"),
+          h("button", { type: "button", class: "btn", disabled: !deps.host, onClick: () => void changeFolder() }, "Change…"),
+        ),
+      ),
+      multi &&
+        h(
+          "div",
+          { class: "f" },
+          "Tiles",
+          h(
+            "div",
+            { class: "presets" },
+            tiles.map((t, i) =>
+              h(
+                "button",
+                {
+                  type: "button",
+                  class: `chip${isOn(t.id) ? " on" : ""}`,
+                  "aria-pressed": String(isOn(t.id)),
+                  onClick: () => {
+                    const next = new Set(tiles.filter((x) => isOn(x.id)).map((x) => x.id));
+                    if (next.has(t.id)) next.delete(t.id);
+                    else next.add(t.id);
+                    exp.picked = next;
+                    changed();
+                  },
+                },
+                h("i", { class: "dot", style: `background:${tileColors(i).dot}` }),
+                t.id,
+              ),
+            ),
+            h("button", { type: "button", class: "chip", onClick: () => ((exp.picked = null), changed()) }, "All"),
+          ),
+        ),
+      h(
+        "div",
+        { class: "col" },
+        multi && ck("Assembly map", exp.map, (v) => ((exp.map = v), changed())),
+        ck("Copy of the design (.json)", exp.json, (v) => ((exp.json = v), changed())),
+      ),
+      go,
+      ).childNodes,
+    );
+  }
+
+  async function changeFolder() {
+    try {
+      const res = await call<{ cancelled: true } | { cancelled: false; folder: string }>("pickFolder", { start: exp.folder });
+      if (!res.cancelled) exp.folder = res.folder;
+      exp.replace = null;
+      renderExport();
+    } catch (e) {
+      deps.toast(`Could not pick a folder: ${(e as Error).message}`, "err");
+    }
+  }
+
+  async function runExport(overwrite: boolean) {
+    if (!design || !result) return;
+    if (!deps.host) return deps.toast("Export needs OrcaSlicer", "err");
+    flushFormEdit();
+    await saveNow();
+    const tiles = result.tiles;
+    const insert = { w: Math.max(...tiles.map((t) => t.footprint.x + t.footprint.w)), d: Math.max(...tiles.map((t) => t.footprint.y + t.footprint.d)) };
+    const files = exportFiles({
+      name: design.name,
+      tiles,
+      selected: tiles.filter((t) => !exp.picked || exp.picked.has(t.id)).map((t) => t.id),
+      map: exp.map ? assemblyMap(design.name, insert, tiles) : null,
+      json: exp.json ? serializeDesign(design) : null,
+    });
+    try {
+      const res = await call<{ folder: string; written?: string[]; exists?: string[] }>("exportTo", {
+        folder: exp.folder,
+        designId: currentId,
+        // Only the files the user agreed to replace; any other existing file asks again.
+        overwrite: overwrite ? (exp.replace ?? []) : [],
+        files: files.map((f) => ({ name: f.name, base64: toBase64(f.data) })),
+      });
+      exp.folder = res.folder;
+      if (res.exists || !res.written) {
+        exp.replace = res.exists ?? [];
+        return renderExport();
+      }
+      closeExport();
+      deps.toast(`Saved ${res.written.length} file${res.written.length === 1 ? "" : "s"} to ${res.folder}`, "ok");
+    } catch (e) {
+      deps.toast(`Export failed: ${(e as Error).message}`, "err");
+    }
+  }
+
+  // ---- keyboard ------------------------------------------------------------------------- //
+
+  document.addEventListener("keydown", (e) => {
+    if (root.hidden || !design) return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      if (isTextEntry(e.target)) return;
+      const key = e.key.toLowerCase();
+      const redo = key === "y" || (key === "z" && e.shiftKey);
+      if (key !== "z" && !redo) return;
+      e.preventDefault();
+      step(redo ? "redo" : "undo");
+      return;
+    }
+    if (isTextEntry(e.target)) return;
+    if (e.key === "Escape") {
+      if (armed) {
+        armed = null;
+        renderPlan();
+      } else if (exp.open) closeExport();
+      else if (selection) clearSelection();
+    }
+    if ((e.key === "Delete" || e.key === "Backspace") && selection?.kind === "divider") {
+      e.preventDefault();
+      removeSelected();
+    }
+  });
+
+  function renderAll() {
+    renderHeader();
+    renderChips();
+    renderPlan();
+    renderInspector();
+    renderTiles();
+    if (exp.open) renderExport();
+  }
+
+  return {
+    /** Show a design. `id` null: not saved yet (the next save creates it). */
+    open(d: Design, id: string | null) {
+      stopDrag();
+      clearTimeout(formTimer);
+      formTimer = undefined;
+      draft = undefined;
+      clearTimeout(saveTimer);
+      currentId = id;
+      selection = null;
+      armed = null;
+      tab = "sel";
+      hiTile = null;
+      posError = "";
+      renaming = false;
+      exp.open = false;
+      exp.picked = null;
+      good = undefined;
+      apply(d);
+      // A design that doesn't generate shows no plan or preview (not the last design's).
+      if (!good) preview.update({ tiles: [] });
+      renderInspector(true);
+      history.reset(snapshot());
+      updateUndo();
+      // Opening is not a change: only save once the user edits (a new design saves now).
+      clearTimeout(saveTimer);
+      lastSaved = id ? snapshot() : "";
+      if (!deps.host) showSaveState("off");
+      else if (id) showSaveState("saved");
+      else void saveNow();
+      plan.fit();
+      setZoom(1);
+    },
+    /** Finish pending edits and saves (before leaving or opening another design). */
+    async flush() {
+      flushFormEdit();
+      await saveNow();
+    },
+    /** The open design's id, if saved. */
+    currentId: () => currentId,
+    /** The design was deleted elsewhere: it becomes unsaved until the next edit. */
+    forget(id: string) {
+      if (id !== currentId) return;
+      clearTimeout(saveTimer);
+      currentId = null;
+      lastSaved = "";
+    },
+  };
+}

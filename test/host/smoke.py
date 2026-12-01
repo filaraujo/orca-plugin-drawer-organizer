@@ -15,43 +15,68 @@ for bad in ["../x.stl", "a/b.stl", "..", "c:" + chr(92) + "x.stl"]:
 page = m.DrawerInsertPage()
 sent = []
 page.post_message = sent.append
-one = [{"suffix": ".stl", "base64": base64.b64encode(b"xyz").decode()}]
-asked = []
-m.ask_save_path = lambda folder, name: (asked.append((folder, name)), None)[1]
-page.on_message({"type": "export", "id": 1, "defaultName": "kitchen", "files": one})
-assert sent[-1] == {"type": "reply", "id": 1, "ok": True, "result": {"cancelled": True}, "error": None}, sent[-1]
-assert asked[-1] == (m.DEFAULT_FOLDER, "kitchen"), asked
+one = [{"name": "kitchen.stl", "base64": base64.b64encode(b"xyz").decode()}]
 target = os.path.join(d, "out")
 os.makedirs(target)
-m.ask_save_path = lambda folder, name: (asked.append((folder, name)), os.path.join(target, "top drawer.stl"))[1]
-page.on_message({"type": "export", "id": 2, "defaultName": "kitchen", "files": one})
+# Export folder: per design, else the last folder, else the Desktop.
+page.on_message({"type": "exportFolder", "id": 1, "designId": "k1"})
+assert sent[-1]["result"] == {"folder": m.DEFAULT_FOLDER}, sent[-1]
+page.on_message({"type": "exportTo", "id": 2, "folder": target, "designId": "k1", "files": one})
 r = sent[-1]["result"]
-assert r["written"] == [os.path.join(target, "top drawer.stl")], r
+assert r == {"folder": target, "written": [os.path.join(target, "kitchen.stl")]}, sent[-1]
 assert open(r["written"][0], "rb").read() == b"xyz"
-tiles = [{"suffix": "_r1c1.stl", "base64": ""}, {"suffix": "_r1c2.stl", "base64": ""}]
-page.on_message({"type": "export", "id": 3, "defaultName": "kitchen", "files": tiles})
-names = [os.path.basename(p) for p in sent[-1]["result"]["written"]]
-assert names == ["top drawer_r1c1.stl", "top drawer_r1c2.stl"], names
-page.on_message({"type": "hello", "id": 4})
-assert sent[-1]["result"]["lastFolder"] == target, sent[-1]
-assert asked[-1][0] == target, asked
+other_dir = os.path.join(d, "other")
+os.makedirs(other_dir)
+page.on_message({"type": "exportTo", "id": 3, "folder": other_dir, "designId": "k2", "files": one})
+# Existing files are only replaced when asked; otherwise nothing is written.
+two = [{"name": "kitchen.stl", "base64": base64.b64encode(b"new").decode()}, {"name": "kitchen.json", "base64": ""}]
+page.on_message({"type": "exportTo", "id": 31, "folder": target, "designId": "k1", "files": two})
+assert sent[-1]["result"] == {"folder": target, "exists": ["kitchen.stl"]}, sent[-1]
+assert open(os.path.join(target, "kitchen.stl"), "rb").read() == b"xyz" and not os.path.exists(os.path.join(target, "kitchen.json"))
+# Only the names agreed to are replaced; any other existing file asks again.
+three = two + [{"name": "kitchen_map.svg", "base64": ""}]
+open(os.path.join(target, "kitchen_map.svg"), "w").close()
+page.on_message({"type": "exportTo", "id": 34, "folder": target, "designId": "k1", "files": three, "overwrite": ["kitchen.stl"]})
+assert sent[-1]["result"] == {"folder": target, "exists": ["kitchen_map.svg"]}, sent[-1]
+page.on_message({"type": "exportTo", "id": 32, "folder": target, "designId": "k1", "files": two, "overwrite": ["kitchen.stl"]})
+assert len(sent[-1]["result"]["written"]) == 2 and open(os.path.join(target, "kitchen.stl"), "rb").read() == b"new", sent[-1]
+# Export to the other folder again, so it is the last one used.
+page.on_message({"type": "exportTo", "id": 33, "folder": other_dir, "designId": "k2", "files": one, "overwrite": ["kitchen.stl"]})
+page.on_message({"type": "exportFolder", "id": 4, "designId": "k1"})
+assert sent[-1]["result"] == {"folder": target}, sent[-1]
+page.on_message({"type": "exportFolder", "id": 5, "designId": "new"})
+assert sent[-1]["result"] == {"folder": other_dir}, sent[-1]
+page.on_message({"type": "hello", "id": 6})
+assert sent[-1]["result"]["lastFolder"] == other_dir, sent[-1]
+# Folder picker: cancelled or chosen; it starts at the given folder.
+picked = []
+m.ask_folder = lambda start: (picked.append(start), None)[1]
+page.on_message({"type": "pickFolder", "id": 7, "start": target})
+assert sent[-1]["result"] == {"cancelled": True} and picked[-1] == target, sent[-1]
+m.ask_folder = lambda start: other_dir
+page.on_message({"type": "pickFolder", "id": 8})
+assert sent[-1]["result"] == {"cancelled": False, "folder": other_dir}, sent[-1]
+# Show folder: a missing folder is an error.
+shown = []
+m.show_folder = lambda f: shown.append(f)
+page.on_message({"type": "showFolder", "id": 9, "designId": "k1"})
+assert sent[-1]["ok"] and shown == [target], (sent[-1], shown)
+spec.loader.exec_module(m)
+page = m.DrawerInsertPage()
+page.post_message = sent.append
 # A remembered folder that was deleted falls back to the Desktop; nothing is created.
 import shutil
 shutil.rmtree(target)
-page.on_message({"type": "hello", "id": 5})
-assert sent[-1]["result"]["lastFolder"] == m.DEFAULT_FOLDER, sent[-1]
-assert not os.path.exists(target)
-try: m.save_files(target, one); raise SystemExit("created a missing folder")
-except ValueError: pass
-assert not os.path.exists(target)
+shutil.rmtree(other_dir)
+page.on_message({"type": "exportFolder", "id": 10, "designId": "k1"})
+assert sent[-1]["result"] == {"folder": m.DEFAULT_FOLDER}, sent[-1]
+page.on_message({"type": "exportTo", "id": 12, "folder": target, "files": one})
+assert not sent[-1]["ok"] and not os.path.exists(target), sent[-1]
 assert m.DEFAULT_FOLDER.lower().endswith("desktop"), m.DEFAULT_FOLDER
-assert m.safe_file_name('a/b:c*?"<>|') == "a_b_c______"
-assert m.safe_file_name(" .. ") == "drawer"
-assert m.safe_file_name("top drawer") == "top drawer"
 # Settings that cannot be written must not fail an export whose files were saved.
 os.makedirs(target)
 m.save_settings = lambda _s: (_ for _ in ()).throw(OSError("read-only"))
-page.on_message({"type": "export", "id": 6, "defaultName": "kitchen", "files": one})
+page.on_message({"type": "exportTo", "id": 13, "folder": target, "files": one})
 assert sent[-1]["ok"] and sent[-1]["result"]["written"], sent[-1]
 spec.loader.exec_module(m)  # reload: restores save_settings and the dialogs
 page = m.DrawerInsertPage()
@@ -104,5 +129,5 @@ assert sent[-1]["result"] == {"wall": 2}, sent[-1]
 assert "lastFolder" in m.load_settings()
 page.on_message({"type": "setDefaults", "id": 31, "defaults": [1]})
 assert not sent[-1]["ok"]
-assert "Export STL" in m.page_html()
+assert "Drawer Insert" in m.page_html()
 print("host smoke ok")

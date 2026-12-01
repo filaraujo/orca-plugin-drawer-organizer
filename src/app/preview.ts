@@ -14,6 +14,8 @@ export interface PreviewTile {
 
 export interface PreviewInput {
   tiles: PreviewTile[];
+  /** Float each tile's id above it. */
+  labels?: boolean;
 }
 
 /** Text sprite for a tile id. */
@@ -58,7 +60,7 @@ export function createPreview(host: HTMLElement) {
   let lastKey = "";
 
   function background() {
-    const bg = getComputedStyle(document.body).getPropertyValue("--preview-bg").trim() || "#20242a";
+    const bg = getComputedStyle(document.body).getPropertyValue("--preview-bg").trim() || "#EEF1F4";
     scene.background = new THREE.Color(bg);
   }
 
@@ -108,7 +110,7 @@ export function createPreview(host: HTMLElement) {
         mesh.position.set(tile.footprint.x, tile.footprint.y, 0);
       }
       content.add(mesh);
-      if (input.tiles.length > 1) {
+      if (input.labels && input.tiles.length > 1) {
         geometry.computeBoundingBox();
         const top = geometry.boundingBox!.max.z;
         const tag = label(tile.id, scale * 0.4);
@@ -127,7 +129,6 @@ export function createPreview(host: HTMLElement) {
   }
 
   new ResizeObserver(resize).observe(host);
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", background);
   background();
   resize();
   renderer.setAnimationLoop(() => {

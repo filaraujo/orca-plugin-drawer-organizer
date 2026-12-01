@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "name": "Cutlery tray",
+  "drawer": {
+    "w": 380,
+    "d": 300,
+    "h": 60
+  },
+  "bed": {
+    "w": 256,
+    "d": 256
+  },
+  "bedMargin": 5,
+  "clearance": {
+    "x": 1,
+    "y": 1.5,
+    "z": 2
+  },
+  "tileGap": 0.2,
+  "wall": 1.6,
+  "floor": 1.2,
+  "cornerRadius": 3,
+  "defaultDividerHeight": null,
+  "defaultNotch": {
+    "width": 25,
+    "depthRatio": 0.5
+  },
+  "layout": {
+    "kind": "split",
+    "axis": "y",
+    "children": [
+      {
+        "kind": "split",
+        "axis": "x",
+        "children": [
+          {
+            "kind": "cell",
+            "id": "c1"
+          },
+          {
+            "kind": "cell",
+            "id": "c7"
+          }
+        ],
+        "dividers": [
+          {
+            "id": "d6",
+            "at": {
+              "ratio": 0.5
+            }
+          }
+        ]
+      },
+      {
+        "kind": "split",
+        "axis": "x",
+        "children": [
+          {
+            "kind": "cell",
+            "id": "c2"
+          },
+          {
+            "kind": "cell",
+            "id": "c3"
+          },
+          {
+            "kind": "cell",
+            "id": "c4"
+          },
+          {
+            "kind": "cell",
+            "id": "c5"
+          },
+          {
+            "kind": "cell",
+            "id": "c6"
+          }
+        ],
+        "dividers": [
+          {
+            "id": "d2",
+            "at": {
+              "ratio": 0.2
+            },
+            "notch": {}
+          },
+          {
+            "id": "d3",
+            "at": {
+              "ratio": 0.4
+            },
+            "notch": {}
+          },
+          {
+            "id": "d4",
+            "at": {
+              "ratio": 0.6
+            },
+            "notch": {}
+          },
+          {
+            "id": "d5",
+            "at": {
+              "ratio": 0.8
+            },
+            "notch": {}
+          }
+        ]
+      }
+    ],
+    "dividers": [
+      {
+        "id": "d1",
+        "at": {
+          "mm": 80
+        }
+      }
+    ]
+  }
+}

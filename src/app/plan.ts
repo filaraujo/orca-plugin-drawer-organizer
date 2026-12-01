@@ -1,423 +1,436 @@
-// 2D top view of the tray, edited in place:
-// - hover a compartment: (+) on each edge adds a divider through its middle
-//   (top/bottom edge → left|right divider, left/right edge → front/back divider)
-// - drag a divider to move it; click it for a chip with its value, seam
-//   override (auto / on / off) and ×
-// - forced floor seams (through compartments larger than the bed) are dashed
-// - click a compartment for a chip with equal-part splits
-import type { Axis, Compartment, DividerBox, GeneratedDivider, NotchOverride, Position, SeamMode } from "../core/index.js";
+// 2D top view of the tray, drawn in screen px (front at the bottom):
+// - click a compartment to select it; two icons under its size arm placement
+//   of a new divider: a ghost follows the mouse (snaps to the centre and to
+//   dividers within 4 mm, Shift flips it, orange when a part would be under
+//   5 mm); a click places it
+// - drag a divider to move it; click one to select it
+// - tile tints and ids, double orange tile seams, dashed forced floor seams,
+//   hollow finger notches, "H40" custom heights, mm scales with a shared 0
+import type { Axis, Compartment, GeneratedDivider, Rect } from "../core/index.js";
+import { h, icon, s } from "./dom.js";
+import { mm } from "./format.js";
+import { placeGhost, type Ghost } from "./placement.js";
+import type { TileColor } from "./tiles.js";
 
 export type Selection = { kind: "cell" | "divider"; id: string } | null;
 
 export interface PlanInput {
   size: { w: number; d: number };
   cornerRadius: number;
+  wall: number;
+  /** Inner sizes after seams (labels). */
   compartments: Compartment[];
-  /** `seam`: the divider carries a seam now (auto or on). */
+  /** Compartments as laid out, before seams shrink them (hit areas, placement). */
+  raw: Map<string, Rect>;
   dividers: GeneratedDivider[];
-  /** Forced floor seams, drawn as dashed lines. */
   forcedSeams: { axis: Axis; position: number; span: [number, number] }[];
-  /** Tile outlines (insert coordinates) with their colours; none for a single tile. */
-  tiles: { id: string; x: number; y: number; w: number; d: number; color: string; fits: boolean }[];
-  /** How each divider is placed (mm or ratio), for its value chip. */
-  positions: Map<string, Position>;
+  /** Tiles to tint; empty for a single tile that fits. */
+  tiles: { id: string; x: number; y: number; w: number; d: number; color: TileColor; fits: boolean }[];
   selection: Selection;
+  hiTile: string | null;
+  armed: { cellId: string; axis: Axis } | null;
+  /** Dashed split preview: divider centrelines across a compartment. */
+  preview: { cell: Rect; axis: Axis; centres: number[] } | null;
 }
 
 export interface PlanEvents {
   select(sel: Selection): void;
   /** A divider drag begins; `drag` calls follow until `done`. */
-  dragStart(divider: DividerBox): void;
+  dragStart(divider: GeneratedDivider): void;
   /** Divider moved `deltaMm` along its axis since the drag started. */
   drag(deltaMm: number, done: boolean): void;
-  add(cellId: string, axis: Axis): void;
-  equal(cellId: string, axis: Axis, parts: number): void;
-  move(dividerId: string, at: Position): void;
-  remove(dividerId: string): void;
-  seam(dividerId: string, mode: SeamMode): void;
-  /** Height override in mm; undefined clears it (back to the design default). */
-  height(dividerId: string, mm: number | undefined): void;
-  /** Finger notch on (with its own overrides, {} for none) or off (undefined). */
-  notch(dividerId: string, notch: NotchOverride | undefined): void;
+  /** Arm (or with null, disarm) placing a divider in a compartment. */
+  arm(cellId: string, axis: Axis | null): void;
+  /** Place a divider: `u` is the first part's inner length (mm). */
+  place(cellId: string, axis: Axis, u: number): void;
 }
 
-const NS = "http://www.w3.org/2000/svg";
-const PAD = 10;
-
-function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) {
-  const e = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
-  return e;
-}
-
-function html<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  props: Record<string, string> = {},
-  cls = "",
-): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  Object.assign(e, props);
-  if (cls) e.className = cls;
-  return e;
-}
+const PAD = { l: 58, r: 30, t: 34, b: 62 };
+const INK = "#2A3038";
+const TEAL = "#0B7A70";
+const ORANGE = "#C2410C";
+const DIV_PX = 6;
+/** Room kept on the right for the pinned 3D preview, px. */
+const PREVIEW_W = 280;
+/** A divider drag starts once the pointer has moved this far, px. */
+const DRAG_PX = 3;
 
 export function createPlan(host: HTMLElement, events: PlanEvents) {
-  const svg = svgEl("svg", { class: "plan" });
-  const overlay = html("div", {}, "plan-overlay");
-  host.append(svg, overlay);
+  const svg = s("svg", { class: "plan" });
+  const overlay = h("div", { class: "plan-overlay" });
+  const stage = h("div", { class: "plan-stage" }, svg, overlay);
+  const scroller = h("div", { class: "plan-scroll" }, stage);
+  host.append(scroller);
 
   let input: PlanInput | undefined;
-  let hovered: string | null = null;
-  let drag: { divider: DividerBox; startMm: number; scale: number } | null = null;
+  let zoom = 1;
+  let k = 1; // px per mm
+  let drag: { start: number; axis: Axis; moved: boolean } | null = null;
   let justDragged = false;
+  let ghost: { cellId: string; axis: Axis; g: Ghost } | null = null;
+  let lastPointer: { x: number; y: number } | null = null;
+  let shift = false;
+  const ghostLayer = s("g", { class: "ghost" });
 
-  // Top view: x to the right, y (toward the back of the drawer) up the screen.
-  const flipY = (y: number) => (input ? input.size.d - y : 0);
+  const X = (x: number) => PAD.l + x * k;
+  const Y = (y: number) => PAD.t + ((input?.size.d ?? 0) - y) * k;
+  /** Pointer → insert mm. */
+  const toMm = (e: { clientX: number; clientY: number }) => {
+    const r = svg.getBoundingClientRect();
+    return { x: (e.clientX - r.left - PAD.l) / k, y: (input?.size.d ?? 0) - (e.clientY - r.top - PAD.t) / k };
+  };
 
-  /** Tray mm → px inside the host element. */
-  function toScreen(x: number, y: number) {
-    const ctm = svg.getScreenCTM();
-    if (!ctm) return { x: 0, y: 0 };
-    const p = new DOMPoint(x, flipY(y)).matrixTransform(ctm);
-    const r = host.getBoundingClientRect();
-    return { x: p.x - r.left, y: p.y - r.top };
+  /** px per mm that fits the pane; keeps clear of the pinned 3D preview when that costs little. */
+  function fitScale() {
+    if (!input) return 1;
+    const d = Math.max(scroller.clientHeight - PAD.t - PAD.b, 50) / input.size.d;
+    const scale = (right: number) => Math.min(Math.max(scroller.clientWidth - PAD.l - right, 50) / input!.size.w, d);
+    const full = scale(PAD.r);
+    const clear = scale(PREVIEW_W);
+    const reserve = clear >= 0.85 * full;
+    // The plan centres in what is left beside the preview.
+    scroller.style.paddingRight = reserve ? `${PREVIEW_W - PAD.r}px` : "0";
+    return Math.max(reserve ? clear : full, 0.05);
   }
 
-  /** Pointer → tray mm. */
-  function toTray(e: PointerEvent) {
-    const ctm = svg.getScreenCTM();
-    if (!ctm) return { x: -1, y: -1 };
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
-    return { x: p.x, y: flipY(p.y) };
+  function niceStep() {
+    const target = 70 / k; // a label every ~70 px
+    return [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find((v) => v >= target) ?? 1000;
   }
 
-  const along = (v: DividerBox, e: PointerEvent, scale: number) =>
-    v.axis === "x" ? e.clientX * scale : -e.clientY * scale;
-
-  // ---- svg ---------------------------------------------------------------- //
-
-  function drawSvg() {
+  function draw() {
     if (!input) return;
     const { w, d } = input.size;
-    svg.setAttribute("viewBox", `${-PAD} ${-PAD} ${w + 2 * PAD} ${d + 2 * PAD}`);
-    svg.replaceChildren(svgEl("rect", { class: "tray", x: 0, y: 0, width: w, height: d, rx: input.cornerRadius }));
+    k = fitScale() * zoom;
+    const W = w * k + PAD.l + PAD.r;
+    const H = d * k + PAD.t + PAD.b;
+    svg.setAttribute("width", String(W));
+    svg.setAttribute("height", String(H));
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    stage.style.width = `${W}px`;
+    stage.style.height = `${H}px`;
+    const out: SVGElement[] = [];
+    const r = Math.min(input.cornerRadius * k, 10);
 
-    const fontSize = Math.max(Math.min(w, d) / 28, 3);
-    for (const c of input.compartments) {
-      const sel = input.selection?.kind === "cell" && input.selection.id === c.id;
-      const r = svgEl("rect", {
-        class: `cell${sel ? " selected" : ""}${hovered === c.id ? " hover" : ""}`,
-        x: c.x,
-        y: flipY(c.y + c.d),
-        width: c.w,
-        height: c.d,
-        "data-id": c.id,
-      });
-      r.addEventListener("click", (e) => {
-        e.stopPropagation();
-        events.select({ kind: "cell", id: c.id });
-      });
-      svg.appendChild(r);
-      const label = `${c.w.toFixed(1)} × ${c.d.toFixed(1)}`;
-      if (c.w > label.length * fontSize * 0.55 && c.d > fontSize * 1.4) {
-        const t = svgEl("text", { class: "label", x: c.x + c.w / 2, y: flipY(c.y + c.d / 2), "font-size": fontSize });
-        t.textContent = label;
-        svg.appendChild(t);
-      }
-    }
+    // Ground
+    out.push(s("rect", { x: X(0), y: Y(d), width: w * k, height: d * k, rx: r, fill: "#fff" }));
 
-    for (const f of input.forcedSeams) {
-      const [a, b] = f.span;
-      const line =
-        f.axis === "x"
-          ? { x1: f.position, x2: f.position, y1: flipY(a), y2: flipY(b) }
-          : { x1: a, x2: b, y1: flipY(f.position), y2: flipY(f.position) };
-      svg.appendChild(svgEl("line", { class: "forced-seam", ...line }));
-    }
-
-    // Tile outlines sit above compartments; pointer events pass through them.
+    // Tile tints; outlines (hovered, too large) go on top of the walls later.
+    const outlines: SVGElement[] = [];
     for (const t of input.tiles) {
-      svg.appendChild(
-        svgEl("rect", {
-          class: `tile${t.fits ? "" : " too-large"}`,
-          x: t.x + 0.6,
-          y: flipY(t.y + t.d) + 0.6,
-          width: Math.max(t.w - 1.2, 0),
-          height: Math.max(t.d - 1.2, 0),
-          stroke: t.fits ? t.color : "",
-        }),
-      );
-      const tag = svgEl("text", {
-        class: "tile-id",
-        x: t.x + fontSize * 0.5,
-        y: flipY(t.y + t.d) + fontSize * 1.2,
-        "font-size": fontSize,
-        fill: t.color,
-      });
-      tag.textContent = t.id;
-      svg.appendChild(tag);
-    }
-
-    for (const v of input.dividers) {
-      const sel = input.selection?.kind === "divider" && input.selection.id === v.id;
-      const mode = v.seamMode === "auto" ? "" : ` seam-${v.seamMode}`;
-      svg.appendChild(
-        svgEl("rect", {
-          class: `divider${v.seam ? " seam" : ""}${mode}${sel ? " selected" : ""}`,
-          x: v.x,
-          y: flipY(v.y + v.d),
-          width: v.w,
-          height: v.d,
-        }),
-      );
-      // Finger notch: a gap in the divider's middle, as wide as the notch.
-      if (v.effectiveNotch) {
-        const n = v.effectiveNotch.width;
-        svg.appendChild(
-          svgEl(
-            "rect",
-            v.axis === "x"
-              ? { class: "notch", x: v.x, y: flipY(v.y + v.d / 2 + n / 2), width: v.w, height: n }
-              : { class: "notch", x: v.x + v.w / 2 - n / 2, y: flipY(v.y + v.d), width: n, height: v.d },
-          ),
+      const rect = { x: X(t.x), y: Y(t.y + t.d), width: t.w * k, height: t.d * k };
+      out.push(s("rect", { ...rect, fill: t.color.tint, class: "tint" }));
+      out.push(s("text", { x: X(t.x + t.w) - 8, y: Y(t.y) - 8, "text-anchor": "end", class: "tile-id", fill: t.color.ink }, t.id));
+      const edge = !t.fits ? ORANGE : input.hiTile === t.id ? t.color.dot : null;
+      if (edge) {
+        outlines.push(
+          s("rect", { x: rect.x + 1.5, y: rect.y + 1.5, width: Math.max(rect.width - 3, 0), height: Math.max(rect.height - 3, 0), fill: "none", stroke: edge, "stroke-width": 3, class: "nohit" }),
         );
       }
-      // Grab area wider than the 1.6 mm wall.
-      const grow = Math.max(fontSize * 0.8, v.axis === "x" ? v.w : v.d);
-      const hit =
-        v.axis === "x"
-          ? { x: v.x + v.w / 2 - grow / 2, y: flipY(v.y + v.d), width: grow, height: v.d }
-          : { x: v.x, y: flipY(v.y + v.d / 2 + grow / 2), width: v.w, height: grow };
-      const handle = svgEl("rect", { class: `handle ${v.axis}`, "data-id": v.id, ...hit });
-      handle.addEventListener("pointerdown", (e) => {
+    }
+
+    // Compartments: hit areas
+    for (const [id, c] of input.raw) {
+      const sel = input.selection?.kind === "cell" && input.selection.id === id;
+      const armed = input.armed?.cellId === id;
+      out.push(
+        s("rect", {
+          class: `cmp${sel ? " selected" : ""}${armed ? " armed" : ""}`,
+          x: X(c.x),
+          y: Y(c.y + c.d),
+          width: c.w * k,
+          height: c.d * k,
+          "data-cell": id,
+        }),
+      );
+    }
+
+    // Split preview
+    if (input.preview) {
+      const { cell: c, axis, centres } = input.preview;
+      for (const p of centres) {
+        const at = axis === "x" ? { x1: X(p), x2: X(p), y1: Y(c.y), y2: Y(c.y + c.d) } : { x1: X(c.x), x2: X(c.x + c.w), y1: Y(p), y2: Y(p) };
+        out.push(s("line", { ...at, stroke: TEAL, "stroke-width": 2, "stroke-dasharray": "6 4", class: "nohit" }));
+      }
+    }
+
+    // Forced floor seams
+    for (const f of input.forcedSeams) {
+      const [a, b] = f.span;
+      const at = f.axis === "x" ? { x1: X(f.position), x2: X(f.position), y1: Y(a), y2: Y(b) } : { x1: X(a), x2: X(b), y1: Y(f.position), y2: Y(f.position) };
+      out.push(s("line", { ...at, stroke: ORANGE, "stroke-width": 2, "stroke-dasharray": "6 4", class: "nohit" }));
+    }
+
+    // Dividers
+    const tags: SVGElement[] = [];
+    for (const v of input.dividers) {
+      const sel = input.selection?.kind === "divider" && input.selection.id === v.id;
+      const vertical = v.axis === "x";
+      const c = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
+      const [a, b] = vertical ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
+      const seg = (off: number) =>
+        vertical ? { x1: X(c) + off, x2: X(c) + off, y1: Y(a), y2: Y(b) } : { x1: X(a), x2: X(b), y1: Y(c) + off, y2: Y(c) + off };
+      if (v.seam && !sel) {
+        out.push(s("rect", vertical ? { x: X(c) - 3.5, y: Y(b), width: 7, height: (b - a) * k, fill: "#fff" } : { x: X(a), y: Y(c) - 3.5, width: (b - a) * k, height: 7, fill: "#fff" }));
+        out.push(s("line", { ...seg(-2.5), stroke: ORANGE, "stroke-width": 2 }));
+        out.push(s("line", { ...seg(2.5), stroke: ORANGE, "stroke-width": 2 }));
+      } else {
+        out.push(s("line", { ...seg(0), stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
+      }
+      const mid = (a + b) / 2;
+      if (v.effectiveNotch) {
+        const n = v.effectiveNotch.width * k;
+        tags.push(
+          s(
+            "rect",
+            vertical
+              ? { x: X(c) - DIV_PX / 2, y: Y(mid) - n / 2, width: DIV_PX, height: n }
+              : { x: X(mid) - n / 2, y: Y(c) - DIV_PX / 2, width: n, height: DIV_PX },
+            ),
+        );
+        tags[tags.length - 1].setAttribute("class", "notch");
+        if (sel) tags[tags.length - 1].setAttribute("stroke", TEAL);
+      }
+      if (v.height !== undefined) {
+        const text = `H${mm(v.effectiveHeight)}`;
+        const tw = text.length * 6.4 + 8;
+        const shift = v.effectiveNotch ? (v.effectiveNotch.width * k) / 2 + 14 : 0;
+        const [tx, ty] = vertical ? [X(c), Y(mid) - shift] : [X(mid) + shift, Y(c)];
+        tags.push(s("rect", { x: tx - tw / 2, y: ty - 8, width: tw, height: 16, rx: 4, class: "htag" }));
+        tags.push(s("text", { x: tx, y: ty + 0.5, class: "htag-t" }, text));
+      }
+      const grab = vertical ? { x1: X(c), x2: X(c), y1: Y(a), y2: Y(b) } : { x1: X(a), x2: X(b), y1: Y(c), y2: Y(c) };
+      const hit = s("line", { ...grab, class: `dv-hit ${v.axis}`, "data-div": v.id });
+      hit.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
         e.stopPropagation();
         try {
-          svg.setPointerCapture(e.pointerId); // the svg survives re-renders
+          svg.setPointerCapture(e.pointerId);
         } catch {
           // synthetic pointers can't be captured; moves still reach the svg
         }
-        const ctm = svg.getScreenCTM();
-        const scale = ctm ? 1 / ctm.a : 1; // mm per px
-        drag = { divider: v, startMm: along(v, e, scale), scale };
+        drag = { start: vertical ? e.clientX : e.clientY, axis: v.axis, moved: false };
         events.select({ kind: "divider", id: v.id });
         events.dragStart(v);
       });
-      handle.addEventListener("click", (e) => e.stopPropagation());
-      svg.appendChild(handle);
-    }
-  }
-
-  // ---- overlay: (+) buttons and chips -------------------------------------- //
-
-  function drawOverlay() {
-    overlay.replaceChildren();
-    if (!input) return;
-
-    const cell = input.compartments.find((c) => c.id === hovered);
-    if (cell && !drag) {
-      const add = (x: number, y: number, axis: Axis, title: string) => {
-        const p = toScreen(x, y);
-        const b = html("button", { textContent: "+", title }, "plus");
-        b.style.left = `${p.x}px`;
-        b.style.top = `${p.y}px`;
-        b.addEventListener("click", (e) => {
-          e.stopPropagation();
-          events.add(cell.id, axis);
-        });
-        overlay.appendChild(b);
-      };
-      const midX = cell.x + cell.w / 2;
-      const midY = cell.y + cell.d / 2;
-      add(midX, cell.y + cell.d, "x", "Add a left | right divider");
-      add(midX, cell.y, "x", "Add a left | right divider");
-      add(cell.x, midY, "y", "Add a front / back divider");
-      add(cell.x + cell.w, midY, "y", "Add a front / back divider");
+      tags.push(hit);
     }
 
-    const sel = input.selection;
-    if (sel?.kind === "divider") {
-      const v = input.dividers.find((x) => x.id === sel.id);
-      const at = input.positions.get(sel.id);
-      if (v && at) overlay.appendChild(dividerChip(v, at));
-    } else if (sel?.kind === "cell") {
-      const c = input.compartments.find((x) => x.id === sel.id);
-      if (c) overlay.appendChild(cellChip(c));
+    // Outer wall, same weight as the dividers
+    out.push(
+      s("rect", {
+        x: X(0) + DIV_PX / 2,
+        y: Y(d) + DIV_PX / 2,
+        width: Math.max(w * k - DIV_PX, 0),
+        height: Math.max(d * k - DIV_PX, 0),
+        rx: Math.max(r - DIV_PX / 2, 0),
+        fill: "none",
+        stroke: INK,
+        "stroke-width": DIV_PX,
+        class: "nohit",
+      }),
+    );
+    out.push(...outlines, ...tags);
+
+    // Compartment sizes
+    const labels: { id: string; x: number; y: number }[] = [];
+    for (const c of input.compartments) {
+      const raw = input.raw.get(c.id);
+      const sel = input.selection?.kind === "cell" && input.selection.id === c.id;
+      const text = `${mm(c.w)} × ${mm(c.d)}`;
+      const cx = X(c.x + c.w / 2);
+      const cy = Y(c.y + c.d / 2) + (sel ? -11 : 0);
+      const fits = c.w * k > text.length * 6.6 + 8 && c.d * k > 18;
+      const shrunk = !!raw && (Math.abs(raw.w - c.w) > 1e-6 || Math.abs(raw.d - c.d) > 1e-6);
+      const g = s("g", { class: `lbl${fits || sel ? "" : " small"}`, "data-cell": c.id });
+      g.append(s("text", { x: cx, y: cy }, text));
+      if (shrunk) {
+        const tw = text.length * 6.1;
+        g.append(s("line", { x1: cx - tw / 2, x2: cx + tw / 2, y1: cy + 8, y2: cy + 8, class: "dotted" }));
+        g.append(s("title", {}, `${mm(raw!.w)} × ${mm(raw!.d)} before the seam wall`));
+        g.classList.add("shrunk");
+      }
+      out.push(g);
+      labels.push({ id: c.id, x: cx, y: cy });
     }
+
+    out.push(...scales(w, d));
+    out.push(ghostLayer);
+    svg.replaceChildren(...out);
+    drawGhost();
+    drawOverlay(labels);
   }
 
-  function place(chip: HTMLElement, x: number, y: number) {
-    const p = toScreen(x, y);
-    chip.style.left = `${p.x}px`;
-    chip.style.top = `${p.y}px`;
-    chip.addEventListener("click", (e) => e.stopPropagation());
-    chip.addEventListener("pointerdown", (e) => e.stopPropagation());
-    return chip;
-  }
-
-  function dividerChip(v: GeneratedDivider, at: Position) {
-    const chip = html("div", {}, "chip");
-    const isMm = "mm" in at;
-    const value = html("input", {
-      type: "number",
-      step: "0.5",
-      value: String(+(isMm ? v.u : (v.u / v.free) * 100).toFixed(2)),
-      title: v.axis === "x" ? "Width of the compartment to the left" : "Depth of the compartment in front",
-    });
-    const unit = html("select", { title: "mm or % of the space" });
-    unit.append(html("option", { value: "mm", textContent: "mm" }), html("option", { value: "pct", textContent: "%" }));
-    unit.value = isMm ? "mm" : "pct";
-    const commit = () => {
-      const n = Number(value.value);
-      if (!Number.isFinite(n)) return;
-      events.move(v.id, unit.value === "mm" ? { mm: n } : { ratio: n / 100 });
-    };
-    value.addEventListener("change", commit);
-    value.addEventListener("keydown", (e) => e.stopPropagation()); // Delete edits the number
-    unit.addEventListener("change", () => {
-      // Same place, other unit.
-      value.value = String(+(unit.value === "mm" ? v.u : (v.u / v.free) * 100).toFixed(2));
-      commit();
-    });
-    const seam = html("select", { title: "Seam on this divider: auto lets the splitter decide" });
-    seam.append(
-      html("option", { value: "auto", textContent: `seam: auto (${v.seam ? "yes" : "no"})` }),
-      html("option", { value: "on", textContent: "seam: on" }),
-      html("option", { value: "off", textContent: "seam: off" }),
+  function scales(w: number, d: number): SVGElement[] {
+    const out: SVGElement[] = [];
+    const step = niceStep();
+    const tick = (x1: number, y1: number, x2: number, y2: number) => s("line", { x1, y1, x2, y2, class: "tick-m" });
+    const xs: number[] = [];
+    for (let v = step; (w - v) * k > 56; v += step) xs.push(v);
+    for (const v of [...xs, w]) {
+      out.push(tick(X(v), Y(0) + 2, X(v), Y(0) + 7));
+      out.push(s("text", { x: X(v), y: Y(0) + 20, class: "tick", "text-anchor": v === w ? "end" : "middle" }, v === w ? `${mm(w)} mm` : String(v)));
+    }
+    const ys: number[] = [];
+    for (let v = step; (d - v) * k > 20; v += step) ys.push(v);
+    for (const v of [...ys, d]) {
+      out.push(tick(X(0) - 7, Y(v), X(0) - 2, Y(v)));
+      out.push(s("text", { x: X(0) - 10, y: Y(v) + (v === d ? 8 : 3.5), class: "tick", "text-anchor": "end" }, v === d ? `${mm(d)} mm` : String(v)));
+    }
+    out.push(tick(X(0), Y(0) + 2, X(0), Y(0) + 7), tick(X(0) - 7, Y(0), X(0) - 2, Y(0)));
+    out.push(s("text", { x: X(0) - 10, y: Y(0) + 20, class: "tick", "text-anchor": "end" }, "0"));
+    out.push(s("text", { x: X(w / 2), y: Y(d) - 12, class: "side" }, "BACK"));
+    const front = s("g", { class: "side" });
+    front.append(
+      s("path", { d: `M${X(w / 2) - 30} ${Y(0) + 36}v10m-4 -4l4 4l4 -4`, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }),
+      s("text", { x: X(w / 2) + 6, y: Y(0) + 46 }, "FRONT"),
     );
-    seam.value = v.seamMode;
-    seam.addEventListener("change", () => events.seam(v.id, seam.value as SeamMode));
-    const height = html(
-      "input",
-      {
-        type: "number",
-        step: "1",
-        value: v.height === undefined ? "" : String(v.height),
-        placeholder: `h ${+v.effectiveHeight.toFixed(1)}`,
-        title: "Height in mm from the tray bottom; empty uses the design default",
-      },
-      "height",
-    );
-    height.addEventListener("change", () => {
-      const raw = height.value.trim();
-      const n = Number(raw);
-      if (raw === "") events.height(v.id, undefined);
-      else if (Number.isFinite(n)) events.height(v.id, n);
-    });
-    height.addEventListener("keydown", (e) => e.stopPropagation());
-    const remove = html("button", { textContent: "×", title: "Remove divider (Delete)" }, "remove");
-    remove.addEventListener("click", () => events.remove(v.id));
-    chip.append(value, unit, height, ...notchControls(v), seam, remove);
-    return place(chip, v.x + v.w / 2, v.y + v.d / 2);
+    out.push(front);
+    return out;
   }
 
-  /** Notch toggle; when on, width (mm) and depth (%) overrides, empty = design default. */
-  function notchControls(v: GeneratedDivider) {
-    const toggle = html("input", { type: "checkbox" });
-    toggle.checked = !!v.notch;
-    const label = html("label", { title: "Finger notch: a U cut in the middle of the divider's top" }, "notch");
-    label.append(toggle, document.createTextNode("notch"));
-    toggle.addEventListener("change", () => events.notch(v.id, toggle.checked ? {} : undefined));
-    if (!v.notch || !v.effectiveNotch) return [label];
-    const override = v.notch;
-    const size = (value: number | undefined, placeholder: string, title: string) => {
-      const box = html("input", { type: "number", step: "1", value: value === undefined ? "" : String(value), placeholder, title }, "notch-size");
-      box.addEventListener("keydown", (e) => e.stopPropagation());
-      return box;
-    };
-    const width = size(override.width, `w ${+v.effectiveNotch.width.toFixed(1)}`, "Notch width in mm; empty uses the design default");
-    const pct = (v.effectiveNotch.depth / v.effectiveHeight) * 100;
-    const depth = size(
-      override.depthRatio === undefined ? undefined : +(override.depthRatio * 100).toFixed(2),
-      `${+pct.toFixed(0)}%`,
-      "Notch depth in % of the divider's height; empty uses the design default",
+  function drawGhost() {
+    ghostLayer.replaceChildren();
+    if (!input || !ghost) return;
+    const c = input.raw.get(ghost.cellId);
+    if (!c) return;
+    const { g, axis } = ghost;
+    const col = g.ok ? TEAL : ORANGE;
+    const at = axis === "x" ? { x1: X(g.centre), x2: X(g.centre), y1: Y(c.y), y2: Y(c.y + c.d) } : { x1: X(c.x), x2: X(c.x + c.w), y1: Y(g.centre), y2: Y(g.centre) };
+    ghostLayer.append(s("line", { ...at, stroke: col, "stroke-width": DIV_PX, opacity: 0.7 }));
+    const text = axis === "x" ? `${mm(g.parts[0])} | ${mm(g.parts[1])} mm` : `${mm(g.parts[1])} / ${mm(g.parts[0])} mm`;
+    const tw = text.length * 6.4 + 12;
+    const [lx, ly] = axis === "x" ? [X(g.centre) - tw / 2, Y(c.y + c.d) + 10] : [X(c.x) + 10, Y(g.centre) - 10];
+    ghostLayer.append(
+      s("rect", { x: lx, y: ly, width: tw, height: 20, rx: 5, fill: col }),
+      s("text", { x: lx + tw / 2, y: ly + 14, class: "ghost-t" }, text),
     );
-    const commit = () => {
-      const read = (box: HTMLInputElement) => (box.value.trim() === "" ? undefined : Number(box.value));
-      const w = read(width);
-      const dp = read(depth);
-      if ((w !== undefined && !Number.isFinite(w)) || (dp !== undefined && !Number.isFinite(dp))) return;
-      const next: NotchOverride = {};
-      if (w !== undefined) next.width = w;
-      if (dp !== undefined) next.depthRatio = dp / 100;
-      events.notch(v.id, next);
-    };
-    width.addEventListener("change", commit);
-    depth.addEventListener("change", commit);
-    return [label, width, depth];
   }
 
-  function cellChip(c: Compartment) {
-    const chip = html("div", {}, "chip");
-    for (const axis of ["x", "y"] as const) {
-      chip.append(html("span", { textContent: axis === "x" ? "↔" : "↕", title: axis === "x" ? "Left | right" : "Front / back" }, "axis"));
-      for (const n of [2, 3, 4]) {
-        const b = html("button", { textContent: `÷${n}`, title: `${n} equal parts` });
-        b.addEventListener("click", () => events.equal(c.id, axis, n));
-        chip.append(b);
+  function updateGhost() {
+    const was = ghost;
+    ghost = null;
+    if (input?.armed && lastPointer) {
+      const c = input.raw.get(input.armed.cellId);
+      const p = lastPointer;
+      if (c && p.x >= c.x && p.x <= c.x + c.w && p.y >= c.y && p.y <= c.y + c.d) {
+        const axis: Axis = shift ? (input.armed.axis === "x" ? "y" : "x") : input.armed.axis;
+        const snaps = input.dividers.filter((v) => v.axis === axis).map((v) => (axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2));
+        ghost = { cellId: input.armed.cellId, axis, g: placeGhost(c, axis, axis === "x" ? p.x : p.y, snaps, input.wall) };
       }
     }
-    return place(chip, c.x + c.w / 2, c.y + c.d / 2);
+    if (was || ghost) drawGhost();
+  }
+
+  function drawOverlay(labels: { id: string; x: number; y: number }[]) {
+    overlay.replaceChildren();
+    if (!input) return;
+    const sel = input.selection;
+    if (sel?.kind !== "cell") return;
+    const at = labels.find((l) => l.id === sel.id);
+    if (!at) return;
+    const armedAxis = input.armed?.cellId === sel.id ? input.armed.axis : null;
+    const btn = (axis: Axis, name: string, label: string) =>
+      h(
+        "button",
+        {
+          type: "button",
+          class: armedAxis === axis ? "sb on" : "sb",
+          "aria-label": label,
+          title: label,
+          "aria-pressed": String(armedAxis === axis),
+          onClick: (e: Event) => {
+            e.stopPropagation();
+            events.arm(sel.id, armedAxis === axis ? null : axis);
+          },
+        },
+        icon(name, 16),
+      );
+    const box = h("div", { class: "arm" }, btn("x", "addV", "Add a divider front to back"), btn("y", "addH", "Add a divider left to right"));
+    box.style.left = `${at.x}px`;
+    box.style.top = `${at.y + 9}px`;
+    overlay.append(box);
   }
 
   // ---- interaction -------------------------------------------------------- //
 
+  /** mm moved since the drag started; 0 until the pointer has moved a few px (a click selects only). */
+  const dragDelta = (e: PointerEvent) => {
+    if (!drag) return 0;
+    const px = (drag.axis === "x" ? 1 : -1) * ((drag.axis === "x" ? e.clientX : e.clientY) - drag.start);
+    if (Math.abs(px) >= DRAG_PX) drag.moved = true;
+    return drag.moved ? px / k : 0;
+  };
   svg.addEventListener("pointermove", (e) => {
     if (drag) {
-      events.drag(along(drag.divider, e, drag.scale) - drag.startMm, false);
+      events.drag(dragDelta(e), false);
       return;
     }
-    if (!input) return;
-    const p = toTray(e);
-    // A little slack around each compartment so the edge (+) stays reachable.
-    const slack = 6 * (svg.getScreenCTM() ? 1 / svg.getScreenCTM()!.a : 1);
-    const over = input.compartments.find(
-      (c) => p.x >= c.x - slack && p.x <= c.x + c.w + slack && p.y >= c.y - slack && p.y <= c.y + c.d + slack,
-    );
-    const id = over?.id ?? null;
-    if (id !== hovered) {
-      hovered = id;
-      drawSvg();
-      drawOverlay();
-    }
+    lastPointer = toMm(e);
+    shift = e.shiftKey;
+    if (input?.armed) updateGhost();
   });
-  host.addEventListener("pointerleave", (e) => {
-    if (overlay.contains(e.relatedTarget as Node)) return;
-    if (hovered) {
-      hovered = null;
-      drawSvg();
-      drawOverlay();
-    }
+  svg.addEventListener("pointerleave", () => {
+    lastPointer = null;
+    if (ghost) updateGhost();
   });
   const end = (e: PointerEvent) => {
     if (!drag) return;
-    events.drag(along(drag.divider, e, drag.scale) - drag.startMm, true);
+    events.drag(dragDelta(e), true);
     drag = null;
     justDragged = true;
   };
   svg.addEventListener("pointerup", end);
   svg.addEventListener("pointercancel", end);
-  svg.addEventListener("click", () => {
-    // A drag ends with a click on the svg; it must not clear the selection.
-    if (justDragged) justDragged = false;
-    else events.select(null);
+  svg.addEventListener("click", (e) => {
+    // A drag ends with a click on the svg; it must not change the selection.
+    if (justDragged) {
+      justDragged = false;
+      return;
+    }
+    const target = e.target as Element;
+    if (target.closest("[data-div]")) return;
+    const cellId = target.closest("[data-cell]")?.getAttribute("data-cell");
+    if (!cellId) return events.select(null);
+    const armed = input?.armed;
+    if (armed && armed.cellId === cellId) {
+      if (ghost && ghost.cellId === cellId && ghost.g.ok) events.place(cellId, ghost.axis, ghost.g.u);
+      return;
+    }
+    events.select({ kind: "cell", id: cellId });
   });
-  document.addEventListener("keydown", (e) => {
-    // Only when nothing else has focus, or focus is on the plan itself (not its chip inputs).
-    const t = e.target as Node;
-    const onPlan = t === document.body || t === document.documentElement || (host.contains(t) && !overlay.contains(t));
-    if (!onPlan) return;
-    const sel = input?.selection;
-    if (sel?.kind === "divider" && (e.key === "Delete" || e.key === "Backspace")) events.remove(sel.id);
-    if (e.key === "Escape") events.select(null);
-  });
-  new ResizeObserver(() => drawOverlay()).observe(host);
+  const onShift = (e: KeyboardEvent) => {
+    if (e.key !== "Shift" || shift === e.shiftKey) return;
+    shift = e.shiftKey;
+    if (input?.armed) updateGhost();
+  };
+  document.addEventListener("keydown", onShift);
+  document.addEventListener("keyup", onShift);
+  new ResizeObserver(() => draw()).observe(scroller);
 
   return {
+    /** Show nothing (a design with no layout to draw). */
+    clear() {
+      input = undefined;
+      ghost = null;
+      svg.replaceChildren();
+      overlay.replaceChildren();
+    },
     render(next: PlanInput) {
       input = next;
-      if (hovered && !next.compartments.some((c) => c.id === hovered)) hovered = null;
-      drawSvg();
-      drawOverlay();
+      if (!next.armed) ghost = null;
+      draw();
+      if (next.armed) updateGhost();
+    },
+    zoomBy(step: number) {
+      zoom = Math.min(4, Math.max(0.5, Math.round((zoom + step) * 100) / 100));
+      draw();
+      return zoom;
+    },
+    fit() {
+      zoom = 1;
+      draw();
+      return zoom;
     },
   };
 }

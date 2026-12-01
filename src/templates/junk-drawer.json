@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "name": "Junk drawer",
+  "drawer": {
+    "w": 450,
+    "d": 480,
+    "h": 80
+  },
+  "bed": {
+    "w": 256,
+    "d": 256
+  },
+  "bedMargin": 5,
+  "clearance": {
+    "x": 1,
+    "y": 1.5,
+    "z": 2
+  },
+  "tileGap": 0.2,
+  "wall": 1.6,
+  "floor": 1.2,
+  "cornerRadius": 3,
+  "defaultDividerHeight": null,
+  "defaultNotch": {
+    "width": 25,
+    "depthRatio": 0.5
+  },
+  "layout": {
+    "kind": "split",
+    "axis": "x",
+    "children": [
+      {
+        "kind": "split",
+        "axis": "y",
+        "children": [
+          {
+            "kind": "split",
+            "axis": "x",
+            "children": [
+              {
+                "kind": "cell",
+                "id": "c1"
+              },
+              {
+                "kind": "cell",
+                "id": "c5"
+              }
+            ],
+            "dividers": [
+              {
+                "id": "d4",
+                "at": {
+                  "mm": 100
+                }
+              }
+            ]
+          },
+          {
+            "kind": "split",
+            "axis": "y",
+            "children": [
+              {
+                "kind": "cell",
+                "id": "c3"
+              },
+              {
+                "kind": "cell",
+                "id": "c6"
+              }
+            ],
+            "dividers": [
+              {
+                "id": "d5",
+                "at": {
+                  "mm": 120
+                }
+              }
+            ]
+          }
+        ],
+        "dividers": [
+          {
+            "id": "d2",
+            "at": {
+              "ratio": 0.5
+            }
+          }
+        ]
+      },
+      {
+        "kind": "split",
+        "axis": "y",
+        "children": [
+          {
+            "kind": "split",
+            "axis": "y",
+            "children": [
+              {
+                "kind": "cell",
+                "id": "c2"
+              },
+              {
+                "kind": "cell",
+                "id": "c8"
+              }
+            ],
+            "dividers": [
+              {
+                "id": "d7",
+                "at": {
+                  "mm": 110
+                }
+              }
+            ]
+          },
+          {
+            "kind": "split",
+            "axis": "x",
+            "children": [
+              {
+                "kind": "cell",
+                "id": "c4"
+              },
+              {
+                "kind": "cell",
+                "id": "c7"
+              }
+            ],
+            "dividers": [
+              {
+                "id": "d6",
+                "at": {
+                  "ratio": 0.45
+                }
+              }
+            ]
+          }
+        ],
+        "dividers": [
+          {
+            "id": "d3",
+            "at": {
+              "ratio": 0.5
+            }
+          }
+        ]
+      }
+    ],
+    "dividers": [
+      {
+        "id": "d1",
+        "at": {
+          "ratio": 0.5
+        }
+      }
+    ]
+  }
+}
