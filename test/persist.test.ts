@@ -11,6 +11,7 @@ import {
   newDesign,
   serializeDesign,
   setDividerHeight,
+  setNotch,
   setSeam,
   splitCell,
 } from "../src/core/index.js";
@@ -51,6 +52,25 @@ describe("persistence", () => {
     const d = loadDesign(JSON.stringify(old));
     expect(d.defaultDividerHeight).toBeNull();
     expect(generate(d).tiles).toHaveLength(1);
+  });
+
+  it("loads a v1 file written before finger notches existed", () => {
+    const old = JSON.parse(serializeDesign(newDesign("old", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 })));
+    delete old.defaultNotch;
+    expect(loadDesign(JSON.stringify(old)).defaultNotch).toEqual({ width: 25, depthRatio: 0.5 });
+  });
+
+  it("keeps notch defaults and per-divider notches through save and load", () => {
+    const d = sample();
+    d.defaultNotch = { width: 30, depthRatio: 0.4 };
+    d.layout = setNotch(d.layout, "d2", { width: 20 });
+    expect(loadDesign(serializeDesign(d))).toEqual(d);
+  });
+
+  it("keeps notch defaults in the user's defaults, falling back per field", () => {
+    expect(loadDefaults({ defaultNotch: { width: 30, depthRatio: 0.4 } }).defaultNotch).toEqual({ width: 30, depthRatio: 0.4 });
+    expect(loadDefaults({ defaultNotch: { width: -1, depthRatio: 1.5 } }).defaultNotch).toEqual({ width: 25, depthRatio: 0.5 });
+    expect(loadDefaults({ defaultNotch: { depthRatio: 0.3 } }).defaultNotch).toEqual({ width: 25, depthRatio: 0.3 });
   });
 
   it("runs migrations one version at a time up to the current schema", () => {

@@ -14,11 +14,13 @@ import {
   removeDivider,
   serializeDesign,
   setDividerHeight,
+  setNotch,
   setSeam,
   splitCell,
   type Design,
   type DividerBox,
   type LayoutNode,
+  type NotchSize,
   type Position,
   type UserDefaults,
 } from "../core/index.js";
@@ -72,6 +74,7 @@ function readForm(layout: LayoutNode): Design {
   // Empty means "as tall as the outer walls".
   const h = input("divider-height").value.trim();
   d.defaultDividerHeight = h === "" ? null : Number(h);
+  d.defaultNotch = readNotch("");
   return d;
 }
 
@@ -82,6 +85,21 @@ function writeForm(d: Design) {
     input(id).value = String((obj as Record<string, number>)[key]);
   }
   input("divider-height").value = d.defaultDividerHeight == null ? "" : String(d.defaultDividerHeight);
+  writeNotch("", d.defaultNotch);
+}
+
+/** Notch width (mm) and depth (% in the form, a ratio in the design) fields. */
+function readNotch(prefix: string): NotchSize {
+  const num = (id: string) => {
+    const raw = input(id).value.trim();
+    return raw === "" ? NaN : Number(raw);
+  };
+  return { width: num(`${prefix}notch-width`), depthRatio: num(`${prefix}notch-depth`) / 100 };
+}
+
+function writeNotch(prefix: string, n: NotchSize) {
+  input(`${prefix}notch-width`).value = String(n.width);
+  input(`${prefix}notch-depth`).value = String(+(n.depthRatio * 100).toFixed(2));
 }
 
 /** Settings tab field id → path in the user defaults. */
@@ -104,6 +122,7 @@ function readDefaultsForm(): UserDefaults {
   }
   const h = input("def-divider-height").value.trim();
   d.defaultDividerHeight = h === "" ? null : Number(h);
+  d.defaultNotch = readNotch("def-");
   // Anything empty or invalid falls back to the built-in default.
   return loadDefaults(d);
 }
@@ -114,6 +133,7 @@ function writeDefaultsForm(d: UserDefaults) {
     input(id).value = String((obj as Record<string, number>)[key]);
   }
   input("def-divider-height").value = d.defaultDividerHeight == null ? "" : String(d.defaultDividerHeight);
+  writeNotch("def-", d.defaultNotch);
 }
 
 function showWarnings(warnings: string[]) {
@@ -184,6 +204,9 @@ async function main() {
     },
     height(dividerId, mm) {
       edit(setDividerHeight(layout, dividerId, mm));
+    },
+    notch(dividerId, notch) {
+      edit(setNotch(layout, dividerId, notch));
     },
   });
 

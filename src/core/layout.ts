@@ -13,6 +13,14 @@ export type Position = { mm: number } | { ratio: number };
 export type SeamMode = "auto" | "on" | "off";
 export const SEAM_MODES: readonly SeamMode[] = ["auto", "on", "off"];
 
+/** Per-divider notch: absent fields use the design's defaultNotch. */
+export interface NotchOverride {
+  /** mm */
+  width?: number;
+  /** Fraction of the divider's height, measured down from its top (0..1). */
+  depthRatio?: number;
+}
+
 export interface Cell {
   kind: "cell";
   id: string;
@@ -24,7 +32,8 @@ export interface Split {
   children: LayoutNode[];
   /** dividers[k] sits between children[k] and children[k+1]. */
   /** `height`: override from the tray bottom, mm; absent uses the design default. */
-  dividers: { id: string; at: Position; seam?: SeamMode; height?: number }[];
+  /** `notch`: present = finger notch on; its fields override the design's defaultNotch. */
+  dividers: { id: string; at: Position; seam?: SeamMode; height?: number; notch?: NotchOverride }[];
 }
 
 export type LayoutNode = Cell | Split;
@@ -49,6 +58,8 @@ export interface DividerBox extends Rect {
   seamMode: SeamMode;
   /** This divider's own height override, if any (mm, from the tray bottom). */
   height?: number;
+  /** Finger notch override; present = notch on. */
+  notch?: NotchOverride;
 }
 
 export interface ComputedLayout {
@@ -126,6 +137,8 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
             ? { id, axis: "x", x: r.x + at, y: r.y, w: t, d: r.d, u, free, seamMode }
             : { id, axis: "y", x: r.x, y: r.y + at, w: r.w, d: t, u, free, seamMode };
         if (height !== undefined) box.height = height;
+        const notch = node.dividers[k].notch;
+        if (notch !== undefined) box.notch = notch;
         out.dividers.push(box);
       }
     });
@@ -207,6 +220,19 @@ export function setDividerHeight(root: LayoutNode, dividerId: string, height: nu
       if (d.id !== dividerId) return d;
       const { height: _old, ...rest } = d;
       return height === undefined ? rest : { ...rest, height };
+    });
+    return { ...node, dividers };
+  });
+}
+
+/** Turn a divider's finger notch on (with optional overrides) or off (undefined). */
+export function setNotch(root: LayoutNode, dividerId: string, notch: NotchOverride | undefined): LayoutNode {
+  return map(root, (node) => {
+    if (node.kind !== "split" || !node.dividers.some((d) => d.id === dividerId)) return undefined;
+    const dividers = node.dividers.map((d) => {
+      if (d.id !== dividerId) return d;
+      const { notch: _old, ...rest } = d;
+      return notch === undefined ? rest : { ...rest, notch: { ...notch } };
     });
     return { ...node, dividers };
   });

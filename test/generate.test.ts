@@ -22,6 +22,7 @@ function design(overrides: Partial<Design> = {}): Design {
     floor: 1.2,
     cornerRadius: 3,
     defaultDividerHeight: null,
+    defaultNotch: { width: 25, depthRatio: 0.5 },
     layout: { kind: "cell", id: "c1" },
     ...overrides,
   };
