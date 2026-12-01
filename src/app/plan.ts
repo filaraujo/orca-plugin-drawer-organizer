@@ -277,9 +277,12 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     else events.select(null);
   });
   document.addEventListener("keydown", (e) => {
+    // Only when nothing else has focus, or focus is on the plan itself (not its chip inputs).
+    const t = e.target as Node;
+    const onPlan = t === document.body || t === document.documentElement || (host.contains(t) && !overlay.contains(t));
+    if (!onPlan) return;
     const sel = input?.selection;
-    const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
-    if (sel?.kind === "divider" && !typing && (e.key === "Delete" || e.key === "Backspace")) events.remove(sel.id);
+    if (sel?.kind === "divider" && (e.key === "Delete" || e.key === "Backspace")) events.remove(sel.id);
     if (e.key === "Escape") events.select(null);
   });
   new ResizeObserver(() => drawOverlay()).observe(host);
