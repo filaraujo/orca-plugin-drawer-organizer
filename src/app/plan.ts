@@ -1,9 +1,11 @@
 // 2D top view of the tray, edited in place:
 // - hover a compartment: (+) on each edge adds a divider through its middle
 //   (top/bottom edge → left|right divider, left/right edge → front/back divider)
-// - drag a divider to move it; click it for a chip with its value and ×
+// - drag a divider to move it; click it for a chip with its value, seam
+//   override (auto / on / off) and ×
+// - forced floor seams (through compartments larger than the bed) are dashed
 // - click a compartment for a chip with equal-part splits
-import type { Axis, Compartment, DividerBox, Position } from "../core/index.js";
+import type { Axis, Compartment, DividerBox, Position, SeamMode } from "../core/index.js";
 
 export type Selection = { kind: "cell" | "divider"; id: string } | null;
 
@@ -11,7 +13,10 @@ export interface PlanInput {
   size: { w: number; d: number };
   cornerRadius: number;
   compartments: Compartment[];
-  dividers: (DividerBox & { seam?: boolean })[];
+  /** `seam`: the divider carries a seam now (auto or on). */
+  dividers: (DividerBox & { seam: boolean })[];
+  /** Forced floor seams, drawn as dashed lines. */
+  forcedSeams: { axis: Axis; position: number; span: [number, number] }[];
   /** Tile outlines (insert coordinates) with their colours; none for a single tile. */
   tiles: { id: string; x: number; y: number; w: number; d: number; color: string; fits: boolean }[];
   /** How each divider is placed (mm or ratio), for its value chip. */
@@ -29,6 +34,7 @@ export interface PlanEvents {
   equal(cellId: string, axis: Axis, parts: number): void;
   move(dividerId: string, at: Position): void;
   remove(dividerId: string): void;
+  seam(dividerId: string, mode: SeamMode): void;
 }
 
 const NS = "http://www.w3.org/2000/svg";
@@ -116,6 +122,15 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       }
     }
 
+    for (const f of input.forcedSeams) {
+      const [a, b] = f.span;
+      const line =
+        f.axis === "x"
+          ? { x1: f.position, x2: f.position, y1: flipY(a), y2: flipY(b) }
+          : { x1: a, x2: b, y1: flipY(f.position), y2: flipY(f.position) };
+      svg.appendChild(svgEl("line", { class: "forced-seam", ...line }));
+    }
+
     // Tile outlines sit above compartments; pointer events pass through them.
     for (const t of input.tiles) {
       svg.appendChild(
@@ -141,9 +156,10 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
 
     for (const v of input.dividers) {
       const sel = input.selection?.kind === "divider" && input.selection.id === v.id;
+      const mode = v.seamMode === "auto" ? "" : ` seam-${v.seamMode}`;
       svg.appendChild(
         svgEl("rect", {
-          class: `divider${v.seam ? " seam" : ""}${sel ? " selected" : ""}`,
+          class: `divider${v.seam ? " seam" : ""}${mode}${sel ? " selected" : ""}`,
           x: v.x,
           y: flipY(v.y + v.d),
           width: v.w,
@@ -222,7 +238,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     return chip;
   }
 
-  function dividerChip(v: DividerBox, at: Position) {
+  function dividerChip(v: DividerBox & { seam: boolean }, at: Position) {
     const chip = html("div", {}, "chip");
     const isMm = "mm" in at;
     const value = html("input", {
@@ -246,9 +262,17 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       value.value = String(+(unit.value === "mm" ? v.u : (v.u / v.free) * 100).toFixed(2));
       commit();
     });
+    const seam = html("select", { title: "Seam on this divider: auto lets the splitter decide" });
+    seam.append(
+      html("option", { value: "auto", textContent: `seam: auto (${v.seam ? "yes" : "no"})` }),
+      html("option", { value: "on", textContent: "seam: on" }),
+      html("option", { value: "off", textContent: "seam: off" }),
+    );
+    seam.value = v.seamMode;
+    seam.addEventListener("change", () => events.seam(v.id, seam.value as SeamMode));
     const remove = html("button", { textContent: "×", title: "Remove divider (Delete)" }, "remove");
     remove.addEventListener("click", () => events.remove(v.id));
-    chip.append(value, unit, remove);
+    chip.append(value, unit, seam, remove);
     return place(chip, v.x + v.w / 2, v.y + v.d / 2);
   }
 

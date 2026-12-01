@@ -8,6 +8,7 @@ import {
   moveDivider,
   newDesign,
   removeDivider,
+  setSeam,
   splitCell,
   type Design,
   type DividerBox,
@@ -134,6 +135,9 @@ async function main() {
       selection = null;
       edit(removeDivider(layout, dividerId));
     },
+    seam(dividerId, mode) {
+      edit(setSeam(layout, dividerId, mode));
+    },
   });
 
   /** Every divider's placement (mm or ratio) in a layout tree. */
@@ -148,13 +152,11 @@ async function main() {
   function redrawPlan() {
     if (!result || !design) return;
     const size = insertOf(result);
-    const tooLarge = new Set(result.warnings.map((w) => w.tileId));
+    const showTiles = result.tiles.length > 1 || result.tiles.some((t) => !t.fits);
     plan.render({
       size,
-      tiles:
-        result.tiles.length > 1 || tooLarge.size
-          ? result.tiles.map((t, i) => ({ id: t.id, ...t.footprint, color: tileColor(i), fits: !tooLarge.has(t.id) }))
-          : [],
+      tiles: showTiles ? result.tiles.map((t, i) => ({ id: t.id, ...t.footprint, color: tileColor(i), fits: t.fits })) : [],
+      forcedSeams: result.seams.filter((s) => s.kind === "forced"),
       cornerRadius: design.cornerRadius,
       compartments: result.layout.compartments,
       dividers: result.layout.dividers,
@@ -277,8 +279,8 @@ async function main() {
   function renderTiles() {
     const list = $("tile-list");
     const tiles = result?.tiles ?? [];
-    $("tiles-box").hidden = tiles.length < 2;
-    const tooLarge = new Set(result?.warnings.map((w) => w.tileId));
+    // Shown for several tiles, or for one that doesn't fit; updates live with every edit.
+    $("tiles-box").hidden = tiles.length < 2 && tiles.every((t) => t.fits);
     list.replaceChildren(
       ...tiles.map((t, i) => {
         const li = document.createElement("li");
@@ -286,15 +288,20 @@ async function main() {
         swatch.style.background = tileColor(i);
         const id = Object.assign(document.createElement("span"), { className: "id", textContent: t.id });
         const size = Object.assign(document.createElement("span"), {
-          className: `size${tooLarge.has(t.id) ? " bad" : ""}`,
+          className: `size${t.fits ? "" : " bad"}`,
           textContent: `${t.footprint.w.toFixed(1)} × ${t.footprint.d.toFixed(1)}${t.rotated ? " ↻" : ""}`,
           title: t.rotated ? "Printed rotated 90° to fit the bed" : "",
+        });
+        const fit = Object.assign(document.createElement("span"), {
+          className: `fit ${t.fits ? "ok" : "bad"}`,
+          textContent: t.fits ? "✓ fits" : "✗ too large",
+          title: t.fits ? "Fits the usable bed" : "Larger than the usable bed (bed minus margin); export still works",
         });
         const btn = Object.assign(document.createElement("button"), { textContent: "Export", title: `Export only ${t.id}` });
         btn.addEventListener("click", () => {
           if (design) exportFiles(`${design.name}_${t.id}`, [{ suffix: ".stl", base64: toBase64(t.stl) }]);
         });
-        li.append(swatch, id, size, btn);
+        li.append(swatch, id, size, fit, btn);
         return li;
       }),
     );
