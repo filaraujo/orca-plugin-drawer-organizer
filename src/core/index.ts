@@ -140,7 +140,10 @@ export function generate(input: Design): GenerateResult {
       .map((t) => ({
         kind: "tileTooLarge",
         tileId: t.id,
-        message: `Tile ${t.id} (${t.w.toFixed(1)} × ${t.d.toFixed(1)} mm) is larger than the usable bed and no divider runs across it to split it`,
+        message:
+          `Tile ${t.id} is ${t.w.toFixed(1)} × ${t.d.toFixed(1)} mm but the usable bed is ${+usable.w.toFixed(1)} × ${+usable.d.toFixed(1)} mm ` +
+          `(bed minus ${design.bedMargin} mm margin per side), and no divider runs across it to split it. ` +
+          `Add a divider across it, or use a larger bed or smaller margin.`,
       }));
 
     const seams: Seam[] = cuts.map((c) => ({ ...c, kind: "divider", manual: false }));
