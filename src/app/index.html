@@ -4,35 +4,78 @@
 <meta charset="utf-8">
 <title>Drawer Insert</title>
 <style>
-  :root { color-scheme: light dark; --fg:#1d1d1f; --bg:#fff; --muted:#666; --ok:#1a7f37; --err:#c62828; --line:#ddd; }
-  @media (prefers-color-scheme: dark) { :root { --fg:#e6e6e6; --bg:#232323; --muted:#9a9a9a; --ok:#4cc26a; --err:#ff6b6b; --line:#3a3a3a; } }
-  body { margin:0; padding:12px; font:13px system-ui, sans-serif; color:var(--fg); background:var(--bg); }
-  h1 { font-size:14px; margin:0 0 10px; }
-  label { display:block; margin:6px 0 2px; color:var(--muted); }
-  input { width:100%; box-sizing:border-box; padding:4px 6px; }
-  .row { display:flex; gap:6px; }
-  .row > * { flex:1; }
-  button { margin-top:10px; padding:6px 10px; }
-  .folder { display:flex; gap:6px; align-items:center; }
-  .folder button { margin:0; flex:none; }
-  ul { list-style:none; padding:0; margin:12px 0 0; border-top:1px solid var(--line); }
-  li { padding:4px 0; border-bottom:1px solid var(--line); word-break:break-all; }
-  li.ok { color:var(--ok); } li.err { color:var(--err); }
+  :root { color-scheme: light dark; --fg:#1d1d1f; --bg:#f6f6f7; --panel:#fff; --muted:#666; --ok:#1a7f37; --err:#c62828; --line:#ddd; --accent:#009688; --preview-bg:#e9ecef; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6e6e6; --bg:#1b1d20; --panel:#24272b; --muted:#9a9a9a; --ok:#4cc26a; --err:#ff6b6b; --line:#3a3d42; --preview-bg:#20242a; } }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; display:flex; font:13px system-ui, sans-serif; color:var(--fg); background:var(--bg); }
+  aside { width:320px; flex:none; overflow:auto; padding:14px; background:var(--panel); border-right:1px solid var(--line); }
+  main { flex:1; position:relative; min-width:0; }
+  #preview { position:absolute; inset:0; }
+  #preview canvas { display:block; width:100%; height:100%; }
+  #summary { position:absolute; left:12px; top:10px; color:var(--muted); pointer-events:none; }
+  h1 { font-size:15px; margin:0 0 4px; }
+  fieldset { border:1px solid var(--line); border-radius:6px; margin:10px 0; padding:6px 10px 10px; }
+  legend { color:var(--muted); padding:0 4px; }
+  label { display:block; margin:6px 0 2px; color:var(--muted); font-size:12px; }
+  input { width:100%; padding:4px 6px; }
+  .row { display:flex; gap:6px; } .row > * { flex:1; min-width:0; }
+  button { padding:6px 10px; cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; border:0; border-radius:4px; width:100%; margin-top:8px; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .head { display:flex; justify-content:space-between; align-items:center; }
+  .folder { display:flex; gap:6px; } .folder button { flex:none; }
+  #problems { color:var(--err); margin:8px 0; padding-left:18px; }
+  ul#log { list-style:none; padding:0; margin:12px 0 0; border-top:1px solid var(--line); }
+  #log li { padding:4px 0; border-bottom:1px solid var(--line); word-break:break-all; }
+  #log li.ok { color:var(--ok); } #log li.err { color:var(--err); }
 </style>
 </head>
 <body>
-<h1>Drawer Insert (skeleton)</h1>
-<label for="name">Name</label>
-<input id="name" value="drawer">
-<div class="row">
-  <div><label for="w">Width mm</label><input id="w" type="number" value="120"></div>
-  <div><label for="d">Depth mm</label><input id="d" type="number" value="80"></div>
-  <div><label for="h">Height mm</label><input id="h" type="number" value="40"></div>
-</div>
-<label for="folder">Output folder</label>
-<div class="folder"><input id="folder"><button id="browse">Browse…</button></div>
-<button id="export">Export STL</button>
-<ul id="log"></ul>
+<aside>
+  <div class="head"><h1>Drawer Insert</h1><button id="new" title="Reset settings to defaults, keeping drawer and bed size">New design</button></div>
+  <form id="form" onsubmit="return false">
+    <label for="name">Name</label>
+    <input id="name">
+    <fieldset><legend>Drawer inner size (mm)</legend>
+      <div class="row">
+        <div><label for="drawer-w">Width</label><input id="drawer-w" type="number" step="0.1"></div>
+        <div><label for="drawer-d">Depth</label><input id="drawer-d" type="number" step="0.1"></div>
+        <div><label for="drawer-h">Height</label><input id="drawer-h" type="number" step="0.1"></div>
+      </div>
+    </fieldset>
+    <fieldset><legend>Printer bed (mm)</legend>
+      <div class="row">
+        <div><label for="bed-w">Width</label><input id="bed-w" type="number" step="1"></div>
+        <div><label for="bed-d">Depth</label><input id="bed-d" type="number" step="1"></div>
+        <div><label for="bed-margin">Margin / side</label><input id="bed-margin" type="number" step="0.5"></div>
+      </div>
+    </fieldset>
+    <fieldset><legend>Clearance (mm)</legend>
+      <div class="row">
+        <div><label for="clear-x">X / side</label><input id="clear-x" type="number" step="0.1"></div>
+        <div><label for="clear-y">Y / side</label><input id="clear-y" type="number" step="0.1"></div>
+        <div><label for="clear-z">Top</label><input id="clear-z" type="number" step="0.1"></div>
+      </div>
+    </fieldset>
+    <fieldset><legend>Shape (mm)</legend>
+      <div class="row">
+        <div><label for="wall">Wall</label><input id="wall" type="number" step="0.1"></div>
+        <div><label for="floor">Floor</label><input id="floor" type="number" step="0.1"></div>
+        <div><label for="corner-radius">Corner r</label><input id="corner-radius" type="number" step="0.5"></div>
+      </div>
+    </fieldset>
+  </form>
+  <ul id="problems" hidden></ul>
+  <label for="folder">Output folder</label>
+  <div class="folder"><input id="folder"><button id="browse">Browse…</button></div>
+  <button id="export" class="primary">Export STL</button>
+  <ul id="log"></ul>
+</aside>
+<main>
+  <div id="preview"></div>
+  <div id="summary"></div>
+</main>
 <script>/*BUNDLE*/</script>
 </body>
 </html>

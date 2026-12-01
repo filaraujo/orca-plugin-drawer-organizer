@@ -19,12 +19,14 @@
   "homepage": "https://github.com/filaraujo/orca-plugin-drawer-insert#readme",
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "@types/three": "^0.187.0",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "manifold-3d": "^3.5.5"
+    "manifold-3d": "^3.5.5",
+    "three": "^0.187.0"
   },
   "private": true,
   "type": "module"
