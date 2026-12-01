@@ -24,6 +24,7 @@ import {
   type Position,
   type UserDefaults,
 } from "../core/index.js";
+import { createHistory } from "../core/history.js";
 import { call, hasHost, toBase64 } from "./bridge.js";
 import { createLibrary, type SavedDesign } from "./library.js";
 import { createPlan, type Selection } from "./plan.js";
@@ -267,7 +268,58 @@ async function main() {
       return false;
     }
   }
-  const rebuild = () => apply(layout);
+  /** Form edits and renames: rebuild from the form, then record the result. */
+  const rebuild = () => {
+    apply(layout);
+    commit();
+  };
+
+  // ---- undo / redo: whole-design snapshots, recorded when an edit is done --- //
+  // (one step per drag, per pause in typing, per chip or button edit).
+
+  const history = createHistory("");
+  const snapshot = () => serializeDesign(readForm(layout));
+  function updateUndoButtons() {
+    $<HTMLButtonElement>("undo").disabled = !history.canUndo();
+    $<HTMLButtonElement>("redo").disabled = !history.canRedo();
+  }
+  function commit() {
+    history.record(snapshot());
+    updateUndoButtons();
+  }
+  /** Start a fresh history at the design now in the editor. */
+  function resetHistory() {
+    history.reset(snapshot());
+    updateUndoButtons();
+  }
+  function step(direction: "undo" | "redo") {
+    // A form edit still waiting for its debounce counts as done first.
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+      rebuild();
+    }
+    const text = direction === "undo" ? history.undo() : history.redo();
+    updateUndoButtons();
+    if (text === undefined) return;
+    cancelAnimationFrame(frame);
+    dragStart = null;
+    const d = loadDesign(text);
+    writeForm(d);
+    apply(d.layout); // saves like any edit; nothing is recorded
+  }
+  $("undo").addEventListener("click", () => step("undo"));
+  $("redo").addEventListener("click", () => step("redo"));
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    // Text fields keep their own undo for what is being typed.
+    if ((e.target as HTMLElement).closest?.("input, select, textarea")) return;
+    const key = e.key.toLowerCase();
+    const redo = key === "y" || (key === "z" && e.shiftKey);
+    if (key !== "z" && !redo) return;
+    e.preventDefault();
+    step(redo ? "redo" : "undo");
+  });
 
   // Dragging: positions snap to 0.5 mm (mm dividers) or 0.5 % (ratio dividers).
   let dragStart: { layout: LayoutNode; divider: DividerBox } | null = null;
@@ -285,6 +337,7 @@ async function main() {
       // The final position applies now, so no later frame can overwrite another edit.
       dragStart = null;
       apply(moveDivider(from, v.id, at), false);
+      commit();
     } else {
       frame = requestAnimationFrame(() => apply(moveDivider(from, v.id, at), false));
     }
@@ -293,13 +346,18 @@ async function main() {
   function edit(candidateLayout: LayoutNode) {
     cancelAnimationFrame(frame);
     dragStart = null;
-    return apply(candidateLayout);
+    const ok = apply(candidateLayout);
+    commit();
+    return ok;
   }
 
   let timer: number | undefined;
   $("form").addEventListener("input", () => {
     clearTimeout(timer);
-    timer = window.setTimeout(rebuild, 120);
+    timer = window.setTimeout(() => {
+      timer = undefined;
+      rebuild();
+    }, 120);
   });
 
   // ---- saved designs ------------------------------------------------------ //
@@ -362,6 +420,7 @@ async function main() {
     writeForm(d);
     selection = null;
     edit(d.layout);
+    resetHistory();
     // Opening is not a change: only save once the user edits.
     clearTimeout(saveTimer);
     lastSaved = id ? serializeDesign(readForm(layout)) : "";
