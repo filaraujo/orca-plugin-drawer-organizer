@@ -4,9 +4,9 @@ Design cabinet drawer inserts, split them into tiles that fit your bed, and expo
 
 ## How it's built
 
-- **`src/core`**: a pure generator, `generate(design) → { tiles, seams, warnings }`, running on [manifold-3d](https://github.com/elalish/manifold) (WASM). It has no DOM or host dependencies, and it's what the tests cover: `generate()`, design load/save (`loadDesign`, `loadDefaults`) and the editor's undo history (`createHistory`).
-- **`src/app`**: the tab UI (HTML/TS). It runs the core in the browser and talks to the host via `orca.postMessage` / `orca.onMessage`, using request/response with ids.
-- **`host/drawer_insert.py`**: the thin Python host. It adds a top-bar **Drawer Insert** tab (Pages capability), shows Save As / Open dialogs (Win32 via ctypes; Orca's Python has no tkinter), writes exported files, and keeps designs (`<plugin storage>/designs/<id>.json`, autosaved) and user defaults (`settings.json`) in the plugin's storage folder. Every Orca API call lives here.
+- **`src/core`**: a pure generator, `generate(design) → { tiles, seams, warnings }`, running on [manifold-3d](https://github.com/elalish/manifold) (WASM). It has no DOM or host dependencies, and it's what the tests cover: `generate()`, design load/save (`loadDesign`, `loadDefaults`), the editor's undo history (`createHistory`), and the app's pure helpers (tile estimate, divider placement, split planning, export file names, example templates).
+- **`src/app`**: the tab UI (HTML/TS): Home (new design, examples from `src/templates`, saved designs, Settings) and the Editor (plan, inspector, tiles, export). It runs the core in the browser and talks to the host via `orca.postMessage` / `orca.onMessage`, using request/response with ids.
+- **`host/drawer_insert.py`**: the thin Python host. It adds a top-bar **Drawer Insert** tab (Pages capability), shows the folder picker and Open dialog (Win32 via ctypes; Orca's Python has no tkinter), writes exported files, and keeps designs (`<plugin storage>/designs/<id>.json`, autosaved), Settings (the defaults for new designs) and export folders (`settings.json`) in the plugin's storage folder. Every Orca API call lives here.
 - **`scripts/build.mjs`**: bundles the app and the WASM into one HTML page, embeds it base64 in the host, and writes a single-file plugin to `dist/drawer_insert/drawer_insert.py`.
 
 Notes on the Orca platform (v2.5.x, alpha plugin API):

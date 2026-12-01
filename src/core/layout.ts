@@ -265,6 +265,63 @@ export function removeDivider(root: LayoutNode, dividerId: string): LayoutNode {
   });
 }
 
+/**
+ * The dividers a divider's ends meet (null for an outer wall), for each axis:
+ * the nearest ancestor dividers bounding its compartment.
+ */
+function boundsOf(root: LayoutNode, dividerId: string) {
+  type Bounds = Record<Axis, [string | null, string | null]>;
+  let found: { axis: Axis; bounds: Bounds } | undefined;
+  const visit = (node: LayoutNode, b: Bounds) => {
+    if (node.kind !== "split" || found) return;
+    if (node.dividers.some((d) => d.id === dividerId)) {
+      found = { axis: node.axis, bounds: b };
+      return;
+    }
+    node.children.forEach((child, k) => {
+      const lo = k > 0 ? node.dividers[k - 1].id : b[node.axis][0];
+      const hi = k < node.dividers.length ? node.dividers[k].id : b[node.axis][1];
+      visit(child, { ...b, [node.axis]: [lo, hi] });
+    });
+  };
+  visit(root, { x: [null, null], y: [null, null] });
+  return found;
+}
+
+/**
+ * Seam "on" for a divider and for every divider it needs to carry a seam:
+ * the ones its ends meet, and theirs in turn (each tile is a rectangle).
+ */
+export function enableSeam(root: LayoutNode, dividerId: string): LayoutNode {
+  let out = root;
+  const todo = [dividerId];
+  const done = new Set<string>();
+  while (todo.length) {
+    const id = todo.pop()!;
+    if (done.has(id)) continue;
+    done.add(id);
+    const info = boundsOf(root, id);
+    if (!info) continue;
+    out = setSeam(out, id, "on");
+    const across: Axis = info.axis === "x" ? "y" : "x";
+    for (const end of info.bounds[across]) if (end) todo.push(end);
+  }
+  return out;
+}
+
+/** A divider can be removed (merged) when both its sides are single compartments. */
+export function canRemoveDivider(root: LayoutNode, dividerId: string): boolean {
+  let ok = false;
+  const visit = (node: LayoutNode) => {
+    if (node.kind !== "split") return;
+    const k = node.dividers.findIndex((d) => d.id === dividerId);
+    if (k >= 0) ok = node.children[k].kind === "cell" && node.children[k + 1].kind === "cell";
+    else node.children.forEach(visit);
+  };
+  visit(root);
+  return ok;
+}
+
 /** Where a divider sits now, in the free-space mm of its split (for editing). */
 export function dividerInfo(root: LayoutNode, dividerId: string): { axis: Axis; at: Position } | undefined {
   let found: { axis: Axis; at: Position } | undefined;

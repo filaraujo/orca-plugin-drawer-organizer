@@ -1,0 +1,27 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { TEMPLATES } from "../src/app/templates.js";
+import { generate, initGeometry, loadDesign, serializeDesign } from "../src/core/index.js";
+
+beforeAll(async () => {
+  await initGeometry();
+});
+
+describe("example templates", () => {
+  it("are the five shipped examples", () => {
+    expect(TEMPLATES.map((t) => t.name)).toEqual(["Cutlery tray", "Junk drawer", "Spice rows", "Bits and drivers", "Desk stationery"]);
+  });
+
+  it.each(TEMPLATES.map((t) => [t.name, t] as const))("%s generates with every tile on the bed and no warnings", (_, t) => {
+    const r = generate(loadDesign(t.text));
+    expect(r.warnings).toEqual([]);
+    expect(r.tiles.every((x) => x.fits)).toBe(true);
+    expect(r.layout.dividers.length).toBeGreaterThan(1);
+  });
+
+  it("opening one gives an independent design", () => {
+    const a = loadDesign(TEMPLATES[0].text);
+    a.name = "changed";
+    a.layout = { kind: "cell", id: "c1" };
+    expect(serializeDesign(loadDesign(TEMPLATES[0].text))).toBe(TEMPLATES[0].text);
+  });
+});

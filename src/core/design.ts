@@ -1,5 +1,5 @@
 // Design JSON schema v1: what the user edits and what gets saved.
-import { computeLayout, rootCell, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Rect } from "./layout.js";
+import { computeLayout, rootCell, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Rect } from "./layout.js";
 
 export interface Design {
   schemaVersion: 1;
@@ -127,6 +127,19 @@ export function insertSize(d: Design) {
 export function innerRegion(d: Design): Rect {
   const size = insertSize(d);
   return { x: d.wall, y: d.wall, w: size.w - 2 * d.wall, d: size.d - 2 * d.wall };
+}
+
+/** Compartments and dividers as laid out (before any seam shrinks them), tile coordinates. */
+export function layoutOf(d: Design) {
+  return computeLayout(d.layout, innerRegion(d), d.wall);
+}
+
+/** A divider centred on `position` (insert coordinates, mm) across compartment `cellId`. */
+export function addDividerAtSeam(d: Design, cellId: string, axis: Axis, position: number): LayoutNode {
+  const c = layoutOf(d).compartments.find((x) => x.id === cellId);
+  if (!c) return d.layout;
+  const u = position - d.wall / 2 - (axis === "x" ? c.x : c.y);
+  return splitCell(d.layout, cellId, axis, [{ mm: Math.round(u * 1e6) / 1e6 }]);
 }
 
 /** What is wrong with a divider's notch, if anything. */
