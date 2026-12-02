@@ -70,6 +70,10 @@ export function loadDefaults(raw: unknown): UserDefaults {
     typeof v === "number" && Number.isFinite(v) && (min === "positive" ? v > 0 : v >= 0) ? v : fallback;
   const h = r.defaultDividerHeight;
   return {
+    bed: {
+      w: pick(r.bed?.w, DEFAULTS.bed.w, "positive"),
+      d: pick(r.bed?.d, DEFAULTS.bed.d, "positive"),
+    },
     bedMargin: pick(r.bedMargin, DEFAULTS.bedMargin, "nonNegative"),
     clearance: {
       x: pick(r.clearance?.x, DEFAULTS.clearance.x, "nonNegative"),

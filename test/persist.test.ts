@@ -141,6 +141,18 @@ describe("persistence", () => {
     expect(d.layout).toEqual({ kind: "cell", id: "c1" });
   });
 
+  it("keeps a default printer bed: 256 × 256 built in, older settings still load, copied from a design", () => {
+    expect(loadDefaults(undefined).bed).toEqual({ w: 256, d: 256 });
+    // Settings saved before the bed existed.
+    expect(loadDefaults({ wall: 2 }).bed).toEqual({ w: 256, d: 256 });
+    expect(loadDefaults({ bed: { w: 220, d: -1 } }).bed).toEqual({ w: 220, d: 256 });
+    expect(loadDefaults({ bed: { w: "x", d: 180 } }).bed).toEqual({ w: 256, d: 180 });
+    const d = newDesign("n", { w: 300, d: 200, h: 50 }, { w: 350, d: 320 });
+    expect(defaultsOf(d).bed).toEqual({ w: 350, d: 320 });
+    // "Copy from a design…" loads the design itself as defaults.
+    expect(loadDefaults(JSON.parse(serializeDesign(d))).bed).toEqual({ w: 350, d: 320 });
+  });
+
   it("loads stored defaults, falling back field by field", () => {
     expect(loadDefaults(undefined)).toEqual(DEFAULTS);
     const loaded = loadDefaults({ wall: 2, floor: -1, clearance: { x: 3 }, defaultDividerHeight: 30, extra: 1 });

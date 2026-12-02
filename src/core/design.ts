@@ -46,6 +46,7 @@ export interface Design {
 }
 
 export const DEFAULTS = {
+  bed: { w: 256, d: 256 },
   bedMargin: 5,
   clearance: { x: 1, y: 1.5, z: 2 },
   tileGap: 0.2,
@@ -62,6 +63,8 @@ export const DEFAULTS = {
 
 /** The settings a user keeps as defaults for new designs. */
 export interface UserDefaults {
+  /** The printer bed new designs start with, mm. */
+  bed: { w: number; d: number };
   bedMargin: number;
   clearance: { x: number; y: number; z: number };
   tileGap: number;
@@ -107,6 +110,7 @@ export function newDesign(
 /** The defaults part of a design (to keep a design's settings as the user's defaults). */
 export function defaultsOf(d: Design): UserDefaults {
   return {
+    bed: { ...d.bed },
     bedMargin: d.bedMargin,
     clearance: { ...d.clearance },
     tileGap: d.tileGap,

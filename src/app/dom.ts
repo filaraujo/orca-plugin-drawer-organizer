@@ -129,8 +129,17 @@ export function numField(opts: {
   return { el: h("label", { class: "f" }, opts.label, box), input, box };
 }
 
-/** A filled text box with an optional letter prefix (`W 380`): `label.dim` > prefix + input. */
-export function dimField(opts: { prefix?: string; label: string; value: string; placeholder?: string; numeric?: boolean; onInput: (raw: string) => void }) {
+/** A filled text box with an optional letter prefix and unit (`W 380 mm`): `label.dim` > prefix + input + unit. */
+export function dimField(opts: {
+  prefix?: string;
+  unit?: string;
+  label: string;
+  value: string;
+  placeholder?: string;
+  numeric?: boolean;
+  onInput?: (raw: string) => void;
+  onChange?: (raw: string) => void;
+}) {
   const numeric = opts.numeric ?? true;
   const input = h("input", {
     type: "text",
@@ -140,9 +149,33 @@ export function dimField(opts: { prefix?: string; label: string; value: string; 
     inputMode: numeric ? "decimal" : undefined,
     autocomplete: "off",
   });
-  input.addEventListener("input", () => opts.onInput(input.value));
-  const el = h("label", { class: "dim" }, opts.prefix && h("span", { class: "pre", "aria-hidden": "true" }, opts.prefix), input);
+  const { onInput, onChange } = opts;
+  if (onInput) input.addEventListener("input", () => onInput(input.value));
+  if (onChange) input.addEventListener("change", () => onChange(input.value));
+  const el = h(
+    "label",
+    { class: "dim" },
+    opts.prefix && h("span", { class: "pre", "aria-hidden": "true" }, opts.prefix),
+    input,
+    opts.unit && h("span", { class: "unit", "aria-hidden": "true" }, opts.unit),
+  );
   return { el, input };
+}
+
+/** A row of picture tiles (picture above a short label); `onPick` gets the picked value. */
+export function pictureSeg<T extends string>(options: { value: T; label: string; picture: Element }[], current: T, onPick: (v: T) => void) {
+  return h(
+    "div",
+    { class: "vseg", role: "group" },
+    options.map((o) =>
+      h(
+        "button",
+        { type: "button", class: o.value === current ? "vo on" : "vo", "aria-pressed": String(o.value === current), onClick: () => onPick(o.value) },
+        o.picture,
+        h("span", {}, o.label),
+      ),
+    ),
+  );
 }
 
 /**
