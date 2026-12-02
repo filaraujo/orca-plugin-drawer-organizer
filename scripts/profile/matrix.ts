@@ -13,6 +13,8 @@ export const SETTINGS: { name: string; apply: (d: Design) => Design }[] = [
   { name: "junctions", apply: (d) => ({ ...d, scoop: 0, topEdge: { ...d.topEdge, style: "none" } }) },
   { name: "scoop 2", apply: (d) => ({ ...d, scoop: 2, topEdge: { ...d.topEdge, style: "none" } }) },
   { name: "scoop 4", apply: (d) => ({ ...d, scoop: 4, topEdge: { ...d.topEdge, style: "none" } }) },
+  // What picking Floor › Scoop gives by default.
+  { name: "scoop 8", apply: (d) => ({ ...d, scoop: 8, topEdge: { ...d.topEdge, style: "none" } }) },
   { name: "top 0.8", apply: (d) => ({ ...d, scoop: 0, topEdge: round(0.8) }) },
   { name: "all", apply: (d) => ({ ...d, scoop: 4, topEdge: round(0.8) }) },
 ];
