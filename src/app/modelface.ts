@@ -22,7 +22,7 @@ export interface FloorProfile {
 
 /** Up-facing triangles this close above the floor (or its cove) are floor, mm. */
 const FLOOR_TOL = 0.05;
-/** A triangle's centre this close outside the divider still belongs to it, mm. */
+/** A triangle's corners this close outside the divider still belong to it, mm. */
 const EDGE_TOL = 0.01;
 
 /** Where a point of a tile's mesh sits in the drawer, mm. */
@@ -57,9 +57,11 @@ export function faceKinds(position: ArrayLike<number>, normal: ArrayLike<number>
     const side = ny >= nx && ny >= -nz ? FACE.sideY : FACE.sideX;
     let selected = false;
     if (divider && z > profile.floor + FLOOR_TOL) {
-      const [x, y] = toDrawer(tile, (position[i] + position[i + 3] + position[i + 6]) / 3, (position[i + 1] + position[i + 4] + position[i + 7]) / 3);
-      selected =
-        x >= divider.x - EDGE_TOL && x <= divider.x + divider.w + EDGE_TOL && y >= divider.y - EDGE_TOL && y <= divider.y + divider.d + EDGE_TOL;
+      // Every corner, not just the centre: a wall face's long triangle can centre on a lowered divider.
+      selected = [0, 3, 6].every((k) => {
+        const [x, y] = toDrawer(tile, position[i + k], position[i + k + 1]);
+        return x >= divider.x - EDGE_TOL && x <= divider.x + divider.w + EDGE_TOL && y >= divider.y - EDGE_TOL && y <= divider.y + divider.d + EDGE_TOL;
+      });
     }
     if (up) out[t] = selected ? FACE.selTop : FACE.top;
     else out[t] = selected ? (side === FACE.sideY ? FACE.selY : FACE.selX) : side;
