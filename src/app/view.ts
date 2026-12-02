@@ -3,10 +3,12 @@
 // drag on the margin peeks (snapping back on release); 3D mode orbits freely
 // and is read-only, with the plan layer `gap` mm below the model. Controls on
 // the plan's corner: the Plan/3D tab and the explode chip; in 3D a gap handle
-// on its front edge. The wheel zooms about the pointer.
+// on its front edge. Bottom-right: reset (when zoomed) and the legend. The
+// wheel zooms about the pointer.
 import { GAP_MAX, GAP_STEP, clampGap, gapFromDrag, labelOpacity, planMatrix, planOrigin, project, viewCentreZ, type Camera, type Vec3 } from "./camera.js";
 import { capture, h, icon, s } from "./dom.js";
 import { mm } from "./format.js";
+import { createLegend } from "./legend.js";
 import { EXPLODE_MM, explodeLayout, type Exploded } from "./pieces.js";
 import { DRAWER_SELECTOR, STRIP_GAP, STRIP_PX, createPlan, type PlanEvents } from "./plan.js";
 import { NO_SHAPE, createPreview, type PreviewSelection, type PreviewShape, type PreviewTile } from "./preview.js";
@@ -40,11 +42,12 @@ export function createView(host: HTMLElement, events: PlanEvents) {
   const tab = h("button", { type: "button", class: "lv-ctl" });
   const chip = h("button", { type: "button", class: "lv-ctl", "aria-label": "Explode tiles", title: "Explode tiles" }, icon("explode", 18, 2.2));
   const handle = h("button", { type: "button", class: "lv-ctl gap", "aria-label": "Gap between layers", role: "slider", "aria-valuemin": "0", "aria-valuemax": String(GAP_MAX) }, icon("updown", 16, 2.2));
-  const resetBtn = h("button", { type: "button", class: "ib sm lv-reset", "aria-label": "Reset view", title: "Reset view" }, icon("reset", 14));
+  const resetBtn = h("button", { type: "button", class: "lv-ctl lv-reset", "aria-label": "Reset view", title: "Reset view" }, icon("reset", 18, 2.2));
   host.classList.add("lv");
   host.append(planLayer, modelLayer, marks, tab, chip, handle, resetBtn);
 
-  const plan = createPlan(planLayer, events);
+  const legend = createLegend(host, (kind) => plan.setHighlight(kind));
+  const plan = createPlan(planLayer, events, (kinds) => legend.setMarks(kinds));
   const preview = createPreview(modelLayer);
   const state = createViewState();
 
@@ -198,7 +201,7 @@ export function createView(host: HTMLElement, events: PlanEvents) {
   host.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || !model) return;
     const target = e.target as Element;
-    if (target.closest(".lv-ctl, .lv-reset")) return;
+    if (target.closest(".lv-ctl, .lv-pop")) return;
     if (state.editable() && target.closest(DRAWER_SELECTOR)) return;
     state.orbitStart(e.clientX, e.clientY);
     orbiting = e.pointerId;

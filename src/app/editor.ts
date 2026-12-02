@@ -1,4 +1,4 @@
-// The Editor: header, summary chips, the layered plan + 3D view, legend, tiles bar,
+// The Editor: header, summary chips, the layered plan + 3D view, tiles bar,
 // and the Selection / Design inspector. Owns undo history and autosave of the
 // open design; main.ts owns navigation and the host's design store.
 import {
@@ -78,21 +78,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   );
   const chipsEl = h("div", { class: "chips" });
   const planArea = h("div", { class: "plan-area" });
-  const legend = h(
-    "div",
-    { class: "legend" },
-    h("span", {}, h("i", { class: "lg-div" }), "Divider"),
-    h("span", {}, h("i", { class: "lg-seam" }), "Tile seam"),
-    h("span", {}, h("i", { class: "lg-forced" }), "Forced floor seam"),
-    h("span", {}, h("i", { class: "lg-notch" }, h("b"), h("u"), h("b")), "Finger notch"),
-    h("span", {}, h("i", { class: "lg-h" }, h("span", {}, "H"), h("b", {}, "40")), "Custom height"),
-    h("span", {}, h("i", { class: "lg-shrunk" }, "72"), "Size reduced by a seam"),
-  );
   const tilesBar = h("section", { class: "tilesbar", "aria-label": "Tiles" });
   const inspector = h("aside", { class: "inspector" });
   root.append(
     header,
-    h("div", { class: "ed-body" }, h("main", { class: "ed-main" }, chipsEl, planArea, legend, tilesBar), inspector),
+    h("div", { class: "ed-body" }, h("main", { class: "ed-main" }, chipsEl, planArea, tilesBar), inspector),
   );
 
   // ---- state ---------------------------------------------------------------- //
