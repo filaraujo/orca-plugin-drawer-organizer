@@ -171,6 +171,15 @@ export const isTextEntry = (el: EventTarget | null) =>
     el instanceof HTMLTextAreaElement ||
     (el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "range", "color"].includes(el.type)));
 
+/** Send a pointer's moves and release to `el` (synthetic pointers can't be captured; their moves still arrive). */
+export function capture(el: Element, pointerId: number) {
+  try {
+    el.setPointerCapture(pointerId);
+  } catch {
+    // not a real pointer
+  }
+}
+
 /** A toggle switch. */
 export function toggle(on: boolean, label: string, onToggle: (on: boolean) => void) {
   return h("button", { type: "button", class: on ? "sw on" : "sw", "aria-label": label, "aria-pressed": String(on), onClick: () => onToggle(!on) });

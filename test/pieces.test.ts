@@ -48,3 +48,65 @@ describe("explodeLayout", () => {
     expect(e.offsetAt(10, 10)).toEqual([-45, 0]);
   });
 });
+
+describe("how far each tile slides", () => {
+  const offsets = (fps: { x: number; y: number; w: number; d: number }[], s = size) =>
+    explodeLayout(fps.map((f, i) => ({ id: `t${i}`, ...f })), s, 0.4, 45).tiles.map((t) => [t.dx, t.dy]);
+
+  it("outer tiles slide 45 mm outward on each axis", () => {
+    const grid = [
+      { x: 0, y: 0, w: 224.8, d: 249.8 },
+      { x: 225.2, y: 0, w: 224.8, d: 249.8 },
+      { x: 0, y: 250.2, w: 224.8, d: 249.8 },
+      { x: 225.2, y: 250.2, w: 224.8, d: 249.8 },
+    ];
+    expect(offsets(grid)).toEqual([[-45, -45], [45, -45], [-45, 45], [45, 45]]);
+  });
+
+  it("a tile centred on an axis doesn't move along it", () => {
+    const three = [
+      { x: 0, y: 0, w: 149.8, d: 500 },
+      { x: 150.2, y: 0, w: 149.6, d: 500 },
+      { x: 300.2, y: 0, w: 149.8, d: 500 },
+    ];
+    expect(offsets(three)).toEqual([[-45, 0], [0, 0], [45, 0]]);
+  });
+
+  it("neighbours always part, even when a middle tile is off-centre", () => {
+    // 100 / 100 / 50 in a 250 mm drawer: by centre, the last two would both move right and touch
+    const fps = [
+      { x: 0, y: 0, w: 99.8, d: 500 },
+      { x: 100.2, y: 0, w: 99.6, d: 500 },
+      { x: 200.2, y: 0, w: 49.8, d: 500 },
+    ];
+    const dx = offsets(fps, { w: 250, d: 500 }).map((o) => o[0]);
+    expect(dx[0]).toBe(-45);
+    expect(dx[2]).toBe(45);
+    expect(dx[1] - dx[0]).toBeGreaterThan(0);
+    expect(dx[2] - dx[1]).toBeGreaterThan(0);
+  });
+
+  it("a tile spanning both sides of a cut stays centred on that axis", () => {
+    // left: full depth; right: front and back
+    const fps = [
+      { x: 0, y: 0, w: 224.8, d: 500 },
+      { x: 225.2, y: 0, w: 224.8, d: 249.8 },
+      { x: 225.2, y: 250.2, w: 224.8, d: 249.8 },
+    ];
+    expect(offsets(fps)).toEqual([[-45, 0], [45, -45], [45, 45]]);
+  });
+
+  it("rows cut at different places each part fully: only tiles side by side count", () => {
+    const fps = [
+      { x: 0, y: 0, w: 188.8, d: 99.8 },
+      { x: 189.2, y: 0, w: 260.8, d: 99.8 },
+      { x: 0, y: 100.2, w: 126.8, d: 399.8 },
+      { x: 127.2, y: 100.2, w: 322.8, d: 399.8 },
+    ];
+    expect(offsets(fps)).toEqual([[-45, -45], [45, -45], [-45, 45], [45, 45]]);
+  });
+
+  it("a single tile stays put", () => {
+    expect(offsets([{ x: 0, y: 0, w: 450, d: 500 }])).toEqual([[0, 0]]);
+  });
+});

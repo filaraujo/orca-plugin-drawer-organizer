@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gapFromDrag, labelOpacity, modelOpacity, planMatrix, planOrigin, project, tileOffset, viewCentreZ, type Camera } from "../src/app/camera.js";
+import { gapFromDrag, labelOpacity, modelOpacity, planMatrix, planOrigin, project, viewCentreZ, type Camera } from "../src/app/camera.js";
 
 const cam = (over: Partial<Camera> = {}): Camera => ({ yaw: 0, pitch: 90, k: 2, centre: [100, 50, 0], screen: [400, 300], ...over });
 const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 3));
@@ -41,25 +41,6 @@ describe("plan layer", () => {
     for (const [x, y] of [[30, 70], [0, 0], [450, 500]] as const) {
       close(apply(m, [ox + x * c.k, oy - y * c.k]), project(c, [x, y, -40]));
     }
-  });
-});
-
-describe("explode", () => {
-  const size = { w: 450, d: 500 };
-
-  it("each tile slides away from the drawer centre on both axes", () => {
-    expect(tileOffset({ x: 0, y: 0, w: 224.8, d: 249.8 }, size, 45)).toEqual([-45, -45]);
-    expect(tileOffset({ x: 225.2, y: 250.2, w: 224.8, d: 249.8 }, size, 45)).toEqual([45, 45]);
-    expect(tileOffset({ x: 225.2, y: 0, w: 224.8, d: 249.8 }, size, 45)).toEqual([45, -45]);
-  });
-
-  it("a tile centred on an axis doesn't move along it", () => {
-    // middle of three columns, one row
-    expect(tileOffset({ x: 150.2, y: 0, w: 149.6, d: 500 }, size, 45)).toEqual([0, 0]);
-  });
-
-  it("a single tile stays put", () => {
-    expect(tileOffset({ x: 0, y: 0, w: 450, d: 500 }, size, 45)).toEqual([0, 0]);
   });
 });
 

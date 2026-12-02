@@ -4,11 +4,11 @@
 // and is read-only, with the plan layer `gap` mm below the model. Controls on
 // the plan's corner: the Plan/3D tab and the explode chip; in 3D a gap handle
 // on its front edge. The wheel zooms about the pointer.
-import { EXPLODE_MM, GAP_MAX, GAP_STEP, STRIP_GAP, STRIP_PX, gapFromDrag, labelOpacity, planMatrix, planOrigin, project, viewCentreZ, type Camera, type Vec3 } from "./camera.js";
-import { h, icon, s } from "./dom.js";
+import { GAP_MAX, GAP_STEP, clampGap, gapFromDrag, labelOpacity, planMatrix, planOrigin, project, viewCentreZ, type Camera, type Vec3 } from "./camera.js";
+import { capture, h, icon, s } from "./dom.js";
 import { mm } from "./format.js";
-import { explodeLayout, type Exploded } from "./pieces.js";
-import { DRAWER_SELECTOR, createPlan, type PlanEvents } from "./plan.js";
+import { EXPLODE_MM, explodeLayout, type Exploded } from "./pieces.js";
+import { DRAWER_SELECTOR, STRIP_GAP, STRIP_PX, createPlan, type PlanEvents } from "./plan.js";
 import { createPreview, type PreviewTile } from "./preview.js";
 import { createViewState, type Mode } from "./viewstate.js";
 import { wheelZoom } from "./zoom.js";
@@ -50,7 +50,6 @@ export function createView(host: HTMLElement, events: PlanEvents, opts: { onMode
   let zoom = 1;
   let pan = { x: 0, y: 0 };
   let exploded: { dist: number; layout: Exploded } | null = null;
-  let mode: Mode = state.mode;
   let cam: Camera | null = null;
 
   const multi = () => !!model && model.tiles.length > 1;
@@ -103,7 +102,7 @@ export function createView(host: HTMLElement, events: PlanEvents, opts: { onMode
     planLayer.style.transform = identity ? "" : `matrix(${m.join(",")})`;
 
     // 3D layer: fades in with tilt.
-    const opacity = state.modelOpacity();
+    const opacity = state.opacity3d();
     modelLayer.style.opacity = String(opacity);
     preview.setOffsets(new Map(ex.tiles.map((t) => [t.id, [t.dx, t.dy]])));
     preview.setCamera(cam, W, H);
@@ -117,16 +116,17 @@ export function createView(host: HTMLElement, events: PlanEvents, opts: { onMode
     const diag = P([b.x1 + 1, b.y1 + 1, -gap]);
     const len = Math.hypot(diag[0] - corner[0], diag[1] - corner[1]) || 1;
     const tabAt = [corner[0] + ((diag[0] - corner[0]) / len) * TAB_OUT, corner[1] + ((diag[1] - corner[1]) / len) * TAB_OUT];
-    const at = (el: HTMLElement, x: number, y: number) => (el.style.transform = `translate(${x}px, ${y}px)`);
-    at(tab, tabAt[0], tabAt[1]);
-    at(chip, tabAt[0] + CHIP_RIGHT, tabAt[1]);
+    const placeAt = (el: HTMLElement, x: number, y: number) => (el.style.transform = `translate(${x}px, ${y}px)`);
+    placeAt(tab, tabAt[0], tabAt[1]);
+    placeAt(chip, tabAt[0] + CHIP_RIGHT, tabAt[1]);
     tab.hidden = false;
     chip.hidden = !multi();
     chip.setAttribute("aria-pressed", String(state.exploded));
     const is3d = state.mode === "3d";
+    const tabLabel = is3d ? "Back to plan" : "View in 3D";
     tab.replaceChildren(icon(is3d ? "plan" : "cube", 18, 2.2));
-    tab.setAttribute("aria-label", is3d ? "Back to plan" : "View in 3D");
-    tab.title = is3d ? "Back to plan" : "View in 3D";
+    tab.setAttribute("aria-label", tabLabel);
+    tab.title = tabLabel;
 
     // 3D only: the gap handle on the front-edge midpoint, a dashed line up to the model, and the height strip.
     handle.hidden = !is3d;
@@ -134,7 +134,7 @@ export function createView(host: HTMLElement, events: PlanEvents, opts: { onMode
     if (is3d) {
       const front = P([w / 2, b.y0, -gap]);
       const above = P([w / 2, b.y0, 0]);
-      at(handle, front[0], front[1]);
+      placeAt(handle, front[0], front[1]);
       handle.setAttribute("aria-valuenow", String(gap));
       handle.setAttribute("aria-valuetext", `${gap} mm`);
       marksOut.push(s("line", { x1: above[0], y1: above[1], x2: front[0], y2: front[1], class: "gap-line" }));
@@ -144,37 +144,36 @@ export function createView(host: HTMLElement, events: PlanEvents, opts: { onMode
     marks.style.opacity = String(opacity);
 
     resetBtn.hidden = zoom === 1;
-    if (state.mode !== mode) {
-      mode = state.mode;
-      opts.onMode(mode);
-    }
   }
 
-  /** "<H> mm" strip standing beside the model's front-right corner, in the plane of the right side. */
+  /** "<H> mm" strip standing beside the model's front-right corner (following its tile), in the front plane, out to the right. */
   function heightStrip(ex: Exploded, height: number): SVGElement {
     const { w } = model!.size;
     const [dx, dy] = ex.offsetAt(w - 1e-3, 1e-3);
     const k = cam!.k;
-    const X0 = [w + dx, dy];
-    const p = (out: number, z: number) => project(cam!, [X0[0] + out / k, X0[1], z]);
+    const corner = [w + dx, dy];
+    /** Screen point `out` px right of the corner, at height z. */
+    const p = (out: number, z: number) => project(cam!, [corner[0] + out / k, corner[1], z]);
     const quad = [p(STRIP_GAP, 0), p(STRIP_GAP, height), p(STRIP_GAP + STRIP_PX, height), p(STRIP_GAP + STRIP_PX, 0)];
     const g = s("g", {});
     g.append(s("polygon", { points: quad.map((q) => q.join(",")).join(" "), class: "strip" }));
     // Text lies in the strip: reading along Z, never upside down.
     const o = p(STRIP_GAP + STRIP_PX / 2, height / 2);
+    /** Screen px per px of a world direction from the strip's middle (foreshortening). */
     const along = (a: Vec3) => {
-      const q = project(cam!, [X0[0] + a[0], X0[1] + a[1], height / 2 + a[2]]);
-      const c = project(cam!, [X0[0], X0[1], height / 2]);
+      const q = project(cam!, [corner[0] + a[0], corner[1] + a[1], height / 2 + a[2]]);
+      const c = project(cam!, [corner[0], corner[1], height / 2]);
       return [(q[0] - c[0]) / k, (q[1] - c[1]) / k];
     };
-    let u = along([0, 0, 1]);
-    let v = along([1, 0, 0]);
-    if (u[0] * v[1] - u[1] * v[0] < 0) v = [-v[0], -v[1]];
-    if (u[0] < -1e-3 || (Math.abs(u[0]) <= 1e-3 && u[1] > 0)) {
-      u = [-u[0], -u[1]];
-      v = [-v[0], -v[1]];
+    let reading = along([0, 0, 1]);
+    let lines = along([1, 0, 0]);
+    if (reading[0] * lines[1] - reading[1] * lines[0] < 0) lines = [-lines[0], -lines[1]];
+    if (reading[0] < -1e-3 || (Math.abs(reading[0]) <= 1e-3 && reading[1] > 0)) {
+      reading = [-reading[0], -reading[1]];
+      lines = [-lines[0], -lines[1]];
     }
-    g.append(s("text", { class: "strip-t", "text-anchor": "middle", transform: `matrix(${[u[0], u[1], v[0], v[1], o[0], o[1]].join(",")})` }, `${mm(height)} mm`));
+    const matrix = [reading[0], reading[1], lines[0], lines[1], o[0], o[1]];
+    g.append(s("text", { class: "strip-t", "text-anchor": "middle", transform: `matrix(${matrix.join(",")})` }, `${mm(height)} mm`));
     return g;
   }
 
@@ -205,14 +204,8 @@ export function createView(host: HTMLElement, events: PlanEvents, opts: { onMode
   host.addEventListener("pointermove", (e) => {
     if (orbiting !== e.pointerId) return;
     if (!state.orbitMove(e.clientX, e.clientY)) return;
-    if (!host.hasPointerCapture(e.pointerId)) {
-      try {
-        // Captured, the click that ends the drag lands on the view, not on the plan.
-        host.setPointerCapture(e.pointerId);
-      } catch {
-        // synthetic pointers can't be captured
-      }
-    }
+    // Captured, the click that ends the drag lands on the view, not on the plan.
+    if (!host.hasPointerCapture(e.pointerId)) capture(host, e.pointerId);
     update();
   });
   const endOrbit = (e: PointerEvent) => {
@@ -228,11 +221,7 @@ export function createView(host: HTMLElement, events: PlanEvents, opts: { onMode
   handle.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     gapDrag = { y: e.clientY, gap0: state.gap };
-    try {
-      handle.setPointerCapture(e.pointerId);
-    } catch {
-      // synthetic pointers can't be captured
-    }
+    capture(handle, e.pointerId);
   });
   handle.addEventListener("pointermove", (e) => {
     if (!gapDrag || !cam) return;
@@ -250,12 +239,13 @@ export function createView(host: HTMLElement, events: PlanEvents, opts: { onMode
     const step = e.key === "ArrowUp" || e.key === "ArrowRight" ? GAP_STEP : e.key === "ArrowDown" || e.key === "ArrowLeft" ? -GAP_STEP : 0;
     if (!step) return;
     e.preventDefault();
-    state.gap = Math.min(GAP_MAX, Math.max(0, state.gap + step));
+    state.gap = clampGap(state.gap + step);
     update();
   });
 
   tab.addEventListener("click", () => {
     state.toggleMode(performance.now());
+    opts.onMode(state.mode);
     kick();
   });
   chip.addEventListener("click", () => {
@@ -302,7 +292,7 @@ export function createView(host: HTMLElement, events: PlanEvents, opts: { onMode
     setModel(next: ViewModel) {
       model = next;
       exploded = null;
-      preview.update({ tiles: next.tiles, labels: true });
+      preview.update(next.tiles);
       update();
     },
     /** Nothing to show (a design that doesn't generate). */
@@ -310,7 +300,7 @@ export function createView(host: HTMLElement, events: PlanEvents, opts: { onMode
       model = null;
       cam = null;
       exploded = null;
-      preview.update({ tiles: [] });
+      preview.update([]);
       plan.clear();
       marks.replaceChildren();
       tab.hidden = chip.hidden = handle.hidden = resetBtn.hidden = true;

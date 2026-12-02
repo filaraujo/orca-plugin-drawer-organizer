@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { Camera } from "./camera.js";
+import { basis, type Camera } from "./camera.js";
 
 /** Faces meeting at more than this are a sharp edge (outlined); less, smooth (shaded as one), degrees. */
 const CREASE_DEG = 30;
@@ -18,12 +18,6 @@ export interface PreviewTile {
   rotated: boolean;
   footprint: { x: number; y: number; w: number; d: number };
   color: string;
-}
-
-export interface PreviewInput {
-  tiles: PreviewTile[];
-  /** Float each tile's id above it. */
-  labels?: boolean;
 }
 
 /** Text sprite for a tile id. */
@@ -77,7 +71,8 @@ export function createPreview(host: HTMLElement) {
     }
   }
 
-  function update(input: PreviewInput) {
+  /** Show these tiles, each id floating above it when there are several. */
+  function update(tiles: PreviewTile[]) {
     content.children.slice().forEach((c) => {
       content.remove(c);
       // A tile mesh carries its edge lines as a child.
@@ -93,8 +88,8 @@ export function createPreview(host: HTMLElement) {
       }
     });
     placed = [];
-    const scale = Math.max(...input.tiles.map((t) => Math.max(t.footprint.w, t.footprint.d)), 50);
-    for (const tile of input.tiles) {
+    const scale = Math.max(...tiles.map((t) => Math.max(t.footprint.w, t.footprint.d)), 50);
+    for (const tile of tiles) {
       const buf = tile.stl.buffer.slice(tile.stl.byteOffset, tile.stl.byteOffset + tile.stl.byteLength) as ArrayBuffer;
       // Smooth across shallow angles (rounded junctions and corners), sharp at real edges.
       const geometry = toCreasedNormals(loader.parse(buf), THREE.MathUtils.degToRad(CREASE_DEG));
@@ -119,7 +114,7 @@ export function createPreview(host: HTMLElement) {
       if (tile.rotated) mesh.rotation.z = -Math.PI / 2;
       placed.push({ id: tile.id, obj: mesh, at: new THREE.Vector3(f.x, tile.rotated ? f.y + f.d : f.y, 0) });
       content.add(mesh);
-      if (input.labels && input.tiles.length > 1) {
+      if (tiles.length > 1) {
         const tag = label(tile.id, scale * 0.4);
         placed.push({ id: tile.id, obj: tag, at: new THREE.Vector3(f.x + f.w / 2, f.y + f.d / 2, top + scale * 0.06) });
         content.add(tag);
@@ -132,15 +127,10 @@ export function createPreview(host: HTMLElement) {
   function setCamera(cam: Camera, width: number, height: number) {
     const size = renderer.getSize(new THREE.Vector2());
     if (width && height && (size.x !== width || size.y !== height)) renderer.setSize(width, height, false);
-    const yaw = THREE.MathUtils.degToRad(cam.yaw);
-    const pitch = THREE.MathUtils.degToRad(cam.pitch);
-    const [c, s, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
-    // Screen up and toward the viewer, as camera.ts projects.
-    const up = new THREE.Vector3(s * sp, c * sp, cp);
-    const back = new THREE.Vector3(-s * cp, -c * cp, sp);
+    const { up, back } = basis(cam);
     const centre = new THREE.Vector3(...cam.centre);
-    camera.up.copy(up);
-    camera.position.copy(centre).addScaledVector(back, FAR);
+    camera.up.set(...up);
+    camera.position.copy(centre).addScaledVector(new THREE.Vector3(...back), FAR);
     camera.lookAt(centre);
     const [sx, sy] = cam.screen;
     camera.left = -sx / cam.k;

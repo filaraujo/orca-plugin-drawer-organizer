@@ -150,10 +150,10 @@ describe("a click while the camera eases", () => {
 describe("3D layer opacity", () => {
   it("fades with tilt in Plan mode, and while turning into 3D", () => {
     const v = createViewState();
-    expect(v.modelOpacity()).toBe(0);
+    expect(v.opacity3d()).toBe(0);
     v.toggleMode(0);
     v.tick(1);
-    expect(v.modelOpacity()).toBeLessThan(1);
+    expect(v.opacity3d()).toBeLessThan(1);
   });
 
   it("is fully shown in 3D mode at any angle, even straight down", () => {
@@ -164,6 +164,20 @@ describe("3D layer opacity", () => {
     v.orbitMove(0, 5000);
     v.orbitEnd(500);
     expect(v.pitch).toBe(90);
-    expect(v.modelOpacity()).toBe(1);
+    expect(v.opacity3d()).toBe(1);
+  });
+});
+
+describe("gap", () => {
+  it("is 0 again back in Plan mode, so a peek shows the layers together", () => {
+    const v = createViewState();
+    v.toggleMode(0);
+    v.tick(400);
+    v.gap = 120;
+    v.toggleMode(500);
+    v.tick(600);
+    expect(v.gap).toBeGreaterThan(0); // eases down with the camera
+    v.tick(900);
+    expect(v.gap).toBe(0);
   });
 });

@@ -16,20 +16,27 @@ export interface Camera {
   screen: [number, number];
 }
 
+/** The Top view: the plan's editing angle. */
+export const TOP: Readonly<{ yaw: number; pitch: number }> = { yaw: 0, pitch: 90 };
+
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
-/** Screen px of a world point. */
-export function project(cam: Camera, p: Vec3): [number, number] {
+/** The camera's axes in world space: screen right, screen up, and toward the viewer. */
+export function basis(cam: Pick<Camera, "yaw" | "pitch">): { right: Vec3; up: Vec3; back: Vec3 } {
   const c = Math.cos(rad(cam.yaw));
   const s = Math.sin(rad(cam.yaw));
   const cp = Math.cos(rad(cam.pitch));
   const sp = Math.sin(rad(cam.pitch));
-  const X = p[0] - cam.centre[0];
-  const Y = p[1] - cam.centre[1];
-  const Z = p[2] - cam.centre[2];
-  const xr = X * c - Y * s;
-  const yr = X * s + Y * c;
-  return [cam.screen[0] + xr * cam.k, cam.screen[1] - (yr * sp + Z * cp) * cam.k];
+  return { right: [c, -s, 0], up: [s * sp, c * sp, cp], back: [-s * cp, -c * cp, sp] };
+}
+
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** Screen px of a world point. */
+export function project(cam: Camera, p: Vec3): [number, number] {
+  const { right, up } = basis(cam);
+  const rel: Vec3 = [p[0] - cam.centre[0], p[1] - cam.centre[1], p[2] - cam.centre[2]];
+  return [cam.screen[0] + dot(rel, right) * cam.k, cam.screen[1] - dot(rel, up) * cam.k];
 }
 
 /**
@@ -37,7 +44,7 @@ export function project(cam: Camera, p: Vec3): [number, number] {
  * front-left corner at (ox, oy), so X = ox + x·k and Y = oy − y·k.
  */
 export function planOrigin(cam: Camera): { ox: number; oy: number } {
-  const [ox, oy] = project({ ...cam, yaw: 0, pitch: 90 }, [0, 0, 0]);
+  const [ox, oy] = project({ ...cam, ...TOP }, [0, 0, 0]);
   return { ox, oy };
 }
 
@@ -58,35 +65,15 @@ export function planMatrix(cam: Camera, z: number): [number, number, number, num
   return [ax[0], ax[1], -ay[0], -ay[1], s0[0] - ax[0] * ox + ay[0] * oy, s0[1] - ax[1] * ox + ay[1] * oy];
 }
 
-// ---- explode ------------------------------------------------------------- //
-
-/** Ruler strips (plan front and left edges, model height): gap from the edge and thickness, px. */
-export const STRIP_GAP = 10;
-export const STRIP_PX = 22;
-
-/** How far apart exploded tiles slide, per axis, mm. */
-export const EXPLODE_MM = 45;
-
-export interface Footprint {
-  x: number;
-  y: number;
-  w: number;
-  d: number;
-}
-
-/**
- * An exploded tile's shift (mm): on each axis, the sign of (tile centre −
- * drawer centre) × `dist`. A tile centred on an axis stays on it.
- */
-export function tileOffset(fp: Footprint, size: { w: number; d: number }, dist: number): [number, number] {
-  const side = (v: number) => (Math.abs(v) < 1 ? 0 : Math.sign(v));
-  return [side(fp.x + fp.w / 2 - size.w / 2) * dist, side(fp.y + fp.d / 2 - size.d / 2) * dist];
-}
-
 // ---- gap between the layers ---------------------------------------------- //
 
+/** The plan layer goes at most this far below the model, mm. */
 export const GAP_MAX = 160;
+/** The gap moves in steps of this, mm. */
 export const GAP_STEP = 5;
+
+/** A gap kept within 0 … GAP_MAX mm. */
+export const clampGap = (gap: number) => Math.min(GAP_MAX, Math.max(0, gap));
 
 /** Height the view turns about: midway between the plan layer (z = −gap) and the model's top (z = h). */
 export const viewCentreZ = (h: number, gap: number) => (h - gap) / 2;
@@ -98,14 +85,13 @@ export const viewCentreZ = (h: number, gap: number) => (h - gap) / 2;
  */
 export function gapFromDrag(gap0: number, dy: number, k: number, pitch: number): number {
   const perMm = (k * Math.max(0.1, Math.cos(rad(pitch)))) / 2;
-  const gap = Math.round((gap0 + dy / perMm) / GAP_STEP) * GAP_STEP;
-  return Math.min(GAP_MAX, Math.max(0, gap));
+  return clampGap(Math.round((gap0 + dy / perMm) / GAP_STEP) * GAP_STEP);
 }
 
 // ---- fades with tilt ----------------------------------------------------- //
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 /** The 3D layer fades in as the camera leaves Top: full at 20° of tilt. */
-export const modelOpacity = (pitch: number) => clamp01((90 - pitch) / 20);
+export const modelOpacity = (pitch: number) => clamp01((TOP.pitch - pitch) / 20);
 /** The plan's compartment labels fade out over the first 10° of tilt. */
-export const labelOpacity = (pitch: number) => clamp01((pitch - 80) / 10);
+export const labelOpacity = (pitch: number) => clamp01((pitch - (TOP.pitch - 10)) / 10);

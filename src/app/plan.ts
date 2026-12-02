@@ -12,10 +12,9 @@
 //   everything on a tile moves with it
 // - read-only unless the view is at rest at Top (`editable`)
 import type { Axis, Compartment, GeneratedDivider, Rect } from "../core/index.js";
-import { h, icon, s } from "./dom.js";
+import { capture, h, icon, s } from "./dom.js";
 import { mm } from "./format.js";
-import { STRIP_GAP, STRIP_PX } from "./camera.js";
-import type { Exploded } from "./pieces.js";
+import type { Exploded, ExplodedTile } from "./pieces.js";
 import { placeGhost, type Ghost } from "./placement.js";
 import type { TileColor } from "./tiles.js";
 
@@ -74,6 +73,9 @@ const ORANGE = "#C2410C";
 const DIV_PX = 6;
 /** A divider drag starts once the pointer has moved this far, px. */
 const DRAG_PX = 3;
+/** Ruler strips (plan front and left edges; the model's height in 3D): gap from the edge and thickness, px. */
+export const STRIP_GAP = 10;
+export const STRIP_PX = 22;
 
 /** SVG path of a rectangle with its own radius at each corner: top-left, top-right, bottom-right, bottom-left. */
 function roundRect(x: number, y: number, w: number, hgt: number, [tl, tr, br, bl]: number[]) {
@@ -113,6 +115,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     frame!.exploded
       .pieces(vertical ? { x: at - 0.01, y: a, w: 0.02, d: b - a } : { x: a, y: at - 0.01, w: b - a, d: 0.02 })
       .map((p) => (vertical ? { a: p.y, b: p.y + p.d, dx: p.dx, dy: p.dy } : { a: p.x, b: p.x + p.w, dx: p.dx, dy: p.dy }));
+  /** A compartment's extent across a line through it: front to back for a vertical line, left to right otherwise. */
+  const across = (c: Rect, vertical: boolean): [number, number] => (vertical ? [c.y, c.y + c.d] : [c.x, c.x + c.w]);
   const lineAt = (vertical: boolean, at: number, a: number, b: number, dx: number, dy: number) =>
     vertical ? { x1: X(at + dx), x2: X(at + dx), y1: Y(a + dy), y2: Y(b + dy) } : { x1: X(a + dx), x2: X(b + dx), y1: Y(at + dy), y2: Y(at + dy) };
 
@@ -129,21 +133,17 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     svg.style.setProperty("--lbl", String(frame.labelOpacity));
     const out: SVGElement[] = [];
     const r = Math.min(input.cornerRadius * k, 10);
-    /** Corner radii of a tile: rounded only where it has the insert's corners. */
-    const radii = (f: { x: number; y: number; w: number; d: number }, rad: number) => {
-      const left = f.x < 1e-6;
-      const right = f.x + f.w > w - 1e-6;
-      const front = f.y < 1e-6;
-      const back = f.y + f.d > d - 1e-6;
-      return [left && back ? rad : 0, right && back ? rad : 0, right && front ? rad : 0, left && front ? rad : 0];
-    };
+    /** Corner radii of a tile: rounded only at the insert's own corners. */
+    const radii = ({ outer: o }: Pick<ExplodedTile, "outer">, rad: number) =>
+      [o.left && o.back, o.right && o.back, o.right && o.front, o.left && o.front].map((round) => (round ? rad : 0));
+    const whole = { outer: { left: true, right: true, front: true, back: true } };
 
     // Ground: the whole insert, or each tile apart
     if (!split) out.push(s("rect", { x: X(0), y: Y(d), width: w * k, height: d * k, rx: r, fill: "#fff", "data-drawer": "" }));
     else
       for (const t of ex.tiles) {
         const f = t.footprint;
-        out.push(s("path", { d: roundRect(X(f.x + t.dx), Y(f.y + f.d + t.dy), f.w * k, f.d * k, radii(f, r)), fill: "#fff", "data-drawer": "" }));
+        out.push(s("path", { d: roundRect(X(f.x + t.dx), Y(f.y + f.d + t.dy), f.w * k, f.d * k, radii(t, r)), fill: "#fff", "data-drawer": "" }));
       }
 
     // Tile tints; outlines (hovered, too large) go on top of the walls later.
@@ -185,7 +185,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       const { cell: c, axis, centres } = input.preview;
       const vertical = axis === "x";
       for (const at of centres) {
-        for (const p of lineParts(vertical, at, vertical ? c.y : c.x, vertical ? c.y + c.d : c.x + c.w)) {
+        for (const p of lineParts(vertical, at, ...across(c, vertical))) {
           out.push(s("line", { ...lineAt(vertical, at, p.a, p.b, p.dx, p.dy), stroke: TEAL, "stroke-width": 2, "stroke-dasharray": "6 4", class: "nohit" }));
         }
       }
@@ -226,11 +226,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
         hit.addEventListener("pointerdown", (e) => {
           if (e.button !== 0 || !editable()) return;
           e.stopPropagation();
-          try {
-            svg.setPointerCapture(e.pointerId);
-          } catch {
-            // synthetic pointers can't be captured; moves still reach the svg
-          }
+          capture(svg, e.pointerId);
           drag = { start: vertical ? e.clientX : e.clientY, axis: v.axis, moved: false };
           events.select({ kind: "divider", id: v.id });
           events.dragStart(v);
@@ -261,8 +257,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     }
 
     // Outer wall, same weight as the dividers: the insert's, or each tile's apart
-    const walls = split ? ex.tiles.map((t) => ({ f: t.footprint, dx: t.dx, dy: t.dy })) : [{ f: { x: 0, y: 0, w, d }, dx: 0, dy: 0 }];
-    for (const { f, dx, dy } of walls) {
+    const walls = split ? ex.tiles.map((t) => ({ f: t.footprint, dx: t.dx, dy: t.dy, t })) : [{ f: { x: 0, y: 0, w, d }, dx: 0, dy: 0, t: whole }];
+    for (const { f, dx, dy, t } of walls) {
       out.push(
         s("path", {
           d: roundRect(
@@ -270,7 +266,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
             Y(f.y + f.d + dy) + DIV_PX / 2,
             Math.max(f.w * k - DIV_PX, 0),
             Math.max(f.d * k - DIV_PX, 0),
-            radii(f, Math.max(r - DIV_PX / 2, 0)),
+            radii(t, Math.max(r - DIV_PX / 2, 0)),
           ),
           fill: "none",
           stroke: INK,
@@ -340,7 +336,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     const { g, axis } = ghost;
     const vertical = axis === "x";
     const col = g.ok ? TEAL : ORANGE;
-    for (const p of lineParts(vertical, g.centre, vertical ? c.y : c.x, vertical ? c.y + c.d : c.x + c.w)) {
+    for (const p of lineParts(vertical, g.centre, ...across(c, vertical))) {
       ghostLayer.append(s("line", { ...lineAt(vertical, g.centre, p.a, p.b, p.dx, p.dy), stroke: col, "stroke-width": DIV_PX, opacity: 0.7 }));
     }
     const text = vertical ? `${mm(g.parts[0])} | ${mm(g.parts[1])} mm` : `${mm(g.parts[1])} / ${mm(g.parts[0])} mm`;

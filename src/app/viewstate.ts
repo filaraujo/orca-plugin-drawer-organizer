@@ -2,7 +2,7 @@
 // pitch, the gap between the layers, and exploded tiles. Time comes in from
 // outside (`now`, ms), so animations step on whatever clock calls `tick`.
 
-import { modelOpacity as tiltOpacity } from "./camera.js";
+import { TOP, modelOpacity } from "./camera.js";
 
 export type Mode = "plan" | "3d";
 
@@ -26,7 +26,7 @@ interface Tween {
 }
 
 /** A tween's values at `now`, and whether it has finished. */
-function at(t: Tween, now: number): { values: number[]; done: boolean } {
+function sample(t: Tween, now: number): { values: number[]; done: boolean } {
   const a = Math.min(1, (now - t.t0) / t.ms);
   const e = t.ease(a);
   return { values: t.from.map((f, i) => f + (t.to[i] - f) * e), done: a >= 1 };
@@ -39,8 +39,8 @@ export function createViewState() {
 
   const v = {
     mode: "plan" as Mode,
-    yaw: 0,
-    pitch: 90,
+    yaw: TOP.yaw,
+    pitch: TOP.pitch,
     gap: 0,
     /** Tiles apart (pressed), kept for the session in both modes. */
     exploded: false,
@@ -49,12 +49,12 @@ export function createViewState() {
 
     /** Edits (select, split, divider drags) only at rest at Top in Plan mode. */
     editable() {
-      return v.mode === "plan" && !orbit?.moved && !camera && v.yaw === 0 && v.pitch === 90;
+      return v.mode === "plan" && !orbit?.moved && !camera && v.yaw === TOP.yaw && v.pitch === TOP.pitch;
     },
 
     /** The 3D layer: fades with tilt, but stays fully shown once settled in 3D (even looking straight down). */
-    modelOpacity() {
-      return v.mode === "3d" && !camera ? 1 : tiltOpacity(v.pitch);
+    opacity3d() {
+      return v.mode === "3d" && !camera ? 1 : modelOpacity(v.pitch);
     },
 
     /** A press that may become an orbit (a click leaves any camera ease running). */
@@ -84,7 +84,7 @@ export function createViewState() {
     orbitEnd(now: number): boolean {
       const moved = !!orbit?.moved;
       orbit = null;
-      if (moved && v.mode === "plan") aim(0, 90, now);
+      if (moved && v.mode === "plan") aim(TOP.yaw, TOP.pitch, now);
       return moved;
     },
 
@@ -97,7 +97,7 @@ export function createViewState() {
         aim(-28, 38, now);
       } else {
         v.mode = "plan";
-        aim(0, 90, now);
+        aim(TOP.yaw, TOP.pitch, now, 0);
       }
     },
 
@@ -111,8 +111,8 @@ export function createViewState() {
     tick(now: number): boolean {
       if (camera) {
         const c = camera;
-        const { values, done } = at(c, now);
-        [v.yaw, v.pitch] = values;
+        const { values, done } = sample(c, now);
+        [v.yaw, v.pitch, v.gap] = values;
         if (done) {
           v.yaw = ((((c.to[0] + 180) % 360) + 360) % 360) - 180;
           v.pitch = c.to[1];
@@ -120,7 +120,7 @@ export function createViewState() {
         }
       }
       if (explode) {
-        const { values, done } = at(explode, now);
+        const { values, done } = sample(explode, now);
         v.explodeT = values[0];
         if (done) explode = null;
       }
@@ -128,13 +128,11 @@ export function createViewState() {
     },
   };
 
-  /** Ease the camera to (yaw, pitch), the short way round. */
-  function aim(yaw: number, pitch: number, now: number) {
+  /** Ease the camera to (yaw, pitch), the short way round, and the gap to `gap`. */
+  function aim(yaw: number, pitch: number, now: number, gap = v.gap) {
     const turn = ((((yaw - v.yaw) % 360) + 540) % 360) - 180;
-    camera = { from: [v.yaw, v.pitch], to: [v.yaw + turn, pitch], t0: now, ms: CAMERA_MS, ease: easeOut };
+    camera = { from: [v.yaw, v.pitch, v.gap], to: [v.yaw + turn, pitch, gap], t0: now, ms: CAMERA_MS, ease: easeOut };
   }
 
   return v;
 }
-
-export type ViewState = ReturnType<typeof createViewState>;

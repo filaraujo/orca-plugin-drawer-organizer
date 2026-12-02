@@ -1,4 +1,4 @@
-// Mouse-wheel zoom of the plan: a wheel step scales the zoom by a constant factor.
+// Mouse-wheel zoom of the view: a wheel step scales the zoom by a constant factor.
 
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 8;
