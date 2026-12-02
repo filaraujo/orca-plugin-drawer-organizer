@@ -201,7 +201,11 @@ export function selectField<T extends string>(opts: { label: string; options: { 
             "aria-checked": String(o.value === opts.current),
             onClick: () => {
               close();
-              if (o.value !== opts.current) opts.onPick(o.value);
+              btn.focus();
+              if (o.value === opts.current) return;
+              opts.onPick(o.value);
+              // A pick that rebuilt the panel replaced this box: focus its successor.
+              if (!btn.isConnected) document.querySelector<HTMLElement>(`.selw .sel[aria-label="${opts.label}"]`)?.focus();
             },
           },
           h("span", { class: "tick" }, o.value === opts.current && icon("check", 14, 2.4)),

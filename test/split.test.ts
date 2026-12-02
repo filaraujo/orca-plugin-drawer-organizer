@@ -57,6 +57,10 @@ describe("planSplit", () => {
     expect(p.parts[1]).toBeCloseTo(61.5, 6);
   });
 
+  it("a ratio side takes a comma for the decimal point, as the other boxes do", () => {
+    expect(planSplit(L, T, { mode: "ratio", text: "1,5:1" }).positions).toEqual([{ ratio: 0.6 }]);
+  });
+
   it("a ratio side that isn't a number above 0 is an error", () => {
     for (const text of ["abc", "1:0", "3", "-1:2"]) {
       expect(planSplit(L, T, { mode: "ratio", text }).error).toBe("Use numbers above 0.");

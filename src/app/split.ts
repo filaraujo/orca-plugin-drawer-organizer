@@ -16,14 +16,18 @@ export interface SplitPlan {
   error?: string;
 }
 
-/** One side of a ratio: a plain number above 0. */
-export const isRatioSide = (s: string) => /^\s*\d+(\.\d+)?\s*$/.test(s) && Number(s) > 0;
+/** One side of a ratio as a number: plain, above 0, a comma for the decimal point; else NaN. */
+const ratioSide = (s: string) => {
+  const t = s.trim().replace(",", ".");
+  return /^\d+(\.\d+)?$/.test(t) && Number(t) > 0 ? Number(t) : NaN;
+};
+export const isRatioSide = (s: string) => !Number.isNaN(ratioSide(s));
 
 /** Parse "a:b" into the first part's share, or undefined. */
 export function parseRatio(text: string): number | undefined {
-  const sides = text.split(":");
-  if (sides.length !== 2 || !sides.every(isRatioSide)) return undefined;
-  const [a, b] = sides.map(Number);
+  const sides = text.split(":").map(ratioSide);
+  if (sides.length !== 2 || sides.some(Number.isNaN)) return undefined;
+  const [a, b] = sides;
   return a / (a + b);
 }
 

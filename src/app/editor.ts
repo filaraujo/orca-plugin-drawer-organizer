@@ -182,6 +182,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (!design) return false;
     stopDrag();
     flushFormEdit();
+    // A rejected position typed earlier is stale now (a rejected one sets it again after this).
+    posError = null;
     const ok = apply({ ...design, layout }, force);
     if (ok || force) commit();
     return ok;
@@ -624,7 +626,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   // is down, a rebuild waits until it is released (and its click has run).
   let pressing = false;
   let waiting: { rebuildDesign: boolean } | null = null;
-  inspector.addEventListener("pointerdown", () => (pressing = true), true);
+  // Only a press on a control: a press on the inspector's scrollbar may never see its pointerup.
+  inspector.addEventListener("pointerdown", (e) => (pressing = !!(e.target as Element).closest?.("button")), true);
   const release = () => {
     if (!pressing) return;
     pressing = false;
@@ -943,11 +946,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const notchErr = errLine();
     let notchBody: Child = null;
     if (v.notch) {
-      /** A blank box goes back to the Design tab's value; `scale` turns the typed number into the stored one. */
-      const commitNotch = (key: keyof NotchOverride, raw: string, scale: number, box: HTMLElement) => {
+      /** A blank box goes back to the Design tab's value; the typed number over `per` is the stored one. */
+      const commitNotch = (key: keyof NotchOverride, raw: string, per: number, box: HTMLElement) => {
         if (!design) return;
         const blank = raw.trim() === "";
-        const value = parseNum(raw) * scale;
+        const value = parseNum(raw) / per;
         const next: NotchOverride = { ...v.notch };
         if (blank) delete next[key];
         else next[key] = value;
@@ -972,7 +975,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         label: "Notch depth",
         value: v.notch.depthRatio === undefined ? "" : mm(v.notch.depthRatio * 100),
         placeholder: mm(d.defaultNotch.depthRatio * 100),
-        onChange: (raw) => commitNotch("depthRatio", raw, 1 / 100, dp.el),
+        onChange: (raw) => commitNotch("depthRatio", raw, 100, dp.el),
       });
       w.el.classList.add("w-notch");
       dp.el.classList.add("w-notch");
