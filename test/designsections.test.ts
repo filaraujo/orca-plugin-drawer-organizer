@@ -84,6 +84,10 @@ describe("fieldErrors", () => {
     expect(errs("divider d1 height 1 mm is not above the floor (1.2 mm)", "layout: duplicate id c1", "junction.style must be one of none, chamfer, round")).toEqual({});
   });
 
+  it("says the notch depth's range in %, as its box shows it", () => {
+    expect(errs("defaultNotch.depthRatio must be more than 0 and less than 1")).toEqual({ "defaultNotch.depthRatio": "Must be more than 0 and less than 100 %" });
+  });
+
   it("keeps the first problem of a box", () => {
     expect(errs("scoop 80 mm reaches the top of the tray", "scoop 80 mm reaches the top of divider d1")).toEqual({ scoop: "Reaches the top of the tray" });
   });

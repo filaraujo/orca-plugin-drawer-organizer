@@ -1096,7 +1096,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         errLine.textContent = text;
         errLine.hidden = !text;
       }
-      for (const [key] of SECTIONS) el.querySelector(`[data-sec="${key}"]`)!.classList.toggle("bad", [...errs.keys()].some((f) => sectionOf(f) === key));
+      const bad = new Set([...errs.keys()].map(sectionOf));
+      for (const [key] of SECTIONS) el.querySelector(`[data-sec="${key}"]`)!.classList.toggle("bad", bad.has(key));
+      // Seen while typing: not new at the next rebuild, so it opens nothing then.
+      errorSecs = bad;
     };
     designTabLive();
     return el;

@@ -45,7 +45,9 @@ export function fieldErrors(problems: string[]): Map<FieldKey, string> {
     const m = p.match(/^([\w.]+) (?:-?[\d.]+ mm )?(?:is )?(.+?)(?: \([^)]*\))?$/);
     if (!m) continue;
     const fields: FieldKey[] = m[1] === "clearance" ? ["clearance.x", "clearance.y", "clearance.z"] : isField(m[1]) ? [m[1]] : [];
-    const text = m[2].charAt(0).toUpperCase() + m[2].slice(1);
+    // The notch depth is a ratio in the design, a percentage in its box.
+    const rest = m[1] === "defaultNotch.depthRatio" ? m[2].replace(/less than 1$/, "less than 100 %") : m[2];
+    const text = rest.charAt(0).toUpperCase() + rest.slice(1);
     for (const f of fields) if (!out.has(f)) out.set(f, text);
   }
   return out;
