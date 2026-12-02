@@ -5,7 +5,6 @@ import {
   DesignError,
   canRemoveDivider,
   createHistory,
-  defaultsOf,
   dividerInfo,
   enableSeam,
   generate,
@@ -28,13 +27,14 @@ import {
   type NotchOverride,
   type Position,
   type Rect,
-  type UserDefaults,
 } from "../core/index.js";
 import { call, toBase64 } from "./bridge.js";
-import { h, icon, isTextEntry, finishField, menuItem, numField, popMenu, seg, toggle, dots, type Child } from "./dom.js";
+import { h, icon, isTextEntry, menuItem, numField, popMenu, seg, toggle, dots, type Child } from "./dom.js";
+import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from "./designsections.js";
 import { exportFiles } from "./exportfiles.js";
 import { mm } from "./format.js";
 import type { Selection } from "./plan.js";
+import { mmAfter, properties, times } from "./properties.js";
 import { planSplit, type SplitSpec } from "./split.js";
 import { itemModel } from "./itemModel.js";
 import { barItems, type BarItem, type Dim } from "./tilebar.js";
@@ -50,11 +50,9 @@ export interface EditorDeps {
   /** A copy of `design` saved as a new design and opened. */
   duplicate(design: Design): void;
   showFolder(designId: string | null): void;
-  saveDefaults(d: UserDefaults): void;
 }
 
 type SplitUi = { axis: Axis; mode: SplitSpec["mode"]; n: number; mm: string; ratio: string };
-type Section = "drawer" | "bed" | "fit" | "walls" | "dividers" | "";
 
 export function createEditor(root: HTMLElement, deps: EditorDeps) {
   // ---- layout --------------------------------------------------------------- //
@@ -106,7 +104,13 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let currentId: string | null = null;
   let selection: Selection = null;
   let tab: "sel" | "design" = "sel";
-  let focusSec: Section = "";
+  /** The open Design-tab section (one at a time), and the one to tint once: a chip led to it. */
+  let openSec: SectionKey | null = null;
+  let tintSec: SectionKey | null = null;
+  /** Sections that held an error at the last Design-tab build: only a new one opens itself. */
+  let errorSecs = new Set<SectionKey>();
+  /** The scoop size Floor › Scoop brings back after None. */
+  const lastScoop = { mm: 8 };
   let hiTile: string | null = null;
   /** The bar item clicked: a tile stays highlighted, a problem item shows its popover. */
   let picked: string | null = null;
@@ -388,18 +392,19 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function renderChips() {
     if (!design) return;
     const d = design;
-    const chip = (sec: Section, label: string, value: string) =>
+    const chip = (sec: SectionKey, label: string, value: string) =>
       h("button", { type: "button", class: "chip", onClick: () => showDesignTab(sec) }, h("strong", {}, label), value);
     chipsEl.replaceChildren(
       chip("drawer", "Drawer", `${mm(d.drawer.w)} × ${mm(d.drawer.d)} × ${mm(d.drawer.h)} mm`),
       chip("bed", "Bed", `${mm(d.bed.w)} × ${mm(d.bed.d)} · ${mm(d.bedMargin)} mm margin`),
-      chip("fit", "Fit", `${mm(d.clearance.x)} / ${mm(d.clearance.y)} / ${mm(d.clearance.z)} mm`),
+      chip("clearance", "Fit", `${mm(d.clearance.x)} / ${mm(d.clearance.y)} / ${mm(d.clearance.z)} mm`),
     );
   }
 
-  function showDesignTab(sec: Section) {
+  function showDesignTab(sec: SectionKey) {
     tab = "design";
-    focusSec = sec;
+    openSec = sec;
+    tintSec = sec;
     renderInspector(true);
     inspector.querySelector(`[data-sec="${sec}"]`)?.scrollIntoView({ block: "nearest" });
   }
@@ -631,7 +636,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         tab,
         (v) => {
           tab = v as typeof tab;
-          focusSec = "";
           renderInspector(true);
           renderPlan();
         },
@@ -995,117 +999,107 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     renderInspector();
   }
 
+  /** Design-tab sections, in order. */
+  const SECTIONS: [SectionKey, string][] = [
+    ["drawer", "Drawer"],
+    ["bed", "Printer bed"],
+    ["clearance", "Clearance"],
+    ["walls", "Walls"],
+    ["dividers", "Dividers"],
+    ["finish", "Finish"],
+  ];
+
+  /** Open `key` (closing the others), or close it when it's open; no rebuild, so typing stays. */
+  function toggleSection(key: SectionKey) {
+    openSec = openSec === key ? null : key;
+    for (const el of panel.querySelectorAll<HTMLElement>(".dsec")) {
+      const open = el.dataset.sec === openSec;
+      el.classList.toggle("open", open);
+      el.querySelector(".dsec-h")!.setAttribute("aria-expanded", String(open));
+      (el.querySelector(".dsec-b") as HTMLElement).hidden = !open;
+    }
+  }
+
   function designTab(): HTMLElement {
     const d = design!;
-    const sec = (key: Section, title: string, ...body: Child[]) =>
-      h("div", { class: `sec${focusSec === key ? " hi" : ""}`, "data-sec": key }, h("span", { class: "st" }, title), body);
-    const f = (label: string, unit: string, get: (x: Design) => number | null, set: (x: Design, v: number) => void, placeholder?: string) =>
-      numField({ label, unit, value: get(d), placeholder, onInput: (v) => formEdit((x) => set(x, v)) }).el;
-    const usable = h("p", { class: "hint" });
-    const outerH = h("input", { readOnly: true, tabIndex: -1, "aria-label": "Outer wall height" });
+    if (d.scoop > 0) lastScoop.mm = d.scoop;
+    const bad = new Set([...fieldErrors(problems).keys()].map(sectionOf));
+    // A section with a new error opens, unless the open one holds one too (or a chip just picked one).
+    const fresh = SECTIONS.find(([k]) => bad.has(k) && !errorSecs.has(k))?.[0];
+    if (fresh && !tintSec && !(openSec && bad.has(openSec))) openSec = fresh;
+    errorSecs = bad;
+    const p = properties<Design>({
+      values: d,
+      type: (change) => formEdit(change),
+      pick(change) {
+        formEdit(change);
+        flushFormEdit();
+        renderInspector(true);
+      },
+      live: true,
+      prefixAll: true,
+      lastScoop,
+    });
+    const sub = (title: string) => h("span", { class: "sub" }, title);
+    /** Controls in one row, with the row's error line under them. */
+    const line = (controls: Child[]) => h("div", { class: "line" }, controls, h("p", { class: "errt", hidden: true }));
+    const sums = new Map<SectionKey, HTMLElement>();
+    const titles = new Map(SECTIONS);
+    const sec = (key: SectionKey, ...body: HTMLElement[]) => {
+      const open = openSec === key;
+      const sum = h("span", { class: "sum" });
+      sums.set(key, sum);
+      return h(
+        "section",
+        { class: `dsec${open ? " open" : ""}${tintSec === key ? " tint" : ""}`, "data-sec": key },
+        h(
+          "button",
+          { type: "button", class: "dsec-h", "aria-expanded": String(open), "aria-controls": `dsec-${key}`, onClick: () => toggleSection(key) },
+          h("span", { class: "name" }, titles.get(key)),
+          sum,
+          icon("chevron", 16),
+        ),
+        h("div", { class: "dsec-b", id: `dsec-${key}`, hidden: !open }, body),
+      );
+    };
+    const el = h(
+      "div",
+      { class: "design-tab" },
+      sec(
+        "drawer",
+        line([
+          p.box("drawer.w", "Drawer width", d.drawer.w, (x, v) => (x.drawer.w = v), { pre: "W" }),
+          times(),
+          p.box("drawer.d", "Drawer depth", d.drawer.d, (x, v) => (x.drawer.d = v), { pre: "D" }),
+          times(),
+          p.box("drawer.h", "Drawer height", d.drawer.h, (x, v) => (x.drawer.h = v), { pre: "H" }),
+          mmAfter(),
+        ]),
+      ),
+      sec("bed", line(p.bedSize()), line(p.bedMargin())),
+      sec("clearance", line(p.clearance()), line(p.gap())),
+      sec("walls", line(p.thickness()), line(p.corner())),
+      sec("dividers", sub("Height"), line(p.dividerHeight()), sub("Finger notch"), line(p.notch()), sub("Junctions"), line(p.junctions())),
+      sec("finish", sub("Floor"), line(p.floor()), sub("Top edge"), line(p.topEdge())),
+    );
+    tintSec = null;
     designTabLive = () => {
       const cur = draft ?? design;
       if (!cur) return;
-      usable.textContent = `Usable ${mm(cur.bed.w - 2 * cur.bedMargin)} × ${mm(cur.bed.d - 2 * cur.bedMargin)} mm`;
-      outerH.value = mm(insertSize(cur).h);
+      for (const [key, sum] of sums) sum.textContent = summary(key, cur);
+      const errs = fieldErrors(problems);
+      for (const box of el.querySelectorAll<HTMLElement>("[data-field]")) box.classList.toggle("err", errs.has(box.dataset.field as FieldKey));
+      for (const row of el.querySelectorAll<HTMLElement>(".line")) {
+        const fields = [...row.querySelectorAll<HTMLElement>("[data-field]")].map((b) => b.dataset.field as FieldKey);
+        const text = fields.map((f) => errs.get(f)).find(Boolean) ?? "";
+        const errLine = row.querySelector<HTMLElement>(".errt")!;
+        errLine.textContent = text;
+        errLine.hidden = !text;
+      }
+      for (const [key] of SECTIONS) el.querySelector(`[data-sec="${key}"]`)!.classList.toggle("bad", [...errs.keys()].some((f) => sectionOf(f) === key));
     };
     designTabLive();
-    return h(
-      "div",
-      { class: "col design-tab" },
-      sec(
-        "drawer",
-        "Drawer, measured inside",
-        h(
-          "div",
-          { class: "g3" },
-          f("Width", "mm", (x) => x.drawer.w, (x, v) => (x.drawer.w = v)),
-          f("Depth", "mm", (x) => x.drawer.d, (x, v) => (x.drawer.d = v)),
-          f("Height", "mm", (x) => x.drawer.h, (x, v) => (x.drawer.h = v)),
-        ),
-      ),
-      sec(
-        "bed",
-        "Printer bed",
-        h(
-          "div",
-          { class: "g3" },
-          f("Width", "mm", (x) => x.bed.w, (x, v) => ((x.bed.w = v), designTabLive?.())),
-          f("Depth", "mm", (x) => x.bed.d, (x, v) => ((x.bed.d = v), designTabLive?.())),
-          f("Margin", "mm", (x) => x.bedMargin, (x, v) => ((x.bedMargin = v), designTabLive?.())),
-        ),
-        usable,
-      ),
-      sec(
-        "fit",
-        "Fit and clearance",
-        h(
-          "div",
-          { class: "g2" },
-          f("Each side, X", "mm", (x) => x.clearance.x, (x, v) => (x.clearance.x = v)),
-          f("Each side, Y", "mm", (x) => x.clearance.y, (x, v) => (x.clearance.y = v)),
-          f("Top", "mm", (x) => x.clearance.z, (x, v) => ((x.clearance.z = v), designTabLive?.())),
-          f("Gap between tiles", "mm", (x) => x.tileGap, (x, v) => (x.tileGap = v)),
-        ),
-      ),
-      sec(
-        "walls",
-        "Walls",
-        h(
-          "div",
-          { class: "g2" },
-          f("Wall", "mm", (x) => x.wall, (x, v) => (x.wall = v)),
-          f("Floor", "mm", (x) => x.floor, (x, v) => (x.floor = v)),
-          f("Corner radius", "mm", (x) => x.cornerRadius, (x, v) => (x.cornerRadius = v)),
-          h("label", { class: "f" }, "Outer wall height", h("span", { class: "fi ro" }, outerH, h("span", {}, "auto"))),
-          f("Floor scoop", "mm", (x) => x.scoop, (x, v) => (x.scoop = v)),
-        ),
-        h(
-          "div",
-          { class: "g3" },
-          finishField("Top edges", d.topEdge.style, (v) => {
-            formEdit((x) => (x.topEdge.style = v));
-            flushFormEdit();
-            renderInspector(true);
-          }),
-          d.topEdge.style !== "none" && f("Size", "mm", (x) => x.topEdge.size, (x, v) => (x.topEdge.size = v)),
-        ),
-      ),
-      sec(
-        "dividers",
-        "Dividers",
-        h(
-          "div",
-          { class: "g2" },
-          f("Height", "mm", (x) => x.defaultDividerHeight, (x, v) => (x.defaultDividerHeight = Number.isNaN(v) ? null : v), "Auto"),
-          f("Below rim", "mm", (x) => x.dividerDrop, (x, v) => (x.dividerDrop = v)),
-          f("Notch width", "mm", (x) => x.defaultNotch.width, (x, v) => (x.defaultNotch.width = v)),
-          f("Notch depth", "%", (x) => +(x.defaultNotch.depthRatio * 100).toFixed(2), (x, v) => (x.defaultNotch.depthRatio = v / 100)),
-        ),
-        h(
-          "div",
-          { class: "g3" },
-          finishField("Junctions", d.junction.style, (v) => {
-            formEdit((x) => (x.junction.style = v));
-            flushFormEdit();
-            renderInspector(true);
-          }),
-          d.junction.style !== "none" && f("Size", "mm", (x) => x.junction.size, (x, v) => (x.junction.size = v)),
-        ),
-      ),
-      h(
-        "button",
-        {
-          type: "button",
-          class: "link",
-          onClick: () => {
-            flushFormEdit();
-            if (design) deps.saveDefaults(defaultsOf(design));
-          },
-        },
-        "Save to settings",
-      ),
-    );
+    return el;
   }
 
   // ---- export ---------------------------------------------------------------------------- //
@@ -1296,6 +1290,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       currentId = id;
       selection = null;
       tab = "sel";
+      openSec = null;
+      errorSecs = new Set();
       hiTile = null;
       picked = null;
       posError = "";

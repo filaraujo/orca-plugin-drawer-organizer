@@ -1,5 +1,4 @@
 // Tiny DOM builders shared by the screens.
-import { JUNCTION_STYLES, type JunctionStyle } from "../core/index.js";
 
 export type Child = Node | string | number | null | undefined | false | Child[];
 type Props = Record<string, unknown>;
@@ -59,6 +58,7 @@ const ICONS: Record<string, string> = {
   plan: '<rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M12 3.5v17"/><path d="M12 11h8.5"/>',
   explode: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   updown: '<path d="M12 4v16"/><path d="M8 8l4-4 4 4"/><path d="M8 16l4 4 4-4"/>',
+  chevron: '<path d="M6 9l6 6 6-6"/>',
 };
 
 /** A stroke icon (24-unit grid) at `size` px. */
@@ -94,12 +94,6 @@ export function seg<T extends string>(options: { value: T; label: Child }[], cur
       h("button", { type: "button", class: o.value === current ? "on" : "", "aria-pressed": String(o.value === current), onClick: () => onPick(o.value) }, o.label),
     ),
   );
-}
-
-/** An edge finish picker: none, chamfer or round. */
-export function finishField(label: string, current: JunctionStyle, onPick: (v: JunctionStyle) => void) {
-  const options = JUNCTION_STYLES.map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }));
-  return h("div", { class: "f s2" }, label, seg(options, current, onPick));
 }
 
 /** A labelled number field with a unit: `.f` > `.fi` > input + unit. */

@@ -1,5 +1,6 @@
 // Small isometric pictures (48 × 36) for Settings rows and picture pickers.
 // Outlines use currentColor, so a selected picker tile turns them teal.
+import type { JunctionStyle } from "../core/index.js";
 import { s } from "./dom.js";
 
 const P = (points: string, fill: string, stroke = "currentColor", width = 1) =>
@@ -18,7 +19,61 @@ const tile = (dividerTop: [number, number]) =>
   P("43.4,25.5 28.6,34.0 28.6,24.4 43.4,15.9", "#B7BEC7") +
   P("4.6,20.1 28.6,34.0 28.6,24.4 4.6,10.5", "#CDD2D8");
 
+const mix = (a: string, b: string, t: number) => {
+  const c = (s: string, i: number) => parseInt(s.slice(1 + 2 * i, 3 + 2 * i), 16);
+  return `#${[0, 1, 2].map((i) => Math.round(c(a, i) + (c(b, i) - c(a, i)) * t).toString(16).padStart(2, "0")).join("")}`;
+};
+
+/**
+ * A wall with a divider meeting it, seen from the front right: the junction
+ * between them sharp, chamfered or rounded. Drawn as the footprint extruded
+ * (side faces facing the viewer, far to near, then the top), fitted to 48 × 36.
+ */
+function junction(style: JunctionStyle): string {
+  const W = 36, t = 3.5, H = 10, c = 18, M = 20, r = style === "none" ? 0 : 5;
+  const a = c + t / 2, b = c - t / 2;
+  const arc = (cx: number, cy: number, from: number, to: number) =>
+    Array.from({ length: 9 }, (_, i) => {
+      const q = ((from + ((to - from) * i) / 8) * Math.PI) / 180;
+      return [cx + r * Math.cos(q), cy + r * Math.sin(q)] as const;
+    });
+  // Corner points from the wall's face round to the divider's, and back.
+  const right = style === "round" ? arc(a + r, t + r, 270, 180) : [[a + r, t], [a, t + r]] as const;
+  const left = style === "round" ? arc(b - r, t + r, 0, -90) : [[b, t + r], [b - r, t]] as const;
+  const foot: (readonly [number, number])[] = [[0, 0], [W, 0], [W, t], ...right, [a, t + M], [b, t + M], ...left, [0, t]];
+  const iso = (x: number, y: number, z: number) => [(x - y) * 0.866, (x + y) * 0.5 - z] as const;
+  const all = foot.flatMap(([x, y]) => [iso(x, y, 0), iso(x, y, H)]);
+  const [x0, x1] = [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0]))];
+  const [y0, y1] = [Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))];
+  const k = Math.min(44 / (x1 - x0), 32 / (y1 - y0));
+  const pt = (x: number, y: number, z: number) => {
+    const [u, v] = iso(x, y, z);
+    return `${(24 + (u - (x0 + x1) / 2) * k).toFixed(1)},${(18 + (v - (y0 + y1) / 2) * k).toFixed(1)}`;
+  };
+  // Side faces: the footprint runs anticlockwise in plan, so (dy, -dx) points out.
+  const curved = new Set([...right.slice(0, -1), ...left.slice(0, -1)].map((p) => `${p[0]},${p[1]}`));
+  const faces = foot
+    .map((p, i) => ({ p, q: foot[(i + 1) % foot.length] }))
+    .map(({ p, q }) => {
+      const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      return { p, q, nx: (q[1] - p[1]) / len, ny: -(q[0] - p[0]) / len, round: style === "round" && curved.has(`${p[0]},${p[1]}`) };
+    })
+    .filter((f) => f.nx + f.ny > 1e-6)
+    .sort((f, g) => f.p[0] + f.p[1] + f.q[0] + f.q[1] - (g.p[0] + g.p[1] + g.q[0] + g.q[1]));
+  const side = faces.map((f) => {
+    const pts = `${pt(f.p[0], f.p[1], 0)} ${pt(f.q[0], f.q[1], 0)} ${pt(f.q[0], f.q[1], H)} ${pt(f.p[0], f.p[1], H)}`;
+    const fill = mix("#CDD2D8", "#B7BEC7", f.nx / (f.nx + f.ny));
+    return f.round ? F(pts, fill) : P(pts, fill, "currentColor", 0.8);
+  });
+  const curve = style === "round" ? L(right.map(([x, y]) => pt(x, y, 0)).join(" ")) : "";
+  return side.join("") + curve + P(foot.map(([x, y]) => pt(x, y, H)).join(" "), "#f3f5f8", "currentColor", 0.8);
+}
+
 const PICTURES = {
+  /** Divider meeting a wall: sharp, chamfered and rounded junctions. */
+  junctionNone: junction("none"),
+  junctionChamfer: junction("chamfer"),
+  junctionRound: junction("round"),
   /** Rounded wall corner. */
   corner:
     P("46.0,19.2 32.8,26.8 32.8,16.6 46.0,9.0", "#cbcdd0", "currentColor", 0.8) +
