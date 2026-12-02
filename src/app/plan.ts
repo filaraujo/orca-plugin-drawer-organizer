@@ -1,9 +1,9 @@
 // 2D top view of the tray, the view's lower layer, drawn in plan px (front at
 // the bottom; at Top, plan px are screen px):
-// - click a compartment to select it; two icons under its size arm placement
-//   of a new divider: a ghost follows the mouse (snaps to the centre and to
-//   dividers within 4 mm, Shift flips it, orange when a part would be under
-//   5 mm); a click places it
+// - click a compartment to select it; then near one of its walls a ghost
+//   divider runs away from that wall (snaps to the centre and to dividers
+//   within 4 mm, Shift flips it, orange when a part would be under 5 mm); a
+//   click places it. In its middle, faint bands and stubs hint at the walls
 // - drag a divider to move it; click one to select it
 // - every tile its own piece: a white gap along each seam, each tile walled
 //   all round except along a forced floor seam (ticks mark its ends); tile
@@ -12,10 +12,10 @@
 // - exploded, the pieces slide apart and everything on a tile moves with it
 // - read-only unless the view is at rest at Top (`editable`)
 import type { Axis, Compartment, GeneratedDivider, Rect } from "../core/index.js";
-import { capture, h, icon, s } from "./dom.js";
+import { capture, s } from "./dom.js";
 import { mm } from "./format.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
-import { placeGhost, type Ghost } from "./placement.js";
+import { edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
 import { SEAM_GAP_PX, forcedTicks, tilePiece, type Box, type ForcedSeam } from "./tileshape.js";
 import type { TileColor } from "./tiles.js";
 
@@ -35,7 +35,6 @@ export interface PlanInput {
   tiles: { id: string; x: number; y: number; w: number; d: number; color: TileColor; fits: boolean }[];
   selection: Selection;
   hiTile: string | null;
-  armed: { cellId: string; axis: Axis } | null;
   /** Dashed split preview: divider centrelines across a compartment. */
   preview: { cell: Rect; axis: Axis; centres: number[] } | null;
 }
@@ -62,8 +61,6 @@ export interface PlanEvents {
   dragStart(divider: GeneratedDivider): void;
   /** Divider moved `deltaMm` along its axis since the drag started. */
   drag(deltaMm: number, done: boolean): void;
-  /** Arm (or with null, disarm) placing a divider in a compartment. */
-  arm(cellId: string, axis: Axis | null): void;
   /** Place a divider: `u` is the first part's inner length (mm). */
   place(cellId: string, axis: Axis, u: number): void;
 }
@@ -73,8 +70,20 @@ const TEAL = "#0B7A70";
 const ORANGE = "#C2410C";
 /** Dividers and walls, px. */
 const DIV_PX = 3;
-/** The placing ghost, px. */
-const GHOST_PX = 6;
+/** Edge zones of the selected compartment: hinted, and the one a ghost comes from (orange when refused). */
+const ZONE_HINT = "rgba(11,122,112,.06)";
+const ZONE_ON = "rgba(11,122,112,.10)";
+const ZONE_BAD = "rgba(194,65,12,.10)";
+/** Glow on a parallel divider the ghost lines up with. */
+const ALIGN_GLOW = "rgba(11,122,112,.25)";
+const ALIGN_PX = 10;
+/** Track stubs on the walls of the selected compartment, px. */
+const STUB_PX = 16;
+/** Ghost sizes: gap from the line, px. */
+const SIZE_GAP_X = 7;
+const SIZE_GAP_Y = 11;
+/** A nudge off a wall or line into the side wanted, mm: picks the tile there when apart. */
+const NUDGE_MM = 0.01;
 /** Finger notch section of a divider; on a selected divider. */
 const NOTCH = "#C3C9D0";
 const NOTCH_SEL = "#9CCFC9";
@@ -92,22 +101,30 @@ function roundRect(x: number, y: number, w: number, hgt: number, [tl, tr, br, bl
 }
 
 /** Elements that are the drawer: dragging on them edits, never orbits. */
-export const DRAWER_SELECTOR = "[data-cell], [data-div], [data-drawer], .arm";
+export const DRAWER_SELECTOR = "[data-cell], [data-div], [data-drawer]";
 
 export function createPlan(host: HTMLElement, events: PlanEvents) {
   const svg = s("svg", { class: "plan" });
-  const overlay = h("div", { class: "plan-overlay" });
-  host.append(svg, overlay);
+  host.append(svg);
 
   let input: PlanInput | undefined;
   let frame: PlanFrame | undefined;
   let k = 1; // px per mm
   let drag: { start: number; axis: Axis; moved: boolean } | null = null;
   let justDragged = false;
-  let ghost: { cellId: string; axis: Axis; g: Ghost } | null = null;
+  /**
+   * Placing a divider in the selected compartment, from where the pointer is:
+   * in its middle a hint (no ghost), near a wall a ghost. Null elsewhere.
+   */
+  let placing: { cellId: string; cell: Rect; pointer: { x: number; y: number }; ghost: { axis: Axis; side: EdgeSide; g: Ghost } | null } | null = null;
   let lastPointer: { x: number; y: number } | null = null;
+  let overDivider = false;
   let shift = false;
   const ghostLayer = s("g", { class: "ghost" });
+  /** The inspector's split preview: hidden while a ghost shows. */
+  const previewLayer = s("g", { class: "nohit" });
+  /** Compartment size labels by id: a compartment's hides while a ghost shows in it. */
+  const labelEls = new Map<string, SVGElement>();
 
   const X = (x: number) => (frame?.ox ?? 0) + x * k;
   const Y = (y: number) => (frame?.oy ?? 0) - y * k;
@@ -174,11 +191,10 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     // Compartments: hit areas (they run on under the gap: it blocks nothing)
     for (const [id, c] of input.raw) {
       const sel = input.selection?.kind === "cell" && input.selection.id === id;
-      const armed = input.armed?.cellId === id;
       for (const p of ex.pieces(c)) {
         out.push(
           s("rect", {
-            class: `cmp${sel ? " selected" : ""}${armed ? " armed" : ""}`,
+            class: `cmp${sel ? " selected" : ""}`,
             x: X(p.x + p.dx),
             y: Y(p.y + p.d + p.dy),
             width: p.w * k,
@@ -190,12 +206,14 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     }
 
     // Split preview
+    previewLayer.replaceChildren();
+    out.push(previewLayer);
     if (input.preview) {
       const { cell: c, axis, centres } = input.preview;
       const vertical = axis === "x";
       for (const at of centres) {
         for (const p of lineParts(vertical, at, ...across(c, vertical))) {
-          out.push(s("line", { ...lineAt(vertical, at, p.a, p.b, p.dx, p.dy), stroke: TEAL, "stroke-width": 2, "stroke-dasharray": "6 4", class: "nohit" }));
+          previewLayer.append(s("line", { ...lineAt(vertical, at, p.a, p.b, p.dx, p.dy), stroke: TEAL, "stroke-width": 2, "stroke-dasharray": "6 4", class: "nohit" }));
         }
       }
     }
@@ -287,14 +305,14 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     out.push(...outlines, ...overlays, ...heightTags, ...hits);
 
     // Compartment sizes
-    const labels: { id: string; x: number; y: number }[] = [];
+    labelEls.clear();
     for (const c of input.compartments) {
       const raw = input.raw.get(c.id);
       const sel = input.selection?.kind === "cell" && input.selection.id === c.id;
       const text = `${mm(c.w)} × ${mm(c.d)}`;
       const [dx, dy] = ex.offsetAt(c.x + c.w / 2, c.y + c.d / 2);
       const cx = X(c.x + c.w / 2 + dx);
-      const cy = Y(c.y + c.d / 2 + dy) + (sel ? -11 : 0);
+      const cy = Y(c.y + c.d / 2 + dy);
       const fits = c.w * k > text.length * 6.6 + 8 && c.d * k > 18;
       const shrunk = !!raw && (Math.abs(raw.w - c.w) > 1e-6 || Math.abs(raw.d - c.d) > 1e-6);
       const g = s("g", { class: `lbl${fits || sel ? "" : " small"}${sel ? " sel" : ""}`, "data-cell": c.id });
@@ -306,14 +324,13 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
         g.classList.add("shrunk");
       }
       out.push(g);
-      labels.push({ id: c.id, x: cx, y: cy });
+      labelEls.set(c.id, g);
     }
 
     out.push(...strips(w, d));
     out.push(ghostLayer);
     svg.replaceChildren(...out);
-    drawGhost();
-    drawOverlay(labels);
+    updatePlacing();
   }
 
   /** Ruler strips along the front and left edges (following the outer tiles), FRONT and the sizes in them. */
@@ -337,71 +354,99 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     ];
   }
 
-  function drawGhost() {
-    ghostLayer.replaceChildren();
-    if (!input || !frame || !ghost || !editable()) return;
-    const c = input.raw.get(ghost.cellId);
-    if (!c) return;
-    const { g, axis } = ghost;
-    const vertical = axis === "x";
-    const col = g.ok ? TEAL : ORANGE;
-    for (const p of lineParts(vertical, g.centre, ...across(c, vertical))) {
-      ghostLayer.append(s("line", { ...lineAt(vertical, g.centre, p.a, p.b, p.dx, p.dy), stroke: col, "stroke-width": GHOST_PX, opacity: 0.7 }));
-    }
-    const text = vertical ? `${mm(g.parts[0])} | ${mm(g.parts[1])} mm` : `${mm(g.parts[1])} / ${mm(g.parts[0])} mm`;
-    const tw = text.length * 6.4 + 12;
-    const at = vertical ? { x: g.centre, y: c.y + c.d - 0.01 } : { x: c.x + 0.01, y: g.centre };
-    const [dx, dy] = frame.exploded.offsetAt(at.x, at.y);
-    const [lx, ly] = vertical ? [X(g.centre + dx) - tw / 2, Y(c.y + c.d + dy) + 10] : [X(c.x + dx) + 10, Y(g.centre + dy) - 10];
-    ghostLayer.append(
-      s("rect", { x: lx, y: ly, width: tw, height: 20, rx: 5, fill: col }),
-      s("text", { x: lx + tw / 2, y: ly + 14, class: "ghost-t" }, text),
-    );
-  }
-
-  function updateGhost() {
-    const was = ghost;
-    ghost = null;
-    if (input?.armed && lastPointer) {
-      const c = input.raw.get(input.armed.cellId);
-      const p = lastPointer;
+  /** Where the pointer puts placing: on the selected compartment only, at rest at Top, never over a divider. */
+  function updatePlacing() {
+    const was = placing;
+    placing = null;
+    const sel = input?.selection;
+    const p = lastPointer;
+    if (input && sel?.kind === "cell" && p && editable() && !overDivider) {
+      const c = input.raw.get(sel.id);
       if (c && p.x >= c.x && p.x <= c.x + c.w && p.y >= c.y && p.y <= c.y + c.d) {
-        const axis: Axis = shift ? (input.armed.axis === "x" ? "y" : "x") : input.armed.axis;
-        const snaps = input.dividers.filter((v) => v.axis === axis).map((v) => (axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2));
-        ghost = { cellId: input.armed.cellId, axis, g: placeGhost(c, axis, axis === "x" ? p.x : p.y, snaps, input.wall) };
+        const zone = edgeZone(c, p);
+        if (zone) {
+          const axis: Axis = shift ? (zone.axis === "x" ? "y" : "x") : zone.axis;
+          const snaps = input.dividers.filter((v) => v.axis === axis).map((v) => (axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2));
+          const g = placeGhost(c, axis, axis === "x" ? p.x : p.y, snaps, input.wall);
+          placing = { cellId: sel.id, cell: c, pointer: p, ghost: { axis, side: zone.side, g } };
+        } else if (inMiddle(c, p)) placing = { cellId: sel.id, cell: c, pointer: p, ghost: null };
       }
     }
-    if (was || ghost) drawGhost();
+    if (was || placing) drawPlacing();
   }
 
-  function drawOverlay(labels: { id: string; x: number; y: number }[]) {
-    overlay.replaceChildren();
-    if (!input) return;
-    const sel = input.selection;
-    if (!editable() || sel?.kind !== "cell") return;
-    const at = labels.find((l) => l.id === sel.id);
-    if (!at) return;
-    const armedAxis = input.armed?.cellId === sel.id ? input.armed.axis : null;
-    const btn = (axis: Axis, name: string, label: string) =>
-      h(
-        "button",
-        {
-          type: "button",
-          class: armedAxis === axis ? "sb on" : "sb",
-          "aria-label": label,
-          title: label,
-          "aria-pressed": String(armedAxis === axis),
-          onClick: (e: Event) => {
-            e.stopPropagation();
-            events.arm(sel.id, armedAxis === axis ? null : axis);
-          },
-        },
-        icon(name, 16),
-      );
-    const box = h("div", { class: "arm" }, btn("x", "addV", "Add a divider front to back"), btn("y", "addH", "Add a divider left to right"));
-    box.style.left = `${at.x}px`;
-    box.style.top = `${at.y + 9}px`;
-    overlay.append(box);
+  function drawPlacing() {
+    ghostLayer.replaceChildren();
+    const gh = placing?.ghost;
+    svg.classList.toggle("placing", !!gh);
+    svg.classList.toggle("refused", !!gh && !gh.g.ok);
+    previewLayer.style.display = gh ? "none" : "";
+    for (const [id, el] of labelEls) el.classList.toggle("off", !!gh && id === placing!.cellId);
+    if (!input || !frame || !placing) return;
+    const ex = frame.exploded;
+    const { cell: c, pointer: p } = placing;
+    const z = zoneDepths(c);
+    // The four edge zones, corner squares left out.
+    const zones: Record<EdgeSide, Rect> = {
+      back: { x: c.x + z.x, y: c.y + c.d - z.y, w: c.w - 2 * z.x, d: z.y },
+      front: { x: c.x + z.x, y: c.y, w: c.w - 2 * z.x, d: z.y },
+      left: { x: c.x, y: c.y + z.y, w: z.x, d: c.d - 2 * z.y },
+      right: { x: c.x + c.w - z.x, y: c.y + z.y, w: z.x, d: c.d - 2 * z.y },
+    };
+    const band = (r: Rect, fill: string) => {
+      for (const q of ex.pieces(r)) ghostLayer.append(s("rect", { x: X(q.x + q.dx), y: Y(q.y + q.d + q.dy), width: q.w * k, height: q.d * k, fill }));
+    };
+
+    if (!gh) {
+      // The hint: every zone faint, and a stub on each wall where a divider from it would land.
+      for (const r of Object.values(zones)) band(r, ZONE_HINT);
+      /** A stub from the wall point (x, y) mm, pointing into the compartment along (ux, uy). */
+      const stub = (x: number, y: number, ux: number, uy: number, depth: number) => {
+        const [dx, dy] = ex.offsetAt(x + ux * NUDGE_MM, y + uy * NUDGE_MM);
+        const len = Math.min(STUB_PX, depth * k);
+        const x1 = X(x + dx);
+        const y1 = Y(y + dy);
+        ghostLayer.append(s("line", { x1, y1, x2: x1 + ux * len, y2: y1 - uy * len, stroke: TEAL, "stroke-width": DIV_PX, opacity: 0.6 }));
+      };
+      stub(p.x, c.y + c.d, 0, -1, z.y);
+      stub(p.x, c.y, 0, 1, z.y);
+      stub(c.x, p.y, 1, 0, z.x);
+      stub(c.x + c.w, p.y, -1, 0, z.x);
+      return;
+    }
+
+    const { axis, side, g } = gh;
+    const vertical = axis === "x";
+    const col = g.ok ? TEAL : ORANGE;
+    band(zones[side], g.ok ? ZONE_ON : ZONE_BAD);
+    // A parallel divider it lines up with glows.
+    for (const v of input.dividers) {
+      if (v.axis !== axis || Math.abs((vertical ? v.x + v.w / 2 : v.y + v.d / 2) - g.centre) > 1e-6) continue;
+      const [a, b] = vertical ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
+      for (const q of lineParts(vertical, g.centre, a, b)) {
+        ghostLayer.append(s("line", { ...lineAt(vertical, g.centre, q.a, q.b, q.dx, q.dy), stroke: ALIGN_GLOW, "stroke-width": ALIGN_PX, "stroke-linecap": "round" }));
+      }
+    }
+    for (const q of lineParts(vertical, g.centre, ...across(c, vertical))) {
+      ghostLayer.append(s("line", { ...lineAt(vertical, g.centre, q.a, q.b, q.dx, q.dy), stroke: col, "stroke-width": DIV_PX }));
+    }
+    // The two sizes either side of the line: left | right at the compartment's
+    // vertical middle, or back over front at its horizontal middle.
+    const mid = vertical ? c.y + c.d / 2 : c.x + c.w / 2;
+    /** Plan px beside the line on side `sd` (−1: left / front), through the tile there. */
+    const beside = (sd: -1 | 1) => {
+      const [x, y] = vertical ? [g.centre + sd * NUDGE_MM, mid] : [mid, g.centre + sd * NUDGE_MM];
+      const [dx, dy] = ex.offsetAt(x, y);
+      const at = { x: X(x + dx), y: Y(y + dy) };
+      return vertical
+        ? { x: at.x + sd * SIZE_GAP_X, y: at.y, "text-anchor": sd < 0 ? "end" : "start" }
+        : { x: at.x, y: at.y - sd * SIZE_GAP_Y, "text-anchor": "middle" };
+    };
+    if (g.ok) {
+      ghostLayer.append(s("text", { ...beside(-1), class: "ghost-size" }, mm(g.parts[0])), s("text", { ...beside(1), class: "ghost-size" }, mm(g.parts[1])));
+    } else {
+      ghostLayer.append(s("text", { ...beside(g.parts[1] >= g.parts[0] ? 1 : -1), class: "ghost-size bad" }, "Too close to a wall"));
+    }
   }
 
   // ---- interaction -------------------------------------------------------- //
@@ -420,12 +465,13 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     }
     if (!editable()) return;
     lastPointer = toMm(e);
+    overDivider = !!(e.target as Element).closest("[data-div]");
     shift = e.shiftKey;
-    if (input?.armed) updateGhost();
+    updatePlacing();
   });
   svg.addEventListener("pointerleave", () => {
     lastPointer = null;
-    if (ghost) updateGhost();
+    updatePlacing();
   });
   const end = (e: PointerEvent) => {
     if (!drag) return;
@@ -446,9 +492,10 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     if (target.closest("[data-div]")) return;
     const cellId = target.closest("[data-cell]")?.getAttribute("data-cell");
     if (!cellId) return events.select(null);
-    const armed = input?.armed;
-    if (armed && armed.cellId === cellId) {
-      if (ghost && ghost.cellId === cellId && ghost.g.ok) events.place(cellId, ghost.axis, ghost.g.u);
+    // On the selected compartment with a ghost: place it (if it may go there).
+    const gh = placing?.cellId === cellId ? placing.ghost : null;
+    if (gh) {
+      if (gh.g.ok) events.place(cellId, gh.axis, gh.g.u);
       return;
     }
     events.select({ kind: "cell", id: cellId });
@@ -456,7 +503,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
   const onShift = (e: KeyboardEvent) => {
     if (e.key !== "Shift" || shift === e.shiftKey) return;
     shift = e.shiftKey;
-    if (input?.armed) updateGhost();
+    if (placing) updatePlacing();
   };
   document.addEventListener("keydown", onShift);
   document.addEventListener("keyup", onShift);
@@ -465,15 +512,12 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     /** Show nothing (a design with no layout to draw). */
     clear() {
       input = undefined;
-      ghost = null;
+      placing = null;
       svg.replaceChildren();
-      overlay.replaceChildren();
     },
     render(next: PlanInput) {
       input = next;
-      if (!next.armed) ghost = null;
       draw();
-      if (next.armed) updateGhost();
     },
     /** Where the view puts the plan. Redraws only when its geometry or editability changes. */
     setFrame(next: PlanFrame) {
@@ -489,7 +533,6 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
         was.exploded === next.exploded &&
         was.editable === next.editable;
       if (!same) {
-        if (!next.editable) ghost = null;
         draw();
       } else if (was.labelOpacity !== next.labelOpacity) svg.style.setProperty("--lbl", String(next.labelOpacity));
     },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeGhost } from "../src/app/placement.js";
+import { edgeZone, inMiddle, placeGhost } from "../src/app/placement.js";
 
 // A compartment from x = 10 to 110, walls 1.6 mm.
 const cell = { x: 10, y: 0, w: 100, d: 80 };
@@ -36,5 +36,47 @@ describe("placeGhost", () => {
     const g = placeGhost(cell, "y", 41, [], T);
     expect(g.centre).toBe(40);
     expect(g.parts[0]).toBeCloseTo(39.2, 6);
+  });
+});
+
+describe("edgeZone", () => {
+  // x 10..110, y 0..80 (front at y = 0): zones 12 mm deep.
+  it("near the back or front wall: a front-to-back divider", () => {
+    expect(edgeZone(cell, { x: 50, y: 75 })).toEqual({ axis: "x", side: "back" });
+    expect(edgeZone(cell, { x: 50, y: 5 })).toEqual({ axis: "x", side: "front" });
+  });
+
+  it("near the left or right wall: a left-to-right divider", () => {
+    expect(edgeZone(cell, { x: 15, y: 40 })).toEqual({ axis: "y", side: "left" });
+    expect(edgeZone(cell, { x: 100, y: 40 })).toEqual({ axis: "y", side: "right" });
+  });
+
+  it("in a corner (two zones): none", () => {
+    expect(edgeZone(cell, { x: 15, y: 75 })).toBeNull();
+    expect(edgeZone(cell, { x: 105, y: 3 })).toBeNull();
+  });
+
+  it("in the middle: none", () => {
+    expect(edgeZone(cell, { x: 60, y: 40 })).toBeNull();
+    expect(edgeZone(cell, { x: 22, y: 12 })).toBeNull();
+  });
+
+  it("a small compartment's zones are 20% of the side", () => {
+    // 30 wide: left/right zones 6 mm; 40 deep: back/front zones 8 mm.
+    const small = { x: 0, y: 0, w: 30, d: 40 };
+    expect(edgeZone(small, { x: 15, y: 20 })).toBeNull();
+    expect(edgeZone(small, { x: 7, y: 20 })).toBeNull();
+    expect(edgeZone(small, { x: 5, y: 20 })).toEqual({ axis: "y", side: "left" });
+    expect(edgeZone(small, { x: 15, y: 9 })).toBeNull();
+    expect(edgeZone(small, { x: 15, y: 33 })).toEqual({ axis: "x", side: "back" });
+  });
+});
+
+describe("inMiddle", () => {
+  it("only inside the compartment and clear of every edge zone", () => {
+    expect(inMiddle(cell, { x: 60, y: 40 })).toBe(true);
+    expect(inMiddle(cell, { x: 50, y: 75 })).toBe(false);
+    expect(inMiddle(cell, { x: 15, y: 75 })).toBe(false);
+    expect(inMiddle(cell, { x: 200, y: 40 })).toBe(false);
   });
 });

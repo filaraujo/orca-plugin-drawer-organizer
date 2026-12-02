@@ -53,8 +53,6 @@ const ICONS: Record<string, string> = {
   rotate: '<path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   side: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
   stack: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/>',
-  addV: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18" stroke-width="3"/>',
-  addH: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18" stroke-width="3"/>',
   empty: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="M3 12h9"/>',
   arrowDown: '<path d="M12 5v14"/><path d="M6 13l6 6 6-6"/>',
   reset: '<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 3.5v5h5"/>',

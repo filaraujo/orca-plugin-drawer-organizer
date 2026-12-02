@@ -105,7 +105,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let problems: string[] = [];
   let currentId: string | null = null;
   let selection: Selection = null;
-  let armed: { cellId: string; axis: Axis } | null = null;
   let tab: "sel" | "design" = "sel";
   let focusSec: Section = "";
   let hiTile: string | null = null;
@@ -118,7 +117,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const view = createView(planArea, {
     select(sel) {
       selection = sel;
-      armed = null;
       posError = "";
       if (sel) tab = "sel";
       renderPlan();
@@ -129,27 +127,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       if (design) dragStart = { layout: design.layout, divider };
     },
     drag: (delta, done) => dragTo(delta, done),
-    arm(cellId, axis) {
-      armed = axis ? { cellId, axis } : null;
-      renderPlan();
-    },
     place(cellId, axis, u) {
       if (!design || !result) return;
       const before = new Set(result.layout.dividers.map((v) => v.id));
-      armed = null;
       if (editLayout(splitCell(design.layout, cellId, axis, [{ mm: Math.round(u * 1000) / 1000 }]))) {
         const added = result.layout.dividers.find((v) => !before.has(v.id));
         if (added) selection = { kind: "divider", id: added.id };
         renderPlan();
         renderInspector();
-      }
-    },
-  }, {
-    onMode(mode) {
-      // 3D is read-only: nothing stays armed for placing.
-      if (mode === "3d" && armed) {
-        armed = null;
-        renderPlan();
       }
     },
   });
@@ -172,7 +157,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       view.setModel({ size: insertSize(candidate), tileGap: candidate.tileGap, tiles: r.tiles.map((t, i) => ({ ...t, color: tileColors(i).solid })) });
       const ids = new Set([...r.layout.compartments, ...r.layout.dividers].map((x) => x.id));
       if (selection && !ids.has(selection.id)) selection = null;
-      if (armed && !ids.has(armed.cellId)) armed = null;
       if (exp.picked) exp.picked = new Set(r.tiles.filter((t) => exp.picked!.has(t.id)).map((t) => t.id));
     } catch (e) {
       if (!force) return false;
@@ -422,7 +406,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function splitPreview(d: Design, raw: Map<string, Rect>) {
-    if (tab !== "sel" || armed || selection?.kind !== "cell") return null;
+    if (tab !== "sel" || selection?.kind !== "cell") return null;
     const c = raw.get(selection.id);
     if (!c) return null;
     const p = planSplit(split.axis === "x" ? c.w : c.d, d.wall, splitSpec());
@@ -450,7 +434,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       tiles: showTiles ? r.tiles.map((t, i) => ({ id: t.id, ...t.footprint, color: tileColors(i), fits: t.fits })) : [],
       selection,
       hiTile,
-      armed,
       preview: splitPreview(d, raw),
     });
   }
@@ -645,7 +628,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     h("button", { type: "button", class: "ib", "aria-label": "Clear selection", onClick: () => plan && clearSelection() }, icon("close", 16));
   function clearSelection() {
     selection = null;
-    armed = null;
     renderPlan();
     renderInspector();
   }
@@ -1243,10 +1225,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     }
     if (isTextEntry(e.target)) return;
     if (e.key === "Escape") {
-      if (armed) {
-        armed = null;
-        renderPlan();
-      } else if (exp.open) closeExport();
+      if (exp.open) closeExport();
       else if (selection) clearSelection();
     }
     // Read-only unless at Top in Plan mode.
@@ -1275,7 +1254,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       clearTimeout(saveTimer);
       currentId = id;
       selection = null;
-      armed = null;
       tab = "sel";
       hiTile = null;
       posError = "";

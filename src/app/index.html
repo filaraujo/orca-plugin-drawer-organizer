@@ -143,19 +143,20 @@
   .lv-ctl[aria-pressed="true"] { background:var(--accent-bg); }
   .lv-ctl.gap { cursor:ns-resize; }
   .lv-reset { position:absolute; right:12px; bottom:12px; z-index:3; box-shadow:var(--shadow); }
-  .plan-overlay { position:absolute; inset:0; pointer-events:none; }
   .plan.locked { pointer-events:none; }
   .plan .lbl { opacity:var(--lbl, 1); }
   .plan text { font-family:inherit; }
   .plan .cmp { fill:transparent; cursor:pointer; }
   .plan .cmp:hover { fill:rgba(11,122,112,.07); }
   .plan .cmp.selected { fill:rgba(11,122,112,.14); }
-  .plan .cmp.armed { cursor:crosshair; }
+  .plan.placing .cmp { cursor:crosshair; }
+  .plan.placing.refused .cmp { cursor:not-allowed; }
   .plan .nohit, .plan .tint, .plan .tile-id, .plan .lbl, .plan .hlbl, .plan .handle, .plan .strip, .plan .strip-corner, .plan .strip-t, .plan .ghost { pointer-events:none; }
   .plan .tile-id { font-size:10px; font-weight:700; fill:var(--ink2); }
   .plan .lbl text { font-size:11px; font-weight:600; fill:var(--ink2); text-anchor:middle; dominant-baseline:middle; }
   .plan .lbl.sel text { fill:var(--accent-ink); }
   .plan .lbl.small { opacity:0; }
+  .plan .lbl.off { visibility:hidden; }
   .plan .lbl.shrunk { pointer-events:auto; }
   .plan .lbl .dotted { stroke:var(--ink2); stroke-width:1.5; stroke-dasharray:1.5 2; }
   .plan .hlbl { dominant-baseline:central; }
@@ -165,11 +166,8 @@
   .plan .dv-hit { stroke:transparent; stroke-width:14; cursor:pointer; }
   .plan .dv-hit.x { cursor:ew-resize; } .plan .dv-hit.y { cursor:ns-resize; }
   .plan .dv-hit:hover { stroke:rgba(11,122,112,.25); }
-  .plan .ghost-t { font-size:11px; font-weight:600; fill:#fff; text-anchor:middle; }
-  .arm { position:absolute; transform:translateX(-50%); display:flex; gap:4px; pointer-events:auto; }
-  .sb { width:26px; height:26px; padding:0; border:0; background:transparent; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; color:var(--ink2); }
-  .sb:hover, .sb.on { color:var(--accent); }
-  .sb.on svg { stroke-width:2.6; }
+  .plan .ghost-size { font-size:13px; font-weight:600; fill:var(--accent); dominant-baseline:central; }
+  .plan .ghost-size.bad { fill:var(--warn); }
   .legend { display:flex; flex-wrap:wrap; gap:16px; align-items:center; font-size:12px; color:var(--muted2); }
   .legend > span { display:inline-flex; align-items:center; gap:6px; }
   .legend i { display:inline-flex; align-items:center; font-style:normal; }

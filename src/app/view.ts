@@ -10,7 +10,7 @@ import { mm } from "./format.js";
 import { EXPLODE_MM, explodeLayout, type Exploded } from "./pieces.js";
 import { DRAWER_SELECTOR, STRIP_GAP, STRIP_PX, createPlan, type PlanEvents } from "./plan.js";
 import { createPreview, type PreviewTile } from "./preview.js";
-import { createViewState, type Mode } from "./viewstate.js";
+import { createViewState } from "./viewstate.js";
 import { wheelZoom } from "./zoom.js";
 
 export interface ViewModel {
@@ -31,7 +31,7 @@ const CHIP_RIGHT = 40;
 
 const footprints = (m: ViewModel) => m.tiles.map((t) => ({ id: t.id, ...t.footprint }));
 
-export function createView(host: HTMLElement, events: PlanEvents, opts: { onMode(mode: Mode): void }) {
+export function createView(host: HTMLElement, events: PlanEvents) {
   const planLayer = h("div", { class: "lv-plan" });
   const modelLayer = h("div", { class: "lv-model" });
   const marks = s("svg", { class: "lv-marks", "aria-hidden": "true" });
@@ -245,7 +245,6 @@ export function createView(host: HTMLElement, events: PlanEvents, opts: { onMode
 
   tab.addEventListener("click", () => {
     state.toggleMode(performance.now());
-    opts.onMode(state.mode);
     kick();
   });
   chip.addEventListener("click", () => {

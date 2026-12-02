@@ -37,3 +37,40 @@ export function placeGhost(cell: Rect, axis: Axis, pointer: number, snaps: numbe
   const rest = len - wall - u;
   return { centre, u, parts: [u, rest], ok: u >= MIN_PART_MM && rest >= MIN_PART_MM };
 }
+
+export type EdgeSide = "back" | "front" | "left" | "right";
+
+/** The walls whose zone the pointer (mm) is in. */
+function nearSides(cell: Rect, pointer: { x: number; y: number }, zoneMm: number): EdgeSide[] {
+  const z = zoneDepths(cell, zoneMm);
+  const near: Record<EdgeSide, boolean> = {
+    back: cell.y + cell.d - pointer.y < z.y,
+    front: pointer.y - cell.y < z.y,
+    left: pointer.x - cell.x < z.x,
+    right: cell.x + cell.w - pointer.x < z.x,
+  };
+  return (Object.keys(near) as EdgeSide[]).filter((k) => near[k]);
+}
+
+/** The pointer (mm) is in `cell` and in none of its edge zones. */
+export function inMiddle(cell: Rect, pointer: { x: number; y: number }, zoneMm = 12): boolean {
+  const inside = pointer.x >= cell.x && pointer.x <= cell.x + cell.w && pointer.y >= cell.y && pointer.y <= cell.y + cell.d;
+  return inside && nearSides(cell, pointer, zoneMm).length === 0;
+}
+
+/** Edge zone depths of `cell`, mm: `x` for the left and right zones, `y` for the back and front ones; at most 20% of the cell across them. */
+export function zoneDepths(cell: Rect, zoneMm = 12) {
+  return { x: Math.min(zoneMm, cell.w * 0.2), y: Math.min(zoneMm, cell.d * 0.2) };
+}
+
+/**
+ * Which wall's zone of `cell` the pointer (mm) is in: near the back or front
+ * wall a front-to-back divider (`x`), near the left or right wall a
+ * left-to-right one (`y`). In a corner (two zones) or the middle: null.
+ */
+export function edgeZone(cell: Rect, pointer: { x: number; y: number }, zoneMm = 12): { axis: Axis; side: EdgeSide } | null {
+  const sides = nearSides(cell, pointer, zoneMm);
+  if (sides.length !== 1) return null;
+  const side = sides[0];
+  return { axis: side === "back" || side === "front" ? "x" : "y", side };
+}
