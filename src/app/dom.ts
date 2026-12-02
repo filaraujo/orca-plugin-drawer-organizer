@@ -129,6 +129,22 @@ export function numField(opts: {
   return { el: h("label", { class: "f" }, opts.label, box), input, box };
 }
 
+/** A filled text box with an optional letter prefix (`W 380`): `label.dim` > prefix + input. */
+export function dimField(opts: { prefix?: string; label: string; value: string; placeholder?: string; numeric?: boolean; onInput: (raw: string) => void }) {
+  const numeric = opts.numeric ?? true;
+  const input = h("input", {
+    type: "text",
+    value: opts.value,
+    placeholder: opts.placeholder ?? "",
+    "aria-label": opts.label,
+    inputMode: numeric ? "decimal" : undefined,
+    autocomplete: "off",
+  });
+  input.addEventListener("input", () => opts.onInput(input.value));
+  const el = h("label", { class: "dim" }, opts.prefix && h("span", { class: "pre", "aria-hidden": "true" }, opts.prefix), input);
+  return { el, input };
+}
+
 /**
  * A popup menu under `anchor`. `items` builds its content and may rebuild it
  * (call `refresh`); clicking outside or calling `close` removes it.

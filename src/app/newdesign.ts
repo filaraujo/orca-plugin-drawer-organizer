@@ -20,33 +20,43 @@ export const MIN_SIDE = 40;
 export const MIN_HEIGHT = 10;
 export const MIN_BED = 50;
 
-/** Fields below their minimum (or empty), and one message per kind of problem. */
+/** The bed a new design starts with, until Settings has its own (#33). */
+export const DEFAULT_BED = { w: 256, d: 256 };
+
+/** A field's value; null when it's blank. */
+type Entry = number | null;
+
+/**
+ * Fields below their minimum (or not a number) with one message per kind of
+ * problem, and the blank fields: those block Create but aren't errors.
+ */
 export function newDesignProblems(input: {
-  drawer: { w: number; d: number; h: number };
-  bed: { w: number; d: number };
+  drawer: { w: Entry; d: Entry; h: Entry };
+  bed: { w: Entry; d: Entry };
   /** Margin per bed side, mm; a bed it leaves no room on is a problem. */
   bedMargin?: number;
-}): { fields: NewDesignField[]; messages: string[] } {
-  const below = (v: number, min: number) => !(v >= min);
-  const checks: [NewDesignField, boolean][] = [
-    ["w", below(input.drawer.w, MIN_SIDE)],
-    ["d", below(input.drawer.d, MIN_SIDE)],
-    ["h", below(input.drawer.h, MIN_HEIGHT)],
-    ["bedW", below(input.bed.w, MIN_BED)],
-    ["bedD", below(input.bed.d, MIN_BED)],
+}): { fields: NewDesignField[]; missing: NewDesignField[]; messages: string[] } {
+  const entries: [NewDesignField, Entry, number][] = [
+    ["w", input.drawer.w, MIN_SIDE],
+    ["d", input.drawer.d, MIN_SIDE],
+    ["h", input.drawer.h, MIN_HEIGHT],
+    ["bedW", input.bed.w, MIN_BED],
+    ["bedD", input.bed.d, MIN_BED],
   ];
-  const fields = checks.filter(([, bad]) => bad).map(([f]) => f);
+  const missing = entries.filter(([, v]) => v === null).map(([f]) => f);
+  const below = entries.filter(([, v, min]) => v !== null && !(v >= min)).map(([f]) => f);
+  const fields = [...below];
   // A bed big enough on its own, but not once the margin is taken off.
   const m = input.bedMargin ?? 0;
   const noRoom: NewDesignField[] = [];
-  if (!fields.includes("bedW") && !(input.bed.w - 2 * m > 0)) noRoom.push("bedW");
-  if (!fields.includes("bedD") && !(input.bed.d - 2 * m > 0)) noRoom.push("bedD");
+  if (input.bed.w !== null && !fields.includes("bedW") && !(input.bed.w - 2 * m > 0)) noRoom.push("bedW");
+  if (input.bed.d !== null && !fields.includes("bedD") && !(input.bed.d - 2 * m > 0)) noRoom.push("bedD");
   fields.push(...noRoom);
   const has = (...f: NewDesignField[]) => f.some((x) => fields.includes(x));
   const messages: string[] = [];
   if (has("w", "d")) messages.push(`Width and depth must be at least ${MIN_SIDE} mm.`);
   if (has("h")) messages.push(`Height must be at least ${MIN_HEIGHT} mm.`);
-  if (checks.some(([f, bad]) => bad && (f === "bedW" || f === "bedD"))) messages.push(`Bed must be at least ${MIN_BED} × ${MIN_BED} mm.`);
+  if (below.includes("bedW") || below.includes("bedD")) messages.push(`Bed must be at least ${MIN_BED} × ${MIN_BED} mm.`);
   else if (noRoom.length) messages.push(`The ${m} mm bed margin leaves no room on this bed.`);
-  return { fields, messages };
+  return { fields, missing, messages };
 }

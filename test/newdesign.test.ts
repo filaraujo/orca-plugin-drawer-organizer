@@ -26,7 +26,27 @@ describe("newDesignProblems", () => {
   const ok = { drawer: { w: 400, d: 300, h: 60 }, bed: { w: 256, d: 256 } };
 
   it("accepts a sensible drawer and bed", () => {
-    expect(newDesignProblems(ok)).toEqual({ fields: [], messages: [] });
+    expect(newDesignProblems(ok)).toEqual({ fields: [], missing: [], messages: [] });
+  });
+
+  it("lists blank fields as missing, without an error or message", () => {
+    const p = newDesignProblems({ drawer: { w: null, d: null, h: null }, bed: { w: 256, d: null } });
+    expect(p).toEqual({ fields: [], missing: ["w", "d", "h", "bedD"], messages: [] });
+  });
+
+  it("keeps a blank field out of a neighbour's message", () => {
+    const p = newDesignProblems({ drawer: { w: 30, d: null, h: 60 }, bed: { w: 256, d: 256 } });
+    expect(p).toEqual({ fields: ["w"], missing: ["d"], messages: ["Width and depth must be at least 40 mm."] });
+  });
+
+  it("flags a value that isn't a number", () => {
+    const p = newDesignProblems({ ...ok, drawer: { w: 400, d: 300, h: NaN } });
+    expect(p).toEqual({ fields: ["h"], missing: [], messages: ["Height must be at least 10 mm."] });
+  });
+
+  it("does not call a blank bed side out of room", () => {
+    const p = newDesignProblems({ ...ok, bed: { w: null, d: 300 }, bedMargin: 30 });
+    expect(p).toEqual({ fields: [], missing: ["bedW"], messages: [] });
   });
 
   it("flags drawer sides under 40 mm and height under 10 mm", () => {
@@ -35,10 +55,10 @@ describe("newDesignProblems", () => {
     expect(p.messages).toEqual(["Width and depth must be at least 40 mm.", "Height must be at least 10 mm."]);
   });
 
-  it("flags a bed under 50 × 50 and empty fields", () => {
-    const p = newDesignProblems({ drawer: { w: NaN, d: 300, h: 60 }, bed: { w: 256, d: 49 } });
-    expect(p.fields).toEqual(["w", "bedD"]);
-    expect(p.messages).toEqual(["Width and depth must be at least 40 mm.", "Bed must be at least 50 × 50 mm."]);
+  it("flags a bed under 50 × 50", () => {
+    const p = newDesignProblems({ ...ok, bed: { w: 256, d: 49 } });
+    expect(p.fields).toEqual(["bedD"]);
+    expect(p.messages).toEqual(["Bed must be at least 50 × 50 mm."]);
   });
 
   it("flags a bed the margin leaves no room on", () => {
