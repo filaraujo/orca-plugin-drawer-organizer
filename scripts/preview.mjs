@@ -79,10 +79,13 @@ function fakeHost(store) {
 }
 
 const page = readFileSync(join(root, "dist/page.html"), "utf8");
+if (!page.includes("<body>")) throw new Error("dist/page.html has no <body> tag to put the fake host after");
 const script = `<script>(${fakeHost})(${JSON.stringify(seed).replaceAll("</", "<\\/")});</script>`;
 const out = join(root, "dist/preview.html");
 writeFileSync(out, page.replace("<body>", () => `<body>${script}`));
 console.log(`wrote ${out}`);
 
 const [cmd, args] = process.platform === "win32" ? ["cmd", ["/c", "start", "", out]] : [process.platform === "darwin" ? "open" : "xdg-open", [out]];
-execFile(cmd, args);
+execFile(cmd, args, (err) => {
+  if (err) console.log(`open it by hand: ${out}`);
+});
