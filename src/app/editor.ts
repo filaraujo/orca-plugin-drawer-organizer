@@ -158,7 +158,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       view.setModel({
         size: insertSize(candidate),
         tileGap: candidate.tileGap,
-        shape: { wall: built.wall, floor: built.floor, scoop: built.scoop },
+        shape: { floor: built.floor, scoop: built.scoop },
         tiles: r.tiles.map((t, i) => ({ ...t, tint: tileColors(i).tint })),
       });
       const ids = new Set([...r.layout.compartments, ...r.layout.dividers].map((x) => x.id));

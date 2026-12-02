@@ -17,7 +17,7 @@ export interface ViewModel {
   /** The insert, mm. */
   size: { w: number; d: number; h: number };
   tileGap: number;
-  /** Wall, floor and scoop, as the tiles were built. */
+  /** Floor and scoop, as the tiles were built. */
   shape: PreviewShape;
   tiles: PreviewTile[];
 }

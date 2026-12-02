@@ -10,15 +10,15 @@ import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.j
 import type { Rect } from "../core/index.js";
 import { basis, type Camera } from "./camera.js";
 import { INK, faceColors, faceKinds, selectedFloor, tileParts, type FaceTile, type FloorProfile } from "./modelface.js";
+import { TILE_ID_INSET } from "./plan.js";
 
 /** Faces meeting at less than this are one curved surface (coloured by their mean normal), degrees. */
 const CREASE_DEG = 30;
 /** Camera distance from the view centre, mm: far beyond any drawer. */
 const FAR = 10000;
-/** Tile ids: font size, mm, and the lettering's bottom-right corner in from the tile's right and front walls, mm. */
-const ID_MM = 9;
-const ID_RIGHT = 7;
-const ID_FRONT = 9;
+/** Tile ids: font size, px (as `.plan .tile-id`), drawn this many times sharper. */
+const ID_PX = 10;
+const ID_RES = 8;
 /** Above the floor: the selected compartment, then the id over it, mm. */
 const CELL_LIFT = 0.05;
 const ID_LIFT = 0.1;
@@ -30,10 +30,8 @@ export interface PreviewTile extends FaceTile {
   tint: string;
 }
 
-export interface PreviewShape extends FloorProfile {
-  /** Wall thickness, mm. */
-  wall: number;
-}
+/** The floor the tiles were built with. */
+export type PreviewShape = FloorProfile;
 
 /** What the plan has selected, in the drawer, mm. */
 export interface PreviewSelection {
@@ -42,34 +40,38 @@ export interface PreviewSelection {
 }
 
 /** Nothing shown. */
-export const NO_SHAPE: PreviewShape = { wall: 0, floor: 0, scoop: 0 };
+export const NO_SHAPE: PreviewShape = { floor: 0, scoop: 0 };
 
 const sameRect = (a: Rect | null, b: Rect | null) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.d === b.d);
 
-/** A tile id lying flat (reading along +X, up along +Y), its geometry's origin at the lettering's bottom-right. */
-function idPlane(text: string, anisotropy: number) {
-  const px = 128;
-  const pad = 4;
-  const font = `700 ${px}px system-ui, sans-serif`;
+/**
+ * A tile id lying flat (reading along +X, up along +Y), styled as the plan's
+ * (`.plan .tile-id`: 10 px bold ink in the page's font), sized in screen px
+ * (scale it by 1 / px-per-mm); its geometry's origin is the text's end on its baseline.
+ */
+function idPlane(text: string, fontFamily: string, anisotropy: number) {
+  const pad = 2 * ID_RES;
+  const font = `700 ${ID_PX * ID_RES}px ${fontFamily}`;
   const canvas = document.createElement("canvas");
   let ctx = canvas.getContext("2d")!;
   ctx.font = font;
+  ctx.textAlign = "right";
   const m = ctx.measureText(text);
-  canvas.width = Math.ceil(m.actualBoundingBoxLeft + m.actualBoundingBoxRight) + 2 * pad;
-  canvas.height = Math.ceil(m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) + 2 * pad;
+  canvas.width = Math.ceil(m.actualBoundingBoxLeft + Math.max(m.actualBoundingBoxRight, 0)) + 2 * pad;
+  canvas.height = Math.ceil(m.actualBoundingBoxAscent + Math.max(m.actualBoundingBoxDescent, 0)) + 2 * pad;
   // Resizing resets the context.
   ctx = canvas.getContext("2d")!;
   ctx.font = font;
+  ctx.textAlign = "right";
   ctx.fillStyle = INK;
-  ctx.fillText(text, pad + m.actualBoundingBoxLeft, pad + m.actualBoundingBoxAscent);
+  const end = pad + m.actualBoundingBoxLeft;
+  const baseline = pad + m.actualBoundingBoxAscent;
+  ctx.fillText(text, end, baseline);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = anisotropy;
-  // The font is ID_MM (the plan's 10 px at its usual scale).
-  const mmPerPx = ID_MM / px;
-  const w = canvas.width * mmPerPx;
-  const h = canvas.height * mmPerPx;
-  const geometry = new THREE.PlaneGeometry(w, h).translate(-w / 2 + pad * mmPerPx, h / 2 - pad * mmPerPx, 0);
+  const [w, h] = [canvas.width / ID_RES, canvas.height / ID_RES];
+  const geometry = new THREE.PlaneGeometry(w, h).translate(w / 2 - end / ID_RES, baseline / ID_RES - h / 2, 0);
   const plane = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }));
   plane.renderOrder = 2;
   return plane;
@@ -107,18 +109,25 @@ export function createPreview(host: HTMLElement) {
   const content = new THREE.Group();
   const marks = new THREE.Group();
   scene.add(content, marks);
-  /** Each tile's mesh, id and selection mark, with where they sit assembled. */
-  let placed: { id: string; obj: THREE.Object3D; at: THREE.Vector3 }[] = [];
+  /**
+   * Each tile's mesh, id and selection mark, with where they sit assembled;
+   * an id is sized in screen px, and `px` more px in from `at`.
+   */
+  let placed: { id: string; obj: THREE.Object3D; at: THREE.Vector3; px?: [number, number] }[] = [];
   let marked: typeof placed = [];
   let offsets = new Map<string, [number, number]>();
   let meshes: TileMesh[] = [];
   let shape = NO_SHAPE;
   let selection: PreviewSelection = { cell: null, divider: null };
+  /** The camera's px per mm. */
+  let k = 1;
 
   function place() {
     for (const p of placed.concat(marked)) {
       const [dx, dy] = offsets.get(p.id) ?? [0, 0];
-      p.obj.position.set(p.at.x + dx, p.at.y + dy, p.at.z);
+      const [px, py] = p.px ?? [0, 0];
+      p.obj.position.set(p.at.x + dx + px / k, p.at.y + dy + py / k, p.at.z);
+      if (p.px) p.obj.scale.setScalar(1 / k);
     }
   }
 
@@ -182,9 +191,10 @@ export function createPreview(host: HTMLElement) {
       placed.push({ id: tile.id, obj: mesh, at: new THREE.Vector3(f.x, tile.rotated ? f.y + f.d : f.y, 0) });
       content.add(mesh);
       if (tiles.length > 1) {
-        // Flat on the floor in the front-right inside corner (walls in front of it hide it).
-        const id = idPlane(tile.id, anisotropy);
-        placed.push({ id: tile.id, obj: id, at: new THREE.Vector3(f.x + f.w - shape.wall - ID_RIGHT, f.y + shape.wall + ID_FRONT, shape.floor + ID_LIFT) });
+        // Flat on the floor in the front-right corner, where the plan has it (walls in front of it hide it).
+        const id = idPlane(tile.id, getComputedStyle(host).fontFamily, anisotropy);
+        const at = new THREE.Vector3(f.x + f.w, f.y, shape.floor + ID_LIFT);
+        placed.push({ id: tile.id, obj: id, at, px: [-TILE_ID_INSET, TILE_ID_INSET] });
         content.add(id);
       }
     }
@@ -207,6 +217,10 @@ export function createPreview(host: HTMLElement) {
     camera.top = sy / cam.k;
     camera.bottom = -(height - sy) / cam.k;
     camera.updateProjectionMatrix();
+    if (cam.k !== k) {
+      k = cam.k;
+      place();
+    }
   }
 
   return {

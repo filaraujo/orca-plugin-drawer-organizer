@@ -69,6 +69,8 @@ export interface PlanEvents {
 const ORANGE = "#C2410C";
 /** Dividers and walls, px. */
 const DIV_PX = 3;
+/** Tile ids: end and baseline this far in from the tile's right and front edges, px (the 3D model's ids match). */
+export const TILE_ID_INSET = DIV_PX + 8;
 /** Edge zones of the selected compartment: hinted, and the one a ghost comes from (orange when refused). */
 const ZONE_HINT = "rgba(11,122,112,.06)";
 const ZONE_ON = "rgba(11,122,112,.10)";
@@ -179,7 +181,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       if (!p) continue;
       const b = p.drawn;
       out.push(s("path", { d: roundRect(b.l, b.t, b.r - b.l, b.b - b.t, radii(p.t, r)), fill: t.color.tint, class: "tint" }));
-      out.push(s("text", { x: b.r - DIV_PX - 8, y: b.b - DIV_PX - 8, "text-anchor": "end", class: "tile-id" }, t.id));
+      out.push(s("text", { x: b.r - TILE_ID_INSET, y: b.b - TILE_ID_INSET, "text-anchor": "end", class: "tile-id" }, t.id));
       const edge = !t.fits ? ORANGE : input.hiTile === t.id ? t.color.dot : null;
       if (edge) {
         const o = box({ l: b.l + 1.5, t: b.t + 1.5, r: b.r - 1.5, b: b.b - 1.5 });
