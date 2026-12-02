@@ -5,17 +5,18 @@
 //   dividers within 4 mm, Shift flips it, orange when a part would be under
 //   5 mm); a click places it
 // - drag a divider to move it; click one to select it
-// - tile tints and ids, double orange tile seams, dashed forced floor seams,
-//   hollow finger notches, "H40" custom heights, ruler strips on the front and
-//   left edges
-// - exploded, it splits along the tile seams: each tile its own outline, and
-//   everything on a tile moves with it
+// - every tile its own piece: a white gap along each seam, each tile walled
+//   all round except along a forced floor seam (ticks mark its ends); tile
+//   tints and ids, grey finger notches, bare "H40" custom heights, ruler
+//   strips on the front and left edges
+// - exploded, the pieces slide apart and everything on a tile moves with it
 // - read-only unless the view is at rest at Top (`editable`)
 import type { Axis, Compartment, GeneratedDivider, Rect } from "../core/index.js";
 import { capture, h, icon, s } from "./dom.js";
 import { mm } from "./format.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
 import { placeGhost, type Ghost } from "./placement.js";
+import { forcedTicks, tilePiece, type Box } from "./tileshape.js";
 import type { TileColor } from "./tiles.js";
 
 export type Selection = { kind: "cell" | "divider"; id: string } | null;
@@ -70,7 +71,15 @@ export interface PlanEvents {
 const INK = "#2A3038";
 const TEAL = "#0B7A70";
 const ORANGE = "#C2410C";
-const DIV_PX = 6;
+/** Dividers and walls, px. */
+const DIV_PX = 3;
+/** The placing ghost, px. */
+const GHOST_PX = 6;
+/** Finger notch section of a divider; on a selected divider. */
+const NOTCH = "#C3C9D0";
+const NOTCH_SEL = "#9CCFC9";
+/** Selected divider's end handles, px. */
+const HANDLE_PX = 8;
 /** A divider drag starts once the pointer has moved this far, px. */
 const DRAG_PX = 3;
 /** Ruler strips (plan front and left edges; the model's height in 3D): gap from the edge and thickness, px. */
@@ -136,33 +145,33 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     /** Corner radii of a tile: rounded only at the insert's own corners. */
     const radii = ({ outer: o }: Pick<ExplodedTile, "outer">, rad: number) =>
       [o.left && o.back, o.right && o.back, o.right && o.front, o.left && o.front].map((round) => (round ? rad : 0));
-    const whole = { outer: { left: true, right: true, front: true, back: true } };
+    const whole = { id: "", region: { x0: 0, y0: 0, x1: w, y1: d }, outer: { left: true, right: true, front: true, back: true }, dx: 0, dy: 0 };
+    // Every tile its own piece, assembled or apart: pulled in by half the seam gap on each cut edge.
+    const pieces = (ex.tiles.length ? ex.tiles : [whole]).map((t) => ({ t, ...tilePiece(t, input!.forcedSeams, X, Y, { radius: r, stroke: DIV_PX }) }));
+    const box = (b: Box) => ({ x: b.l, y: b.t, width: Math.max(b.r - b.l, 0), height: Math.max(b.b - b.t, 0) });
 
-    // Ground: the whole insert, or each tile apart
-    if (!split) out.push(s("rect", { x: X(0), y: Y(d), width: w * k, height: d * k, rx: r, fill: "#fff", "data-drawer": "" }));
-    else
-      for (const t of ex.tiles) {
-        const f = t.footprint;
-        out.push(s("path", { d: roundRect(X(f.x + t.dx), Y(f.y + f.d + t.dy), f.w * k, f.d * k, radii(t, r)), fill: "#fff", "data-drawer": "" }));
-      }
+    // Ground: each tile's share of the drawer (the gap is drawn over it)
+    for (const { t } of pieces) {
+      const g = t.region;
+      out.push(s("path", { d: roundRect(X(g.x0 + t.dx), Y(g.y1 + t.dy), (g.x1 - g.x0) * k, (g.y1 - g.y0) * k, radii(t, r)), fill: "#fff", "data-drawer": "" }));
+    }
 
-    // Tile tints; outlines (hovered, too large) go on top of the walls later.
+    // Tile tints and ids; outlines (hovered, too large) go on top of the walls later.
     const outlines: SVGElement[] = [];
     for (const t of input.tiles) {
-      const et = ex.tiles.find((x) => x.id === t.id);
-      const [dx, dy] = et ? [et.dx, et.dy] : [0, 0];
-      const rect = { x: X(t.x + dx), y: Y(t.y + t.d + dy), width: t.w * k, height: t.d * k };
-      out.push(s("rect", { ...rect, fill: t.color.tint, class: "tint" }));
-      out.push(s("text", { x: X(t.x + t.w + dx) - 8, y: Y(t.y + dy) - 8, "text-anchor": "end", class: "tile-id", fill: t.color.ink }, t.id));
+      const p = pieces.find((x) => x.t.id === t.id);
+      if (!p) continue;
+      const b = p.drawn;
+      out.push(s("path", { d: roundRect(b.l, b.t, b.r - b.l, b.b - b.t, radii(p.t, r)), fill: t.color.tint, class: "tint" }));
+      out.push(s("text", { x: b.r - DIV_PX - 8, y: b.b - DIV_PX - 8, "text-anchor": "end", class: "tile-id" }, t.id));
       const edge = !t.fits ? ORANGE : input.hiTile === t.id ? t.color.dot : null;
       if (edge) {
-        outlines.push(
-          s("rect", { x: rect.x + 1.5, y: rect.y + 1.5, width: Math.max(rect.width - 3, 0), height: Math.max(rect.height - 3, 0), fill: "none", stroke: edge, "stroke-width": 3, class: "nohit" }),
-        );
+        const o = box({ l: b.l + 1.5, t: b.t + 1.5, r: b.r - 1.5, b: b.b - 1.5 });
+        outlines.push(s("rect", { ...o, fill: "none", stroke: edge, "stroke-width": 3, class: "nohit" }));
       }
     }
 
-    // Compartments: hit areas
+    // Compartments: hit areas (they run on under the gap: it blocks nothing)
     for (const [id, c] of input.raw) {
       const sel = input.selection?.kind === "cell" && input.selection.id === id;
       const armed = input.armed?.cellId === id;
@@ -191,38 +200,20 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       }
     }
 
-    // Forced floor seams: apart, the gap shows the cut
-    if (!split) {
-      for (const f of input.forcedSeams) {
-        const [a, b] = f.span;
-        out.push(s("line", { ...lineAt(f.axis === "x", f.position, a, b, 0, 0), stroke: ORANGE, "stroke-width": 2, "stroke-dasharray": "6 4", class: "nohit" }));
-      }
-    }
-
-    // Dividers
+    // Dividers; a seam divider has no line of its own (the gap and both tiles' walls show it).
+    const marks: SVGElement[] = [];
     const tags: SVGElement[] = [];
     const hits: SVGElement[] = [];
     for (const v of input.dividers) {
-      // Apart, a seam divider is the cut itself: each tile's own outline shows it.
-      if (v.seam && split) continue;
       const sel = input.selection?.kind === "divider" && input.selection.id === v.id;
       const vertical = v.axis === "x";
       const c = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
       const [a, b] = vertical ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
-      for (const p of lineParts(vertical, c, a, b)) {
-        const seg = (off: number) => {
-          const l = lineAt(vertical, c, p.a, p.b, p.dx, p.dy);
-          return vertical ? { ...l, x1: l.x1 + off, x2: l.x2 + off } : { ...l, y1: l.y1 + off, y2: l.y2 + off };
-        };
-        if (v.seam && !sel) {
-          const l = seg(0);
-          out.push(s("rect", vertical ? { x: l.x1 - 3.5, y: l.y2, width: 7, height: (p.b - p.a) * k, fill: "#fff" } : { x: l.x1, y: l.y1 - 3.5, width: (p.b - p.a) * k, height: 7, fill: "#fff" }));
-          out.push(s("line", { ...seg(-2.5), stroke: ORANGE, "stroke-width": 2 }));
-          out.push(s("line", { ...seg(2.5), stroke: ORANGE, "stroke-width": 2 }));
-        } else {
-          out.push(s("line", { ...seg(0), stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
-        }
-        const hit = s("line", { ...seg(0), class: `dv-hit ${v.axis}`, "data-div": v.id });
+      const parts = lineParts(vertical, c, a, b).map((p) => ({ ...p, l: lineAt(vertical, c, p.a, p.b, p.dx, p.dy) }));
+      for (const { l } of parts) {
+        if (!v.seam) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
+        else if (sel) marks.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit" }));
+        const hit = s("line", { ...l, class: `dv-hit ${v.axis}`, "data-div": v.id });
         hit.addEventListener("pointerdown", (e) => {
           if (e.button !== 0 || !editable()) return;
           e.stopPropagation();
@@ -237,45 +228,35 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       const [mdx, mdy] = vertical ? ex.offsetAt(c, mid) : ex.offsetAt(mid, c);
       const MX = (x: number) => X(x + mdx);
       const MY = (y: number) => Y(y + mdy);
-      if (v.effectiveNotch) {
+      // A seam divider's notch sits in the gap; apart, there is no one gap to put it in.
+      if (v.effectiveNotch && !(v.seam && split)) {
         const n = v.effectiveNotch.width * k;
-        const notch = s(
-          "rect",
-          vertical ? { x: MX(c) - DIV_PX / 2, y: MY(mid) - n / 2, width: DIV_PX, height: n } : { x: MX(mid) - n / 2, y: MY(c) - DIV_PX / 2, width: n, height: DIV_PX },
-        );
-        notch.setAttribute("class", "notch");
-        if (sel) notch.setAttribute("stroke", TEAL);
-        tags.push(notch);
+        const at = vertical ? { x: MX(c) - DIV_PX / 2, y: MY(mid) - n / 2, width: DIV_PX, height: n } : { x: MX(mid) - n / 2, y: MY(c) - DIV_PX / 2, width: n, height: DIV_PX };
+        marks.push(s("rect", { ...at, fill: sel ? NOTCH_SEL : NOTCH, class: "nohit" }));
+      }
+      if (sel && parts.length) {
+        // Square handles on the divider's two ends (apart: the outer ends of its first and last parts).
+        const first = parts.reduce((p, q) => (q.a < p.a ? q : p));
+        const last = parts.reduce((p, q) => (q.b > p.b ? q : p));
+        for (const [hx, hy] of [[first.l.x1, first.l.y1], [last.l.x2, last.l.y2]]) marks.push(s("rect", { x: hx - HANDLE_PX / 2, y: hy - HANDLE_PX / 2, width: HANDLE_PX, height: HANDLE_PX, class: "handle" }));
       }
       if (v.height !== undefined) {
-        const text = `H${mm(v.effectiveHeight)}`;
-        const tw = text.length * 6.4 + 8;
-        const shift = v.effectiveNotch ? (v.effectiveNotch.width * k) / 2 + 14 : 0;
-        const [tx, ty] = vertical ? [MX(c), MY(mid) - shift] : [MX(mid) + shift, MY(c)];
-        tags.push(s("rect", { x: tx - tw / 2, y: ty - 8, width: tw, height: 16, rx: 4, class: "htag" }), s("text", { x: tx, y: ty + 0.5, class: "htag-t" }, text));
+        // Bare "H40": above a left-to-right divider, right of a front-to-back one; clear of the line and the notch.
+        const at = vertical ? { x: MX(c) + DIV_PX / 2 + 4.5, y: MY(mid), "text-anchor": "start" } : { x: MX(mid), y: MY(c) - 11, "text-anchor": "middle" };
+        tags.push(s("text", { ...at, class: "hlbl" }, s("tspan", { class: "hlbl-h" }, "H"), s("tspan", { class: "hlbl-v" }, mm(v.effectiveHeight))));
       }
     }
 
-    // Outer wall, same weight as the dividers: the insert's, or each tile's apart
-    const walls = split ? ex.tiles.map((t) => ({ f: t.footprint, dx: t.dx, dy: t.dy, t })) : [{ f: { x: 0, y: 0, w, d }, dx: 0, dy: 0, t: whole }];
-    for (const { f, dx, dy, t } of walls) {
-      out.push(
-        s("path", {
-          d: roundRect(
-            X(f.x + dx) + DIV_PX / 2,
-            Y(f.y + f.d + dy) + DIV_PX / 2,
-            Math.max(f.w * k - DIV_PX, 0),
-            Math.max(f.d * k - DIV_PX, 0),
-            radii(t, Math.max(r - DIV_PX / 2, 0)),
-          ),
-          fill: "none",
-          stroke: INK,
-          "stroke-width": DIV_PX,
-          class: "nohit",
-        }),
-      );
+    // The seam gaps, white over everything below; then each tile's wall, same weight as the dividers.
+    for (const p of pieces) for (const g of p.strips) out.push(s("rect", { ...box(g), fill: "#fff", class: "nohit" }));
+    for (const p of pieces) out.push(s("path", { d: p.wall, fill: "none", stroke: INK, "stroke-width": DIV_PX, class: "nohit" }));
+    // Forced floor seams: open edges; assembled, a tick across the gap at each end.
+    if (!split) {
+      for (const f of input.forcedSeams) {
+        for (const l of forcedTicks(f, input.size, X, Y, DIV_PX, input.forcedSeams)) out.push(s("line", { ...l, stroke: INK, "stroke-width": DIV_PX, class: "nohit" }));
+      }
     }
-    out.push(...outlines, ...tags, ...hits);
+    out.push(...marks, ...outlines, ...tags, ...hits);
 
     // Compartment sizes
     const labels: { id: string; x: number; y: number }[] = [];
@@ -288,7 +269,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       const cy = Y(c.y + c.d / 2 + dy) + (sel ? -11 : 0);
       const fits = c.w * k > text.length * 6.6 + 8 && c.d * k > 18;
       const shrunk = !!raw && (Math.abs(raw.w - c.w) > 1e-6 || Math.abs(raw.d - c.d) > 1e-6);
-      const g = s("g", { class: `lbl${fits || sel ? "" : " small"}`, "data-cell": c.id });
+      const g = s("g", { class: `lbl${fits || sel ? "" : " small"}${sel ? " sel" : ""}`, "data-cell": c.id });
       g.append(s("text", { x: cx, y: cy }, text));
       if (shrunk) {
         const tw = text.length * 6.1;
@@ -337,7 +318,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     const vertical = axis === "x";
     const col = g.ok ? TEAL : ORANGE;
     for (const p of lineParts(vertical, g.centre, ...across(c, vertical))) {
-      ghostLayer.append(s("line", { ...lineAt(vertical, g.centre, p.a, p.b, p.dx, p.dy), stroke: col, "stroke-width": DIV_PX, opacity: 0.7 }));
+      ghostLayer.append(s("line", { ...lineAt(vertical, g.centre, p.a, p.b, p.dx, p.dy), stroke: col, "stroke-width": GHOST_PX, opacity: 0.7 }));
     }
     const text = vertical ? `${mm(g.parts[0])} | ${mm(g.parts[1])} mm` : `${mm(g.parts[1])} / ${mm(g.parts[0])} mm`;
     const tw = text.length * 6.4 + 12;

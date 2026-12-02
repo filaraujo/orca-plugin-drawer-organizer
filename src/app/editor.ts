@@ -87,7 +87,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     h("span", {}, h("i", { class: "lg-seam" }), "Tile seam"),
     h("span", {}, h("i", { class: "lg-forced" }), "Forced floor seam"),
     h("span", {}, h("i", { class: "lg-notch" }, h("b"), h("u"), h("b")), "Finger notch"),
-    h("span", {}, h("i", { class: "lg-h" }, "H40"), "Custom height"),
+    h("span", {}, h("i", { class: "lg-h" }, h("span", {}, "H"), h("b", {}, "40")), "Custom height"),
     h("span", {}, h("i", { class: "lg-shrunk" }, "72"), "Size reduced by a seam"),
   );
   const tilesBar = h("section", { class: "tilesbar", "aria-label": "Tiles" });
