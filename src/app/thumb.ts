@@ -14,10 +14,10 @@ export interface ThumbBox {
   stroke: number;
 }
 
-/** Example cards: the large squares. */
-export const EXAMPLE_THUMB: ThumbBox = { w: 160, h: 118, gap: 3, stroke: 2 };
+/** Example cards: inside the 118 px plan strip, about 12 px clear all round. */
+export const EXAMPLE_THUMB: ThumbBox = { w: 138, h: 94, gap: 3, stroke: 2 };
 /** Your designs: a row's thumbnail (inside its 92 × 60 frame). */
-export const ROW_THUMB: ThumbBox = { w: 80, h: 48, gap: 2, stroke: 1.5 };
+export const ROW_THUMB: ThumbBox = { w: 78, h: 46, gap: 2, stroke: 1.5 };
 
 const INK = "#2A3038";
 const NOTCH = "#C3C9D0";
