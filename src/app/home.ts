@@ -1,11 +1,14 @@
 // Home: the first screen. New design, examples, saved designs, and Settings
 // (the defaults for new designs). It draws and reports; main.ts talks to the host.
-import { DEFAULTS, loadDefaults, loadDesign, newDesign, type Design, type UserDefaults } from "../core/index.js";
-import { h, icon, dimField, finishField, menuItem, numField, popMenu, seg, dots } from "./dom.js";
+import { DEFAULTS, JUNCTION_STYLES, loadDefaults, loadDesign, newDesign, type Design, type JunctionStyle, type UserDefaults } from "../core/index.js";
+import { h, icon, dimField, menuItem, pictureSeg, popMenu, seg, dots, type Child } from "./dom.js";
 import { mm, relativeTime } from "./format.js";
-import { DEFAULT_BED, estimateTiles, newDesignProblems, type NewDesignField } from "./newdesign.js";
+import { estimateTiles, newDesignProblems, type NewDesignField } from "./newdesign.js";
+import { picture, type PictureName } from "./pictures.js";
 import { TEMPLATES } from "./templates.js";
 import { summarize, type DesignSummary } from "./thumb.js";
+
+const EDGE_PICTURES: Record<JunctionStyle, PictureName> = { none: "edgeFlat", chamfer: "edgeChamfer", round: "edgeRound" };
 
 export interface SavedDesign {
   id: string;
@@ -46,9 +49,16 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
 
   // ---- new design card ---------------------------------------------------------- //
 
-  const form = { name: "", w: "", d: "", h: "", bw: String(DEFAULT_BED.w), bd: String(DEFAULT_BED.d) };
+  const form = { name: "", w: "", d: "", h: "", bw: "", bd: "" };
+  /** The bed boxes follow Settings until the user types in them. */
+  let bedTyped = false;
 
   function newCard() {
+    if (!bedTyped) {
+      const { bed } = deps.defaults();
+      form.bw = String(bed.w);
+      form.bd = String(bed.d);
+    }
     /** Blank → null; a comma works as the decimal point; anything else not a finite number → NaN (a bad value). */
     const num = (v: string) => {
       if (v.trim() === "") return null;
@@ -89,7 +99,16 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       estimate.textContent = `≈ ${n} tile${n === 1 ? "" : "s"}`;
     };
     const box = (key: NewDesignField, prefix: string, label: string, prop: "w" | "d" | "h" | "bw" | "bd") => {
-      const f = dimField({ prefix, label, value: form[prop], onInput: (raw) => ((form[prop] = raw), refresh()) });
+      const f = dimField({
+        prefix,
+        label,
+        value: form[prop],
+        onInput: (raw) => {
+          form[prop] = raw;
+          if (prop === "bw" || prop === "bd") bedTyped = true;
+          refresh();
+        },
+      });
       boxes[key] = f.el;
       return f.el;
     };
@@ -266,8 +285,12 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
 
   // ---- settings ------------------------------------------------------------------------ //
 
+  /** The scoop size Floor fillet → Scoop brings back after None. */
+  let lastScoop = 8;
+
   function settings() {
     const d = deps.defaults();
+    if (d.scoop > 0) lastScoop = d.scoop;
     /** Save a change; only `redraw` rebuilds the view (a field edit keeps focus where it is). */
     const save = (change: (x: UserDefaults) => void, redraw = false) => {
       const next = structuredClone(deps.defaults());
@@ -275,8 +298,32 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       quiet = !redraw;
       deps.setDefaults(loadDefaults(next));
     };
-    const f = (label: string, unit: string, value: number, set: (x: UserDefaults, v: number) => void) =>
-      numField({ label, unit, value, onChange: (v) => save((x) => set(x, v)) }).el;
+    /** A comma works as the decimal point; blank or not a number → NaN, which loadDefaults replaces with the default. */
+    const parse = (raw: string) => (raw.trim() === "" ? NaN : Number(raw.trim().replace(",", ".")));
+    /** `picks`: a value of 0 or less (or none) flips the picker beside the box, so redraw. */
+    const box = (label: string, value: number, set: (x: UserDefaults, v: number) => void, prefix?: string, unit?: string, picks = false) =>
+      dimField({
+        prefix,
+        unit,
+        label,
+        value: String(+value.toFixed(3)),
+        onChange: (raw) => {
+          const v = parse(raw);
+          save((x) => set(x, v), picks && !(v > 0));
+        },
+      }).el;
+    /** A labelled row; rows holding a picker get extra padding. */
+    const row = (label: string, ...controls: Child[]) => {
+      const pk = controls.some((c) => c instanceof HTMLElement && c.classList.contains("vseg"));
+      return h("div", { class: pk ? "r pk" : "r" }, h("span", {}, label), h("div", { class: "c" }, controls));
+    };
+    const section = (title: string, ...rows: HTMLElement[]) => h("div", { class: "sec" }, h("span", { class: "st" }, title), rows);
+    const times = () => h("i", { "aria-hidden": "true" }, "×");
+    const mmAfter = () => h("span", { class: "u" }, "mm");
+    const pic = (name: PictureName) => h("span", { class: "pic" }, picture(name));
+    const edgeOptions = (flat: string) =>
+      JUNCTION_STYLES.map((v) => ({ value: v, label: v === "none" ? flat : v[0].toUpperCase() + v.slice(1) }));
+
     const custom = d.defaultDividerHeight != null;
     const copy = h("button", { type: "button", class: "btn", disabled: !designs.length }, "Copy from a design…");
     copy.addEventListener("click", () =>
@@ -299,83 +346,96 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       { class: "settings" },
       h(
         "section",
-        { class: "card pad" },
+        { class: "card" },
         h(
           "div",
-          { class: "row wrap" },
+          { class: "head" },
           h("h2", { class: "h2" }, "Settings"),
-          h("div", { class: "row" }, copy, h("button", { type: "button", class: "btn danger", onClick: () => deps.setDefaults(structuredClone(DEFAULTS) as UserDefaults) }, "Reset to built-in")),
+          h("div", { class: "acts" }, copy, h("button", { type: "button", class: "btn reset", onClick: () => deps.setDefaults(structuredClone(DEFAULTS) as UserDefaults) }, "Reset")),
         ),
-        h(
-          "div",
-          { class: "sec" },
-          h("span", { class: "st" }, "Fit and clearance"),
-          h(
-            "div",
-            { class: "g4" },
-            f("Each side, X", "mm", d.clearance.x, (x, v) => (x.clearance.x = v)),
-            f("Each side, Y", "mm", d.clearance.y, (x, v) => (x.clearance.y = v)),
-            f("Top", "mm", d.clearance.z, (x, v) => (x.clearance.z = v)),
-            f("Gap between tiles", "mm", d.tileGap, (x, v) => (x.tileGap = v)),
-          ),
+        section(
+          "Printer bed",
+          row("Size", box("Bed width", d.bed.w, (x, v) => (x.bed.w = v), "W"), times(), box("Bed depth", d.bed.d, (x, v) => (x.bed.d = v), "D"), mmAfter()),
+          row("Margin", box("Bed margin", d.bedMargin, (x, v) => (x.bedMargin = v), undefined, "mm")),
         ),
-        h(
-          "div",
-          { class: "sec" },
-          h("span", { class: "st" }, "Walls"),
-          h(
-            "div",
-            { class: "g3" },
-            f("Wall", "mm", d.wall, (x, v) => (x.wall = v)),
-            f("Floor", "mm", d.floor, (x, v) => (x.floor = v)),
-            f("Corner radius", "mm", d.cornerRadius, (x, v) => (x.cornerRadius = v)),
-            f("Floor scoop", "mm", d.scoop, (x, v) => (x.scoop = v)),
+        section(
+          "Fit and clearance",
+          row(
+            "Clearance, each side",
+            box("Clearance X", d.clearance.x, (x, v) => (x.clearance.x = v), "X", "mm"),
+            box("Clearance Y", d.clearance.y, (x, v) => (x.clearance.y = v), "Y", "mm"),
+            box("Clearance top", d.clearance.z, (x, v) => (x.clearance.z = v), "Top", "mm"),
           ),
-          h(
-            "div",
-            { class: "g3" },
-            finishField("Top edges", d.topEdge.style, (v) => save((x) => (x.topEdge.style = v), true)),
-            d.topEdge.style !== "none" && f("Top edge size", "mm", d.topEdge.size, (x, v) => (x.topEdge.size = v)),
-          ),
+          row("Gap between tiles", box("Gap between tiles", d.tileGap, (x, v) => (x.tileGap = v), undefined, "mm")),
         ),
-        h(
-          "div",
-          { class: "sec" },
-          h("span", { class: "st" }, "Dividers"),
-          h(
-            "div",
-            { class: "g3" },
-            h(
-              "div",
-              { class: "f" },
-              "Height",
-              seg(
-                [
-                  { value: "rim", label: "Auto" },
-                  { value: "custom", label: "Custom" },
-                ],
-                custom ? "custom" : "rim",
-                (v) => save((x) => (x.defaultDividerHeight = v === "rim" ? null : Math.max(10, Math.round(x.defaultDividerHeight ?? 40))), true),
-              ),
+        section(
+          "Walls",
+          row("Thickness", box("Wall", d.wall, (x, v) => (x.wall = v), "Wall"), box("Floor", d.floor, (x, v) => (x.floor = v), "Floor"), mmAfter()),
+          row("Corner radius", box("Corner radius", d.cornerRadius, (x, v) => (x.cornerRadius = v), undefined, "mm"), pic("corner")),
+        ),
+        section(
+          "Dividers",
+          row(
+            "Height",
+            pictureSeg(
+              [
+                { value: "full", label: "Full", picture: picture("dividerFull") },
+                { value: "custom", label: "Custom", picture: picture("dividerCustom") },
+              ],
+              custom ? "custom" : "full",
+              (v) => save((x) => (x.defaultDividerHeight = v === "full" ? null : Math.max(10, Math.round(x.defaultDividerHeight ?? 40))), true),
             ),
-            f("Notch width", "mm", d.defaultNotch.width, (x, v) => (x.defaultNotch.width = v)),
-            f("Notch depth", "%", +(d.defaultNotch.depthRatio * 100).toFixed(2), (x, v) => (x.defaultNotch.depthRatio = v / 100)),
-          ),
-          h(
-            "div",
-            { class: "g3" },
             custom
-              ? f("Divider height", "mm", d.defaultDividerHeight!, (x, v) => (x.defaultDividerHeight = v))
-              : f("Below rim", "mm", d.dividerDrop, (x, v) => (x.dividerDrop = v)),
+              ? box("Divider height", d.defaultDividerHeight!, (x, v) => (x.defaultDividerHeight = v), "H", "mm", true)
+              : box("Below rim", d.dividerDrop, (x, v) => (x.dividerDrop = v), "Drop", "mm"),
           ),
-          h(
-            "div",
-            { class: "g3" },
-            finishField("Junctions", d.junction.style, (v) => save((x) => (x.junction.style = v), true)),
-            d.junction.style !== "none" && f("Junction size", "mm", d.junction.size, (x, v) => (x.junction.size = v)),
+          row(
+            "Finger notch",
+            box("Notch width", d.defaultNotch.width, (x, v) => (x.defaultNotch.width = v), "W", "mm"),
+            box("Notch depth", d.defaultNotch.depthRatio * 100, (x, v) => (x.defaultNotch.depthRatio = v / 100), "D", "%"),
+            pic("notch"),
+          ),
+          row(
+            "Junctions",
+            seg(edgeOptions("None"), d.junction.style, (v) => save((x) => (x.junction.style = v), true), "seg tall"),
+            d.junction.style !== "none" && box("Junction size", d.junction.size, (x, v) => (x.junction.size = v), undefined, "mm"),
           ),
         ),
-        h("div", { class: "sec" }, h("span", { class: "st" }, "Printer bed"), h("div", { class: "g3" }, f("Margin, each side", "mm", d.bedMargin, (x, v) => (x.bedMargin = v)))),
+        section(
+          "Finish",
+          row(
+            "Floor fillet",
+            pictureSeg(
+              [
+                { value: "none", label: "None", picture: picture("floorNone") },
+                { value: "scoop", label: "Scoop", picture: picture("floorScoop") },
+              ],
+              d.scoop > 0 ? "scoop" : "none",
+              (v) => save((x) => (x.scoop = v === "none" ? 0 : lastScoop), true),
+            ),
+            d.scoop > 0 &&
+              box(
+                "Scoop radius",
+                d.scoop,
+                (x, v) => {
+                  x.scoop = v;
+                  if (v > 0) lastScoop = v;
+                },
+                "R",
+                "mm",
+                true,
+              ),
+          ),
+          row(
+            "Top edge",
+            pictureSeg(
+              edgeOptions("Flat").map((o) => ({ ...o, picture: picture(EDGE_PICTURES[o.value]) })),
+              d.topEdge.style,
+              (v) => save((x) => (x.topEdge.style = v), true),
+            ),
+            d.topEdge.style !== "none" && box("Top edge size", d.topEdge.size, (x, v) => (x.topEdge.size = v), undefined, "mm"),
+          ),
+        ),
       ),
     );
   }

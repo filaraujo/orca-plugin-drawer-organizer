@@ -20,9 +20,6 @@ export const MIN_SIDE = 40;
 export const MIN_HEIGHT = 10;
 export const MIN_BED = 50;
 
-/** The bed a new design starts with, until Settings has its own (#33). */
-export const DEFAULT_BED = { w: 256, d: 256 };
-
 /** A field's value; null when it's blank. */
 type Entry = number | null;
 
