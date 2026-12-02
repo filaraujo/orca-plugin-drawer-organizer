@@ -215,23 +215,34 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       const cube = (x: number, y: number, w: number, d: number) =>
         own(own(Manifold.cube([w, d, h])).translate([x, y, 0]));
       const [s0, s1] = v.axis === "x" ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
+      const c = v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
+      // An end at a straight stretch of outer wall runs half a wall into it: a face only
+      // touching the wall's can survive the union as a zero-thickness seam, opening the
+      // mesh. In a rounded corner the wall is thicker and already holds the end; there
+      // the pieces are trimmed to the outline instead, or they would poke through it.
+      const [along, across] = v.axis === "x" ? [size.d, size.w] : [size.w, size.d];
+      const reach = gap / 2 + wall;
+      const straight = c - reach >= cornerRadius && c + reach <= across - cornerRadius;
+      const runFrom = straight && near(s0, wall) ? s0 - wall / 2 : s0;
+      const runTo = straight && near(s1, along - wall) ? s1 + wall / 2 : s1;
       const cutSpans = cuts
         .filter((k) => k.dividerId === v.id)
-        .map((k) => [Math.max(s0, k.span[0]), Math.min(s1, k.span[1])] as const)
+        .map((k) => [Math.max(runFrom, k.span[0]), Math.min(runTo, k.span[1])] as const)
         .filter(([a, b]) => b > a)
         .sort((a, b) => a[0] - b[0]);
-      const c = v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
       // A wall piece along the divider from `a` to `b`, `at` across, `t` thick.
-      const piece = (a: number, b: number, at: number, t: number) =>
-        v.axis === "x" ? cube(at, a, t, b - a) : cube(a, at, b - a, t);
+      const piece = (a: number, b: number, at: number, t: number) => {
+        const p = v.axis === "x" ? cube(at, a, t, b - a) : cube(a, at, b - a, t);
+        return straight ? p : own(p.intersect(outer));
+      };
       const out = [];
-      let from = s0;
+      let from = runFrom;
       for (const [a, b] of cutSpans) {
         if (a > from) out.push(piece(from, a, c - wall / 2, wall));
         out.push(piece(a, b, c - gap / 2 - wall, wall), piece(a, b, c + gap / 2, wall));
         from = Math.max(from, b);
       }
-      if (from < s1) out.push(piece(from, s1, c - wall / 2, wall));
+      if (from < runTo) out.push(piece(from, runTo, c - wall / 2, wall));
       const notch = dividerNotch(design, h, v.notch);
       if (!notch) return out;
       // The notch is cut from this divider's own pieces only, so it never
@@ -242,8 +253,8 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     });
     lap("walls");
     const finishes = junctionCorners(design, compartments, dividers, cuts).map(({ x, y, sx, sy, h, size: r, dividerIds }) => {
-      // Local corner: the compartment is a, b > 0. The finish touches both faces exactly,
-      // as dividers touch the walls; overlapping them leaves slivers where tops meet.
+      // Local corner: the compartment is a, b > 0. The finish touches both faces exactly;
+      // overlapping them leaves slivers where tops meet.
       // Its edge runs from (r, 0) to (0, r): straight for a chamfer, a concave quarter
       // circle about (r, r) for a round. The ends are set exactly on the faces.
       const steps = design.junction.style === "chamfer" ? 1 : CIRCLE_SEGMENTS / 4;

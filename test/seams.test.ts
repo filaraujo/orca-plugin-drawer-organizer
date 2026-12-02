@@ -69,7 +69,7 @@ describe("seams: manual overrides", () => {
     d.layout = setSeam(d.layout, "d1", "on");
     const { tiles, seams, warnings, layout } = generate(d);
     expect(warnings).toEqual([]);
-    expect(seams).toEqual([{ dividerId: "d1", axis: "x", position: 92.4, kind: "divider", manual: true, span: [0, 147] }]);
+    expect(seams).toEqual([{ dividerId: "d1", axis: "x", position: expect.closeTo(92.4, 6), kind: "divider", manual: true, span: [0, 147] }]);
     expect(tiles.map((t) => t.id)).toEqual(["r1c1", "r1c2"]);
     expect(layout.dividers[0].seam).toBe(true);
     expectPrintable(tiles);
@@ -181,9 +181,9 @@ describe("seams: oversized compartments", () => {
     d.layout = setSeam(d.layout, "d1", "on");
     const { tiles, seams, warnings } = generate(d);
     expect(seams.map((s) => [s.dividerId, s.kind, s.position, s.span])).toEqual([
-      ["d1", "divider", 97.4, [0, 398]],
-      ["d2", "divider", 192.4, [0, 97.4]],
-      [null, "forced", 199, [97.4, 197]],
+      ["d1", "divider", expect.closeTo(97.4, 6), [0, 398]],
+      ["d2", "divider", 192.4, [0, expect.closeTo(97.4, 6)]],
+      [null, "forced", 199, [expect.closeTo(97.4, 6), 197]],
     ]);
     expect(warnings).toEqual([expect.objectContaining({ kind: "oversizeCompartment", compartmentId: "c2" })]);
     expect(tiles.map((t) => t.id)).toEqual(["r1c1", "r1c2", "r2c1", "r2c2"]);

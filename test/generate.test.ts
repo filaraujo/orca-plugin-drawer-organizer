@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { DesignError, generate, initGeometry, type Design } from "../src/core/index.js";
+import { DesignError, generate, initGeometry, splitCell, type Design } from "../src/core/index.js";
 import { readStl } from "./stl-reader.js";
 
 beforeAll(async () => {
@@ -67,6 +67,32 @@ describe("generate: single tray", () => {
     const expected = 198 * 147 * 48 - 194.8 * 143.8 * 46.8;
     // Exact geometry; only float32 STL rounding remains.
     expect(stl.volume / expected).toBeCloseTo(1, 5);
+  });
+});
+
+/** Every vertex of an STL, as [x, y, z]. */
+function vertices(bytes: Uint8Array) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return Array.from({ length: view.getUint32(80, true) * 3 }, (_, i) => {
+    const base = 84 + Math.floor(i / 3) * 50 + 12 + (i % 3) * 12;
+    return [0, 1, 2].map((k) => view.getFloat32(base + k * 4, true));
+  });
+}
+
+describe("generate: dividers in a rounded corner", () => {
+  it("stay inside the tray's rounded outline", () => {
+    // Insert 198 × 147, corners r = 10; the divider stands 2.6 to 4.2 from the left wall.
+    const r = 10;
+    const d = design({ cornerRadius: r, layout: splitCell({ kind: "cell", id: "c1" }, "c1", "x", [{ mm: 1 }]) });
+    const [tile] = generate(d).tiles;
+    expect(readStl(tile.stl).closed).toBe(true);
+    // In a corner square, a vertex must lie within r of that corner's centre.
+    const centre = (v: number, len: number) => (v < r ? r : v > len - r ? len - r : null);
+    const outside = vertices(tile.stl).filter(([x, y]) => {
+      const [cx, cy] = [centre(x, 198), centre(y, 147)];
+      return cx !== null && cy !== null && Math.hypot(x - cx, y - cy) > r + 1e-3;
+    });
+    expect(outside).toEqual([]);
   });
 });
 

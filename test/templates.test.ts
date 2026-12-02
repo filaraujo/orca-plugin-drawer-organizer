@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
 import { generate, initGeometry, insertSize, loadDesign, serializeDesign } from "../src/core/index.js";
+import { SETTINGS } from "../scripts/profile/matrix.js";
+import { readStl } from "./stl-reader.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -22,6 +24,13 @@ describe("example templates", () => {
     const d = loadDesign(t.text);
     const rim = insertSize(d).h;
     expect(generate(d).layout.dividers.every((v) => v.effectiveHeight < rim)).toBe(true);
+  });
+
+  describe.each(TEMPLATES.map((t) => [t.name, t] as const))("%s", (_, t) => {
+    it.each(SETTINGS.map((s) => [s.name, s] as const))("is closed in every tile with finishes: %s", (_, s) => {
+      const stls = generate(s.apply(loadDesign(t.text))).tiles.map((x) => readStl(x.stl));
+      expect(stls.map((x) => x.closed)).toEqual(stls.map(() => true));
+    });
   });
 
   it("opening one gives an independent design", () => {

@@ -86,9 +86,9 @@ describe("tiles: splitting to the bed", () => {
 
     expect(warnings).toEqual([]);
     expect(seams.map((s) => [s.dividerId, s.axis, s.position, s.span])).toEqual([
-      ["d1", "y", 97.4, [0, 398]],
-      ["d2", "x", 192.4, [0, 97.4]],
-      ["d3", "x", 242.4, [97.4, 197]],
+      ["d1", "y", expect.closeTo(97.4, 6), [0, 398]],
+      ["d2", "x", 192.4, [0, expect.closeTo(97.4, 6)]],
+      ["d3", "x", 242.4, [expect.closeTo(97.4, 6), 197]],
     ]);
     expect(tiles.map((t) => [t.id, round(t.footprint.x), round(t.footprint.y), round(t.footprint.w), round(t.footprint.d)])).toEqual([
       ["r1c1", 0, 0, 192.3, 97.3],

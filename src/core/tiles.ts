@@ -68,6 +68,8 @@ interface Plan {
 }
 
 const EPS = 1e-6;
+// Forced seam lines come from grids of arbitrary length, so they are tidied; a divider
+// seam stays exactly on the divider, or its tile edges miss the walls built there.
 const clean = (v: number) => Math.round(v * 1e6) / 1e6;
 
 export function planTiles(
@@ -83,7 +85,7 @@ export function planTiles(
     const y = p.y0 > EPS ? p.y0 + gap / 2 : p.y0;
     const x1 = p.x1 < insert.w - EPS ? p.x1 - gap / 2 : p.x1;
     const y1 = p.y1 < insert.d - EPS ? p.y1 - gap / 2 : p.y1;
-    return { x: clean(x), y: clean(y), w: clean(x1 - x), d: clean(y1 - y) };
+    return { x, y, w: x1 - x, d: y1 - y };
   };
   const fitsAs = (w: number, d: number) => {
     if (w <= bed.w + EPS && d <= bed.d + EPS) return "flat" as const;
@@ -96,7 +98,7 @@ export function planTiles(
   const ordered = [...layout.dividers].sort((a, b) =>
     a.axis !== b.axis ? (a.axis < b.axis ? -1 : 1) : a.axis === "x" ? a.x - b.x : a.y - b.y,
   );
-  const centre = (v: DividerBox) => clean(v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2);
+  const centre = (v: DividerBox) => (v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2);
   // A divider can carry a seam through a piece only if it spans the piece's
   // whole inside (its ends meet the walls or seams on both sides).
   const spans = (v: DividerBox, p: Piece) => {
