@@ -9,7 +9,7 @@ import { capture, h, icon, s } from "./dom.js";
 import { mm } from "./format.js";
 import { EXPLODE_MM, explodeLayout, type Exploded } from "./pieces.js";
 import { DRAWER_SELECTOR, STRIP_GAP, STRIP_PX, createPlan, type PlanEvents } from "./plan.js";
-import { createPreview, type PreviewTile } from "./preview.js";
+import { NO_SHAPE, createPreview, type PreviewSelection, type PreviewShape, type PreviewTile } from "./preview.js";
 import { createViewState } from "./viewstate.js";
 import { wheelZoom } from "./zoom.js";
 
@@ -17,6 +17,8 @@ export interface ViewModel {
   /** The insert, mm. */
   size: { w: number; d: number; h: number };
   tileGap: number;
+  /** Wall, floor and scoop, as the tiles were built. */
+  shape: PreviewShape;
   tiles: PreviewTile[];
 }
 
@@ -291,15 +293,19 @@ export function createView(host: HTMLElement, events: PlanEvents) {
     setModel(next: ViewModel) {
       model = next;
       exploded = null;
-      preview.update(next.tiles);
+      preview.update(next.tiles, next.shape);
       update();
+    },
+    /** The plan's selection, shown on the model too. */
+    setSelection(next: PreviewSelection) {
+      if (preview.setSelection(next)) update();
     },
     /** Nothing to show (a design that doesn't generate). */
     clearModel() {
       model = null;
       cam = null;
       exploded = null;
-      preview.update([]);
+      preview.update([], NO_SHAPE);
       plan.clear();
       marks.replaceChildren();
       tab.hidden = chip.hidden = handle.hidden = resetBtn.hidden = true;

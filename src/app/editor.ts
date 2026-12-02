@@ -148,13 +148,19 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
    */
   function apply(candidate: Design, force = true, rough = false): boolean {
     try {
-      const r = generate(rough ? { ...candidate, scoop: 0, topEdge: { ...candidate.topEdge, style: "none" } } : candidate);
+      const built = rough ? { ...candidate, scoop: 0, topEdge: { ...candidate.topEdge, style: "none" as const } } : candidate;
+      const r = generate(built);
       design = candidate;
       result = r;
       good = { design: candidate, result: r };
       problems = [];
       exp.replace = null; // a confirmation to replace files was for the design as it was
-      view.setModel({ size: insertSize(candidate), tileGap: candidate.tileGap, tiles: r.tiles.map((t, i) => ({ ...t, color: tileColors(i).solid })) });
+      view.setModel({
+        size: insertSize(candidate),
+        tileGap: candidate.tileGap,
+        shape: { wall: built.wall, floor: built.floor, scoop: built.scoop },
+        tiles: r.tiles.map((t, i) => ({ ...t, tint: tileColors(i).tint })),
+      });
       const ids = new Set([...r.layout.compartments, ...r.layout.dividers].map((x) => x.id));
       if (selection && !ids.has(selection.id)) selection = null;
       if (exp.picked) exp.picked = new Set(r.tiles.filter((t) => exp.picked!.has(t.id)).map((t) => t.id));
@@ -436,6 +442,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       hiTile,
       preview: splitPreview(d, raw),
     });
+    const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
+    view.setSelection({ cell: find("cell", r.layout.compartments), divider: find("divider", r.layout.dividers) });
   }
 
   // ---- tiles bar ------------------------------------------------------------------------ //

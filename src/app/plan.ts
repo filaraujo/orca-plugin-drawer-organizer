@@ -14,6 +14,7 @@
 import type { Axis, Compartment, GeneratedDivider, Rect } from "../core/index.js";
 import { capture, s } from "./dom.js";
 import { mm } from "./format.js";
+import { INK, TEAL } from "./modelface.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
 import { edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
 import { SEAM_GAP_PX, forcedTicks, tilePiece, type Box, type ForcedSeam } from "./tileshape.js";
@@ -65,8 +66,6 @@ export interface PlanEvents {
   place(cellId: string, axis: Axis, u: number): void;
 }
 
-const INK = "#2A3038";
-const TEAL = "#0B7A70";
 const ORANGE = "#C2410C";
 /** Dividers and walls, px. */
 const DIV_PX = 3;

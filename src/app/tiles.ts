@@ -1,4 +1,4 @@
-// Tile colours (plan tints, 3D preview, cards) and the assembly map.
+// Tile colours (plan and 3D tints, cards) and the assembly map.
 import type { Tile } from "../core/index.js";
 
 export interface TileColor {
@@ -6,7 +6,7 @@ export interface TileColor {
   tint: string;
   /** Swatch / highlight. */
   dot: string;
-  /** Solid colour for the 3D preview and the assembly map. */
+  /** Solid colour for the assembly map. */
   solid: string;
 }
 

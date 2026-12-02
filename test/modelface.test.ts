@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import { FACE, faceColors, faceKinds, selectedFloor, tileParts } from "../src/app/modelface.js";
+
+/** One triangle's corners and the normal at each (flat). */
+const tri = (a: number[], b: number[], c: number[], n: number[]) => ({ p: [...a, ...b, ...c], n: [...n, ...n, ...n] });
+const mesh = (...ts: ReturnType<typeof tri>[]) => ({ position: ts.flatMap((t) => t.p), normal: ts.flatMap((t) => t.n) });
+
+const tile = { rotated: false, footprint: { x: 0, y: 0, w: 100, d: 80 } };
+const profile = { floor: 1.2, scoop: 0 };
+
+describe("faceKinds", () => {
+  it("tints the floor and darkens the wall tops", () => {
+    const m = mesh(
+      tri([10, 10, 1.2], [20, 10, 1.2], [10, 20, 1.2], [0, 0, 1]),
+      tri([0, 0, 40], [1.2, 0, 40], [0, 50, 40], [0, 0, 1]),
+    );
+    expect([...faceKinds(m.position, m.normal, tile, profile)]).toEqual([FACE.floor, FACE.top]);
+  });
+
+  it("colours sides by the axis they look along, curved ones by the nearest", () => {
+    const at = [5, 5, 20];
+    const m = mesh(
+      tri(at, at, at, [0, -1, 0]), // front
+      tri(at, at, at, [1, 0, 0]), // right
+      tri(at, at, at, [0.6, 0.8, 0]), // corner radius, mostly back
+      tri(at, at, at, [-0.8, 0.6, 0]), // corner radius, mostly left
+      tri(at, at, at, [0, 0, -1]), // underside
+    );
+    expect([...faceKinds(m.position, m.normal, tile, profile)]).toEqual([FACE.sideY, FACE.sideX, FACE.sideY, FACE.sideX, FACE.sideX]);
+  });
+
+  it("keeps the scoop with the floor and top-edge finishes with the tops", () => {
+    const cove = { floor: 1.2, scoop: 4 };
+    const m = mesh(
+      tri([2, 2, 2], [3, 2, 2], [2, 3, 2.2], [0.5, 0, 0.87]), // low on the cove: floor
+      tri([2, 2, 4.6], [3, 2, 4.6], [2, 3, 4.8], [0.9, 0, 0.44]), // high on the cove: side
+      tri([0, 0, 39.6], [1, 0, 39.6], [0, 1, 39.8], [0.6, 0, 0.8]), // rounded top edge: top
+      tri([0, 0, 39.2], [1, 0, 39.2], [0, 1, 39.4], [0, -0.8, 0.6]), // lower on it: side
+    );
+    expect([...faceKinds(m.position, m.normal, tile, cove)]).toEqual([FACE.floor, FACE.sideX, FACE.top, FACE.sideY]);
+  });
+
+  describe("a tile printed turned 90°", () => {
+    // Sits at x 200–300 in the drawer; its mesh's x runs back to front, its y left to right.
+    const turned = { rotated: true, footprint: { x: 200, y: 0, w: 100, d: 80 } };
+
+    it("names sides as they face in the drawer", () => {
+      const at = [5, 5, 20];
+      const m = mesh(tri(at, at, at, [0, -1, 0]), tri(at, at, at, [1, 0, 0]));
+      expect([...faceKinds(m.position, m.normal, turned, profile)]).toEqual([FACE.sideX, FACE.sideY]);
+    });
+
+    it("marks the selected divider's tops and sides above the floor", () => {
+      // Runs front to back at drawer x 240–241.2: mesh y 40–41.2.
+      const divider = { x: 240, y: 0, w: 1.2, d: 80 };
+      const m = mesh(
+        tri([30, 40.2, 40], [50, 40.2, 40], [40, 41, 40], [0, 0, 1]), // its top
+        tri([30, 40, 10], [50, 40, 10], [40, 40, 30], [0, -1, 0]), // its left side
+        tri([10, 40, 20], [10, 41.2, 20], [10, 40.6, 30], [-1, 0, 0]), // its back end
+        tri([30, 40.2, 1.2], [50, 40.2, 1.2], [40, 41, 1.2], [0, 0, 1]), // floor under it
+        tri([30, 60, 40], [50, 60, 40], [40, 61, 40], [0, 0, 1]), // another divider's top
+      );
+      expect([...faceKinds(m.position, m.normal, turned, profile, divider)]).toEqual([
+        FACE.selTop,
+        FACE.selX,
+        FACE.selY,
+        FACE.floor,
+        FACE.top,
+      ]);
+    });
+  });
+});
+
+describe("faceColors", () => {
+  it("gives the tint, the plan's ink, two greyed sides and the teal set", () => {
+    const c = faceColors("#E8F1FF");
+    expect(c[FACE.floor]).toBe("#e8f1ff");
+    expect(c[FACE.top]).toBe("#2a3038");
+    // 26% and 42% of the way to #7D8794.
+    expect(c[FACE.sideY]).toBe("#ccd5e3");
+    expect(c[FACE.sideX]).toBe("#bbc4d2");
+    expect([c[FACE.selTop], c[FACE.selY], c[FACE.selX]]).toEqual(["#0b7a70", "#7fc1b9", "#4fa59b"]);
+  });
+});
+
+describe("tileParts", () => {
+  it("splits a compartment over the tiles it crosses, each part on its own tile", () => {
+    const tiles = [
+      { id: "A1", footprint: { x: 0, y: 0, w: 224.5, d: 500 } },
+      { id: "A2", footprint: { x: 225.5, y: 0, w: 224.5, d: 500 } },
+    ];
+    expect(tileParts({ x: 200, y: 10, w: 50, d: 30 }, tiles)).toEqual([
+      { id: "A1", x: 200, y: 10, w: 24.5, d: 30 },
+      { id: "A2", x: 225.5, y: 10, w: 24.5, d: 30 },
+    ]);
+    expect(tileParts({ x: 10, y: 10, w: 50, d: 30 }, tiles)).toEqual([{ id: "A1", x: 10, y: 10, w: 50, d: 30 }]);
+  });
+});
+
+describe("selectedFloor", () => {
+  it("is the tint under 22% teal", () => {
+    expect(selectedFloor("#E8F1FF")).toBe("#b7d7e0");
+  });
+});
