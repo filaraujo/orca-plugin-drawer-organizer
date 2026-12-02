@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  dividerRange,
   equalParts,
   generate,
   initGeometry,
@@ -78,6 +79,23 @@ describe("layout: editing dividers", () => {
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
     d.layout = moveDivider(d.layout, "d1", { mm: 60 });
     expect(generate(d).layout.compartments.map((c) => round(c.w))).toEqual([60, 133.2]);
+  });
+
+  it("a divider moves between its neighbours, or the walls of its split", () => {
+    const d = base();
+    // 194.8 wide less two 1.6 dividers: 191.6 mm of free space.
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 50 }, { mm: 120 }]);
+    d.layout = splitCell(d.layout, "c2", "y", equalParts(2));
+    const { layout } = generate(d);
+    const range = (id: string) => {
+      const r = dividerRange(d.layout, layout.dividers, id);
+      return r && [round(r.min), round(r.max)];
+    };
+    expect(range("d1")).toEqual([0, 120]);
+    expect(range("d2")).toEqual([50, 191.6]);
+    // Alone in its split: wall to wall, 143.8 less its own 1.6.
+    expect(range("d3")).toEqual([0, 142.2]);
+    expect(range("d9")).toBeUndefined();
   });
 
   it("removes a divider, merging its two compartments", () => {

@@ -2,7 +2,12 @@
 import { equalParts, type Position } from "../core/index.js";
 import { MIN_PART_MM } from "./placement.js";
 
-export type SplitSpec = { mode: "equal"; n: number } | { mode: "mm"; mm: number } | { mode: "ratio"; text: string };
+/** The equal-split count box takes 2 to 12. */
+export const MIN_PARTS = 2;
+export const MAX_PARTS = 12;
+
+/** At mm: `mm` is the first part, or with `fromEnd` the second (measured from the far wall). */
+export type SplitSpec = { mode: "equal"; n: number } | { mode: "mm"; mm: number; fromEnd?: boolean } | { mode: "ratio"; text: string };
 
 export interface SplitPlan {
   positions: Position[];
@@ -11,35 +16,42 @@ export interface SplitPlan {
   error?: string;
 }
 
+/** One side of a ratio: a plain number above 0. */
+export const isRatioSide = (s: string) => /^\s*\d+(\.\d+)?\s*$/.test(s) && Number(s) > 0;
+
 /** Parse "a:b" into the first part's share, or undefined. */
 export function parseRatio(text: string): number | undefined {
-  const m = text.match(/^\s*(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)\s*$/);
-  if (!m) return undefined;
-  const a = Number(m[1]);
-  const b = Number(m[2]);
-  return a > 0 && b > 0 ? a / (a + b) : undefined;
+  const sides = text.split(":");
+  if (sides.length !== 2 || !sides.every(isRatioSide)) return undefined;
+  const [a, b] = sides.map(Number);
+  return a / (a + b);
 }
 
 /** How a compartment `length` mm long (inside) splits, with dividers `wall` thick. */
 export function planSplit(length: number, wall: number, spec: SplitSpec): SplitPlan {
   const tooSmall = (parts: number[]) => parts.some((p) => !(p >= MIN_PART_MM));
   if (spec.mode === "equal") {
-    const n = Math.max(2, Math.floor(spec.n));
+    const n = spec.n;
+    if (!(Number.isInteger(n) && n >= MIN_PARTS && n <= MAX_PARTS)) return { positions: [], parts: [], error: `${MIN_PARTS} to ${MAX_PARTS} parts.` };
     const each = (length - (n - 1) * wall) / n;
     const parts = Array.from({ length: n }, () => each);
-    return { positions: equalParts(n), parts, error: tooSmall(parts) ? `Parts would be under ${MIN_PART_MM} mm.` : undefined };
+    if (!tooSmall(parts)) return { positions: equalParts(n), parts };
+    const fit = Math.min(MAX_PARTS, Math.floor((length + wall) / (MIN_PART_MM + wall)));
+    return { positions: [], parts, error: fit < MIN_PARTS ? "Too small to split." : `Up to ${fit} parts.` };
   }
   const free = length - wall;
   if (spec.mode === "mm") {
-    const parts = [spec.mm, free - spec.mm];
-    if (tooSmall(parts)) {
-      const max = Math.round((free - MIN_PART_MM) * 10) / 10;
-      return { positions: [], parts, error: `Use a value between ${MIN_PART_MM} and ${max} mm.` };
-    }
-    return { positions: [{ mm: spec.mm }], parts };
+    // Rounded so a typed second part stores a clean first part.
+    const first = spec.fromEnd ? Math.round((free - spec.mm) * 1000) / 1000 : spec.mm;
+    const parts = [first, free - first];
+    const max = Math.round((free - MIN_PART_MM) * 10) / 10;
+    if (spec.mm < MIN_PART_MM) return { positions: [], parts, error: `At least ${MIN_PART_MM} mm.` };
+    if (spec.mm > free - MIN_PART_MM) return { positions: [], parts, error: `Up to ${max} mm.` };
+    if (tooSmall(parts)) return { positions: [], parts, error: `Between ${MIN_PART_MM} and ${max} mm.` };
+    return { positions: [{ mm: first }], parts };
   }
   const f = parseRatio(spec.text);
-  if (f === undefined) return { positions: [], parts: [], error: "Use two numbers like 3:5." };
+  if (f === undefined) return { positions: [], parts: [], error: "Use numbers above 0." };
   const parts = [f * free, (1 - f) * free];
   return { positions: [{ ratio: f }], parts, error: tooSmall(parts) ? `Parts would be under ${MIN_PART_MM} mm.` : undefined };
 }

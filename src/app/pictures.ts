@@ -19,6 +19,37 @@ const tile = (dividerTop: [number, number]) =>
   P("43.4,25.5 28.6,34.0 28.6,24.4 43.4,15.9", "#B7BEC7") +
   P("4.6,20.1 28.6,34.0 28.6,24.4 4.6,10.5", "#CDD2D8");
 
+/** A rim seen from above: outer outline less inner outline, `d` as an evenodd path. */
+const rim = (d: string) => `<path d="${d}" fill="#F3F5F8" fill-rule="evenodd" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>`;
+
+/** Shallow open tray holding one divider plate (`divider`: its four corners), `dashed` for a maybe-seam. */
+const tray = (divider: string, dashed = false) =>
+  P("20.0,13.2 40.7,25.1 28.0,32.3 7.3,20.4", "#EEF0F2") +
+  P("20.0,13.2 7.3,20.4 7.3,10.8 20.0,3.6", "#D5DAE0") +
+  P("20.0,13.2 40.7,25.1 40.7,15.5 20.0,3.6", "#E1E5E9") +
+  P(divider, "#C3C9D1", "currentColor", 1.2).replace("/>", dashed ? ' stroke-dasharray="2 1.6"/>' : "/>") +
+  rim("M19.4 2.0L43.4 15.9L28.6 24.3L4.6 10.4ZM20.0 3.6L40.7 15.5L28.0 22.7L7.3 10.8Z") +
+  P("43.4,25.5 28.6,33.9 28.6,24.3 43.4,15.9", "#B7BEC7") +
+  P("4.6,20.0 28.6,33.9 28.6,24.3 4.6,10.4", "#CDD2D8");
+/** A divider running front to back (a column split) and left to right (a row split). */
+const COLS_DIVIDER = "30.4,19.1 17.6,26.4 17.6,16.8 30.4,9.5";
+const ROWS_DIVIDER = "13.7,16.8 34.3,28.7 34.3,19.1 13.7,7.2";
+
+/** Two half trays pulled apart at a seam. */
+const trayPair =
+  P("20.0,13.2 27.5,17.5 14.8,24.7 7.3,20.4", "#EEF0F2") +
+  P("20.0,13.2 7.3,20.4 7.3,10.8 20.0,3.6", "#D5DAE0") +
+  P("20.0,13.2 27.5,17.5 27.5,7.9 20.0,3.6", "#E1E5E9") +
+  rim("M19.4 2.0L30.2 8.3L15.4 16.7L4.6 10.4ZM20.0 3.6L27.5 7.9L14.8 15.1L7.3 10.8Z") +
+  P("30.2,17.9 15.4,26.3 15.4,16.7 30.2,8.3", "#B7BEC7") +
+  P("4.6,20.0 15.4,26.3 15.4,16.7 4.6,10.4", "#CDD2D8") +
+  P("33.2,20.8 40.7,25.1 28.0,32.3 20.5,28.0", "#EEF0F2") +
+  P("33.2,20.8 20.5,28.0 20.5,18.4 33.2,11.2", "#D5DAE0") +
+  P("33.2,20.8 40.7,25.1 40.7,15.5 33.2,11.2", "#E1E5E9") +
+  rim("M32.6 9.6L43.4 15.9L28.6 24.3L17.8 18.0ZM33.2 11.2L40.7 15.5L28.0 22.7L20.5 18.4Z") +
+  P("43.4,25.5 28.6,33.9 28.6,24.3 43.4,15.9", "#B7BEC7") +
+  P("17.8,27.6 28.6,33.9 28.6,24.3 17.8,18.0", "#CDD2D8");
+
 const mix = (a: string, b: string, t: number) => {
   const c = (s: string, i: number) => parseInt(s.slice(1 + 2 * i, 3 + 2 * i), 16);
   return `#${[0, 1, 2].map((i) => Math.round(c(a, i) + (c(b, i) - c(a, i)) * t).toString(16).padStart(2, "0")).join("")}`;
@@ -107,6 +138,13 @@ const PICTURES = {
       "10.0,19.3 35.5,34.0 35.5,18.1 26.7,13.0 26.7,16.4 26.4,18.0 25.5,19.0 24.3,19.2 22.8,18.7 21.3,17.5 20.0,15.8 19.1,13.8 18.8,11.9 18.8,8.5 10.0,3.4",
       "#CDD2D8",
     ),
+  /** Split into columns / rows: a tray with one divider each way. */
+  cols: tray(COLS_DIVIDER),
+  rows: tray(ROWS_DIVIDER),
+  /** Tile seam at a divider: maybe (dashed), split apart, or joined. */
+  seamAuto: tray(COLS_DIVIDER, true),
+  seamSplit: trayPair,
+  seamJoined: tray(COLS_DIVIDER),
   /** Full-height divider. */
   dividerFull: tile([9.8, 17.5]),
   /** Lower, custom-height divider. */

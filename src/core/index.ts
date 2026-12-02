@@ -26,6 +26,7 @@ export { CURRENT_SCHEMA, loadDefaults, loadDesign, migrateDesign, serializeDesig
 export {
   canRemoveDivider,
   dividerInfo,
+  dividerRange,
   enableSeam,
   equalParts,
   moveDivider,

@@ -322,6 +322,26 @@ export function canRemoveDivider(root: LayoutNode, dividerId: string): boolean {
   return ok;
 }
 
+/**
+ * Where a divider can move to (exclusive), in the free-space mm of its split:
+ * between its neighbours' positions, or 0 and the free length at either end.
+ * `boxes` is the laid-out dividers of `root`.
+ */
+export function dividerRange(root: LayoutNode, boxes: DividerBox[], dividerId: string): { min: number; max: number } | undefined {
+  let ids: string[] | undefined;
+  const visit = (node: LayoutNode) => {
+    if (node.kind !== "split" || ids) return;
+    if (node.dividers.some((d) => d.id === dividerId)) ids = node.dividers.map((d) => d.id);
+    node.children.forEach(visit);
+  };
+  visit(root);
+  const box = (id: string | undefined) => boxes.find((b) => b.id === id);
+  const self = box(dividerId);
+  if (!ids || !self) return undefined;
+  const k = ids.indexOf(dividerId);
+  return { min: box(ids[k - 1])?.u ?? 0, max: box(ids[k + 1])?.u ?? self.free };
+}
+
 /** Where a divider sits now, in the free-space mm of its split (for editing). */
 export function dividerInfo(root: LayoutNode, dividerId: string): { axis: Axis; at: Position } | undefined {
   let found: { axis: Axis; at: Position } | undefined;

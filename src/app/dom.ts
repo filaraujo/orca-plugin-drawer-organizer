@@ -47,10 +47,7 @@ const ICONS: Record<string, string> = {
   download: '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   folder: '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
-  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
   rotate: '<path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
-  side: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
-  stack: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/>',
   empty: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="M3 12h9"/>',
   arrowDown: '<path d="M12 5v14"/><path d="M6 13l6 6 6-6"/>',
   reset: '<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 3.5v5h5"/>',
@@ -59,6 +56,9 @@ const ICONS: Record<string, string> = {
   explode: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   updown: '<path d="M12 4v16"/><path d="M8 8l4-4 4 4"/><path d="M8 16l4 4 4-4"/>',
   chevron: '<path d="M6 9l6 6 6-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  bin: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
   legend: '<rect x="3" y="5" width="5" height="5" rx="1"/><path d="M12 7.5h9"/><rect x="3" y="14" width="5" height="5" rx="1"/><path d="M12 16.5h9"/>',
 };
 
@@ -97,32 +97,6 @@ export function seg<T extends string>(options: { value: T; label: Child }[], cur
   );
 }
 
-/** A labelled number field with a unit: `.f` > `.fi` > input + unit. */
-export function numField(opts: {
-  label: string;
-  unit: string;
-  value: number | null | undefined;
-  placeholder?: string;
-  readOnly?: boolean;
-  step?: number;
-  onInput?: (v: number, input: HTMLInputElement) => void;
-  onChange?: (v: number, input: HTMLInputElement) => void;
-}) {
-  const input = h("input", {
-    type: "number",
-    inputMode: "decimal",
-    step: String(opts.step ?? "any"),
-    value: opts.value === null || opts.value === undefined || Number.isNaN(opts.value) ? "" : String(+opts.value.toFixed(3)),
-    placeholder: opts.placeholder ?? "",
-    readOnly: !!opts.readOnly,
-  });
-  const read = () => (input.value.trim() === "" ? NaN : Number(input.value));
-  if (opts.onInput) input.addEventListener("input", () => opts.onInput!(read(), input));
-  if (opts.onChange) input.addEventListener("change", () => opts.onChange!(read(), input));
-  const box = h("span", { class: "fi" }, input, h("span", {}, opts.unit));
-  return { el: h("label", { class: "f" }, opts.label, box), input, box };
-}
-
 /** A filled text box with an optional letter prefix and unit (`W 380 mm`): `label.dim` > prefix + input + unit. */
 export function dimField(opts: {
   prefix?: string;
@@ -131,6 +105,8 @@ export function dimField(opts: {
   value: string;
   placeholder?: string;
   numeric?: boolean;
+  /** A grey read-out after the value (an equal split's part size). */
+  readout?: string;
   onInput?: (raw: string) => void;
   onChange?: (raw: string) => void;
 }) {
@@ -152,6 +128,7 @@ export function dimField(opts: {
     opts.prefix && h("span", { class: "pre", "aria-hidden": "true" }, opts.prefix),
     input,
     opts.unit && h("span", { class: "unit", "aria-hidden": "true" }, opts.unit),
+    opts.readout !== undefined && h("span", { class: "ro" }, opts.readout),
   );
   return { el, input };
 }
@@ -170,6 +147,76 @@ export function pictureSeg<T extends string>(options: { value: T; label: string;
       ),
     ),
   );
+}
+
+/**
+ * A dropdown: a filled box showing the current option with a chevron, opening
+ * a menu under it (a check on the current one). Closes on a pick, Escape or a
+ * click outside.
+ */
+export function selectField<T extends string>(opts: { label: string; options: { value: T; label: string }[]; current: T; onPick: (v: T) => void }) {
+  const now = opts.options.find((o) => o.value === opts.current);
+  const btn = h(
+    "button",
+    { type: "button", class: "dim sel", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": opts.label },
+    h("span", {}, now?.label ?? ""),
+    icon("chevron", 12, 2.4),
+  );
+  const wrap = h("div", { class: "selw" }, btn);
+  let menu: HTMLElement | null = null;
+  const close = () => {
+    menu?.remove();
+    menu = null;
+    btn.setAttribute("aria-expanded", "false");
+    document.removeEventListener("pointerdown", outside, true);
+    document.removeEventListener("keydown", keys, true);
+  };
+  const outside = (e: Event) => {
+    if (!wrap.contains(e.target as Node)) close();
+  };
+  const keys = (e: KeyboardEvent) => {
+    if (!menu?.isConnected) return close();
+    const items = [...menu.querySelectorAll<HTMLButtonElement>("button")];
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      close();
+      btn.focus();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      items[(at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+    }
+  };
+  const open = () => {
+    menu = h(
+      "div",
+      { class: "smenu", role: "menu" },
+      opts.options.map((o) =>
+        h(
+          "button",
+          {
+            type: "button",
+            class: o.value === opts.current ? "smi on" : "smi",
+            role: "menuitemradio",
+            "aria-checked": String(o.value === opts.current),
+            onClick: () => {
+              close();
+              if (o.value !== opts.current) opts.onPick(o.value);
+            },
+          },
+          h("span", { class: "tick" }, o.value === opts.current && icon("check", 14, 2.4)),
+          o.label,
+        ),
+      ),
+    );
+    wrap.append(menu);
+    btn.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", keys, true);
+    menu.querySelector<HTMLButtonElement>(".smi.on")?.focus();
+  };
+  btn.addEventListener("click", () => (menu ? close() : open()));
+  return wrap;
 }
 
 /**
@@ -219,9 +266,4 @@ export function capture(el: Element, pointerId: number) {
   } catch {
     // not a real pointer
   }
-}
-
-/** A toggle switch. */
-export function toggle(on: boolean, label: string, onToggle: (on: boolean) => void) {
-  return h("button", { type: "button", class: on ? "sw on" : "sw", "aria-label": label, "aria-pressed": String(on), onClick: () => onToggle(!on) });
 }

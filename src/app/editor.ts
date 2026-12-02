@@ -6,6 +6,7 @@ import {
   canRemoveDivider,
   createHistory,
   dividerInfo,
+  dividerRange,
   enableSeam,
   generate,
   dividerHeight,
@@ -29,13 +30,14 @@ import {
   type Rect,
 } from "../core/index.js";
 import { call, toBase64 } from "./bridge.js";
-import { h, icon, isTextEntry, menuItem, numField, popMenu, seg, toggle, dots, type Child } from "./dom.js";
+import { dimField, h, icon, isTextEntry, menuItem, pictureSeg, popMenu, selectField, seg, dots, type Child } from "./dom.js";
 import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from "./designsections.js";
 import { exportFiles } from "./exportfiles.js";
 import { mm } from "./format.js";
 import type { Selection } from "./plan.js";
 import { mmAfter, properties, times } from "./properties.js";
-import { planSplit, type SplitSpec } from "./split.js";
+import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, type SplitPlan, type SplitSpec } from "./split.js";
+import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
 import { barItems, type BarItem, type Dim } from "./tilebar.js";
 import { assemblyMap, tileColors } from "./tiles.js";
@@ -52,7 +54,8 @@ export interface EditorDeps {
   showFolder(designId: string | null): void;
 }
 
-type SplitUi = { axis: Axis; mode: SplitSpec["mode"]; n: number; mm: string; ratio: string };
+/** The split controls as typed: `mm` is the second part when `fromEnd`. */
+type SplitUi = { axis: Axis; mode: SplitSpec["mode"]; n: string; mm: string; fromEnd: boolean; ratio: string };
 
 export function createEditor(root: HTMLElement, deps: EditorDeps) {
   // ---- layout --------------------------------------------------------------- //
@@ -106,15 +109,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let picked: string | null = null;
   /** The split preview shows only while the mouse or focus is in the inspector; over the plan, the ghost tracks. */
   const inInspector = { mouse: false, focus: false };
-  let split: SplitUi = { axis: "x", mode: "equal", n: 2, mm: "50", ratio: "1:1" };
-  let posError = "";
+  let split: SplitUi = { axis: "x", mode: "equal", n: "2", mm: "50", fromEnd: false, ratio: "1:1" };
+  /** A position typed out of range: kept, with its message, while that divider stays selected. */
+  let posError: { id: string; raw: string; text: string } | null = null;
   let renaming = false;
   const exp = { open: false, folder: "", picked: null as Set<string> | null, map: true, json: true, replace: null as string[] | null };
 
   const view = createView(planArea, {
     select(sel) {
       selection = sel;
-      posError = "";
+      posError = null;
       if (sel) tab = "sel";
       renderPlan();
       renderInspector();
@@ -262,7 +266,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const text = direction === "undo" ? history.undo() : history.redo();
     updateUndo();
     if (text === undefined) return;
-    posError = "";
+    posError = null;
     apply(loadDesign(text));
     renderInspector(true);
   }
@@ -615,8 +619,29 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     designTabLive?.();
   }
 
+  // A box commits on blur, so pressing a button right after typing rebuilds the
+  // panel under the press and the click is lost. While a press in the inspector
+  // is down, a rebuild waits until it is released (and its click has run).
+  let pressing = false;
+  let waiting: { rebuildDesign: boolean } | null = null;
+  inspector.addEventListener("pointerdown", () => (pressing = true), true);
+  const release = () => {
+    if (!pressing) return;
+    pressing = false;
+    const w = waiting;
+    waiting = null;
+    if (w) setTimeout(() => renderInspector(w.rebuildDesign));
+  };
+  document.addEventListener("pointerup", release, true);
+  document.addEventListener("pointercancel", release, true);
+  window.addEventListener("blur", release);
+
   /** Re-render the inspector. The Design tab is only rebuilt when `rebuildDesign` (it holds typing). */
   function renderInspector(rebuildDesign = false) {
+    if (pressing) {
+      waiting = { rebuildDesign: rebuildDesign || !!waiting?.rebuildDesign };
+      return;
+    }
     tabs.replaceChildren(
       seg(
         [
@@ -629,6 +654,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           renderInspector(true);
           renderPlan();
         },
+        "seg tabs",
       ),
     );
     if (tab === "design") {
@@ -659,44 +685,69 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   const clearBtn = () =>
-    h("button", { type: "button", class: "ib", "aria-label": "Clear selection", onClick: () => plan && clearSelection() }, icon("close", 16));
+    h("button", { type: "button", class: "ib hb", "aria-label": "Clear selection", title: "Clear selection · Esc", onClick: () => plan && clearSelection() }, icon("close", 16));
   function clearSelection() {
     selection = null;
     renderPlan();
     renderInspector();
   }
 
+  /** A comma works as the decimal point; blank or not a number → NaN. */
+  const parseNum = (raw: string) => (raw.trim() === "" ? NaN : Number(raw.trim().replace(",", ".")));
+
   function splitSpec(): SplitSpec {
-    if (split.mode === "equal") return { mode: "equal", n: split.n };
-    if (split.mode === "mm") return { mode: "mm", mm: split.mm.trim() === "" ? NaN : Number(split.mm) };
+    if (split.mode === "equal") return { mode: "equal", n: parseNum(split.n) };
+    if (split.mode === "mm") return { mode: "mm", mm: parseNum(split.mm), fromEnd: split.fromEnd };
     return { mode: "ratio", text: split.ratio };
   }
 
+  /** The tile under a point, with its colour dot, when the design has more than one. */
+  function tileTag(x: number, y: number): Child {
+    const r = good!.result;
+    if (r.tiles.length < 2) return null;
+    const id = tileAt(r, x, y);
+    const i = r.tiles.findIndex((t) => t.id === id);
+    return i < 0 ? null : [h("span", { class: "dot", style: `background:${tileColors(i).dot}` }), id];
+  }
+
+  /** The panel header: kind, title, grey sub-line, icon buttons. */
+  const panelHead = (kind: string, title: Child, sub: Child[], buttons: HTMLElement[]) =>
+    h(
+      "div",
+      { class: "insp-head" },
+      h("div", {}, h("p", { class: "ey" }, kind), h("h2", {}, title), sub.some(Boolean) && h("p", { class: "sub" }, sub)),
+      h("div", { class: "hbtns" }, buttons),
+    );
+
+  /** A section: grey heading (with an optional button on its right) over its controls. */
+  const section = (title: string, action: HTMLElement | null, ...body: Child[]) =>
+    h("section", { class: "ssec" }, h("div", { class: "st" }, h("span", {}, title), action), body);
+
+  /** The +/− button on a section heading that adds or removes an override. */
+  const addRemove = (on: boolean, label: string, onClick: () => void) =>
+    h("button", { type: "button", class: "ib hb sm", "aria-label": label, title: label, onClick }, icon(on ? "minus" : "plus", 16));
+
+  /** A row of controls (40 px boxes) and the one error line under it. */
+  const ctlRow = (...controls: Child[]) => h("div", { class: "srow" }, controls);
+  const errLine = (text = "") => h("p", { class: "errt", hidden: !text }, text);
+  const showErr = (el: HTMLElement, text: string) => ((el.textContent = text), (el.hidden = !text));
+
   function compartmentPanel(c: Rect & { id: string }, raw: Rect): HTMLElement {
     const d = design!;
-    const tile = good!.result.tiles.length > 1 ? tileAt(good!.result, c.x + c.w / 2, c.y + c.d / 2) : undefined;
     const len = () => (split.axis === "x" ? raw.w : raw.d);
-    const info = h("p", { class: "hint" });
-    const err = h("p", { class: "errt" });
-    const doSplit = h("button", { type: "button", class: "btn pri big" });
-    let field: HTMLElement | undefined;
+    const err = errLine();
+    const doSplit = h("button", { type: "button", class: "spl" }, "Split");
+    /** Marks the bad box(es) and fills in what follows from the typing. */
+    let sync: (p: SplitPlan) => void = () => {};
 
     const refresh = () => {
       const p = planSplit(len(), d.wall, splitSpec());
-      err.textContent = p.error ?? "";
-      err.hidden = !p.error;
-      field?.classList.toggle("err", !!p.error && split.mode !== "equal");
+      showErr(err, p.error ?? "");
       doSplit.disabled = !!p.error;
-      doSplit.textContent = split.mode === "equal" ? `Split into ${split.n}` : "Split compartment";
-      info.hidden = !!p.error;
-      if (!p.error) {
-        if (split.mode === "equal") info.textContent = `Each part about ${mm(p.parts[0])} mm`;
-        else if (split.mode === "mm") info.textContent = `Other part: ${mm(p.parts[1])} mm`;
-        else info.textContent = `Parts ${mm(p.parts[0])} and ${mm(p.parts[1])} mm`;
-      }
+      sync(p);
       renderPlan();
     };
-    const rerender = () => renderInspector();
+    const rerender = () => (renderInspector(), renderPlan());
 
     doSplit.addEventListener("click", () => {
       const p = planSplit(len(), d.wall, splitSpec());
@@ -710,78 +761,95 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       }
     });
 
-    let how: HTMLElement;
+    let controls: Child[];
     if (split.mode === "equal") {
-      how = h(
-        "div",
-        { class: "row" },
-        h("span", {}, "Number of parts"),
-        h(
-          "div",
-          { class: "stepper" },
-          h("button", { type: "button", class: "ib", "aria-label": "Fewer parts", disabled: split.n <= 2, onClick: () => ((split.n = Math.max(2, split.n - 1)), rerender(), renderPlan()) }, "−"),
-          h("b", {}, String(split.n)),
-          h("button", { type: "button", class: "ib", "aria-label": "More parts", disabled: split.n >= 12, onClick: () => ((split.n = Math.min(12, split.n + 1)), rerender(), renderPlan()) }, "+"),
-        ),
-      );
-    } else if (split.mode === "mm") {
-      const f = numField({
-        label: `First part, from the ${split.axis === "x" ? "left" : "front"}`,
-        unit: "mm",
-        value: split.mm.trim() === "" ? null : Number(split.mm),
-        onInput: (_, input) => ((split.mm = input.value), refresh()),
-      });
-      field = f.box;
-      how = f.el;
-    } else {
-      const input = h("input", { value: split.ratio, placeholder: "3:5", "aria-label": "Ratio" });
-      input.addEventListener("input", () => {
-        split.ratio = input.value;
-        presets.forEach((b) => b.classList.toggle("on", b.dataset.v === split.ratio));
+      const f = dimField({ prefix: "÷", label: "Parts", value: split.n, readout: "", onInput: (v) => ((split.n = v), refresh()) });
+      f.el.classList.add("w-count");
+      f.input.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+        e.preventDefault();
+        // A blank or broken count starts over at 2.
+        const n = Math.round(parseNum(split.n));
+        const next = Number.isFinite(n) ? n + (e.key === "ArrowUp" ? 1 : -1) : MIN_PARTS;
+        split.n = String(Math.min(MAX_PARTS, Math.max(MIN_PARTS, next)));
+        f.input.value = split.n;
         refresh();
       });
-      const presets = ["1:2", "1:1", "2:1"].map((v) =>
-        h("button", { type: "button", class: `chip${split.ratio === v ? " on" : ""}`, "data-v": v, onClick: () => ((split.ratio = v), rerender(), renderPlan()) }, v.replace(":", " : ")),
-      );
-      field = h("span", { class: "fi" }, input);
-      how = h("div", { class: "col" }, h("div", { class: "presets" }, presets), h("label", { class: "f" }, "Ratio", field));
+      const ro = f.el.querySelector(".ro")!;
+      sync = (p) => {
+        f.el.classList.toggle("err", !!p.error);
+        ro.textContent = p.error ? "" : mm(p.parts[0]);
+      };
+      controls = [f.el];
+    } else if (split.mode === "mm") {
+      const [a, b] = split.axis === "x" ? ["L", "R"] : ["F", "B"];
+      const [na, nb] = split.axis === "x" ? ["Left part", "Right part"] : ["Front part", "Back part"];
+      const typing = (fromEnd: boolean) => (v: string) => {
+        split.mm = v;
+        split.fromEnd = fromEnd;
+        refresh();
+      };
+      const first = dimField({ prefix: a, unit: "mm", label: na, value: split.fromEnd ? "" : split.mm, placeholder: "—", onInput: typing(false) });
+      const second = dimField({ prefix: b, unit: "mm", label: nb, value: split.fromEnd ? split.mm : "", placeholder: "—", onInput: typing(true) });
+      first.el.classList.add("w-part");
+      second.el.classList.add("w-part");
+      sync = (p) => {
+        const [typed, other] = split.fromEnd ? [second, first] : [first, second];
+        typed.el.classList.toggle("err", !!p.error);
+        other.el.classList.remove("err");
+        other.input.value = p.error ? "" : mm(split.fromEnd ? p.parts[0] : p.parts[1]);
+      };
+      controls = [first.el, second.el];
+    } else {
+      const [ra = "", rb = ""] = split.ratio.split(":");
+      const typing = () => ((split.ratio = `${fa.input.value}:${fb.input.value}`), refresh());
+      const fa = dimField({ label: "Ratio, first part", value: ra.trim(), onInput: typing });
+      const fb = dimField({ label: "Ratio, second part", value: rb.trim(), onInput: typing });
+      fa.el.classList.add("w-ratio");
+      fb.el.classList.add("w-ratio");
+      sync = (p) => {
+        const bad = (s: string) => !isRatioSide(s);
+        const both = !!p.error && !bad(fa.input.value) && !bad(fb.input.value);
+        fa.el.classList.toggle("err", both || bad(fa.input.value));
+        fb.el.classList.toggle("err", both || bad(fb.input.value));
+      };
+      controls = [fa.el, h("i", { class: "colon", "aria-hidden": "true" }, ":"), fb.el];
     }
 
     const panelEl = h(
       "div",
-      { class: "col gap16" },
-      h("div", { class: "insp-head" }, h("div", {}, h("p", { class: "h" }, "Compartment"), h("h2", {}, `${mm(c.w)} × ${mm(c.d)}`), h("p", { class: "muted" }, tile ? `mm · tile ${tile}` : "mm")), clearBtn()),
-      h(
-        "div",
-        { class: "col" },
-        h("span", { class: "f" }, "Split"),
-        seg(
-          [
-            { value: "x", label: [icon("side"), "Side by side"] },
-            { value: "y", label: [icon("stack"), "Stacked"] },
-          ],
-          split.axis,
-          (v) => ((split.axis = v as Axis), rerender(), renderPlan()),
+      { class: "selp" },
+      panelHead("Compartment", [`${mm(c.w)} × ${mm(c.d)}`, h("small", {}, "mm")], [tileTag(c.x + c.w / 2, c.y + c.d / 2)], [clearBtn()]),
+      section(
+        "Split",
+        null,
+        h(
+          "div",
+          { class: "pwrap" },
+          pictureSeg(
+            [
+              { value: "x", label: "Columns", picture: picture("cols", 40, 30) },
+              { value: "y", label: "Rows", picture: picture("rows", 40, 30) },
+            ],
+            split.axis,
+            (v) => ((split.axis = v as Axis), rerender()),
+          ),
         ),
-      ),
-      h(
-        "div",
-        { class: "col" },
-        h("span", { class: "f" }, "How"),
-        seg(
-          [
-            { value: "equal", label: "Equal parts" },
-            { value: "mm", label: "At mm" },
-            { value: "ratio", label: "Ratio" },
-          ],
-          split.mode,
-          (v) => ((split.mode = v as SplitUi["mode"]), rerender(), renderPlan()),
+        ctlRow(
+          selectField({
+            label: "Split method",
+            options: [
+              { value: "equal", label: "Equal" },
+              { value: "mm", label: "At mm" },
+              { value: "ratio", label: "Ratio" },
+            ],
+            current: split.mode,
+            onPick: (v) => ((split.mode = v), rerender()),
+          }),
         ),
+        ctlRow(controls, doSplit),
+        err,
       ),
-      how,
-      info,
-      err,
-      doSplit,
     );
     refreshLater(refresh);
     return panelEl;
@@ -796,182 +864,165 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const isMm = !info || "mm" in info.at;
     const vertical = v.axis === "x";
     const length = vertical ? v.d : v.w;
+    const pct = (u: number) => String(+((u / v.free) * 100).toFixed(2));
 
     // Position
-    const posErr = h("p", { class: "errt", hidden: !posError }, posError);
-    const pos = h("input", {
-      type: "number",
-      step: "any",
-      inputMode: "decimal",
-      "aria-label": "Divider position",
-      value: isMm ? mm(v.u) : String(+(v.u / v.free).toFixed(4)),
+    const typedPos = posError?.id === v.id ? posError : null;
+    const posErr = errLine(typedPos?.text);
+    const pos = dimField({
+      prefix: vertical ? "X" : "Y",
+      label: vertical ? "Position from the left" : "Position from the front",
+      value: typedPos?.raw ?? (isMm ? mm(v.u) : pct(v.u)),
+      onChange: (raw) => {
+        if (!design) return;
+        const n = parseNum(raw);
+        const at: Position = isMm ? { mm: n } : { ratio: n / 100 };
+        if (!Number.isFinite(n) || !editLayout(moveDivider(design.layout, v.id, at), false)) {
+          const range = dividerRange(good!.design.layout, good!.result.layout.dividers, v.id);
+          const text = !range ? "Between its neighbours." : isMm ? `Between ${mm(range.min)} and ${mm(range.max)} mm.` : `Between ${pct(range.min)} and ${pct(range.max)} %.`;
+          posError = { id: v.id, raw, text };
+          showErr(posErr, text);
+          pos.el.classList.add("err");
+          return;
+        }
+        posError = null;
+        renderInspector();
+      },
     });
-    pos.addEventListener("change", () => {
-      if (!design) return;
-      const n = Number(pos.value);
-      const at: Position = isMm ? { mm: n } : { ratio: n };
-      if (pos.value.trim() === "" || !Number.isFinite(n) || !editLayout(moveDivider(design.layout, v.id, at), false)) {
-        posError = `Use a value between its neighbours.`;
-        posErr.textContent = posError;
-        posErr.hidden = false;
-        posBox.classList.add("err");
-        return;
-      }
-      posError = "";
-      renderInspector();
-    });
-    const posBox = h("span", { class: `fi${posError ? " err" : ""}` }, icon("lock", 13), pos, h("span", {}, isMm ? "mm" : "ratio"));
-    const unitSeg = seg(
-      [
+    pos.el.classList.add("w-wide");
+    pos.el.classList.toggle("err", !!typedPos);
+    const unit = selectField({
+      label: "Position unit",
+      options: [
         { value: "mm", label: "mm" },
-        { value: "ratio", label: "ratio" },
+        { value: "pct", label: "%" },
       ],
-      isMm ? "mm" : "ratio",
-      (u) => {
-        if (!design || (u === "mm") === isMm) return;
-        posError = "";
+      current: isMm ? "mm" : "pct",
+      onPick: (u) => {
+        if (!design) return;
+        posError = null;
         // Same place, other unit.
         const at: Position = u === "mm" ? { mm: Math.round(v.u * 1000) / 1000 } : { ratio: Math.round((v.u / v.free) * 1e6) / 1e6 };
         editLayout(moveDivider(design.layout, v.id, at));
         renderInspector();
       },
-      "seg sm",
-    );
+    });
 
     // Height
     const custom = v.height !== undefined;
-    const defLabel = `Default · ${mm(dividerHeight(d, undefined))} mm`;
-    const heightErr = h("p", { class: "errt", hidden: true });
-    const heightField = custom
-      ? numField({
-          label: "Divider height",
-          unit: "mm",
-          value: v.height!,
-          onChange: (n, input) => {
-            if (!design) return;
-            if (!Number.isFinite(n) || !editLayout(setDividerHeight(design.layout, v.id, n), false)) {
-              heightErr.textContent = `Must be above the floor (${mm(d.floor)} mm).`;
-              heightErr.hidden = false;
-              input.parentElement?.classList.add("err");
-              return;
-            }
-            renderInspector();
-          },
-        }).el
-      : null;
+    const heightErr = errLine();
+    const heightBody: Child = custom
+      ? (() => {
+          const f = dimField({
+            prefix: "H",
+            unit: "mm",
+            label: "Divider height",
+            value: mm(v.height!),
+            onChange: (raw) => {
+              if (!design) return;
+              const n = parseNum(raw);
+              if (!Number.isFinite(n) || !editLayout(setDividerHeight(design.layout, v.id, n), false)) {
+                showErr(heightErr, `Above the floor: ${mm(d.floor)} mm.`);
+                f.el.classList.add("err");
+                return;
+              }
+              renderInspector();
+            },
+          });
+          f.el.classList.add("w-wide");
+          return [ctlRow(f.el, h("span", { class: "pic" }, picture("dividerCustom"))), heightErr];
+        })()
+      : h("span", { class: "mut" }, `${d.defaultDividerHeight == null ? "Full" : "Default"} · ${mm(dividerHeight(d, undefined))} mm`);
+    const heightBtn = addRemove(custom, custom ? "Back to the default height" : "Set a custom height", () => {
+      if (!design) return;
+      editLayout(setDividerHeight(design.layout, v.id, custom ? undefined : Math.round(v.effectiveHeight * 10) / 10));
+      renderInspector();
+    });
 
-    // Notch
-    const notchFields: Child[] = [];
-    if (v.notch && v.effectiveNotch) {
-      const commitNotch = (key: keyof NotchOverride, value: number | undefined) => {
+    // Finger notch: values not overridden show the Design tab's as grey placeholders.
+    const notchErr = errLine();
+    let notchBody: Child = null;
+    if (v.notch) {
+      /** A blank box goes back to the Design tab's value; `scale` turns the typed number into the stored one. */
+      const commitNotch = (key: keyof NotchOverride, raw: string, scale: number, box: HTMLElement) => {
         if (!design) return;
+        const blank = raw.trim() === "";
+        const value = parseNum(raw) * scale;
         const next: NotchOverride = { ...v.notch };
-        if (value === undefined) delete next[key];
+        if (blank) delete next[key];
         else next[key] = value;
-        if (!editLayout(setNotch(design.layout, v.id, next), false)) {
-          notchErr.textContent = key === "width" ? `Must be under ${mm(length)} mm.` : "Use 1–99 %, above the floor.";
-          notchErr.hidden = false;
+        if ((!blank && Number.isNaN(value)) || !editLayout(setNotch(design.layout, v.id, next), false)) {
+          showErr(notchErr, key === "width" ? `Up to ${mm(length)} mm.` : "Between 1 and 99 %.");
+          box.classList.add("err");
           return;
         }
         renderInspector();
       };
-      const notchErr = h("p", { class: "errt", hidden: true });
-      notchFields.push(
-        h(
-          "div",
-          { class: "g2" },
-          numField({
-            label: "Width",
-            unit: "mm",
-            value: v.notch.width,
-            placeholder: mm(d.defaultNotch.width),
-            onChange: (n) => commitNotch("width", Number.isFinite(n) ? n : undefined),
-          }).el,
-          numField({
-            label: "Depth",
-            unit: "%",
-            value: v.notch.depthRatio === undefined ? null : v.notch.depthRatio * 100,
-            placeholder: mm(d.defaultNotch.depthRatio * 100),
-            onChange: (n) => commitNotch("depthRatio", Number.isFinite(n) ? n / 100 : undefined),
-          }).el,
-        ),
-        h("p", { class: "hint" }, `${mm(v.effectiveNotch.depth)} mm deep`),
-        notchErr,
-      );
+      const w = dimField({
+        prefix: "W",
+        unit: "mm",
+        label: "Notch width",
+        value: v.notch.width === undefined ? "" : mm(v.notch.width),
+        placeholder: mm(d.defaultNotch.width),
+        onChange: (raw) => commitNotch("width", raw, 1, w.el),
+      });
+      const dp = dimField({
+        prefix: "D",
+        unit: "%",
+        label: "Notch depth",
+        value: v.notch.depthRatio === undefined ? "" : mm(v.notch.depthRatio * 100),
+        placeholder: mm(d.defaultNotch.depthRatio * 100),
+        onChange: (raw) => commitNotch("depthRatio", raw, 1 / 100, dp.el),
+      });
+      w.el.classList.add("w-notch");
+      dp.el.classList.add("w-notch");
+      notchBody = [ctlRow(w.el, dp.el, h("span", { class: "pic sm" }, picture("notch"))), notchErr];
     }
+    const notchBtn = addRemove(!!v.notch, v.notch ? "Remove finger notch" : "Add finger notch", () => {
+      if (!design) return;
+      editLayout(setNotch(design.layout, v.id, v.notch ? undefined : {}), true);
+      renderInspector();
+    });
 
     const removable = canRemoveDivider(d.layout, v.id);
-    const remove = h("button", { type: "button", class: "btn danger", disabled: !removable, onClick: () => removeSelected() }, "Remove divider (merge) · Del");
+    const bin = h(
+      "button",
+      { type: "button", class: "ib hb", "aria-label": "Remove divider (Del)", title: "Remove divider · Del", disabled: !removable, onClick: () => removeSelected() },
+      icon("bin", 16),
+    );
 
+    // A seam's centre falls in the gap between tiles: the tag names the tile to its left / front.
+    const tag = tileTag(v.x + v.w / 2, v.y + v.d / 2) ?? tileTag(vertical ? v.x - v.w : v.x + v.w / 2, vertical ? v.y + v.d / 2 : v.y - v.d);
     return h(
       "div",
-      { class: "col gap16" },
-      h(
-        "div",
-        { class: "insp-head" },
+      { class: "selp" },
+      panelHead("Divider", vertical ? "Front to back" : "Left to right", [`${mm(length)} mm${v.seam ? " · tile seam" : ""}`, tag && " · ", tag],
+        [bin, clearBtn()],
+      ),
+      section("Position", null, ctlRow(pos.el, unit), posErr),
+      section("Height", heightBtn, heightBody),
+      section("Finger notch", notchBtn, notchBody),
+      section(
+        "Tile seam",
+        null,
         h(
           "div",
-          {},
-          h("p", { class: "h" }, "Divider"),
-          h("h2", {}, vertical ? "Runs front to back" : "Runs left to right"),
-          h("p", { class: "muted" }, `${mm(length)} mm long${v.seam ? " · tile seam" : ""}`),
-        ),
-        clearBtn(),
-      ),
-      h("div", { class: "col" }, h("div", { class: "row f" }, h("span", {}, `Position from the ${vertical ? "left" : "front"}`), unitSeg), posBox, posErr),
-      h(
-        "div",
-        { class: "col" },
-        h("span", { class: "f" }, "Height"),
-        seg(
-          [
-            { value: "def", label: defLabel },
-            { value: "custom", label: "Custom" },
-          ],
-          custom ? "custom" : "def",
-          (val) => {
-            if (!design || (val === "custom") === custom) return;
-            editLayout(setDividerHeight(design.layout, v.id, val === "custom" ? Math.round(v.effectiveHeight * 10) / 10 : undefined));
-            renderInspector();
-          },
-        ),
-        heightField,
-        heightErr,
-      ),
-      h(
-        "div",
-        { class: "col" },
-        h(
-          "div",
-          { class: "row" },
-          h("span", {}, "Finger notch"),
-          toggle(!!v.notch, "Finger notch", (on) => {
-            if (!design) return;
-            editLayout(setNotch(design.layout, v.id, on ? {} : undefined), true);
-            renderInspector();
-          }),
-        ),
-        notchFields,
-      ),
-      h(
-        "div",
-        { class: "col" },
-        h("span", { class: "f" }, "Tile seam"),
-        seg(
-          [
-            { value: "auto", label: "Auto" },
-            { value: "on", label: "Seam here" },
-            { value: "off", label: "No seam" },
-          ],
-          v.seamMode,
-          (mode) => {
-            if (!design) return;
-            editLayout(mode === "on" ? enableSeam(design.layout, v.id) : setSeam(design.layout, v.id, mode as "auto" | "off"));
-            renderInspector();
-          },
+          { class: "pwrap" },
+          pictureSeg(
+            [
+              { value: "auto", label: "Auto", picture: picture("seamAuto", 40, 30) },
+              { value: "on", label: "Split", picture: picture("seamSplit", 40, 30) },
+              { value: "off", label: "Joined", picture: picture("seamJoined", 40, 30) },
+            ],
+            v.seamMode,
+            (mode) => {
+              if (!design) return;
+              editLayout(mode === "on" ? enableSeam(design.layout, v.id) : setSeam(design.layout, v.id, mode));
+              renderInspector();
+            },
+          ),
         ),
       ),
-      remove,
     );
   }
 
@@ -1287,7 +1338,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       errorSecs = new Set();
       hiTile = null;
       picked = null;
-      posError = "";
+      posError = null;
       renaming = false;
       exp.open = false;
       exp.picked = null;
