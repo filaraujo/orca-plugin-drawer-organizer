@@ -1,4 +1,4 @@
-// The Editor: header, summary chips, plan with 3D preview, legend, tiles bar,
+// The Editor: header, summary chips, the layered plan + 3D view, legend, tiles bar,
 // and the Selection / Design inspector. Owns undo history and autosave of the
 // open design; main.ts owns navigation and the host's design store.
 import {
@@ -36,10 +36,10 @@ import { call, toBase64 } from "./bridge.js";
 import { h, icon, isTextEntry, finishField, menuItem, numField, popMenu, seg, toggle, dots, type Child } from "./dom.js";
 import { exportFiles } from "./exportfiles.js";
 import { mm } from "./format.js";
-import { createPlan, type Selection } from "./plan.js";
-import { createPreview } from "./preview.js";
+import type { Selection } from "./plan.js";
 import { planSplit, type SplitSpec } from "./split.js";
 import { assemblyMap, tileColors } from "./tiles.js";
+import { createView } from "./view.js";
 
 export interface EditorDeps {
   host: boolean;
@@ -79,11 +79,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     exportPop,
   );
   const chipsEl = h("div", { class: "chips" });
-  const planHost = h("div", { class: "plan-host" });
-  const pvEl = h("div", { class: "pv" });
-  const swapBtn = h("button", { type: "button", class: "ib sm swap", onClick: () => setSwapped(!swapped) }, icon("swap", 14));
-  const resetBtn = h("button", { type: "button", class: "ib sm reset", "aria-label": "Reset view", onClick: () => (swapped ? preview.reset() : plan.fit()) }, icon("fit", 14));
-  const planArea = h("div", { class: "plan-area" }, planHost, pvEl, swapBtn, resetBtn);
+  const planArea = h("div", { class: "plan-area" });
   const legend = h(
     "div",
     { class: "legend" },
@@ -117,12 +113,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let split: SplitUi = { axis: "x", mode: "equal", n: 2, mm: "50", ratio: "1:1" };
   let posError = "";
   let renaming = false;
-  /** 3D is the main view and the plan the inset; kept for the session, not per design. */
-  let swapped = false;
   const exp = { open: false, folder: "", picked: null as Set<string> | null, map: true, json: true, replace: null as string[] | null };
 
-  const preview = createPreview(pvEl);
-  const plan = createPlan(planHost, {
+  const view = createView(planArea, {
     select(sel) {
       selection = sel;
       armed = null;
@@ -151,18 +144,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         renderInspector();
       }
     },
+  }, {
+    onMode(mode) {
+      // 3D is read-only: nothing stays armed for placing.
+      if (mode === "3d" && armed) {
+        armed = null;
+        renderPlan();
+      }
+    },
   });
-  function setSwapped(on: boolean) {
-    swapped = on;
-    planArea.classList.toggle("swapped", on);
-    const label = on ? "Show the plan" : "Show 3D";
-    swapBtn.setAttribute("aria-label", label);
-    // The plan inset is read-only: nothing stays armed for placing.
-    if (on) armed = null;
-    plan.setInset(on);
-    renderPlan();
-  }
-  setSwapped(false);
+  const plan = view.plan;
 
   // ---- generating ------------------------------------------------------------ //
 
@@ -178,7 +169,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       good = { design: candidate, result: r };
       problems = [];
       exp.replace = null; // a confirmation to replace files was for the design as it was
-      preview.update({ tiles: r.tiles.map((t, i) => ({ ...t, color: tileColors(i).solid })) });
+      view.setModel({ size: insertSize(candidate), tileGap: candidate.tileGap, tiles: r.tiles.map((t, i) => ({ ...t, color: tileColors(i).solid })) });
       const ids = new Set([...r.layout.compartments, ...r.layout.dividers].map((x) => x.id));
       if (selection && !ids.has(selection.id)) selection = null;
       if (armed && !ids.has(armed.cellId)) armed = null;
@@ -1258,8 +1249,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       } else if (exp.open) closeExport();
       else if (selection) clearSelection();
     }
-    // Read-only while 3D is the main view.
-    if ((e.key === "Delete" || e.key === "Backspace") && selection?.kind === "divider" && !swapped) {
+    // Read-only unless at Top in Plan mode.
+    if ((e.key === "Delete" || e.key === "Backspace") && selection?.kind === "divider" && view.editable()) {
       e.preventDefault();
       removeSelected();
     }
@@ -1294,7 +1285,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       good = undefined;
       apply(d);
       // A design that doesn't generate shows no plan or preview (not the last design's).
-      if (!good) preview.update({ tiles: [] });
+      if (!good) view.clearModel();
       renderInspector(true);
       history.reset(snapshot());
       updateUndo();
@@ -1304,7 +1295,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       if (!deps.host) showSaveState("off");
       else if (id) showSaveState("saved");
       else void saveNow();
-      plan.fit();
+      view.resetZoom();
     },
     /** Finish pending edits and saves (before leaving or opening another design). */
     async flush() {

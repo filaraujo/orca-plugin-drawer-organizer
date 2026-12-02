@@ -1,12 +1,16 @@
-// three.js preview: tile STLs (Z up) placed where they sit in the drawer,
-// each in its own colour with its id floating above it.
+// The 3D layer: tile STLs (Z up) placed where they sit in the drawer, each in
+// its own colour with its id floating above it, seen through the view's shared
+// orthographic camera on a transparent canvas (the plan layer shows beneath).
+// Exploded tiles slide by their offsets. It renders only when asked.
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { Camera } from "./camera.js";
 
 /** Faces meeting at more than this are a sharp edge (outlined); less, smooth (shaded as one), degrees. */
 const CREASE_DEG = 30;
+/** Camera distance from the view centre, mm: far beyond any drawer. */
+const FAR = 10000;
 
 export interface PreviewTile {
   id: string;
@@ -43,15 +47,13 @@ function label(text: string, size: number) {
 }
 
 export function createPreview(host: HTMLElement) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.setClearColor(0x000000, 0);
   host.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(40, 1, 1, 10000);
-  camera.up.set(0, 0, 1);
-  const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2 * FAR);
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x666666, 2.2));
   const sun = new THREE.DirectionalLight(0xffffff, 1.4);
@@ -64,33 +66,15 @@ export function createPreview(host: HTMLElement) {
   const loader = new STLLoader();
   const content = new THREE.Group();
   scene.add(content);
-  let lastKey = "";
-  let lastBox = new THREE.Box3();
+  /** Each tile's mesh and label, with where they sit assembled. */
+  let placed: { id: string; obj: THREE.Object3D; at: THREE.Vector3 }[] = [];
+  let offsets = new Map<string, [number, number]>();
 
-  function background() {
-    const bg = getComputedStyle(document.body).getPropertyValue("--preview-bg").trim() || "#EEF1F4";
-    scene.background = new THREE.Color(bg);
-  }
-
-  function resize() {
-    const { clientWidth: w, clientHeight: h } = host;
-    if (!w || !h) return;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-  }
-
-  function frame(box: THREE.Box3) {
-    const size = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
-    const dist = Math.max(size.x, size.y, size.z) * 1.6 + 50;
-    // Drop any orbit still coasting (damping), or it carries on past the new frame.
-    controls.enableDamping = false;
-    controls.update();
-    controls.enableDamping = true;
-    camera.position.set(center.x - dist * 0.55, center.y - dist * 0.9, center.z + dist * 0.75);
-    controls.target.copy(center);
-    controls.update();
+  function place() {
+    for (const p of placed) {
+      const [dx, dy] = offsets.get(p.id) ?? [0, 0];
+      p.obj.position.set(p.at.x + dx, p.at.y + dy, p.at.z);
+    }
   }
 
   function update(input: PreviewInput) {
@@ -108,6 +92,7 @@ export function createPreview(host: HTMLElement) {
         c.material.dispose();
       }
     });
+    placed = [];
     const scale = Math.max(...input.tiles.map((t) => Math.max(t.footprint.w, t.footprint.d)), 50);
     for (const tile of input.tiles) {
       const buf = tile.stl.buffer.slice(tile.stl.byteOffset, tile.stl.byteOffset + tile.stl.byteLength) as ArrayBuffer;
@@ -130,40 +115,49 @@ export function createPreview(host: HTMLElement) {
       );
       mesh.add(edges);
       // Printed tiles may be turned 90°; put them back where they sit in the drawer.
-      if (tile.rotated) {
-        mesh.rotation.z = -Math.PI / 2;
-        mesh.position.set(tile.footprint.x, tile.footprint.y + tile.footprint.d, 0);
-      } else {
-        mesh.position.set(tile.footprint.x, tile.footprint.y, 0);
-      }
+      const f = tile.footprint;
+      if (tile.rotated) mesh.rotation.z = -Math.PI / 2;
+      placed.push({ id: tile.id, obj: mesh, at: new THREE.Vector3(f.x, tile.rotated ? f.y + f.d : f.y, 0) });
       content.add(mesh);
       if (input.labels && input.tiles.length > 1) {
         const tag = label(tile.id, scale * 0.4);
-        tag.position.set(tile.footprint.x + tile.footprint.w / 2, tile.footprint.y + tile.footprint.d / 2, top + scale * 0.06);
+        placed.push({ id: tile.id, obj: tag, at: new THREE.Vector3(f.x + f.w / 2, f.y + f.d / 2, top + scale * 0.06) });
         content.add(tag);
       }
     }
-
-    // Re-frame only when the overall size changes, so live edits keep the view.
-    const box = new THREE.Box3().setFromObject(content);
-    const key = box.getSize(new THREE.Vector3()).toArray().map((v) => Math.round(v / 10)).join();
-    lastBox = box;
-    if (key !== lastKey) {
-      lastKey = key;
-      frame(box);
-    }
+    place();
   }
 
-  new ResizeObserver(resize).observe(host);
-  background();
-  resize();
-  renderer.setAnimationLoop(() => {
-    controls.update();
-    renderer.render(scene, camera);
-  });
+  /** Look through the view's camera at a `width` × `height` px canvas. */
+  function setCamera(cam: Camera, width: number, height: number) {
+    const size = renderer.getSize(new THREE.Vector2());
+    if (width && height && (size.x !== width || size.y !== height)) renderer.setSize(width, height, false);
+    const yaw = THREE.MathUtils.degToRad(cam.yaw);
+    const pitch = THREE.MathUtils.degToRad(cam.pitch);
+    const [c, s, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
+    // Screen up and toward the viewer, as camera.ts projects.
+    const up = new THREE.Vector3(s * sp, c * sp, cp);
+    const back = new THREE.Vector3(-s * cp, -c * cp, sp);
+    const centre = new THREE.Vector3(...cam.centre);
+    camera.up.copy(up);
+    camera.position.copy(centre).addScaledVector(back, FAR);
+    camera.lookAt(centre);
+    const [sx, sy] = cam.screen;
+    camera.left = -sx / cam.k;
+    camera.right = (width - sx) / cam.k;
+    camera.top = sy / cam.k;
+    camera.bottom = -(height - sy) / cam.k;
+    camera.updateProjectionMatrix();
+  }
+
   return {
     update,
-    /** Camera back to the starting view of the whole insert. */
-    reset: () => frame(lastBox),
+    setCamera,
+    /** Exploded tiles' shifts by tile id, mm. */
+    setOffsets(next: Map<string, [number, number]>) {
+      offsets = next;
+      place();
+    },
+    render: () => renderer.render(scene, camera),
   };
 }

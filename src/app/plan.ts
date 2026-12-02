@@ -1,19 +1,23 @@
-// 2D top view of the tray, drawn in screen px (front at the bottom):
+// 2D top view of the tray, the view's lower layer, drawn in plan px (front at
+// the bottom; at Top, plan px are screen px):
 // - click a compartment to select it; two icons under its size arm placement
 //   of a new divider: a ghost follows the mouse (snaps to the centre and to
 //   dividers within 4 mm, Shift flips it, orange when a part would be under
 //   5 mm); a click places it
 // - drag a divider to move it; click one to select it
 // - tile tints and ids, double orange tile seams, dashed forced floor seams,
-//   hollow finger notches, "H40" custom heights, mm scales with a shared 0
-// - the wheel zooms about the pointer
-// - as an inset (3D is the main view) it is small, fitted and read-only; its zoom and scroll come back with it
+//   hollow finger notches, "H40" custom heights, ruler strips on the front and
+//   left edges
+// - exploded, it splits along the tile seams: each tile its own outline, and
+//   everything on a tile moves with it
+// - read-only unless the view is at rest at Top (`editable`)
 import type { Axis, Compartment, GeneratedDivider, Rect } from "../core/index.js";
 import { h, icon, s } from "./dom.js";
 import { mm } from "./format.js";
+import { STRIP_GAP, STRIP_PX } from "./camera.js";
+import type { Exploded } from "./pieces.js";
 import { placeGhost, type Ghost } from "./placement.js";
 import type { TileColor } from "./tiles.js";
-import { wheelZoom } from "./zoom.js";
 
 export type Selection = { kind: "cell" | "divider"; id: string } | null;
 
@@ -36,6 +40,22 @@ export interface PlanInput {
   preview: { cell: Rect; axis: Axis; centres: number[] } | null;
 }
 
+/** Where and how the view shows the plan. */
+export interface PlanFrame {
+  /** The layer's size, px. */
+  width: number;
+  height: number;
+  /** px per mm. */
+  k: number;
+  /** Plan px of the insert's front-left corner. */
+  ox: number;
+  oy: number;
+  exploded: Exploded;
+  editable: boolean;
+  /** Compartment labels' opacity (they fade with tilt). */
+  labelOpacity: number;
+}
+
 export interface PlanEvents {
   select(sel: Selection): void;
   /** A divider drag begins; `drag` calls follow until `done`. */
@@ -48,32 +68,28 @@ export interface PlanEvents {
   place(cellId: string, axis: Axis, u: number): void;
 }
 
-const PAD = { l: 58, r: 30, t: 34, b: 62 };
-/** Margins of the small inset plan: no scales or side labels; room on the right for the swap button. */
-const INSET_PAD = { l: 10, r: 36, t: 10, b: 10 };
 const INK = "#2A3038";
 const TEAL = "#0B7A70";
 const ORANGE = "#C2410C";
 const DIV_PX = 6;
-/** Room kept on the right for the pinned 3D preview, px. */
-const PREVIEW_W = 280;
 /** A divider drag starts once the pointer has moved this far, px. */
 const DRAG_PX = 3;
+
+/** SVG path of a rectangle with its own radius at each corner: top-left, top-right, bottom-right, bottom-left. */
+function roundRect(x: number, y: number, w: number, hgt: number, [tl, tr, br, bl]: number[]) {
+  return `M${x + tl} ${y}H${x + w - tr}${tr ? `A${tr} ${tr} 0 0 1 ${x + w} ${y + tr}` : ""}V${y + hgt - br}${br ? `A${br} ${br} 0 0 1 ${x + w - br} ${y + hgt}` : ""}H${x + bl}${bl ? `A${bl} ${bl} 0 0 1 ${x} ${y + hgt - bl}` : ""}V${y + tl}${tl ? `A${tl} ${tl} 0 0 1 ${x + tl} ${y}` : ""}Z`;
+}
+
+/** Elements that are the drawer: dragging on them edits, never orbits. */
+export const DRAWER_SELECTOR = "[data-cell], [data-div], [data-drawer], .arm";
 
 export function createPlan(host: HTMLElement, events: PlanEvents) {
   const svg = s("svg", { class: "plan" });
   const overlay = h("div", { class: "plan-overlay" });
-  const stage = h("div", { class: "plan-stage" }, svg, overlay);
-  const scroller = h("div", { class: "plan-scroll" }, stage);
-  host.append(scroller);
+  host.append(svg, overlay);
 
   let input: PlanInput | undefined;
-  let zoom = 1;
-  /** Shown small in a corner, read-only, fitted. */
-  let inset = false;
-  let pad = PAD;
-  /** Scroll of the zoomed main view while it is the inset. */
-  let scrollKept = { left: 0, top: 0 };
+  let frame: PlanFrame | undefined;
   let k = 1; // px per mm
   let drag: { start: number; axis: Axis; moved: boolean } | null = null;
   let justDragged = false;
@@ -82,57 +98,62 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
   let shift = false;
   const ghostLayer = s("g", { class: "ghost" });
 
-  const X = (x: number) => pad.l + x * k;
-  const Y = (y: number) => pad.t + ((input?.size.d ?? 0) - y) * k;
-  /** Pointer → insert mm. */
+  const X = (x: number) => (frame?.ox ?? 0) + x * k;
+  const Y = (y: number) => (frame?.oy ?? 0) - y * k;
+  const editable = () => !!frame?.editable;
+  /** Pointer → insert mm, through the tile under it when apart; null between tiles. */
   const toMm = (e: { clientX: number; clientY: number }) => {
     const r = svg.getBoundingClientRect();
-    return { x: (e.clientX - r.left - pad.l) / k, y: (input?.size.d ?? 0) - (e.clientY - r.top - pad.t) / k };
+    const x = (e.clientX - r.left - (frame?.ox ?? 0)) / k;
+    const y = ((frame?.oy ?? 0) - (e.clientY - r.top)) / k;
+    return frame ? frame.exploded.unshift(x, y) : { x, y };
   };
-
-  /** px per mm that fits the pane; keeps clear of the pinned 3D preview when that costs little. */
-  function fitScale() {
-    if (!input) return 1;
-    const d = Math.max(scroller.clientHeight - pad.t - pad.b, 50) / input.size.d;
-    const scale = (right: number) => Math.min(Math.max(scroller.clientWidth - pad.l - right, 50) / input!.size.w, d);
-    const full = scale(pad.r);
-    const clear = scale(PREVIEW_W);
-    const reserve = !inset && clear >= 0.85 * full;
-    // The plan centres in what is left beside the preview.
-    scroller.style.paddingRight = reserve ? `${PREVIEW_W - pad.r}px` : "0";
-    return Math.max(reserve ? clear : full, 0.05);
-  }
-
-  function niceStep() {
-    const target = 70 / k; // a label every ~70 px
-    return [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find((v) => v >= target) ?? 1000;
-  }
+  /** A line's parts, one per tile it crosses, each with its tile's shift. */
+  const lineParts = (vertical: boolean, at: number, a: number, b: number) =>
+    frame!.exploded
+      .pieces(vertical ? { x: at - 0.01, y: a, w: 0.02, d: b - a } : { x: a, y: at - 0.01, w: b - a, d: 0.02 })
+      .map((p) => (vertical ? { a: p.y, b: p.y + p.d, dx: p.dx, dy: p.dy } : { a: p.x, b: p.x + p.w, dx: p.dx, dy: p.dy }));
+  const lineAt = (vertical: boolean, at: number, a: number, b: number, dx: number, dy: number) =>
+    vertical ? { x1: X(at + dx), x2: X(at + dx), y1: Y(a + dy), y2: Y(b + dy) } : { x1: X(a + dx), x2: X(b + dx), y1: Y(at + dy), y2: Y(at + dy) };
 
   function draw() {
-    if (!input) return;
+    if (!input || !frame) return;
     const { w, d } = input.size;
-    pad = inset ? INSET_PAD : PAD;
-    // The inset is always fitted; the main view's zoom is kept for when it comes back.
-    k = fitScale() * (inset ? 1 : zoom);
-    const W = w * k + pad.l + pad.r;
-    const H = d * k + pad.t + pad.b;
-    svg.setAttribute("width", String(W));
-    svg.setAttribute("height", String(H));
-    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    stage.style.width = `${W}px`;
-    stage.style.height = `${H}px`;
+    const ex = frame.exploded;
+    const split = ex.split;
+    k = frame.k;
+    svg.setAttribute("width", String(frame.width));
+    svg.setAttribute("height", String(frame.height));
+    svg.setAttribute("viewBox", `0 0 ${frame.width} ${frame.height}`);
+    svg.classList.toggle("locked", !frame.editable);
+    svg.style.setProperty("--lbl", String(frame.labelOpacity));
     const out: SVGElement[] = [];
     const r = Math.min(input.cornerRadius * k, 10);
+    /** Corner radii of a tile: rounded only where it has the insert's corners. */
+    const radii = (f: { x: number; y: number; w: number; d: number }, rad: number) => {
+      const left = f.x < 1e-6;
+      const right = f.x + f.w > w - 1e-6;
+      const front = f.y < 1e-6;
+      const back = f.y + f.d > d - 1e-6;
+      return [left && back ? rad : 0, right && back ? rad : 0, right && front ? rad : 0, left && front ? rad : 0];
+    };
 
-    // Ground
-    out.push(s("rect", { x: X(0), y: Y(d), width: w * k, height: d * k, rx: r, fill: "#fff" }));
+    // Ground: the whole insert, or each tile apart
+    if (!split) out.push(s("rect", { x: X(0), y: Y(d), width: w * k, height: d * k, rx: r, fill: "#fff", "data-drawer": "" }));
+    else
+      for (const t of ex.tiles) {
+        const f = t.footprint;
+        out.push(s("path", { d: roundRect(X(f.x + t.dx), Y(f.y + f.d + t.dy), f.w * k, f.d * k, radii(f, r)), fill: "#fff", "data-drawer": "" }));
+      }
 
     // Tile tints; outlines (hovered, too large) go on top of the walls later.
     const outlines: SVGElement[] = [];
     for (const t of input.tiles) {
-      const rect = { x: X(t.x), y: Y(t.y + t.d), width: t.w * k, height: t.d * k };
+      const et = ex.tiles.find((x) => x.id === t.id);
+      const [dx, dy] = et ? [et.dx, et.dy] : [0, 0];
+      const rect = { x: X(t.x + dx), y: Y(t.y + t.d + dy), width: t.w * k, height: t.d * k };
       out.push(s("rect", { ...rect, fill: t.color.tint, class: "tint" }));
-      out.push(s("text", { x: X(t.x + t.w) - 8, y: Y(t.y) - 8, "text-anchor": "end", class: "tile-id", fill: t.color.ink }, t.id));
+      out.push(s("text", { x: X(t.x + t.w + dx) - 8, y: Y(t.y + dy) - 8, "text-anchor": "end", class: "tile-id", fill: t.color.ink }, t.id));
       const edge = !t.fits ? ORANGE : input.hiTile === t.id ? t.color.dot : null;
       if (edge) {
         outlines.push(
@@ -145,113 +166,130 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     for (const [id, c] of input.raw) {
       const sel = input.selection?.kind === "cell" && input.selection.id === id;
       const armed = input.armed?.cellId === id;
-      out.push(
-        s("rect", {
-          class: `cmp${sel ? " selected" : ""}${armed ? " armed" : ""}`,
-          x: X(c.x),
-          y: Y(c.y + c.d),
-          width: c.w * k,
-          height: c.d * k,
-          "data-cell": id,
-        }),
-      );
+      for (const p of ex.pieces(c)) {
+        out.push(
+          s("rect", {
+            class: `cmp${sel ? " selected" : ""}${armed ? " armed" : ""}`,
+            x: X(p.x + p.dx),
+            y: Y(p.y + p.d + p.dy),
+            width: p.w * k,
+            height: p.d * k,
+            "data-cell": id,
+          }),
+        );
+      }
     }
 
     // Split preview
     if (input.preview) {
       const { cell: c, axis, centres } = input.preview;
-      for (const p of centres) {
-        const at = axis === "x" ? { x1: X(p), x2: X(p), y1: Y(c.y), y2: Y(c.y + c.d) } : { x1: X(c.x), x2: X(c.x + c.w), y1: Y(p), y2: Y(p) };
-        out.push(s("line", { ...at, stroke: TEAL, "stroke-width": 2, "stroke-dasharray": "6 4", class: "nohit" }));
+      const vertical = axis === "x";
+      for (const at of centres) {
+        for (const p of lineParts(vertical, at, vertical ? c.y : c.x, vertical ? c.y + c.d : c.x + c.w)) {
+          out.push(s("line", { ...lineAt(vertical, at, p.a, p.b, p.dx, p.dy), stroke: TEAL, "stroke-width": 2, "stroke-dasharray": "6 4", class: "nohit" }));
+        }
       }
     }
 
-    // Forced floor seams
-    for (const f of input.forcedSeams) {
-      const [a, b] = f.span;
-      const at = f.axis === "x" ? { x1: X(f.position), x2: X(f.position), y1: Y(a), y2: Y(b) } : { x1: X(a), x2: X(b), y1: Y(f.position), y2: Y(f.position) };
-      out.push(s("line", { ...at, stroke: ORANGE, "stroke-width": 2, "stroke-dasharray": "6 4", class: "nohit" }));
+    // Forced floor seams: apart, the gap shows the cut
+    if (!split) {
+      for (const f of input.forcedSeams) {
+        const [a, b] = f.span;
+        out.push(s("line", { ...lineAt(f.axis === "x", f.position, a, b, 0, 0), stroke: ORANGE, "stroke-width": 2, "stroke-dasharray": "6 4", class: "nohit" }));
+      }
     }
 
     // Dividers
     const tags: SVGElement[] = [];
+    const hits: SVGElement[] = [];
     for (const v of input.dividers) {
+      // Apart, a seam divider is the cut itself: each tile's own outline shows it.
+      if (v.seam && split) continue;
       const sel = input.selection?.kind === "divider" && input.selection.id === v.id;
       const vertical = v.axis === "x";
       const c = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
       const [a, b] = vertical ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
-      const seg = (off: number) =>
-        vertical ? { x1: X(c) + off, x2: X(c) + off, y1: Y(a), y2: Y(b) } : { x1: X(a), x2: X(b), y1: Y(c) + off, y2: Y(c) + off };
-      if (v.seam && !sel) {
-        out.push(s("rect", vertical ? { x: X(c) - 3.5, y: Y(b), width: 7, height: (b - a) * k, fill: "#fff" } : { x: X(a), y: Y(c) - 3.5, width: (b - a) * k, height: 7, fill: "#fff" }));
-        out.push(s("line", { ...seg(-2.5), stroke: ORANGE, "stroke-width": 2 }));
-        out.push(s("line", { ...seg(2.5), stroke: ORANGE, "stroke-width": 2 }));
-      } else {
-        out.push(s("line", { ...seg(0), stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
+      for (const p of lineParts(vertical, c, a, b)) {
+        const seg = (off: number) => {
+          const l = lineAt(vertical, c, p.a, p.b, p.dx, p.dy);
+          return vertical ? { ...l, x1: l.x1 + off, x2: l.x2 + off } : { ...l, y1: l.y1 + off, y2: l.y2 + off };
+        };
+        if (v.seam && !sel) {
+          const l = seg(0);
+          out.push(s("rect", vertical ? { x: l.x1 - 3.5, y: l.y2, width: 7, height: (p.b - p.a) * k, fill: "#fff" } : { x: l.x1, y: l.y1 - 3.5, width: (p.b - p.a) * k, height: 7, fill: "#fff" }));
+          out.push(s("line", { ...seg(-2.5), stroke: ORANGE, "stroke-width": 2 }));
+          out.push(s("line", { ...seg(2.5), stroke: ORANGE, "stroke-width": 2 }));
+        } else {
+          out.push(s("line", { ...seg(0), stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
+        }
+        const hit = s("line", { ...seg(0), class: `dv-hit ${v.axis}`, "data-div": v.id });
+        hit.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0 || !editable()) return;
+          e.stopPropagation();
+          try {
+            svg.setPointerCapture(e.pointerId);
+          } catch {
+            // synthetic pointers can't be captured; moves still reach the svg
+          }
+          drag = { start: vertical ? e.clientX : e.clientY, axis: v.axis, moved: false };
+          events.select({ kind: "divider", id: v.id });
+          events.dragStart(v);
+        });
+        hits.push(hit);
       }
       const mid = (a + b) / 2;
+      const [mdx, mdy] = vertical ? ex.offsetAt(c, mid) : ex.offsetAt(mid, c);
+      const MX = (x: number) => X(x + mdx);
+      const MY = (y: number) => Y(y + mdy);
       if (v.effectiveNotch) {
         const n = v.effectiveNotch.width * k;
-        tags.push(
-          s(
-            "rect",
-            vertical
-              ? { x: X(c) - DIV_PX / 2, y: Y(mid) - n / 2, width: DIV_PX, height: n }
-              : { x: X(mid) - n / 2, y: Y(c) - DIV_PX / 2, width: n, height: DIV_PX },
-            ),
+        const notch = s(
+          "rect",
+          vertical ? { x: MX(c) - DIV_PX / 2, y: MY(mid) - n / 2, width: DIV_PX, height: n } : { x: MX(mid) - n / 2, y: MY(c) - DIV_PX / 2, width: n, height: DIV_PX },
         );
-        tags[tags.length - 1].setAttribute("class", "notch");
-        if (sel) tags[tags.length - 1].setAttribute("stroke", TEAL);
+        notch.setAttribute("class", "notch");
+        if (sel) notch.setAttribute("stroke", TEAL);
+        tags.push(notch);
       }
       if (v.height !== undefined) {
         const text = `H${mm(v.effectiveHeight)}`;
         const tw = text.length * 6.4 + 8;
         const shift = v.effectiveNotch ? (v.effectiveNotch.width * k) / 2 + 14 : 0;
-        const [tx, ty] = vertical ? [X(c), Y(mid) - shift] : [X(mid) + shift, Y(c)];
-        tags.push(s("rect", { x: tx - tw / 2, y: ty - 8, width: tw, height: 16, rx: 4, class: "htag" }));
-        tags.push(s("text", { x: tx, y: ty + 0.5, class: "htag-t" }, text));
+        const [tx, ty] = vertical ? [MX(c), MY(mid) - shift] : [MX(mid) + shift, MY(c)];
+        tags.push(s("rect", { x: tx - tw / 2, y: ty - 8, width: tw, height: 16, rx: 4, class: "htag" }), s("text", { x: tx, y: ty + 0.5, class: "htag-t" }, text));
       }
-      const grab = vertical ? { x1: X(c), x2: X(c), y1: Y(a), y2: Y(b) } : { x1: X(a), x2: X(b), y1: Y(c), y2: Y(c) };
-      const hit = s("line", { ...grab, class: `dv-hit ${v.axis}`, "data-div": v.id });
-      hit.addEventListener("pointerdown", (e) => {
-        if (e.button !== 0 || inset) return;
-        e.stopPropagation();
-        try {
-          svg.setPointerCapture(e.pointerId);
-        } catch {
-          // synthetic pointers can't be captured; moves still reach the svg
-        }
-        drag = { start: vertical ? e.clientX : e.clientY, axis: v.axis, moved: false };
-        events.select({ kind: "divider", id: v.id });
-        events.dragStart(v);
-      });
-      tags.push(hit);
     }
 
-    // Outer wall, same weight as the dividers
-    out.push(
-      s("rect", {
-        x: X(0) + DIV_PX / 2,
-        y: Y(d) + DIV_PX / 2,
-        width: Math.max(w * k - DIV_PX, 0),
-        height: Math.max(d * k - DIV_PX, 0),
-        rx: Math.max(r - DIV_PX / 2, 0),
-        fill: "none",
-        stroke: INK,
-        "stroke-width": DIV_PX,
-        class: "nohit",
-      }),
-    );
-    out.push(...outlines, ...tags);
+    // Outer wall, same weight as the dividers: the insert's, or each tile's apart
+    const walls = split ? ex.tiles.map((t) => ({ f: t.footprint, dx: t.dx, dy: t.dy })) : [{ f: { x: 0, y: 0, w, d }, dx: 0, dy: 0 }];
+    for (const { f, dx, dy } of walls) {
+      out.push(
+        s("path", {
+          d: roundRect(
+            X(f.x + dx) + DIV_PX / 2,
+            Y(f.y + f.d + dy) + DIV_PX / 2,
+            Math.max(f.w * k - DIV_PX, 0),
+            Math.max(f.d * k - DIV_PX, 0),
+            radii(f, Math.max(r - DIV_PX / 2, 0)),
+          ),
+          fill: "none",
+          stroke: INK,
+          "stroke-width": DIV_PX,
+          class: "nohit",
+        }),
+      );
+    }
+    out.push(...outlines, ...tags, ...hits);
 
     // Compartment sizes
     const labels: { id: string; x: number; y: number }[] = [];
-    for (const c of inset ? [] : input.compartments) {
+    for (const c of input.compartments) {
       const raw = input.raw.get(c.id);
       const sel = input.selection?.kind === "cell" && input.selection.id === c.id;
       const text = `${mm(c.w)} × ${mm(c.d)}`;
-      const cx = X(c.x + c.w / 2);
-      const cy = Y(c.y + c.d / 2) + (sel ? -11 : 0);
+      const [dx, dy] = ex.offsetAt(c.x + c.w / 2, c.y + c.d / 2);
+      const cx = X(c.x + c.w / 2 + dx);
+      const cy = Y(c.y + c.d / 2 + dy) + (sel ? -11 : 0);
       const fits = c.w * k > text.length * 6.6 + 8 && c.d * k > 18;
       const shrunk = !!raw && (Math.abs(raw.w - c.w) > 1e-6 || Math.abs(raw.d - c.d) > 1e-6);
       const g = s("g", { class: `lbl${fits || sel ? "" : " small"}`, "data-cell": c.id });
@@ -266,53 +304,50 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       labels.push({ id: c.id, x: cx, y: cy });
     }
 
-    if (!inset) out.push(...scales(w, d));
+    out.push(...strips(w, d));
     out.push(ghostLayer);
     svg.replaceChildren(...out);
     drawGhost();
     drawOverlay(labels);
   }
 
-  function scales(w: number, d: number): SVGElement[] {
-    const out: SVGElement[] = [];
-    const step = niceStep();
-    const tick = (x1: number, y1: number, x2: number, y2: number) => s("line", { x1, y1, x2, y2, class: "tick-m" });
-    const xs: number[] = [];
-    for (let v = step; (w - v) * k > 56; v += step) xs.push(v);
-    for (const v of [...xs, w]) {
-      out.push(tick(X(v), Y(0) + 2, X(v), Y(0) + 7));
-      out.push(s("text", { x: X(v), y: Y(0) + 20, class: "tick", "text-anchor": v === w ? "end" : "middle" }, v === w ? `${mm(w)} mm` : String(v)));
-    }
-    const ys: number[] = [];
-    for (let v = step; (d - v) * k > 20; v += step) ys.push(v);
-    for (const v of [...ys, d]) {
-      out.push(tick(X(0) - 7, Y(v), X(0) - 2, Y(v)));
-      out.push(s("text", { x: X(0) - 10, y: Y(v) + (v === d ? 8 : 3.5), class: "tick", "text-anchor": "end" }, v === d ? `${mm(d)} mm` : String(v)));
-    }
-    out.push(tick(X(0), Y(0) + 2, X(0), Y(0) + 7), tick(X(0) - 7, Y(0), X(0) - 2, Y(0)));
-    out.push(s("text", { x: X(0) - 10, y: Y(0) + 20, class: "tick", "text-anchor": "end" }, "0"));
-    out.push(s("text", { x: X(w / 2), y: Y(d) - 12, class: "side" }, "BACK"));
-    const front = s("g", { class: "side" });
-    front.append(
-      s("path", { d: `M${X(w / 2) - 30} ${Y(0) + 36}v10m-4 -4l4 4l4 -4`, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }),
-      s("text", { x: X(w / 2) + 6, y: Y(0) + 46 }, "FRONT"),
-    );
-    out.push(front);
-    return out;
+  /** Ruler strips along the front and left edges (following the outer tiles), FRONT and the sizes in them. */
+  function strips(w: number, d: number): SVGElement[] {
+    const b = frame!.exploded.bounds;
+    const L = X(b.x0);
+    const R = X(b.x1);
+    const F = Y(b.y0);
+    const B = Y(b.y1);
+    const near = STRIP_GAP;
+    const far = STRIP_GAP + STRIP_PX;
+    const mid = (near + far) / 2;
+    const left = L - mid;
+    return [
+      s("rect", { x: L, y: F + near, width: R - L, height: STRIP_PX, class: "strip" }),
+      s("rect", { x: L - far, y: B, width: STRIP_PX, height: F - B, class: "strip" }),
+      s("rect", { x: L - far, y: F + near, width: STRIP_PX, height: STRIP_PX, class: "strip-corner" }),
+      s("text", { x: L + 10, y: F + mid, class: "strip-t front" }, "FRONT"),
+      s("text", { x: R - 10, y: F + mid, class: "strip-t", "text-anchor": "end" }, `${mm(w)} mm`),
+      s("text", { x: left, y: (B + F) / 2, class: "strip-t", "text-anchor": "middle", transform: `rotate(-90 ${left} ${(B + F) / 2})` }, `${mm(d)} mm`),
+    ];
   }
 
   function drawGhost() {
     ghostLayer.replaceChildren();
-    if (!input || !ghost) return;
+    if (!input || !frame || !ghost || !editable()) return;
     const c = input.raw.get(ghost.cellId);
     if (!c) return;
     const { g, axis } = ghost;
+    const vertical = axis === "x";
     const col = g.ok ? TEAL : ORANGE;
-    const at = axis === "x" ? { x1: X(g.centre), x2: X(g.centre), y1: Y(c.y), y2: Y(c.y + c.d) } : { x1: X(c.x), x2: X(c.x + c.w), y1: Y(g.centre), y2: Y(g.centre) };
-    ghostLayer.append(s("line", { ...at, stroke: col, "stroke-width": DIV_PX, opacity: 0.7 }));
-    const text = axis === "x" ? `${mm(g.parts[0])} | ${mm(g.parts[1])} mm` : `${mm(g.parts[1])} / ${mm(g.parts[0])} mm`;
+    for (const p of lineParts(vertical, g.centre, vertical ? c.y : c.x, vertical ? c.y + c.d : c.x + c.w)) {
+      ghostLayer.append(s("line", { ...lineAt(vertical, g.centre, p.a, p.b, p.dx, p.dy), stroke: col, "stroke-width": DIV_PX, opacity: 0.7 }));
+    }
+    const text = vertical ? `${mm(g.parts[0])} | ${mm(g.parts[1])} mm` : `${mm(g.parts[1])} / ${mm(g.parts[0])} mm`;
     const tw = text.length * 6.4 + 12;
-    const [lx, ly] = axis === "x" ? [X(g.centre) - tw / 2, Y(c.y + c.d) + 10] : [X(c.x) + 10, Y(g.centre) - 10];
+    const at = vertical ? { x: g.centre, y: c.y + c.d - 0.01 } : { x: c.x + 0.01, y: g.centre };
+    const [dx, dy] = frame.exploded.offsetAt(at.x, at.y);
+    const [lx, ly] = vertical ? [X(g.centre + dx) - tw / 2, Y(c.y + c.d + dy) + 10] : [X(c.x + dx) + 10, Y(g.centre + dy) - 10];
     ghostLayer.append(
       s("rect", { x: lx, y: ly, width: tw, height: 20, rx: 5, fill: col }),
       s("text", { x: lx + tw / 2, y: ly + 14, class: "ghost-t" }, text),
@@ -338,7 +373,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     overlay.replaceChildren();
     if (!input) return;
     const sel = input.selection;
-    if (inset || sel?.kind !== "cell") return;
+    if (!editable() || sel?.kind !== "cell") return;
     const at = labels.find((l) => l.id === sel.id);
     if (!at) return;
     const armedAxis = input.armed?.cellId === sel.id ? input.armed.axis : null;
@@ -378,7 +413,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       events.drag(dragDelta(e), false);
       return;
     }
-    if (inset) return;
+    if (!editable()) return;
     lastPointer = toMm(e);
     shift = e.shiftKey;
     if (input?.armed) updateGhost();
@@ -401,7 +436,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       justDragged = false;
       return;
     }
-    if (inset) return;
+    if (!editable()) return;
     const target = e.target as Element;
     if (target.closest("[data-div]")) return;
     const cellId = target.closest("[data-cell]")?.getAttribute("data-cell");
@@ -420,24 +455,6 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
   };
   document.addEventListener("keydown", onShift);
   document.addEventListener("keyup", onShift);
-  // The wheel zooms about the pointer: the mm under it stays under it.
-  scroller.addEventListener(
-    "wheel",
-    (e) => {
-      if (inset || !input) return;
-      e.preventDefault();
-      const next = wheelZoom(zoom, e.deltaY);
-      if (next === zoom) return;
-      const at = toMm(e);
-      zoom = next;
-      draw();
-      const r = svg.getBoundingClientRect();
-      scroller.scrollLeft += r.left + X(at.x) - e.clientX;
-      scroller.scrollTop += r.top + Y(at.y) - e.clientY;
-    },
-    { passive: false },
-  );
-  new ResizeObserver(() => draw()).observe(scroller);
 
   return {
     /** Show nothing (a design with no layout to draw). */
@@ -453,21 +470,23 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       draw();
       if (next.armed) updateGhost();
     },
-    fit() {
-      zoom = 1;
-      draw();
-    },
-    /** Show small and read-only (another view is the main one), or back in full. */
-    setInset(on: boolean) {
-      if (on === inset) return;
-      if (on) scrollKept = { left: scroller.scrollLeft, top: scroller.scrollTop };
-      inset = on;
-      ghost = null;
-      draw();
-      if (!on) {
-        scroller.scrollLeft = scrollKept.left;
-        scroller.scrollTop = scrollKept.top;
-      }
+    /** Where the view puts the plan. Redraws only when its geometry or editability changes. */
+    setFrame(next: PlanFrame) {
+      const was = frame;
+      frame = next;
+      const same =
+        was &&
+        was.width === next.width &&
+        was.height === next.height &&
+        was.k === next.k &&
+        was.ox === next.ox &&
+        was.oy === next.oy &&
+        was.exploded === next.exploded &&
+        was.editable === next.editable;
+      if (!same) {
+        if (!next.editable) ghost = null;
+        draw();
+      } else if (was.labelOpacity !== next.labelOpacity) svg.style.setProperty("--lbl", String(next.labelOpacity));
     },
   };
 }
