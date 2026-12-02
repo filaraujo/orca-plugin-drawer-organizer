@@ -179,7 +179,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       type: "button",
       class: `d-thumb${known && !s ? " empty" : ""}`,
       "aria-label": problems ? `Open ${d.name}, ${problems}` : `Open ${d.name}`,
-      onClick: () => deps.open(d.id),
     });
     if (s) thumb.innerHTML = s.thumb;
     if (problems) thumb.append(h("span", { class: "d-badge", title: problems }, String(s!.warnings)));
@@ -236,11 +235,16 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       queueMicrotask(() => (input.focus(), input.select()));
       name = input;
     } else {
-      name = h("button", { type: "button", class: "d-name", title: d.name, onClick: () => deps.open(d.id) }, d.name);
+      name = h("span", { class: "d-name", title: d.name }, d.name);
     }
     const line = s ? [`${size(s.drawer)} mm`, s.tiles !== null ? `${s.tiles} tile${s.tiles === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ") : " ";
     const sub = known && !s ? h("div", { class: "d-sub bad" }, "Can't read this file") : h("div", { class: "d-sub" }, line);
     const row = h("div", { class: "d-row" }, thumb, h("div", { class: "d-text" }, name, sub), h("span", { class: "d-date" }, relativeTime(d.modified)), more);
+    // A click anywhere on the row opens it (the thumbnail is its keyboard stop); not the ⋯ menu, not while renaming.
+    const editing = renaming === d.id;
+    row.addEventListener("click", (e) => {
+      if (!editing && !(e.target as Element).closest(".d-more")) deps.open(d.id);
+    });
     rows.set(d.id, row);
     return row;
   }
