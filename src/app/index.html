@@ -106,13 +106,13 @@
   .create:disabled { justify-content:center; }
   .create:disabled .est { display:none; }
   .home-right { flex:999 1 560px; min-width:0; display:flex; flex-direction:column; gap:32px; }
-  /* Examples: a card each, a white plan strip over its name and size. */
+  /* Examples: a card each, its plan in a white framed box over its name and size. */
   .examples { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; }
-  .ex-card { min-width:0; overflow:hidden; display:flex; flex-direction:column; align-items:stretch; padding:0 0 10px; background:#fff; border:1px solid var(--line); border-radius:14px; cursor:pointer; color:var(--ink); text-align:left; }
+  .ex-card { min-width:0; overflow:hidden; display:flex; flex-direction:column; align-items:stretch; padding:8px 8px 10px; background:#fff; border:1px solid var(--line); border-radius:14px; cursor:pointer; color:var(--ink); text-align:left; }
   .ex-card:hover { background:#F1F3F5; }
-  .ex-plan { height:118px; display:flex; align-items:center; justify-content:center; padding:0 12px; background:#fff; }
+  .ex-plan { height:112px; display:flex; align-items:center; justify-content:center; padding:0 6px; margin-bottom:8px; background:#fff; border:1px solid var(--line); border-radius:8px; }
   .ex-plan svg { display:block; max-width:100%; height:auto; }
-  .ex-name, .ex-size { padding:0 12px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .ex-name, .ex-size { padding:0 4px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   .ex-name { font-size:13px; font-weight:600; }
   .ex-size { padding-top:2px; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
   /* Your designs: one card of two-line rows. */
