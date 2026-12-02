@@ -163,7 +163,6 @@ async function main() {
       if (id) showEditor(d, id);
     },
     showFolder: (id) => void showFolder(id),
-    saveDefaults: (d) => void setDefaults(d),
   });
 
   if (host) {
