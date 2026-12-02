@@ -14,8 +14,14 @@ describe("planSplit", () => {
     p.parts.forEach((x) => expect(x).toBeCloseTo(32.2667, 3));
   });
 
-  it("equal parts too small to use is an error", () => {
-    expect(planSplit(L, T, { mode: "equal", n: 17 }).error).toMatch(/5 mm/);
+  it("equal parts too small to use say how many fit", () => {
+    // (60 + 1.6) / (5 + 1.6) = 9.3 → 9 parts fit.
+    expect(planSplit(60, T, { mode: "equal", n: 12 }).error).toBe("Up to 9 parts.");
+    expect(planSplit(40, T, { mode: "equal", n: 7 }).error).toBe("Up to 6 parts.");
+  });
+
+  it("an equal count outside 2–12 or not whole is an error", () => {
+    for (const n of [1, 13, 2.5, NaN]) expect(planSplit(L, T, { mode: "equal", n }).error).toBe("2 to 12 parts.");
   });
 
   it("at mm: the first part in mm and what is left for the other", () => {
@@ -24,9 +30,24 @@ describe("planSplit", () => {
     expect(p.parts[1]).toBeCloseTo(58.4, 6);
   });
 
-  it("at mm outside 5 mm of either wall is an error giving the range", () => {
-    expect(planSplit(L, T, { mode: "mm", mm: 96 }).error).toBe("Use a value between 5 and 93.4 mm.");
-    expect(planSplit(L, T, { mode: "mm", mm: NaN }).error).toBe("Use a value between 5 and 93.4 mm.");
+  it("at mm too close to the far wall says the most it can be", () => {
+    expect(planSplit(L, T, { mode: "mm", mm: 96 }).error).toBe("Up to 93.4 mm.");
+  });
+
+  it("at mm too close to the near wall says the least it can be", () => {
+    expect(planSplit(L, T, { mode: "mm", mm: 2 }).error).toBe("At least 5 mm.");
+  });
+
+  it("at mm typed for the second part measures from the far wall", () => {
+    const p = planSplit(L, T, { mode: "mm", mm: 40, fromEnd: true });
+    expect(p.positions).toEqual([{ mm: 58.4 }]);
+    expect(p.parts[0]).toBeCloseTo(58.4, 6);
+    expect(p.parts[1]).toBeCloseTo(40, 6);
+    expect(planSplit(L, T, { mode: "mm", mm: 96, fromEnd: true }).error).toBe("Up to 93.4 mm.");
+  });
+
+  it("at mm blank gives the range", () => {
+    expect(planSplit(L, T, { mode: "mm", mm: NaN }).error).toBe("Between 5 and 93.4 mm.");
   });
 
   it("ratio a:b shares the free space", () => {
@@ -36,9 +57,13 @@ describe("planSplit", () => {
     expect(p.parts[1]).toBeCloseTo(61.5, 6);
   });
 
-  it("a ratio that isn't two positive numbers is an error", () => {
+  it("a ratio side takes a comma for the decimal point, as the other boxes do", () => {
+    expect(planSplit(L, T, { mode: "ratio", text: "1,5:1" }).positions).toEqual([{ ratio: 0.6 }]);
+  });
+
+  it("a ratio side that isn't a number above 0 is an error", () => {
     for (const text of ["abc", "1:0", "3", "-1:2"]) {
-      expect(planSplit(L, T, { mode: "ratio", text }).error).toBe("Use two numbers like 3:5.");
+      expect(planSplit(L, T, { mode: "ratio", text }).error).toBe("Use numbers above 0.");
     }
   });
 });

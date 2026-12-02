@@ -40,6 +40,17 @@ describe("faceKinds", () => {
     expect([...faceKinds(m.position, m.normal, tile, cove)]).toEqual([FACE.floor, FACE.sideX, FACE.top, FACE.sideY]);
   });
 
+  it("leaves a wall face that only centres on the selected divider unmarked", () => {
+    // A lowered divider at x 49.4–50.6 meets the back wall's inside face (y 78.4); that face
+    // has a long triangle from the wall's top corners down to the divider's top.
+    const divider = { x: 49.4, y: 1.6, w: 1.2, d: 76.8 };
+    const m = mesh(
+      tri([10, 78.4, 40], [90, 78.4, 40], [50, 78.4, 20], [0, -1, 0]), // the wall's sliver
+      tri([49.4, 78.4, 20], [50.6, 78.4, 20], [50, 78.4, 10], [0, -1, 0]), // the divider's back end
+    );
+    expect([...faceKinds(m.position, m.normal, tile, profile, divider)]).toEqual([FACE.sideY, FACE.selY]);
+  });
+
   describe("a tile printed turned 90°", () => {
     // Sits at x 200–300 in the drawer; its mesh's x runs back to front, its y left to right.
     const turned = { rotated: true, footprint: { x: 200, y: 0, w: 100, d: 80 } };

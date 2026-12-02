@@ -19,14 +19,12 @@
   .gap14 { gap:14px; } .gap16 { gap:16px; }
   .row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
   .row.wrap { flex-wrap:wrap; }
-  .g2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
   .g3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
   .s2 { grid-column:span 2; }
   .g4 { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
   .h2 { margin:0; font-size:20px; font-weight:600; }
   .h { font-size:12px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); margin:0; }
   .st { font-size:14px; font-weight:600; }
-  .hint { margin:0; font-size:12px; color:var(--muted); }
   .errt { margin:0; font-size:12px; color:var(--warn-ink); }
   .good { color:#0B6B62; font-weight:500; font-size:13px; }
   .bad { color:var(--warn-ink); font-weight:600; font-size:13px; }
@@ -36,7 +34,6 @@
   .btn.ghost { border-color:transparent; background:transparent; color:var(--muted2); }
   .btn.big { height:44px; font-size:15px; }
   .btn.sm { height:30px; font-size:13px; align-self:flex-start; }
-  .btn.danger { color:var(--warn-ink); }
   .ib { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; border:1px solid var(--line2); border-radius:8px; background:#fff; cursor:pointer; color:var(--ink2); padding:0; flex:none; }
   .ib.ghost { border-color:transparent; background:transparent; }
   .ib.sm { width:26px; height:26px; }
@@ -49,9 +46,7 @@
   .seg { display:flex; padding:3px; gap:3px; background:#E9ECEF; border-radius:9px; }
   .seg button { flex:1; display:inline-flex; align-items:center; justify-content:center; gap:6px; height:32px; padding:0 8px; border:0; border-radius:7px; background:transparent; font-size:13px; font-weight:500; color:var(--muted2); cursor:pointer; white-space:nowrap; }
   .seg button.on { background:#fff; color:var(--ink); box-shadow:0 1px 2px rgba(0,0,0,.14); }
-  .seg.sm { width:120px; } .seg.sm button { height:24px; font-size:12px; padding:0 6px; }
   .f { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); min-width:0; }
-  .row.f { flex-direction:row; align-items:center; }
   .fi { display:flex; align-items:center; gap:6px; height:34px; padding:0 10px; border:1px solid var(--line2); border-radius:8px; background:#fff; min-width:0; }
   .fi.err { border-color:var(--warn); box-shadow:0 0 0 3px rgba(194,65,12,.12); }
   .fi input { border:0; outline:0; width:100%; min-width:0; font-size:14px; color:var(--ink); background:transparent; }
@@ -60,9 +55,6 @@
   .fi > svg { color:var(--muted); flex:none; }
   .ck { display:flex; align-items:center; gap:8px; font-size:13px; }
   .ck input { width:16px; height:16px; accent-color:var(--accent); margin:0; }
-  .sw { width:40px; height:24px; border-radius:12px; border:0; background:#BFC5CD; position:relative; cursor:pointer; flex:none; padding:0; }
-  .sw::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; transition:left .15s; }
-  .sw.on { background:var(--accent); } .sw.on::after { left:19px; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; }
   .sec { display:flex; flex-direction:column; gap:10px; padding:14px 0; border-top:1px solid #E6E9ED; }
   .menu { position:fixed; z-index:50; width:190px; padding:4px; background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 2px 8px rgba(20,25,30,.08); max-height:60vh; overflow:auto; }
@@ -262,14 +254,49 @@
   .tpop-caret { position:absolute; bottom:-7px; width:12px; height:12px; background:#fff; border-right:1px solid var(--line); border-bottom:1px solid var(--line); transform:rotate(45deg); }
   .tpop.below .tpop-caret { bottom:auto; top:-7px; transform:rotate(225deg); }
   .inspector { flex:0 0 340px; overflow:auto; padding:16px 22px 22px; background:#fff; border-left:1px solid var(--line); display:flex; flex-direction:column; gap:16px; }
+  /* Inspector tabs: a filled 40 px segmented control. */
+  .seg.tabs { height:40px; padding:3px; gap:3px; background:#F1F3F5; border-radius:8px; box-sizing:border-box; }
+  .seg.tabs button { height:34px; border-radius:6px; }
+  /* Selection tab: header, then sections with grey headings and thin dividers; no label column. */
+  .selp { display:flex; flex-direction:column; gap:12px; }
   .insp-head { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
-  .insp-head h2 { margin:4px 0 0; font-size:22px; font-weight:600; }
-  .insp-head .muted { margin:2px 0 0; font-size:13px; }
-  .stepper { display:flex; align-items:center; gap:6px; }
-  .stepper b { width:32px; text-align:center; font-size:16px; }
+  .insp-head .ey { margin:0; font-size:12px; font-weight:600; color:var(--muted); }
+  .insp-head h2 { margin:2px 0 0; font-size:20px; font-weight:600; }
+  .insp-head h2 small { margin-left:4px; font-size:13px; font-weight:500; color:var(--muted); }
+  .insp-head .sub { display:flex; align-items:center; gap:6px; margin:2px 0 0; font-size:13px; color:var(--muted); white-space:pre; }
+  .insp-head .dot { width:9px; height:9px; border-radius:3px; flex:none; }
+  .hbtns { display:flex; gap:2px; flex:none; }
+  .ib.hb { width:32px; height:32px; border:0; border-radius:7px; background:transparent; color:var(--muted2); }
+  .ib.hb:hover:not(:disabled) { background:#F1F3F5; }
+  .ib.hb:disabled { opacity:.35; cursor:default; }
+  .ib.hb.sm { width:28px; height:28px; }
+  .ssec { display:flex; flex-direction:column; padding:12px 0 8px; border-top:1px solid #E6E9ED; }
+  .ssec .st { display:flex; align-items:center; justify-content:space-between; min-height:28px; padding-bottom:4px; font-size:12px; font-weight:600; color:var(--muted); }
+  .ssec .mut { padding:0 0 8px; font-size:13px; color:var(--muted); }
+  .ssec .pwrap { padding:4px 0 2px; }
+  .ssec .pwrap:last-child { padding-bottom:8px; }
+  .ssec .pseg button { flex:1; width:auto; min-width:0; }
+  .srow { display:flex; align-items:center; gap:6px; min-height:48px; }
+  .srow .dim { flex:none; }
+  .srow .w-count { width:168px; } .srow .w-part { width:96px; } .srow .w-ratio { width:72px; }
+  .srow .w-wide { width:184px; } .srow .w-notch { width:105px; }
+  .srow .colon { font-style:normal; font-size:13px; color:#8A929C; }
+  .srow .pic { display:flex; align-items:center; justify-content:center; flex:none; width:56px; height:40px; color:var(--muted); }
+  .srow .pic.sm { width:48px; }
+  .ssec .errt { margin:-6px 0 4px; }
+  .dim .ro { flex:none; font-size:12px; color:#8A929C; font-variant-numeric:tabular-nums; }
+  .spl { flex:1; height:40px; padding:0 12px; border:0; border-radius:9px; background:var(--accent); color:#fff; font-size:14px; font-weight:500; cursor:pointer; }
+  .spl:disabled { opacity:.45; cursor:default; }
+  /* Dropdown: a filled box with a chevron; its menu opens under it. */
+  .selw { position:relative; flex:1; min-width:0; }
+  .dim.sel { width:100%; justify-content:space-between; border:0; font-size:14px; font-weight:500; color:var(--ink); cursor:pointer; }
+  .dim.sel svg { flex:none; color:#6B7380; }
+  .smenu { position:absolute; left:0; top:44px; z-index:5; min-width:100%; box-sizing:border-box; padding:4px; display:flex; flex-direction:column; background:#fff; border:1px solid var(--line); border-radius:9px; box-shadow:0 4px 14px rgba(20,25,30,.10); }
+  .smi { display:flex; align-items:center; gap:8px; height:32px; padding:0 8px; border:0; border-radius:6px; background:transparent; font-size:13px; font-weight:500; color:var(--ink); cursor:pointer; text-align:left; white-space:nowrap; }
+  .smi:hover, .smi:focus-visible { background:#F1F3F5; outline:0; }
+  .smi .tick { display:inline-flex; width:14px; color:var(--accent); }
   .empty { display:flex; flex-direction:column; gap:10px; padding:28px 8px; align-items:center; color:#9AA1AA; }
   .empty span { font-size:15px; font-weight:600; color:var(--ink); }
-  .btn.danger:not(:disabled) { border-color:#F0C9B0; }
   /* Design tab: collapsible sections, one open at a time; a header shows its section's values. */
   .design-tab { display:flex; flex-direction:column; }
   .dsec { border-bottom:1px solid #E6E9ED; }
