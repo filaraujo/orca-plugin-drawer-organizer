@@ -1,7 +1,7 @@
 // Design summaries for Home: size, tile count, problems and a thumbnail in the
 // editor plan's look (front at the bottom): each tile in its tint, pulled
 // apart on its seams and outlined; dark bars for dividers that are not seams;
-// grey finger notches. No text, no orange.
+// grey finger notches, on white. No text, no orange.
 import { generate, insertSize, layoutOf, type Axis, type Design, type EffectiveNotch, type Rect } from "../core/index.js";
 import { explodeLayout } from "./pieces.js";
 import { tileColors } from "./tiles.js";
@@ -93,6 +93,8 @@ function thumbSvg({ size, tileGap, tiles, dividers }: ThumbInput, box: ThumbBox)
   }
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${n(W)}" height="${n(H)}" viewBox="${n(-p)} ${n(-p)} ${n(W)} ${n(H)}" aria-hidden="true">` +
+    // White behind the plan: seam gaps stay white whatever the plan sits on.
+    `<rect x="${n(-p)}" y="${n(-p)}" width="${n(W)}" height="${n(H)}" fill="#fff"/>` +
     parts.join("") +
     `</svg>`
   );

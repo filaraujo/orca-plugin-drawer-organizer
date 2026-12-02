@@ -25,6 +25,10 @@ describe("summarize: plan-view thumbnail", () => {
     expect(s.thumb).not.toMatch(/#C2410C/i);
   });
 
+  it("sits on white, so the seam gaps stay white on a grey card", () => {
+    expect(summarize(wide(), ROW_THUMB).thumb).toMatch(/^<svg[^>]*><rect [^>]*fill="#fff"\/>/);
+  });
+
   it("pulls tiles apart on a seam: a white gap between their outlines", () => {
     const s = summarize(wide(), ROW_THUMB);
     const rects = [...s.thumb.matchAll(/<rect data-tile x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/g)].map((m) => [+m[1], +m[1] + +m[2]]);
