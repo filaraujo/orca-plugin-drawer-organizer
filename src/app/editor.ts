@@ -110,8 +110,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let hiTile: string | null = null;
   /** The bar item clicked: a tile stays highlighted, a problem item shows its popover. */
   let picked: string | null = null;
-  /** The split preview shows only while the mouse is over the inspector; over the plan, the ghost tracks. */
-  let overInspector = false;
+  /** The split preview shows only while the mouse or focus is in the inspector; over the plan, the ghost tracks. */
+  const inInspector = { mouse: false, focus: false };
   let split: SplitUi = { axis: "x", mode: "equal", n: 2, mm: "50", ratio: "1:1" };
   let posError = "";
   let renaming = false;
@@ -415,7 +415,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function splitPreview(d: Design, raw: Map<string, Rect>) {
-    if (!overInspector || tab !== "sel" || selection?.kind !== "cell") return null;
+    if (!(inInspector.mouse || inInspector.focus) || tab !== "sel" || selection?.kind !== "cell") return null;
     const c = raw.get(selection.id);
     if (!c) return null;
     const p = planSplit(split.axis === "x" ? c.w : c.d, d.wall, splitSpec());
@@ -494,7 +494,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const el = h(
       "div",
       {
-        class: `titem${bad ? " bad" : ""}${on ? " on" : ""}`,
+        class: `titem${bad ? " problem" : ""}${on ? " on" : ""}`,
         "data-key": item.key,
         style: item.kind === "tile" ? `--dot:${tileColors(item.index).dot}` : "",
       },
@@ -571,17 +571,26 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     pop.style.left = `${left}px`;
     pop.style.top = `${below ? a.bottom - oy + 10 : a.top - oy - pop.offsetHeight - 10}px`;
     caret.style.left = `${cx - left - 6}px`;
+    return pop;
   }
 
   function renderTiles() {
     if (!design) return tilesBar.replaceChildren();
+    // Re-rendering replaces the focused button: keep keyboard focus where it was.
+    const focused = tilesBar.contains(document.activeElement) ? (document.activeElement!.closest(".titem")?.getAttribute("data-key") ?? "") : null;
     const items = barItems(design, result, problems);
     if (picked && !items.some((i) => i.key === picked)) picked = null;
     const els = items.map(itemEl);
     tilesBar.replaceChildren(...els);
     const k = items.findIndex((i) => i.key === picked);
-    if (k >= 0 && items[k].problems.length) popoverEl(items[k], els[k]);
+    const pop = k >= 0 && items[k].problems.length ? popoverEl(items[k], els[k]) : null;
+    if (focused === null) return;
+    const target = pop ? (pop.querySelector<HTMLElement>(".btn.fix") ?? pop.querySelector<HTMLElement>(".tpop-x")) : els[items.findIndex((i) => i.key === focused)]?.querySelector<HTMLElement>(".ti-main");
+    target?.focus();
   }
+
+  // The popover is placed against its item: place it again when the bar re-wraps.
+  window.addEventListener("resize", () => picked && renderTiles());
 
   // A click outside the items and the popover drops the pick. On click, not
   // pointerdown: re-rendering the plan mid-press would swallow its own click.
@@ -591,11 +600,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   // ---- inspector ---------------------------------------------------------------------- //
 
-  for (const [type, over] of [["mouseenter", true], ["mouseleave", false]] as const)
-    inspector.addEventListener(type, () => {
-      overInspector = over;
-      renderPlan();
+  const trackInspector = (type: string, key: keyof typeof inInspector, on: (e: Event) => boolean) =>
+    inspector.addEventListener(type, (e) => {
+      const was = inInspector.mouse || inInspector.focus;
+      inInspector[key] = on(e);
+      if (was !== (inInspector.mouse || inInspector.focus)) renderPlan();
     });
+  trackInspector("mouseenter", "mouse", () => true);
+  trackInspector("mouseleave", "mouse", () => false);
+  trackInspector("focusin", "focus", () => true);
+  trackInspector("focusout", "focus", (e) => inspector.contains((e as FocusEvent).relatedTarget as Node | null));
 
   const tabs = h("div");
   const panel = h("div", { class: "insp-panel" });

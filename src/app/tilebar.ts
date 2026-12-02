@@ -121,6 +121,9 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
       const length = v.axis === "x" ? v.d : v.w;
       dividers.set(v.id, { kind: "divider", key: `divider:${v.id}`, id: v.id, dims: [dim(length)], problems: [seamNotPossible(design, v.id)],
         model: { kind: "plate", length, h: v.effectiveHeight, colors: problemModelColors } });
+    } else if (w.kind !== "tileTooLarge") {
+      const unhandled: never = w; // a new warning kind needs an item here
+      void unhandled;
     }
   }
   return [...items, ...compartments.values(), ...dividers.values()];
