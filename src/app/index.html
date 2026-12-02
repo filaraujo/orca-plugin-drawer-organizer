@@ -87,9 +87,27 @@
   .tab.on { color:var(--ink); border-bottom-color:var(--accent); }
   .home-body { flex:1; }
   .home-grid { display:flex; flex-wrap:wrap; gap:28px; padding:28px; align-items:flex-start; max-width:1380px; margin:0 auto; }
-  .card.new { flex:1 1 340px; max-width:400px; padding:22px; display:flex; flex-direction:column; gap:16px; }
-  .estimate { display:flex; align-items:baseline; gap:6px; font-size:13px; color:var(--muted2); }
-  .estimate b { font-size:18px; color:var(--ink); }
+  .card.new { flex:1 1 340px; max-width:400px; padding:22px; display:flex; flex-direction:column; gap:20px; }
+  .grp { display:flex; flex-direction:column; gap:6px; }
+  .gl { font-size:12px; font-weight:600; color:var(--muted); }
+  .dims { display:flex; align-items:center; gap:6px; }
+  .dims .x { font-size:13px; color:#8A929C; }
+  .dims .u { font-size:12px; color:var(--muted); }
+  .dims .dim { flex:1; }
+  .dim { display:flex; align-items:center; gap:8px; min-width:0; height:40px; padding:0 10px; border-radius:7px; background:#F1F3F5; cursor:text; }
+  .dim:hover { background:#EBEEF1; }
+  .dim:focus-within { box-shadow:inset 0 0 0 1px var(--accent); }
+  .dim .pre { font-size:12px; font-weight:600; color:#6B7380; }
+  .dim input { flex:1; width:100%; min-width:0; padding:0; border:0; outline:0; background:transparent; font-size:14px; font-weight:500; color:var(--ink); font-variant-numeric:tabular-nums; }
+  .dim input::placeholder { color:#8A929C; font-weight:500; }
+  .dim.name input { font-size:16px; font-weight:600; }
+  .dim.err { background:#FFF1EA; box-shadow:inset 0 0 0 1px var(--warn); }
+  .dim.err:focus-within { box-shadow:inset 0 0 0 2px var(--warn); }
+  .dim.err .pre, .dim.err input { color:var(--warn-ink); }
+  .create { display:flex; align-items:center; justify-content:space-between; width:100%; height:48px; padding:0 18px; border:0; border-radius:9px; background:var(--accent); color:#fff; font-size:15px; font-weight:500; cursor:pointer; }
+  .create .est { font-size:14px; font-weight:500; opacity:.85; }
+  .create:disabled { justify-content:center; }
+  .create:disabled .est { display:none; }
   .home-right { flex:999 1 560px; min-width:0; display:flex; flex-direction:column; gap:32px; }
   .grid { display:grid; gap:14px; }
   .grid.ex { grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); }

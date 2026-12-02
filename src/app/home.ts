@@ -1,9 +1,9 @@
 // Home: the first screen. New design, examples, saved designs, and Settings
 // (the defaults for new designs). It draws and reports; main.ts talks to the host.
 import { DEFAULTS, loadDefaults, loadDesign, newDesign, type Design, type UserDefaults } from "../core/index.js";
-import { h, icon, finishField, menuItem, numField, popMenu, seg, dots } from "./dom.js";
+import { h, icon, dimField, finishField, menuItem, numField, popMenu, seg, dots } from "./dom.js";
 import { mm, relativeTime } from "./format.js";
-import { estimateTiles, newDesignProblems, type NewDesignField } from "./newdesign.js";
+import { DEFAULT_BED, estimateTiles, newDesignProblems, type NewDesignField } from "./newdesign.js";
 import { TEMPLATES } from "./templates.js";
 import { summarize, type DesignSummary } from "./thumb.js";
 
@@ -46,97 +46,77 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
 
   // ---- new design card ---------------------------------------------------------- //
 
-  const form = { name: "New drawer", w: "400", d: "300", h: "60", bed: 0 as number | "custom", picked: false, bw: "256", bd: "256" };
-  let bedChips: HTMLElement | undefined;
-
-  function beds(): { w: number; d: number }[] {
-    const seen = new Set<string>();
-    const out: { w: number; d: number }[] = [];
-    for (const d of designs) {
-      const s = summaries.get(d.id)?.s;
-      if (!s) continue;
-      const key = `${s.bed.w}x${s.bed.d}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(s.bed);
-    }
-    return out;
-  }
+  const form = { name: "", w: "", d: "", h: "", bw: String(DEFAULT_BED.w), bd: String(DEFAULT_BED.d) };
 
   function newCard() {
-    const num = (v: string) => (v.trim() === "" ? NaN : Number(v));
-    const fields = {} as Record<NewDesignField, HTMLElement>;
-    const drawerErr = h("p", { class: "errt" });
-    const bedErr = h("p", { class: "errt" });
-    const estimate = h("div", { class: "estimate" });
-    const create = h("button", { type: "button", class: "btn pri big" }, "Create");
-    const bedFields = h("div", { class: "g2" });
+    /** Blank → null; a comma works as the decimal point; anything else not a finite number → NaN (a bad value). */
+    const num = (v: string) => {
+      if (v.trim() === "") return null;
+      const n = Number(v.trim().replace(",", "."));
+      return Number.isFinite(n) ? n : NaN;
+    };
+    const boxes = {} as Record<NewDesignField, HTMLElement>;
+    const drawerErr = h("p", { class: "errt", hidden: true });
+    const bedErr = h("p", { class: "errt", hidden: true });
+    const estimate = h("span", { class: "est" });
+    const create = h("button", { type: "button", class: "create" }, h("span", {}, "Create"), estimate);
 
-    const values = () => {
-      const list = beds();
-      const custom = form.bed === "custom" || !list[form.bed];
-      const bed = custom ? { w: num(form.bw), d: num(form.bd) } : list[form.bed as number];
-      return { drawer: { w: num(form.w), d: num(form.d), h: num(form.h) }, bed, custom };
+    const check = () => {
+      const drawer = { w: num(form.w), d: num(form.d), h: num(form.h) };
+      const bed = { w: num(form.bw), d: num(form.bd) };
+      return { drawer, bed, p: newDesignProblems({ drawer, bed, bedMargin: deps.defaults().bedMargin }) };
+    };
+    /** Drawer and bed, when every field holds a good value. */
+    const valid = () => {
+      const { drawer, bed, p } = check();
+      if (p.fields.length || p.missing.length) return null;
+      return { drawer: drawer as Design["drawer"], bed: bed as Design["bed"] };
     };
     const refresh = () => {
-      const v = values();
-      const p = newDesignProblems({ ...v, bedMargin: deps.defaults().bedMargin });
-      for (const [k, el] of Object.entries(fields)) el.classList.toggle("err", p.fields.includes(k as NewDesignField));
+      const { p } = check();
+      for (const [k, el] of Object.entries(boxes)) el.classList.toggle("err", p.fields.includes(k as NewDesignField));
       const drawerMsgs = p.messages.filter((m) => !/bed/i.test(m));
       drawerErr.textContent = drawerMsgs.join(" ");
       drawerErr.hidden = !drawerMsgs.length;
       const bedMsg = p.messages.find((m) => /bed/i.test(m));
       bedErr.textContent = bedMsg ?? "";
       bedErr.hidden = !bedMsg;
-      bedFields.hidden = !v.custom;
-      create.disabled = p.fields.length > 0;
-      if (p.fields.length) estimate.replaceChildren(h("b", {}, "–"));
-      else {
-        const n = estimateTiles(v.drawer, v.bed, deps.defaults());
-        estimate.replaceChildren(h("b", {}, `≈ ${n}`), n === 1 ? "tile" : "tiles");
-      }
+      const v = valid();
+      create.disabled = !v;
+      if (!v) return void (estimate.textContent = "");
+      // Valid means the margin leaves room on the bed, so the estimate is a number.
+      const n = estimateTiles(v.drawer, v.bed, deps.defaults());
+      estimate.textContent = `≈ ${n} tile${n === 1 ? "" : "s"}`;
     };
-    const field = (key: NewDesignField, label: string, prop: "w" | "d" | "h" | "bw" | "bd") => {
-      const f = numField({ label, unit: "mm", value: num(form[prop]), onInput: (_, input) => ((form[prop] = input.value), refresh()) });
-      fields[key] = f.box;
+    const box = (key: NewDesignField, prefix: string, label: string, prop: "w" | "d" | "h" | "bw" | "bd") => {
+      const f = dimField({ prefix, label, value: form[prop], onInput: (raw) => ((form[prop] = raw), refresh()) });
+      boxes[key] = f.el;
       return f.el;
     };
-    const name = h("input", { value: form.name, "aria-label": "Name" });
-    name.addEventListener("input", () => (form.name = name.value));
-    bedFields.append(field("bedW", "Bed width", "bw"), field("bedD", "Bed depth", "bd"));
-
-    bedChips = h("div", { class: "presets" });
-    const drawChips = () => {
-      const list = beds();
-      // Until the user picks, the most recent saved bed is the default.
-      if (!form.picked || (form.bed !== "custom" && !list[form.bed])) form.bed = list.length ? 0 : "custom";
-      bedChips!.replaceChildren(
-        ...list.map((b, i) =>
-          h("button", { type: "button", class: `chip${form.bed === i ? " on" : ""}`, onClick: () => ((form.bed = i), (form.picked = true), drawChips(), refresh()) }, `${mm(b.w)} × ${mm(b.d)}`),
-        ),
-        h("button", { type: "button", class: `chip${form.bed === "custom" ? " on" : ""}`, onClick: () => ((form.bed = "custom"), (form.picked = true), drawChips(), refresh()) }, "Custom"),
-      );
-      refresh();
-    };
-    (bedChips as HTMLElement & { redraw?: () => void }).redraw = drawChips;
+    const times = () => h("span", { class: "x", "aria-hidden": "true" }, "×");
+    const unit = () => h("span", { class: "u" }, "mm");
+    const group = (label: string, ...rows: HTMLElement[]) => h("div", { class: "grp" }, h("span", { class: "gl" }, label), ...rows);
+    const name = dimField({ label: "Name", value: form.name, placeholder: "New design", numeric: false, onInput: (raw) => (form.name = raw) });
+    name.el.classList.add("name");
 
     create.addEventListener("click", () => {
-      const v = values();
-      if (newDesignProblems({ ...v, bedMargin: deps.defaults().bedMargin }).fields.length) return;
-      deps.create(newDesign(form.name.trim() || "Drawer", v.drawer, v.bed, deps.defaults()));
+      const v = valid();
+      if (v) deps.create(newDesign(form.name.trim() || "New design", v.drawer, v.bed, deps.defaults()));
     });
 
     const card = h(
       "section",
-      { class: "card new" },
-      h("h2", { class: "h2" }, "New design"),
-      h("label", { class: "f" }, "Name", h("span", { class: "fi" }, name)),
-      h("div", { class: "col" }, h("span", { class: "st" }, "Drawer, inside"), h("div", { class: "g3" }, field("w", "Width", "w"), field("d", "Depth", "d"), field("h", "Height", "h")), drawerErr),
-      h("div", { class: "col" }, h("span", { class: "st" }, "Printer bed"), bedChips, bedFields, bedErr),
-      estimate,
+      { class: "card new", "aria-label": "New design" },
+      group("Name", name.el),
+      group(
+        "Drawer, inside",
+        h("div", { class: "dims" }, box("w", "W", "Drawer width", "w"), times(), box("d", "D", "Drawer depth", "d"), times(), box("h", "H", "Drawer height", "h"), unit()),
+        drawerErr,
+      ),
+      group("Printer bed", h("div", { class: "dims" }, box("bedW", "W", "Bed width", "bw"), times(), box("bedD", "D", "Bed depth", "bd"), unit()), bedErr),
       create,
     );
-    drawChips();
+    refresh();
     return card;
   }
 
@@ -277,7 +257,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
         const old = cards.get(todo.id);
         const d = designs.find((x) => x.id === todo.id);
         if (old && d && renaming !== d.id) old.replaceWith(designCard(d));
-        (bedChips as (HTMLElement & { redraw?: () => void }) | undefined)?.redraw?.();
         await new Promise((r) => setTimeout(r));
       }
     } finally {
