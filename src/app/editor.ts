@@ -3,7 +3,6 @@
 // open design; main.ts owns navigation and the host's design store.
 import {
   DesignError,
-  addDividerAtSeam,
   canRemoveDivider,
   createHistory,
   defaultsOf,
@@ -30,7 +29,6 @@ import {
   type Position,
   type Rect,
   type UserDefaults,
-  type Warning,
 } from "../core/index.js";
 import { call, toBase64 } from "./bridge.js";
 import { h, icon, isTextEntry, finishField, menuItem, numField, popMenu, seg, toggle, dots, type Child } from "./dom.js";
@@ -38,6 +36,8 @@ import { exportFiles } from "./exportfiles.js";
 import { mm } from "./format.js";
 import type { Selection } from "./plan.js";
 import { planSplit, type SplitSpec } from "./split.js";
+import { itemModel } from "./itemModel.js";
+import { barItems, type BarItem, type Dim } from "./tilebar.js";
 import { assemblyMap, tileColors } from "./tiles.js";
 import { createView } from "./view.js";
 
@@ -108,7 +108,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let tab: "sel" | "design" = "sel";
   let focusSec: Section = "";
   let hiTile: string | null = null;
-  let tilesOpen = true;
+  /** The bar item clicked: a tile stays highlighted, a problem item shows its popover. */
+  let picked: string | null = null;
   let split: SplitUi = { axis: "x", mode: "equal", n: 2, mm: "50", ratio: "1:1" };
   let posError = "";
   let renaming = false;
@@ -439,7 +440,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       forcedSeams: r.seams.filter((s) => s.kind === "forced"),
       tiles: showTiles ? r.tiles.map((t, i) => ({ id: t.id, ...t.footprint, color: tileColors(i), fits: t.fits })) : [],
       selection,
-      hiTile,
+      hiTile: hiTile ?? pickedTile(),
       preview: splitPreview(d, raw),
     });
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
@@ -448,134 +449,142 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   // ---- tiles bar ------------------------------------------------------------------------ //
 
-  function warningCard(w: Warning) {
-    if (!design || !result) return null;
-    const usable = `${mm(design.bed.w - 2 * design.bedMargin)} × ${mm(design.bed.d - 2 * design.bedMargin)} mm`;
-    const card = (title: string, body: string, action?: [string, () => void]) =>
+  /** The tile picked in the bar, kept highlighted on the plan. */
+  const pickedTile = () => (picked?.startsWith("tile:") ? picked.slice(5) : null);
+
+  /** Apply a problem's fix; a divider it adds becomes the selection. */
+  function applyFix(fix: () => LayoutNode) {
+    if (!design || !result) return;
+    picked = null;
+    const before = new Set(result.layout.dividers.map((v) => v.id));
+    if (editLayout(fix())) {
+      const added = (result as GenerateResult | undefined)?.layout.dividers.find((v) => !before.has(v.id));
+      if (added) {
+        selection = { kind: "divider", id: added.id };
+        renderPlan();
+        renderInspector();
+      }
+    }
+  }
+
+  function pick(key: string | null) {
+    picked = key;
+    renderPlan();
+    renderTiles();
+  }
+
+  const modelEl = (item: BarItem, box: { w: number; h: number }) => {
+    const el = h("span", { class: "ti-pic" });
+    if (item.model) el.innerHTML = itemModel(item.model, box);
+    return el;
+  };
+  const nameOf = (item: BarItem) => (item.kind === "setting" ? item.label : item.id);
+  const sizeEl = (item: BarItem & { dims: Dim[] }, cls: string, unit = "") =>
+    h("span", { class: cls }, item.dims.flatMap((x, k) => [k ? " × " : "", x.big ? h("b", {}, x.text) : x.text]), unit);
+
+  function itemEl(item: BarItem) {
+    const bad = item.problems.length > 0;
+    const on = picked === item.key;
+    const body: Child[] =
+      item.kind === "setting"
+        ? [h("span", { class: "ti-label" }, item.label), h("b", { class: "ti-value" }, item.value)]
+        : [modelEl(item, { w: 56, h: 38 }), h("b", { class: "ti-id" }, item.id), sizeEl(item, "ti-size")];
+    const el = h(
+      "div",
+      {
+        class: `titem${bad ? " bad" : ""}${on ? " on" : ""}`,
+        "data-key": item.key,
+        style: item.kind === "tile" ? `--dot:${tileColors(item.index).dot}` : "",
+      },
+      h(
+        "button",
+        {
+          type: "button",
+          class: "ti-main",
+          "aria-pressed": String(on),
+          "aria-label": `${nameOf(item)}${bad ? ", has a problem" : ""}`,
+          onClick: () => pick(on ? null : item.key),
+        },
+        body,
+      ),
+      item.kind === "tile" && item.rotated && h("span", { class: "ti-rot", title: "Rotated 90°" }, icon("rotate", 12, 2.4)),
+      item.kind === "tile" &&
+        h(
+          "button",
+          { type: "button", class: "ti-exp", "aria-label": `Export ${item.id}`, title: `Export ${item.id}`, onClick: () => void openExport(new Set([item.id])) },
+          icon("download", 14),
+        ),
+    );
+    if (item.kind === "tile") {
+      el.addEventListener("mouseenter", () => {
+        hiTile = item.id;
+        renderPlan();
+      });
+      el.addEventListener("mouseleave", () => {
+        hiTile = null;
+        renderPlan();
+      });
+    }
+    return el;
+  }
+
+  /** The problems of the picked item, above it (below when there's no room). */
+  function popoverEl(item: BarItem, anchor: HTMLElement) {
+    const head: Child[] =
+      item.kind === "setting"
+        ? [h("b", {}, item.label), h("span", { class: "num" }, item.value)]
+        : [modelEl(item, { w: 40, h: 30 }), h("b", {}, item.id), sizeEl(item, "num", " mm")];
+    const caret = h("span", { class: "tpop-caret" });
+    const pop = h(
+      "div",
+      { class: "tpop", role: "dialog", "aria-label": nameOf(item) },
       h(
         "div",
-        { class: "warn" },
-        icon("warn", 18),
+        { class: "tpop-head" },
+        head,
+        h("span", { class: "grow" }),
+        h("button", { type: "button", class: "tpop-x", "aria-label": "Close", onClick: () => pick(null) }, icon("close", 14)),
+      ),
+      item.problems.map((p) =>
         h(
           "div",
-          {},
-          h("b", {}, title),
-          h("span", {}, body),
-          action && h("button", { type: "button", class: "btn sm", onClick: action[1] }, action[0]),
+          { class: "tpop-row" },
+          h("span", {}, p.message),
+          p.fix && h("button", { type: "button", class: "btn fix", onClick: () => applyFix(p.fix!) }, "Fix"),
         ),
-      );
-    if (w.kind === "oversizeCompartment") {
-      const c = result.layout.compartments.find((x) => x.id === w.compartmentId);
-      const size = c ? `${mm(c.w)} × ${mm(c.d)}` : w.compartmentId;
-      return card("Compartment larger than the bed", `The ${size} compartment's floor is cut at the dashed line.`, [
-        "Add a divider at the seam",
-        () => {
-          if (!design) return;
-          const before = new Set(result?.layout.dividers.map((v) => v.id));
-          if (editLayout(addDividerAtSeam(design, w.compartmentId, w.axis, w.forcedSeamPosition))) {
-            const added = result?.layout.dividers.find((v) => !before.has(v.id));
-            if (added) selection = { kind: "divider", id: added.id };
-            renderPlan();
-            renderInspector();
-          }
-        },
-      ]);
-    }
-    if (w.kind === "seamNotPossible") {
-      return card("Seam can't run here", `Divider ${w.dividerId} doesn't cross a whole tile.`, [
-        "Restore the auto seam",
-        () => design && editLayout(setSeam(design.layout, w.dividerId, "auto")),
-      ]);
-    }
-    const t = result.tiles.find((x) => x.id === w.tileId);
-    const f = t?.footprint;
-    const off = f
-      ? result.layout.dividers.filter((v) => {
-          if (v.seamMode !== "off") return false;
-          const cx = v.x + v.w / 2;
-          const cy = v.y + v.d / 2;
-          return cx > f.x && cx < f.x + f.w && cy > f.y && cy < f.y + f.d;
-        })
-      : [];
-    return card(
-      `Tile ${w.tileId} doesn't fit the bed`,
-      f ? `${mm(f.w)} × ${mm(f.d)} mm; the usable bed is ${usable}.` : w.message,
-      off.length
-        ? [
-            "Restore the auto seam",
-            () => {
-              if (!design) return;
-              let layout = design.layout;
-              for (const v of off) layout = setSeam(layout, v.id, "auto");
-              editLayout(layout);
-            },
-          ]
-        : undefined,
+      ),
+      caret,
     );
+    tilesBar.append(pop);
+    // Place it against the item, inside the bar's width.
+    const bar = tilesBar.getBoundingClientRect();
+    const ox = bar.left + tilesBar.clientLeft;
+    const oy = bar.top + tilesBar.clientTop;
+    const a = anchor.getBoundingClientRect();
+    const cx = a.left + a.width / 2 - ox;
+    const left = Math.max(0, Math.min(cx - 58, tilesBar.clientWidth - pop.offsetWidth));
+    const scroller = tilesBar.parentElement!.getBoundingClientRect();
+    const below = a.top - pop.offsetHeight - 10 < scroller.top;
+    pop.classList.toggle("below", below);
+    pop.style.left = `${left}px`;
+    pop.style.top = `${below ? a.bottom - oy + 10 : a.top - oy - pop.offsetHeight - 10}px`;
+    caret.style.left = `${cx - left - 6}px`;
   }
 
   function renderTiles() {
-    const head = h("button", { type: "button", class: "tb-head", "aria-expanded": String(tilesOpen), onClick: () => ((tilesOpen = !tilesOpen), renderTiles()) });
-    const body: Child[] = [];
-    if (!result) {
-      head.append(h("span", { class: "st" }, "Tiles"), h("span", { class: "bad" }, `${problems.length} problem${problems.length === 1 ? "" : "s"}`));
-      body.push(
-        h(
-          "div",
-          { class: "warns" },
-          problems.map((p) => h("div", { class: "warn err" }, icon("warn", 18), h("div", {}, h("span", {}, p)))),
-        ),
-      );
-    } else {
-      const tiles = result.tiles;
-      const bad = tiles.filter((t) => !t.fits).length;
-      const rotated = tiles.some((t) => t.rotated);
-      const n = tiles.length;
-      const summary = bad
-        ? h("span", { class: "bad" }, `${bad} of ${n} don't fit`)
-        : h("span", { class: "good" }, `${n} tile${n === 1 ? "" : "s"} · all fit${rotated ? " (rotated 90°)" : ""}`);
-      const wn = result.warnings.length;
-      head.append(h("span", { class: "st" }, "Tiles"), summary);
-      if (wn) head.append(h("span", { class: "bad" }, `${wn} warning${wn === 1 ? "" : "s"}`));
-      body.push(
-        tiles.map((t, i) => {
-          const c = tileColors(i);
-          const card = h(
-            "div",
-            { class: `tcard${t.fits ? "" : " bad"}${hiTile === t.id ? " hi" : ""}`, style: hiTile === t.id ? `border-color:${c.dot}` : "" },
-            h(
-              "div",
-              { class: "tc-top" },
-              h("i", { class: "dot", style: `background:${c.dot}` }),
-              t.id,
-              h("span", { class: "grow" }),
-              h("button", { type: "button", class: "ib ghost sm", "aria-label": `Export ${t.id}`, title: `Export ${t.id}`, onClick: () => openExport(new Set([t.id])) }, icon("download", 14)),
-            ),
-            h("div", { class: "muted" }, `${mm(t.footprint.w)} × ${mm(t.footprint.d)} mm`),
-            h(
-              "div",
-              { class: "tc-tags" },
-              h("span", { class: t.fits ? "good" : "bad" }, t.fits ? "Fits" : "Doesn't fit"),
-              t.rotated && h("span", { class: "badge" }, icon("rotate", 11, 2.4), "Rotated 90°"),
-            ),
-          );
-          card.addEventListener("mouseenter", () => {
-            hiTile = t.id;
-            renderPlan();
-          });
-          card.addEventListener("mouseleave", () => {
-            hiTile = null;
-            renderPlan();
-          });
-          return card;
-        }),
-        h("div", { class: "warns" }, result.warnings.map(warningCard)),
-      );
-    }
-    head.append(h("span", { class: "grow" }), h("span", { class: "muted" }, tilesOpen ? "Hide" : "Show"));
-    tilesBar.replaceChildren(head);
-    if (tilesOpen) tilesBar.append(h("div", { class: "tb-body" }, body));
+    if (!design) return tilesBar.replaceChildren();
+    const items = barItems(design, result, problems);
+    if (picked && !items.some((i) => i.key === picked)) picked = null;
+    const els = items.map(itemEl);
+    tilesBar.replaceChildren(...els);
+    const k = items.findIndex((i) => i.key === picked);
+    if (k >= 0 && items[k].problems.length) popoverEl(items[k], els[k]);
   }
+
+  // A click outside the items and the popover drops the pick.
+  document.addEventListener("pointerdown", (e) => {
+    if (picked && !(e.target as Element).closest?.(".titem, .tpop")) pick(null);
+  });
 
   // ---- inspector ---------------------------------------------------------------------- //
 
@@ -1233,7 +1242,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     }
     if (isTextEntry(e.target)) return;
     if (e.key === "Escape") {
-      if (exp.open) closeExport();
+      if (picked) pick(null);
+      else if (exp.open) closeExport();
       else if (selection) clearSelection();
     }
     // Read-only unless at Top in Plan mode.
@@ -1264,6 +1274,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       selection = null;
       tab = "sel";
       hiTile = null;
+      picked = null;
       posError = "";
       renaming = false;
       exp.open = false;
