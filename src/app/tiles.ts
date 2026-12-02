@@ -4,8 +4,6 @@ import type { Tile } from "../core/index.js";
 export interface TileColor {
   /** Light tint for the plan. */
   tint: string;
-  /** Text on the tint. */
-  ink: string;
   /** Swatch / highlight. */
   dot: string;
   /** Solid colour for the 3D preview and the assembly map. */
@@ -13,14 +11,14 @@ export interface TileColor {
 }
 
 const PALETTE: TileColor[] = [
-  { tint: "#E8F1FF", ink: "#24548F", dot: "#3B7BD9", solid: "#9CC0F2" },
-  { tint: "#E6F4EC", ink: "#1F6141", dot: "#2F8F5B", solid: "#9DD3B5" },
-  { tint: "#FFF1E2", ink: "#8A4B12", dot: "#D9822B", solid: "#F6C48F" },
-  { tint: "#F2ECFB", ink: "#5B3E8C", dot: "#8A63C9", solid: "#C7B3EA" },
-  { tint: "#E3F4F2", ink: "#0F5F58", dot: "#2A9D8F", solid: "#9ED8D0" },
-  { tint: "#FCEBF1", ink: "#8A2F52", dot: "#C9547F", solid: "#F2B3C8" },
-  { tint: "#FBF5DD", ink: "#6E5A0E", dot: "#BFA028", solid: "#E8D58A" },
-  { tint: "#EEF0F3", ink: "#3E4650", dot: "#7A8491", solid: "#C3C9D1" },
+  { tint: "#E8F1FF", dot: "#3B7BD9", solid: "#9CC0F2" },
+  { tint: "#E6F4EC", dot: "#2F8F5B", solid: "#9DD3B5" },
+  { tint: "#FFF1E2", dot: "#D9822B", solid: "#F6C48F" },
+  { tint: "#F2ECFB", dot: "#8A63C9", solid: "#C7B3EA" },
+  { tint: "#E3F4F2", dot: "#2A9D8F", solid: "#9ED8D0" },
+  { tint: "#FCEBF1", dot: "#C9547F", solid: "#F2B3C8" },
+  { tint: "#FBF5DD", dot: "#BFA028", solid: "#E8D58A" },
+  { tint: "#EEF0F3", dot: "#7A8491", solid: "#C3C9D1" },
 ];
 
 export const tileColors = (index: number) => PALETTE[index % PALETTE.length];

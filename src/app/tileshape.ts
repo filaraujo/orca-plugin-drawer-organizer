@@ -8,7 +8,7 @@ import type { ExplodedTile } from "./pieces.js";
 export const SEAM_GAP_PX = 5;
 /** A seam lies on a tile edge within this, mm. */
 const ON_EDGE = 0.5;
-
+/** A rectangle in plan px: left, top, right, bottom. */
 export interface Box {
   l: number;
   t: number;
@@ -16,6 +16,7 @@ export interface Box {
   b: number;
 }
 
+/** A forced floor seam: its centreline (`axis` "x": front to back at x = position) and extent, mm. */
 export interface ForcedSeam {
   axis: Axis;
   position: number;
@@ -31,6 +32,11 @@ function regionPx({ region: g, dx, dy }: Tile, X: (x: number) => number, Y: (y: 
   return { l: X(g.x0 + dx), r: X(g.x1 + dx), t: Y(g.y1 + dy), b: Y(g.y0 + dy) };
 }
 
+/**
+ * A tile as drawn, in plan px: `drawn` (pulled in by half the gap on each cut
+ * edge), the white `strips` over its half of each gap, and its `wall` path
+ * (the centreline of a `stroke`-wide wall, open along forced seams).
+ */
 export function tilePiece(
   tile: Tile,
   forced: ForcedSeam[],
@@ -75,7 +81,8 @@ export function tilePiece(
   return { drawn, strips, wall };
 }
 
-const n = (v: number) => String(Math.round(v * 1000) / 1000);
+/** A px value for a path, to 0.001. */
+const num = (v: number) => String(Math.round(v * 1000) / 1000);
 const same = (a: Pt, b: Pt) => Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6;
 
 /** [from, to] minus the open spans, in the direction from → to. */
@@ -106,8 +113,8 @@ function wallPath(drawn: Box, o: ExplodedTile["outer"], radius: number, stroke: 
   const rad = Math.max(radius - h, 0);
   const [tl, tr, br, bl] = [o.left && o.back, o.right && o.back, o.right && o.front, o.left && o.front].map((c) => (c ? rad : 0));
   const segs: { from: Pt; to: Pt; d: string }[] = [];
-  const line = (from: Pt, to: Pt) => segs.push({ from, to, d: `L${n(to[0])} ${n(to[1])}` });
-  const arc = (q: number, from: Pt, to: Pt) => q && segs.push({ from, to, d: `A${n(q)} ${n(q)} 0 0 1 ${n(to[0])} ${n(to[1])}` });
+  const line = (from: Pt, to: Pt) => segs.push({ from, to, d: `L${num(to[0])} ${num(to[1])}` });
+  const arc = (q: number, from: Pt, to: Pt) => q && segs.push({ from, to, d: `A${num(q)} ${num(q)} 0 0 1 ${num(to[0])} ${num(to[1])}` });
   const side = (from: number, to: number, spans: Span[], pt: (v: number) => Pt) => {
     for (const [p, q] of keep(from, to, spans)) line(pt(p), pt(q));
   };
@@ -125,7 +132,7 @@ function wallPath(drawn: Box, o: ExplodedTile["outer"], radius: number, stroke: 
   const order = breakAt < 0 ? segs : [...segs.slice(breakAt), ...segs.slice(0, breakAt)];
   let d = "";
   order.forEach((s, i) => {
-    if (i === 0 || !same(order[i - 1].to, s.from)) d += `M${n(s.from[0])} ${n(s.from[1])}`;
+    if (i === 0 || !same(order[i - 1].to, s.from)) d += `M${num(s.from[0])} ${num(s.from[1])}`;
     d += s.d;
   });
   return breakAt < 0 ? `${d}Z` : d;
@@ -146,7 +153,7 @@ export function forcedTicks(
   X: (x: number) => number,
   Y: (y: number) => number,
   stroke: number,
-  forced: ForcedSeam[] = [],
+  forced: ForcedSeam[],
 ): { x1: number; y1: number; x2: number; y2: number }[] {
   const vertical = f.axis === "x";
   const along = (v: number) => (vertical ? Y(v) : X(v));

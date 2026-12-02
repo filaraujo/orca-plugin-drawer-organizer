@@ -72,7 +72,7 @@ describe("tilePiece", () => {
 describe("forcedTicks", () => {
   it("closes the gap at each end of a forced seam, continuing the walls there", () => {
     const seam = { axis: "x" as const, position: 225, span: [0, 500] as [number, number] };
-    expect(forcedTicks(seam, size, X, Y, 3)).toEqual([
+    expect(forcedTicks(seam, size, X, Y, 3, [seam])).toEqual([
       { x1: 221, x2: 229, y1: 498.5, y2: 498.5 },
       { x1: 221, x2: 229, y1: 1.5, y2: 1.5 },
     ]);
@@ -81,7 +81,7 @@ describe("forcedTicks", () => {
   it("an end on another seam sits past that seam's gap", () => {
     // left to right at y = 100, from the left wall to a seam at x = 225
     const seam = { axis: "y" as const, position: 100, span: [0, 225] as [number, number] };
-    expect(forcedTicks(seam, size, X, Y, 3)).toEqual([
+    expect(forcedTicks(seam, size, X, Y, 3, [seam])).toEqual([
       { x1: 1.5, x2: 1.5, y1: 396, y2: 404 },
       { x1: 221, x2: 221, y1: 396, y2: 404 },
     ]);
