@@ -110,6 +110,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let hiTile: string | null = null;
   /** The bar item clicked: a tile stays highlighted, a problem item shows its popover. */
   let picked: string | null = null;
+  /** The split preview shows only while the mouse is over the inspector; over the plan, the ghost tracks. */
+  let overInspector = false;
   let split: SplitUi = { axis: "x", mode: "equal", n: 2, mm: "50", ratio: "1:1" };
   let posError = "";
   let renaming = false;
@@ -413,7 +415,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function splitPreview(d: Design, raw: Map<string, Rect>) {
-    if (tab !== "sel" || selection?.kind !== "cell") return null;
+    if (!overInspector || tab !== "sel" || selection?.kind !== "cell") return null;
     const c = raw.get(selection.id);
     if (!c) return null;
     const p = planSplit(split.axis === "x" ? c.w : c.d, d.wall, splitSpec());
@@ -588,6 +590,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   });
 
   // ---- inspector ---------------------------------------------------------------------- //
+
+  for (const [type, over] of [["mouseenter", true], ["mouseleave", false]] as const)
+    inspector.addEventListener(type, () => {
+      overInspector = over;
+      renderPlan();
+    });
 
   const tabs = h("div");
   const panel = h("div", { class: "insp-panel" });
