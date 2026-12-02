@@ -300,7 +300,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     const p = properties({ values: d, type: save, pick: (change) => save(change, true), live: false, prefixAll: false, lastScoop });
     /** A labelled row; rows holding a picker get extra padding. */
     const row = (label: string, controls: Child[]) => {
-      const pk = controls.some((c) => c instanceof HTMLElement && c.classList.contains("vseg"));
+      const pk = controls.some((c) => c instanceof HTMLElement && c.classList.contains("pseg"));
       return h("div", { class: pk ? "r pk" : "r" }, h("span", {}, label), h("div", { class: "c" }, controls));
     };
     const section = (title: string, ...rows: HTMLElement[]) => h("div", { class: "sec" }, h("span", { class: "st" }, title), rows);

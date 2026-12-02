@@ -35,6 +35,8 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 export const times = () => h("i", { "aria-hidden": "true" }, "×");
 export const mmAfter = () => h("span", { class: "u" }, "mm");
 export const pic = (name: PictureName) => h("span", { class: "pic" }, picture(name));
+/** A picker segment's picture. */
+const segPic = (name: PictureName) => picture(name, 40, 30);
 
 export function properties<T extends UserDefaults>(host: PropertyHost<T>) {
   const d = host.values;
@@ -61,7 +63,7 @@ export function properties<T extends UserDefaults>(host: PropertyHost<T>) {
     return el;
   };
   const styleOptions = (flat: string, pictures: Record<JunctionStyle, PictureName>) =>
-    JUNCTION_STYLES.map((v) => ({ value: v, label: v === "none" ? flat : cap(v), picture: picture(pictures[v]) }));
+    JUNCTION_STYLES.map((v) => ({ value: v, label: v === "none" ? flat : cap(v), picture: segPic(pictures[v]) }));
   const custom = d.defaultDividerHeight != null;
 
   return {
@@ -89,8 +91,8 @@ export function properties<T extends UserDefaults>(host: PropertyHost<T>) {
     dividerHeight: (): Child[] => [
       pictureSeg(
         [
-          { value: "full", label: "Full", picture: picture("dividerFull") },
-          { value: "custom", label: "Custom", picture: picture("dividerCustom") },
+          { value: "full", label: "Full", picture: segPic("dividerFull") },
+          { value: "custom", label: "Custom", picture: segPic("dividerCustom") },
         ],
         custom ? "custom" : "full",
         (v) => host.pick((x) => (x.defaultDividerHeight = v === "full" ? null : Math.max(10, Math.round(x.defaultDividerHeight ?? 40)))),
@@ -111,8 +113,8 @@ export function properties<T extends UserDefaults>(host: PropertyHost<T>) {
     floor: (): Child[] => [
       pictureSeg(
         [
-          { value: "none", label: "None", picture: picture("floorNone") },
-          { value: "scoop", label: "Scoop", picture: picture("floorScoop") },
+          { value: "none", label: "None", picture: segPic("floorNone") },
+          { value: "scoop", label: "Scoop", picture: segPic("floorScoop") },
         ],
         d.scoop > 0 ? "scoop" : "none",
         (v) => host.pick((x) => (x.scoop = v === "none" ? 0 : host.lastScoop.mm)),
