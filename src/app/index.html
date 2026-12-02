@@ -178,7 +178,21 @@
   .lv-ctl { position:absolute; left:-16px; top:-16px; width:32px; height:32px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:2px solid var(--accent); border-radius:50%; background:#fff; color:var(--accent); cursor:pointer; z-index:3; }
   .lv-ctl[aria-pressed="true"] { background:var(--accent-bg); }
   .lv-ctl.gap { cursor:ns-resize; }
-  .lv-reset { position:absolute; right:12px; bottom:12px; z-index:3; box-shadow:var(--shadow); }
+  .lv-reset, .lv-legend { left:auto; top:auto; bottom:12px; }
+  .lv-reset { right:52px; }
+  .lv-legend { right:12px; }
+  .lv-pop { position:absolute; right:12px; bottom:52px; width:232px; padding:6px; display:flex; flex-direction:column; background:#fff; border:1px solid #E3E6EA; border-radius:10px; box-shadow:0 4px 16px rgba(20,25,30,.10); z-index:4; }
+  .lg-row { --sw-ink:var(--ink2); display:flex; align-items:center; gap:10px; height:32px; padding:0 8px; border-radius:6px; font-size:13px; color:var(--ink); cursor:default; }
+  .lg-row:hover { --sw-ink:var(--accent); background:var(--accent-bg); color:var(--accent-ink); }
+  .lg-sw { flex:none; width:26px; height:16px; display:inline-flex; align-items:center; justify-content:center; font-style:normal; }
+  .lg-sw .k { fill:var(--sw-ink); }
+  .lg-h { gap:1px; }
+  .lg-h span { font-size:10px; font-weight:600; color:#6B7480; }
+  .lg-h b { font-size:11px; font-weight:700; color:var(--sw-ink); }
+  .lg-row:hover .lg-h span { color:var(--accent); }
+  .lg-shrunk { width:auto; min-width:26px; height:auto; font-size:11px; font-weight:600; color:var(--sw-ink); text-decoration:underline dotted 1.5px; text-underline-offset:3px; }
+  .plan .hi text, .plan .hi tspan { fill:var(--accent); }
+  .plan .hi .dotted { stroke:var(--accent); }
   .plan.locked { pointer-events:none; }
   .plan .lbl { opacity:var(--lbl, 1); }
   .plan text { font-family:inherit; }
@@ -204,17 +218,6 @@
   .plan .dv-hit:hover { stroke:rgba(11,122,112,.25); }
   .plan .ghost-size { font-size:13px; font-weight:600; fill:var(--accent); dominant-baseline:central; }
   .plan .ghost-size.bad { fill:var(--warn); }
-  .legend { display:flex; flex-wrap:wrap; gap:16px; align-items:center; font-size:12px; color:var(--muted2); }
-  .legend > span { display:inline-flex; align-items:center; gap:6px; }
-  .legend i { display:inline-flex; align-items:center; font-style:normal; }
-  .lg-div { width:20px; height:3px; background:var(--ink2); }
-  .lg-seam { width:20px; height:11px; border-top:3px solid var(--ink2); border-bottom:3px solid var(--ink2); background:#fff; }
-  .lg-forced { width:20px; height:8px; border-left:3px solid var(--ink2); border-right:3px solid var(--ink2); background:linear-gradient(#fff,#fff) center / 100% 5px no-repeat; }
-  .lg-notch b { width:6px; height:3px; background:var(--ink2); }
-  .lg-notch u { width:10px; height:3px; background:#C3C9D0; }
-  .lg-h span { font-size:10px; font-weight:600; color:#6B7480; }
-  .lg-h b { font-size:11px; font-weight:700; color:var(--ink); }
-  .lg-shrunk { font-size:11px; font-weight:600; color:var(--ink2); border-bottom:1.5px dotted var(--ink2); line-height:1.2; }
   /* Tiles bar: one square item per tile, then compartments and dividers with a problem. */
   .tilesbar { position:relative; flex:none; display:flex; flex-wrap:wrap; gap:8px; padding:8px; background:#fff; border:1px solid var(--line); border-radius:12px; }
   .titem { position:relative; flex:none; width:88px; height:88px; }

@@ -11,9 +11,11 @@
 //   strips on the front and left edges
 // - exploded, the pieces slide apart and everything on a tile moves with it
 // - read-only unless the view is at rest at Top (`editable`)
+// - reports which legend marks it draws; one kind can be highlighted (teal, the rest veiled)
 import type { Axis, Compartment, GeneratedDivider, Rect } from "../core/index.js";
 import { capture, s } from "./dom.js";
 import { mm } from "./format.js";
+import { isShrunk, planMarks, type MarkKind } from "./legend.js";
 import { INK, TEAL } from "./modelface.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
 import { edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
@@ -104,7 +106,18 @@ function roundRect(x: number, y: number, w: number, hgt: number, [tl, tr, br, bl
 /** Elements that are the drawer: dragging on them edits, never orbits. */
 export const DRAWER_SELECTOR = "[data-cell], [data-div], [data-drawer]";
 
-export function createPlan(host: HTMLElement, events: PlanEvents) {
+/** Veil over the plan while a legend row is hovered. */
+const VEIL_OPACITY = 0.6;
+/** Ring around a highlighted finger notch: gap from the notch, px. */
+const RING_GAP = 3;
+/** Its stroke width, px. */
+const RING_PX = 2;
+
+/** No highlight copies yet, for every kind. */
+const noMarks = (): Record<MarkKind, SVGElement[]> => ({ seam: [], forced: [], notch: [], height: [], shrunk: [] });
+
+/** `onMarks` hears which legend marks the plan draws, each time its input changes. */
+export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kinds: MarkKind[]) => void) {
   const svg = s("svg", { class: "plan" });
   host.append(svg);
 
@@ -126,6 +139,11 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
   const previewLayer = s("g", { class: "nohit" });
   /** Compartment size labels by id: a compartment's hides while a ghost shows in it. */
   const labelEls = new Map<string, SVGElement>();
+  /** The legend kind highlighted; its marks drawn teal over a veil. */
+  let hi: MarkKind | null = null;
+  const hiLayer = s("g", { class: "nohit hi" });
+  /** Teal copies of each kind's marks, from the last draw. */
+  let hiMarks = noMarks();
 
   const X = (x: number) => (frame?.ox ?? 0) + x * k;
   const Y = (y: number) => (frame?.oy ?? 0) - y * k;
@@ -159,6 +177,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
     svg.classList.toggle("locked", !frame.editable);
     svg.style.setProperty("--lbl", String(frame.labelOpacity));
     const out: SVGElement[] = [];
+    hiMarks = noMarks();
     const r = Math.min(input.cornerRadius * k, 10);
     /** Corner radii of a tile: rounded only at the insert's own corners. */
     const radii = ({ outer: o }: Pick<ExplodedTile, "outer">, rad: number) =>
@@ -284,23 +303,38 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
           const off = side ? wallPx(vertical, side) : 0;
           const r = vertical ? { x: m.x + off - DIV_PX / 2, y: m.y - n / 2, width: DIV_PX, height: n } : { x: m.x - n / 2, y: m.y + off - DIV_PX / 2, width: n, height: DIV_PX };
           overlays.push(s("rect", { ...r, fill: sel ? NOTCH_SEL : NOTCH, class: "nohit" }));
+          const ring = { x: r.x - RING_GAP, y: r.y - RING_GAP, width: r.width + 2 * RING_GAP, height: r.height + 2 * RING_GAP };
+          hiMarks.notch.push(s("rect", { ...r, fill: TEAL }), s("rect", { ...ring, rx: RING_GAP, fill: "none", stroke: TEAL, "stroke-width": RING_PX }));
         }
       }
       if (v.height !== undefined) {
         // Bare "H40": above a left-to-right divider, right of a front-to-back one; clear of the line and the notch.
         const m = at(mid);
         const pos = vertical ? { x: m.x + DIV_PX / 2 + 4.5, y: m.y, "text-anchor": "start" } : { x: m.x, y: m.y - 11, "text-anchor": "middle" };
-        heightTags.push(s("text", { ...pos, class: "hlbl" }, s("tspan", { class: "hlbl-h" }, "H"), s("tspan", { class: "hlbl-v" }, mm(v.effectiveHeight))));
+        const tag = s("text", { ...pos, class: "hlbl" }, s("tspan", { class: "hlbl-h" }, "H"), s("tspan", { class: "hlbl-v" }, mm(v.effectiveHeight)));
+        heightTags.push(tag);
+        hiMarks.height.push(tag.cloneNode(true) as SVGElement);
       }
     }
 
     // The seam gaps, white over everything below; then each tile's wall, same weight as the dividers.
-    for (const p of pieces) for (const g of p.strips) out.push(s("rect", { ...box(g), fill: "#fff", class: "nohit" }));
+    for (const p of pieces) {
+      for (const g of p.strips) {
+        out.push(s("rect", { ...box(g), fill: "#fff", class: "nohit" }));
+        hiMarks.seam.push(s("rect", { ...box(g), fill: TEAL }));
+      }
+    }
     for (const p of pieces) out.push(s("path", { d: p.wall, fill: "none", stroke: INK, "stroke-width": DIV_PX, class: "nohit" }));
     // Forced floor seams: open edges; assembled, a tick across the gap at each end.
-    if (!split) {
-      for (const f of input.forcedSeams) {
-        for (const l of forcedTicks(f, input.size, X, Y, DIV_PX, input.forcedSeams)) out.push(s("line", { ...l, stroke: INK, "stroke-width": DIV_PX, class: "nohit" }));
+    for (const f of input.forcedSeams) {
+      const vertical = f.axis === "x";
+      for (const q of lineParts(vertical, f.position, ...f.span)) {
+        hiMarks.forced.push(s("line", { ...lineAt(vertical, f.position, q.a, q.b, q.dx, q.dy), stroke: TEAL, "stroke-width": SEAM_GAP_PX }));
+      }
+      if (split) continue;
+      for (const l of forcedTicks(f, input.size, X, Y, DIV_PX, input.forcedSeams)) {
+        out.push(s("line", { ...l, stroke: INK, "stroke-width": DIV_PX, class: "nohit" }));
+        hiMarks.forced.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX }));
       }
     }
     out.push(...outlines, ...overlays, ...heightTags, ...hits);
@@ -315,23 +349,33 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       const cx = X(c.x + c.w / 2 + dx);
       const cy = Y(c.y + c.d / 2 + dy);
       const fits = c.w * k > text.length * 6.6 + 8 && c.d * k > 18;
-      const shrunk = !!raw && (Math.abs(raw.w - c.w) > 1e-6 || Math.abs(raw.d - c.d) > 1e-6);
+      const shrunk = isShrunk(c, raw);
       const g = s("g", { class: `lbl${fits || sel ? "" : " small"}${sel ? " sel" : ""}`, "data-cell": c.id });
       g.append(s("text", { x: cx, y: cy }, text));
       if (shrunk) {
         const tw = text.length * 6.1;
-        g.append(s("line", { x1: cx - tw / 2, x2: cx + tw / 2, y1: cy + 8, y2: cy + 8, class: "dotted" }));
+        const underline = s("line", { x1: cx - tw / 2, x2: cx + tw / 2, y1: cy + 8, y2: cy + 8, class: "dotted" });
+        g.append(underline);
         g.append(s("title", {}, `${mm(raw!.w)} × ${mm(raw!.d)} before the seam wall`));
         g.classList.add("shrunk");
+        hiMarks.shrunk.push(s("g", { class: "lbl" }, s("text", { x: cx, y: cy }, text), underline.cloneNode()));
       }
       out.push(g);
       labelEls.set(c.id, g);
     }
 
     out.push(...strips(w, d));
-    out.push(ghostLayer);
+    out.push(hiLayer, ghostLayer);
     svg.replaceChildren(...out);
+    paintHighlight();
     updatePlacing();
+  }
+
+  /** The highlighted kind's marks, teal over a veil on everything else. */
+  function paintHighlight() {
+    hiLayer.replaceChildren();
+    if (!hi || !frame) return;
+    hiLayer.append(s("rect", { x: 0, y: 0, width: frame.width, height: frame.height, fill: "#fff", opacity: VEIL_OPACITY }), ...hiMarks[hi]);
   }
 
   /** Ruler strips along the front and left edges (following the outer tiles), FRONT and the sizes in them. */
@@ -515,10 +559,17 @@ export function createPlan(host: HTMLElement, events: PlanEvents) {
       input = undefined;
       placing = null;
       svg.replaceChildren();
+      onMarks([]);
     },
     render(next: PlanInput) {
       input = next;
       draw();
+      onMarks(planMarks(next));
+    },
+    /** Light one legend kind's marks (null: none). Drawing only: no state, no undo. */
+    setHighlight(kind: MarkKind | null) {
+      hi = kind;
+      paintHighlight();
     },
     /** Where the view puts the plan. Redraws only when its geometry or editability changes. */
     setFrame(next: PlanFrame) {
