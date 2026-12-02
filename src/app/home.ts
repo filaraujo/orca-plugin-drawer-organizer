@@ -237,7 +237,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     } else {
       name = h("span", { class: "d-name", title: d.name }, d.name);
     }
-    const line = s ? [`${size(s.drawer)} mm`, s.tiles !== null ? `${s.tiles} tile${s.tiles === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ") : " ";
+    const line = s ? [`${size(s.drawer)} mm`, s.tiles !== null ? `${s.tiles} tile${s.tiles === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ") : "";
     const sub = known && !s ? h("div", { class: "d-sub bad" }, "Can't read this file") : h("div", { class: "d-sub" }, line);
     const row = h("div", { class: "d-row" }, thumb, h("div", { class: "d-text" }, name, sub), h("span", { class: "d-date" }, relativeTime(d.modified)), more);
     // A click anywhere on the row opens it (the thumbnail is its keyboard stop); not the ⋯ menu, not while renaming.
