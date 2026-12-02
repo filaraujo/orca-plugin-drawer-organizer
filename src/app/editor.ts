@@ -581,8 +581,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (k >= 0 && items[k].problems.length) popoverEl(items[k], els[k]);
   }
 
-  // A click outside the items and the popover drops the pick.
-  document.addEventListener("pointerdown", (e) => {
+  // A click outside the items and the popover drops the pick. On click, not
+  // pointerdown: re-rendering the plan mid-press would swallow its own click.
+  document.addEventListener("click", (e) => {
     if (picked && !(e.target as Element).closest?.(".titem, .tpop")) pick(null);
   });
 
