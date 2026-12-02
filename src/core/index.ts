@@ -106,8 +106,10 @@ export interface GenerateResult {
  * A stage of generate(), as reported to `onPhase`. The last three run once per tile.
  * The divider walls' booleans are counted in "union", and merging the scoop into the
  * tray in the first tile's "clip": building them earlier can change the mesh.
+ * The scoop has three: its layer outlines ("scoopLayers"), merging the layers'
+ * hollows ("scoopUnion") and carving them from the block ("scoopCarve").
  */
-export type Phase = "walls" | "junctions" | "union" | "scoop" | "clip" | "topEdge" | "stl";
+export type Phase = "walls" | "junctions" | "union" | "scoopLayers" | "scoopUnion" | "scoopCarve" | "clip" | "topEdge" | "stl";
 
 export interface GenerateOptions {
   /** Called as each phase ends with its wall time, ms. Off (no timing at all) when omitted. */
@@ -307,8 +309,11 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
           const z1 = i === m - 1 ? z(m) + 1 : z(i + 1) + r / n / 2;
           return own(own(kept.extrude(z1 - z0)).translate([0, 0, z0]));
         });
-        const cove = own(block.subtract(own(Manifold.union(hollows))));
-        lap("scoop", cove);
+        lap("scoopLayers", ...hollows);
+        const hollow = own(Manifold.union(hollows));
+        lap("scoopUnion", hollow);
+        const cove = own(block.subtract(hollow));
+        lap("scoopCarve", cove);
         tray = own(Manifold.union([tray, cove]));
       }
     }

@@ -22,7 +22,9 @@ describe("generate: phase timings", () => {
       "walls",
       "junctions",
       "union",
-      "scoop",
+      "scoopLayers",
+      "scoopUnion",
+      "scoopCarve",
       ...tiles.flatMap(() => ["clip", "topEdge", "stl"]),
     ]);
     expect(phases.every(([, ms]) => ms >= 0)).toBe(true);
@@ -49,9 +51,9 @@ describe("profileMatrix", () => {
     const m = profileMatrix({ templates: spice });
 
     expect(m.templates).toEqual(["Spice rows"]);
-    expect(m.settings).toEqual(["none", "junctions", "scoop 2", "scoop 4", "top 0.8", "all"]);
+    expect(m.settings).toEqual(["none", "junctions", "scoop 2", "scoop 4", "scoop 8", "top 0.8", "all"]);
     expect(m.ms).toHaveLength(1);
-    expect(m.ms[0]).toHaveLength(6);
+    expect(m.ms[0]).toHaveLength(7);
     expect(m.ms[0].every((v) => v > 0)).toBe(true);
   });
 
