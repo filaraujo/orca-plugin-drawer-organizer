@@ -155,15 +155,15 @@ export function dimField(opts: {
   return { el, input };
 }
 
-/** A row of picture tiles (picture above a short label); `onPick` gets the picked value. */
+/** A picture segmented control (a picture over a one-word name per segment); `onPick` gets the picked value. */
 export function pictureSeg<T extends string>(options: { value: T; label: string; picture: Element }[], current: T, onPick: (v: T) => void) {
   return h(
     "div",
-    { class: "vseg", role: "group" },
+    { class: "pseg", role: "group" },
     options.map((o) =>
       h(
         "button",
-        { type: "button", class: o.value === current ? "vo on" : "vo", "aria-pressed": String(o.value === current), onClick: () => onPick(o.value) },
+        { type: "button", class: o.value === current ? "on" : "", "aria-pressed": String(o.value === current), onClick: () => onPick(o.value) },
         o.picture,
         h("span", {}, o.label),
       ),

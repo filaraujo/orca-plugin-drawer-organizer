@@ -1,5 +1,5 @@
-// Small isometric pictures (48 × 36) for Settings rows and picture pickers.
-// Outlines use currentColor, so a selected picker tile turns them teal.
+// Small isometric pictures (drawn on a 48 × 36 grid) for Settings rows and picture pickers.
+// Outlines use currentColor, so a picker's selected segment turns them teal.
 import type { JunctionStyle } from "../core/index.js";
 import { s } from "./dom.js";
 
@@ -161,9 +161,9 @@ const PICTURES = {
 
 export type PictureName = keyof typeof PICTURES;
 
-/** A 48 × 36 picture, hidden from assistive tech (its row or tile names it). */
-export function picture(name: PictureName): SVGSVGElement {
-  const svg = s("svg", { width: 48, height: 36, viewBox: "0 0 48 36", "aria-hidden": "true" });
+/** A picture, 48 × 36 unless sized, hidden from assistive tech (its row or segment names it). */
+export function picture(name: PictureName, width = 48, height = 36): SVGSVGElement {
+  const svg = s("svg", { width, height, viewBox: "0 0 48 36", "aria-hidden": "true" });
   svg.innerHTML = PICTURES[name];
   return svg;
 }

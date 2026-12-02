@@ -135,15 +135,14 @@
   .settings .c > i { font-style:normal; font-size:13px; color:#8A929C; }
   .settings .c > .u { font-size:12px; color:var(--muted); }
   .settings .dim { flex:none; width:96px; }
-  .settings .vseg + .dim { margin-left:4px; }
+  .settings .pseg + .dim { margin-left:4px; }
   .settings .pic { display:flex; align-items:center; justify-content:center; flex:none; width:56px; height:40px; margin-left:10px; color:var(--muted); }
-  .vseg { display:flex; gap:8px; }
-  .vo { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; width:80px; height:72px; padding:0; border:1px solid var(--line); border-radius:9px; background:#fff; color:var(--muted2); cursor:pointer; }
-  .vo:hover { background:#F7F8FA; }
-  .vo span { font-size:12px; font-weight:500; }
-  .vo svg { color:var(--muted); }
-  .vo.on { border-color:var(--accent); background:var(--accent-bg); color:var(--accent-ink); }
-  .vo.on svg { color:var(--accent); }
+  .pseg { display:flex; gap:3px; padding:3px; background:#F1F3F5; border-radius:8px; }
+  .pseg button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; width:96px; height:58px; padding:0; border:0; border-radius:6px; background:transparent; color:#4A525D; cursor:pointer; }
+  .pseg button span { font-size:11px; font-weight:500; }
+  .pseg button svg { color:#6B7380; }
+  .pseg button.on { background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.14); color:#0B5E56; }
+  .pseg button.on svg { color:#0B7A70; }
 
   /* ---- Editor ---- */
   #editor { height:100%; display:flex; flex-direction:column; }
@@ -272,8 +271,8 @@
   .dsec-b .dim { flex:1 1 0; }
   .dsec-b .dim:only-of-type { flex:0 0 calc(50% - 3px); }
   .dsec-b .pic { display:flex; align-items:center; justify-content:center; flex:none; width:56px; height:40px; color:var(--muted); }
-  .dsec-b .vseg { flex:1 1 100%; padding:6px 0; }
-  .dsec-b .vo { flex:1; width:auto; }
+  .dsec-b .pseg { flex:1 1 100%; margin:6px 0; }
+  .dsec-b .pseg button { flex:1; width:auto; min-width:0; }
   .dsec-b .errt { flex:1 1 100%; }
 </style>
 </head>
