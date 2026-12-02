@@ -1,86 +1,123 @@
-// Design summaries for Home cards: size, tile count, warnings and a layout
-// thumbnail in the Editor's style (thick dark dividers, double orange seams,
-// front at the bottom).
-import { generate, insertSize, layoutOf, type Axis, type Design } from "../core/index.js";
+// Design summaries for Home: size, tile count, problems and a thumbnail in the
+// editor plan's look (front at the bottom): each tile in its tint, pulled
+// apart on its seams and outlined; dark bars for dividers that are not seams;
+// grey finger notches. No text, no orange.
+import { generate, insertSize, layoutOf, type Axis, type Design, type EffectiveNotch, type Rect } from "../core/index.js";
+import { explodeLayout } from "./pieces.js";
+import { tileColors } from "./tiles.js";
 
-interface ThumbDivider {
-  axis: Axis;
-  x: number;
-  y: number;
+/** Where a thumbnail goes: the box it fits (px), the white gap on seams and the outline / divider weight (px). */
+export interface ThumbBox {
   w: number;
-  d: number;
-  seam: boolean;
+  h: number;
+  gap: number;
+  stroke: number;
 }
+
+/** Example cards: the large squares. */
+export const EXAMPLE_THUMB: ThumbBox = { w: 160, h: 118, gap: 3, stroke: 2 };
+/** Your designs: a row's thumbnail (inside its 92 × 60 frame). */
+export const ROW_THUMB: ThumbBox = { w: 80, h: 48, gap: 2, stroke: 1.5 };
+
+const INK = "#2A3038";
+const NOTCH = "#C3C9D0";
+/** A design that doesn't generate: its layout on one neutral tile. */
+const NEUTRAL = "#EEF0F3";
 
 export interface DesignSummary {
   drawer: Design["drawer"];
   bed: Design["bed"];
   /** null when the design doesn't generate. */
   tiles: number | null;
+  /** Problems (generate's warnings). */
   warnings: number;
   /** SVG markup. */
   thumb: string;
 }
 
-/** SVG markup for a top view `max` px on its longer side. */
-export function thumbnailSvg(
-  size: { w: number; d: number },
-  dividers: ThumbDivider[],
-  forced: { axis: Axis; position: number; span: [number, number] }[],
-  max: number,
-): string {
-  const k = max / Math.max(size.w, size.d, 1);
-  const W = size.w * k;
-  const D = size.d * k;
-  const X = (x: number) => +(x * k).toFixed(2);
-  const Y = (y: number) => +((size.d - y) * k).toFixed(2);
-  const line = (x1: number, y1: number, x2: number, y2: number, attrs: string) =>
-    `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${attrs}/>`;
-  const parts: string[] = [];
+interface ThumbInput {
+  size: { w: number; d: number };
+  tileGap: number;
+  tiles: (Rect & { id: string; tint: string })[];
+  dividers: { axis: Axis; x: number; y: number; w: number; d: number; seam: boolean; notch: EffectiveNotch | null }[];
+}
+
+const n = (v: number) => +v.toFixed(2);
+
+/** SVG markup of the plan, fitted to `box`. */
+function thumbSvg({ size, tileGap, tiles, dividers }: ThumbInput, box: ThumbBox): string {
+  const { gap, stroke } = box;
+  const p = stroke / 2;
+  const k = Math.min((box.w - 2 * p) / Math.max(size.w, 1), (box.h - 2 * p) / Math.max(size.d, 1));
+  const X = (x: number) => x * k;
+  const Y = (y: number) => (size.d - y) * k;
+  const W = size.w * k + 2 * p;
+  const H = size.d * k + 2 * p;
+
+  // Each tile's outline centreline: its share of the drawer, pulled in by half the gap and half the outline on cut edges.
+  const ex = explodeLayout(tiles, size, tileGap, 0);
+  const cut = gap / 2 + p;
+  const drawn = ex.tiles.map(({ region: g, outer: o }) => ({
+    l: X(g.x0) + (o.left ? 0 : cut),
+    r: X(g.x1) - (o.right ? 0 : cut),
+    t: Y(g.y1) + (o.back ? 0 : cut),
+    b: Y(g.y0) - (o.front ? 0 : cut),
+  }));
+  const parts: string[] = tiles.map((t, i) => {
+    const b = drawn[i];
+    return `<rect data-tile x="${n(b.l)}" y="${n(b.t)}" width="${n(Math.max(b.r - b.l, 0))}" height="${n(Math.max(b.b - b.t, 0))}" rx="${n(stroke)}" fill="${t.tint}" stroke="${INK}" stroke-width="${stroke}"/>`;
+  });
+
   for (const v of dividers) {
-    const [x1, y1, x2, y2] =
-      v.axis === "x"
-        ? [X(v.x + v.w / 2), Y(v.y), X(v.x + v.w / 2), Y(v.y + v.d)]
-        : [X(v.x), Y(v.y + v.d / 2), X(v.x + v.w), Y(v.y + v.d / 2)];
-    if (!v.seam) {
-      parts.push(line(x1, y1, x2, y2, 'stroke="#2A3038" stroke-width="3"'));
-      continue;
+    if (v.seam) continue;
+    const vertical = v.axis === "x";
+    const c = vertical ? X(v.x + v.w / 2) : Y(v.y + v.d / 2);
+    const [a, b] = vertical ? [Y(v.y + v.d), Y(v.y)] : [X(v.x), X(v.x + v.w)];
+    // One bar per tile it crosses, kept off the seam gaps.
+    for (const t of drawn) {
+      const [lo, hi] = vertical ? [t.l, t.r] : [t.t, t.b];
+      if (c < lo || c > hi) continue;
+      const [from, to] = vertical ? [Math.max(a, t.t), Math.min(b, t.b)] : [Math.max(a, t.l), Math.min(b, t.r)];
+      if (to - from < 0.5) continue;
+      const [x1, y1, x2, y2] = vertical ? [c, from, c, to] : [from, c, to, c];
+      parts.push(`<line data-div x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${INK}" stroke-width="${stroke}"/>`);
     }
-    const [dx, dy] = v.axis === "x" ? [1.5, 0] : [0, 1.5];
-    parts.push(line(x1 - dx, y1 - dy, x2 - dx, y2 - dy, 'stroke="#C2410C" stroke-width="1"'));
-    parts.push(line(x1 + dx, y1 + dy, x2 + dx, y2 + dy, 'stroke="#C2410C" stroke-width="1"'));
+    const m = (a + b) / 2;
+    // On a tile only: never in a seam gap.
+    const onTile = drawn.some((t) => (vertical ? c >= t.l && c <= t.r && m >= t.t && m <= t.b : c >= t.t && c <= t.b && m >= t.l && m <= t.r));
+    if (v.notch && onTile) {
+      const len = v.notch.width * k;
+      const [x, y, w, h] = vertical ? [c - p, m - len / 2, stroke, len] : [m - len / 2, c - p, len, stroke];
+      parts.push(`<rect data-notch x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${NOTCH}"/>`);
+    }
   }
-  for (const f of forced) {
-    const [a, b] = f.span;
-    const [x1, y1, x2, y2] = f.axis === "x" ? [X(f.position), Y(a), X(f.position), Y(b)] : [X(a), Y(f.position), X(b), Y(f.position)];
-    parts.push(line(x1, y1, x2, y2, 'stroke="#C2410C" stroke-width="1.5" stroke-dasharray="3 2"'));
-  }
-  const p = 2;
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${+(W + 2 * p).toFixed(1)}" height="${+(D + 2 * p).toFixed(1)}" viewBox="${-p} ${-p} ${+(W + 2 * p).toFixed(2)} ${+(D + 2 * p).toFixed(2)}" aria-hidden="true">` +
-    `<rect x="0" y="0" width="${+W.toFixed(2)}" height="${+D.toFixed(2)}" rx="3" fill="#fff" stroke="#2A3038" stroke-width="3"/>` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${n(W)}" height="${n(H)}" viewBox="${n(-p)} ${n(-p)} ${n(W)} ${n(H)}" aria-hidden="true">` +
     parts.join("") +
     `</svg>`
   );
 }
 
-/** Summary of a design for its Home card (generates it). */
-export function summarize(d: Design, max: number): DesignSummary {
+/** Summary of a design for Home (generates it). */
+export function summarize(d: Design, box: ThumbBox): DesignSummary {
   try {
     const r = generate(d);
-    const size = insertSize(d);
-    return {
-      drawer: d.drawer,
-      bed: d.bed,
-      tiles: r.tiles.length,
-      warnings: r.warnings.length,
-      thumb: thumbnailSvg(size, r.layout.dividers, r.seams.filter((x) => x.kind === "forced"), max),
-    };
+    const thumb = thumbSvg(
+      {
+        size: insertSize(d),
+        tileGap: d.tileGap,
+        tiles: r.tiles.map((t, i) => ({ id: t.id, ...t.footprint, tint: tileColors(i).tint })),
+        dividers: r.layout.dividers.map((v) => ({ ...v, notch: v.effectiveNotch })),
+      },
+      box,
+    );
+    return { drawer: d.drawer, bed: d.bed, tiles: r.tiles.length, warnings: r.warnings.length, thumb };
   } catch {
     let thumb = "";
     try {
       const size = insertSize(d);
-      thumb = thumbnailSvg(size, layoutOf(d).dividers.map((v) => ({ ...v, seam: false })), [], max);
+      const dividers = layoutOf(d).dividers.map((v) => ({ ...v, seam: false, notch: null }));
+      thumb = thumbSvg({ size, tileGap: 0, tiles: [{ id: "", x: 0, y: 0, w: size.w, d: size.d, tint: NEUTRAL }], dividers }, box);
     } catch {
       // unreadable layout: no thumbnail
     }

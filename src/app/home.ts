@@ -6,7 +6,7 @@ import { mm, relativeTime } from "./format.js";
 import { estimateTiles, newDesignProblems, type NewDesignField } from "./newdesign.js";
 import { properties } from "./properties.js";
 import { TEMPLATES } from "./templates.js";
-import { summarize, type DesignSummary } from "./thumb.js";
+import { EXAMPLE_THUMB, ROW_THUMB, summarize, type DesignSummary } from "./thumb.js";
 
 export interface SavedDesign {
   id: string;
@@ -139,32 +139,28 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
 
   // ---- examples ---------------------------------------------------------------------- //
 
+  const size = (x: Design["drawer"]) => `${mm(x.w)} × ${mm(x.d)} × ${mm(x.h)}`;
+
   let exampleSummaries: DesignSummary[] | undefined;
   function examples() {
-    exampleSummaries ??= TEMPLATES.map((t) => summarize(loadDesign(t.text), 110));
+    exampleSummaries ??= TEMPLATES.map((t) => summarize(loadDesign(t.text), EXAMPLE_THUMB));
     return h(
       "section",
       { class: "col gap14" },
       h("h2", { class: "h2" }, "Start from an example"),
       h(
         "div",
-        { class: "grid ex" },
+        { class: "examples" },
         TEMPLATES.map((t, i) => {
           const s = exampleSummaries![i];
-          const open = () => deps.create(loadDesign(t.text));
-          // Same structure as the saved-design cards: a div holding plain buttons.
-          const thumb = h("button", { type: "button", class: "thumbbox", "aria-label": `Start from ${t.name}`, onClick: open });
-          thumb.innerHTML = s.thumb;
+          const plan = h("span", { class: "ex-plan" });
+          plan.innerHTML = s.thumb;
           return h(
-            "div",
-            { class: "card ex-card" },
-            thumb,
-            h(
-              "div",
-              { class: "meta" },
-              h("button", { type: "button", class: "name", onClick: open }, t.name),
-              h("div", { class: "muted" }, `${mm(s.drawer.w)} × ${mm(s.drawer.d)} · ${s.tiles} tile${s.tiles === 1 ? "" : "s"}`),
-            ),
+            "button",
+            { type: "button", class: "ex-card", "aria-label": `Start from ${t.name}`, onClick: () => deps.create(loadDesign(t.text)) },
+            plan,
+            h("span", { class: "ex-name" }, t.name),
+            h("span", { class: "ex-size" }, size(s.drawer)),
           );
         }),
       ),
@@ -173,13 +169,21 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
 
   // ---- your designs ---------------------------------------------------------------- //
 
-  const cards = new Map<string, HTMLElement>();
+  const rows = new Map<string, HTMLElement>();
 
-  function designCard(d: SavedDesign) {
-    const s = summaries.get(d.id)?.s;
-    const thumb = h("button", { type: "button", class: "thumbbox", "aria-label": `Open ${d.name}`, onClick: () => deps.open(d.id) });
+  function designRow(d: SavedDesign) {
+    const known = summaries.get(d.id);
+    const s = known?.s;
+    const problems = s?.warnings ? `${s.warnings} problem${s.warnings === 1 ? "" : "s"}` : "";
+    const thumb = h("button", {
+      type: "button",
+      class: `d-thumb${known && !s ? " empty" : ""}`,
+      "aria-label": problems ? `Open ${d.name}, ${problems}` : `Open ${d.name}`,
+      onClick: () => deps.open(d.id),
+    });
     if (s) thumb.innerHTML = s.thumb;
-    const more = h("button", { type: "button", class: "ib ghost", "aria-label": `More actions for ${d.name}` }, dots());
+    if (problems) thumb.append(h("span", { class: "d-badge", title: problems }, String(s!.warnings)));
+    const more = h("button", { type: "button", class: "ib ghost d-more", "aria-label": `More actions for ${d.name}` }, dots());
     let armed = false;
     more.addEventListener("click", () => {
       armed = false; // a Delete click from an earlier, closed menu never counts
@@ -192,7 +196,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
         menuItem("Duplicate", () => (close(), deps.duplicate(d.id))),
         menuItem("Show export folder", () => (close(), deps.showFolder(d.id))),
         menuItem(
-          armed ? "Click again to delete" : "Delete",
+          armed ? "Confirm delete" : "Delete",
           () => {
             if (armed) {
               close();
@@ -212,9 +216,9 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
         ),
       ]);
     });
-    let title: HTMLElement;
+    let name: HTMLElement;
     if (renaming === d.id) {
-      const input = h("input", { value: d.name, "aria-label": "Design name" });
+      const input = h("input", { class: "d-name", value: d.name, "aria-label": "Design name" });
       let done = false;
       const finish = (save: boolean) => {
         if (done) return;
@@ -230,30 +234,22 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       });
       input.addEventListener("blur", () => finish(true));
       queueMicrotask(() => (input.focus(), input.select()));
-      title = h("span", { class: "fi sm" }, input);
+      name = input;
     } else {
-      title = h("button", { type: "button", class: "name", onClick: () => deps.open(d.id) }, d.name);
+      name = h("button", { type: "button", class: "d-name", title: d.name, onClick: () => deps.open(d.id) }, d.name);
     }
-    const meta = [s ? `${mm(s.drawer.w)} × ${mm(s.drawer.d)}` : null, s?.tiles ? `${s.tiles} tile${s.tiles === 1 ? "" : "s"}` : null, relativeTime(d.modified)].filter(Boolean).join(" · ");
-    const card = h(
-      "div",
-      { class: "card design" },
-      thumb,
-      h(
-        "div",
-        { class: "dc-foot" },
-        h("div", { class: "grow" }, title, h("div", { class: "dc-meta" }, h("span", {}, meta), s?.warnings ? h("span", { class: "warnchip" }, `${s.warnings} warning${s.warnings === 1 ? "" : "s"}`) : null)),
-        more,
-      ),
-    );
-    cards.set(d.id, card);
-    return card;
+    const line = s ? [`${size(s.drawer)} mm`, s.tiles !== null ? `${s.tiles} tile${s.tiles === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ") : " ";
+    const sub = known && !s ? h("div", { class: "d-sub bad" }, "Can't read this file") : h("div", { class: "d-sub" }, line);
+    const row = h("div", { class: "d-row" }, thumb, h("div", { class: "d-text" }, name, sub), h("span", { class: "d-date" }, relativeTime(d.modified)), more);
+    rows.set(d.id, row);
+    return row;
   }
 
-  const designsGrid = h("div", { class: "grid designs" });
+  const designsList = h("div");
   function renderDesigns() {
-    cards.clear();
-    designsGrid.replaceChildren(...(designs.length ? designs.map(designCard) : [h("div", { class: "nodesigns" }, "No designs yet")]));
+    rows.clear();
+    designsList.className = designs.length ? "card d-list" : "";
+    designsList.replaceChildren(...(designs.length ? designs.map(designRow) : [h("div", { class: "nodesigns" }, "No designs yet")]));
   }
 
   /** Read and summarize saved designs in the background, one at a time. */
@@ -267,13 +263,13 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
         if (!todo) break;
         try {
           const design = await deps.read(todo.id);
-          summaries.set(todo.id, { modified: todo.modified, s: summarize(design, 140) });
+          summaries.set(todo.id, { modified: todo.modified, s: summarize(design, ROW_THUMB) });
         } catch {
           summaries.set(todo.id, { modified: todo.modified, s: null });
         }
-        const old = cards.get(todo.id);
+        const old = rows.get(todo.id);
         const d = designs.find((x) => x.id === todo.id);
-        if (old && d && renaming !== d.id) old.replaceWith(designCard(d));
+        if (old && d && renaming !== d.id) old.replaceWith(designRow(d));
         await new Promise((r) => setTimeout(r));
       }
     } finally {
@@ -365,11 +361,11 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
             { class: "col gap14" },
             h(
               "div",
-              { class: "row wrap" },
+              { class: "row" },
               h("h2", { class: "h2" }, "Your designs"),
-              h("button", { type: "button", class: "btn", disabled: !deps.host, onClick: () => deps.openFile() }, icon("folder"), "Open design file…"),
+              h("button", { type: "button", class: "btn open", disabled: !deps.host, onClick: () => deps.openFile() }, icon("folder"), "Open design file…"),
             ),
-            designsGrid,
+            designsList,
           ),
         ),
       ),
