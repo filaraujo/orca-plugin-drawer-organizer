@@ -65,7 +65,7 @@ All sizes are in mm. Settings → defaults apply to new designs; each design kee
 Notes on the Orca platform (v2.5.x, alpha plugin API):
 - Page HTML must be an inline string, so the WASM is embedded rather than fetched.
 - Messages are JSON only, so STL bytes travel as base64.
-- No file dialogs are exposed (`orca.host.ui` has message boxes, windows, panels, progress and notifications, but no pickers). The host shows the system's own: `SHBrowseForFolderW` and `GetOpenFileNameW` on Windows, AppleScript `choose folder` / `choose file` on macOS, `zenity` or `kdialog` on Linux. The first time it runs one of those programs, Orca asks to allow it.
+- No file dialogs are exposed (`orca.host.ui` has message boxes, windows, panels, progress and notifications, but no pickers). The host shows the system's own: `SHBrowseForFolderW` and `GetOpenFileNameW` on Windows, AppleScript `choose folder` / `choose file` on macOS, `zenity` or `kdialog` on Linux. Each runs as a fixed command line (folders and titles go in through the environment or stdin), declared with `orca.request_permissions(process=…)`, so Orca asks once, when the plugin is enabled, and remembers the answer.
 
 ## Develop
 
