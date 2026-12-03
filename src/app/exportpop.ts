@@ -1,5 +1,7 @@
-// The export popover's state read-outs: which tiles are on, its title and the button's text.
+// The export popover: which tiles are on, its title and button text, and the mini plan the tiles are picked on.
 import type { Design, GenerateResult } from "../core/index.js";
+import { h, s } from "./dom.js";
+import { INK, TEAL } from "./modelface.js";
 import { planInput, planShapes, type ThumbBox } from "./thumb.js";
 
 export interface ExportChoice {
@@ -13,12 +15,13 @@ export interface ExportChoice {
   replace: string[] | null;
 }
 
+const isOn = (picked: Set<string> | null, id: string) => !picked || picked.has(id);
 const files = (n: number) => `${n} file${n === 1 ? "" : "s"}`;
 
 /** Title, file count and button text (counts match `exportFiles`: no map for a one-tile design). */
 export function exportSummary(c: ExportChoice) {
   const multi = c.tiles.length > 1;
-  const on = c.tiles.filter((id) => !c.picked || c.picked.has(id)).length;
+  const on = c.tiles.filter((id) => isOn(c.picked, id)).length;
   const count = on + (multi && c.map ? 1 : 0) + (c.json ? 1 : 0);
   const title = !multi ? "Export" : on === c.tiles.length ? "Export all tiles" : `Export ${on} of ${c.tiles.length} tiles`;
   const n = c.replace?.length ?? 0;
@@ -31,8 +34,6 @@ export function exportSummary(c: ExportChoice) {
     disabled: !c.replace && count === 0,
   };
 }
-
-const isOn = (picked: Set<string> | null, id: string) => !picked || picked.has(id);
 
 /** The picked set after clicking tile `id` (on ↔ off). */
 export function toggleTile(tiles: string[], picked: Set<string> | null, id: string): Set<string> {
@@ -71,4 +72,47 @@ export function miniPlan(d: Design, r: GenerateResult, box: ThumbBox = MINI_PLAN
       lines: bars.filter((b) => b.tile === i).map((b) => ({ x1: b.x1 - t.l, y1: b.y1 - t.t, x2: b.x2 - t.l, y2: b.y2 - t.t })),
     })),
   };
+}
+
+const OFF = { fill: "#F7F8FA", ink: "#C3C9D0", id: "#8A939E" };
+
+/** The mini plan's DOM: each tile a button (check badge on, grey off) that picks `onPick(next picked set)`. */
+export function miniPlanView(m: ReturnType<typeof miniPlan>, picked: Set<string> | null, onPick: (next: Set<string>) => void) {
+  const ids = m.tiles.map((t) => t.id);
+  const p = MINI_PLAN.stroke / 2;
+  return h(
+    "div",
+    { class: "xp-plan", style: `width:${m.w}px;height:${m.h}px` },
+    m.tiles.map((t) => {
+      const on = isOn(picked, t.id);
+      const ink = on ? INK : OFF.ink;
+      const W = t.w + 2 * p;
+      const H = t.h + 2 * p;
+      return h(
+        "button",
+        {
+          type: "button",
+          class: on ? "xp-tile" : "xp-tile off",
+          "aria-pressed": String(on),
+          "aria-label": t.id,
+          style: `left:${t.x - p}px;top:${t.y - p}px;width:${W}px;height:${H}px`,
+          onClick: () => onPick(toggleTile(ids, picked, t.id)),
+        },
+        s(
+          "svg",
+          { width: W, height: H, viewBox: `${-p} ${-p} ${W} ${H}`, "aria-hidden": "true" },
+          s("rect", { x: 0, y: 0, width: Math.max(t.w, 0), height: Math.max(t.h, 0), rx: 2, fill: on ? t.tint : OFF.fill, stroke: ink, "stroke-width": MINI_PLAN.stroke }),
+          t.lines.map((l) => s("line", { ...l, stroke: ink, "stroke-width": 1.5 })),
+          // Check badge, 16 px, top-left; id bottom-right.
+          on
+            ? [
+                s("circle", { cx: 14, cy: 14, r: 8, fill: TEAL }),
+                s("path", { d: "M10 14l3 3 5-6", fill: "none", stroke: "#fff", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round" }),
+              ]
+            : s("circle", { cx: 14, cy: 14, r: 7.5, fill: "#fff", stroke: OFF.ink, "stroke-width": 1.5 }),
+          s("text", { x: t.w - 7, y: t.h - 8, "text-anchor": "end", fill: on ? INK : OFF.id }, t.id),
+        ),
+      );
+    }),
+  );
 }

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, splitCell, type Design } from "../src/core/index.js";
 import { allOrNone, exportSummary, MINI_PLAN, miniPlan, toggleTile } from "../src/app/exportpop.js";
+import { tileColors } from "../src/app/tiles.js";
 import { plainDesign } from "./fixtures.js";
 
 beforeAll(async () => {
@@ -73,7 +74,7 @@ describe("miniPlan: the drawer with each tile as its own piece", () => {
     const r = generate(d);
     const m = miniPlan(d, r);
     expect(m.tiles.map((t) => t.id)).toEqual(r.tiles.map((t) => t.id));
-    expect(m.tiles.map((t) => t.tint)).toEqual(["#E8F1FF", "#E6F4EC"]);
+    expect(m.tiles.map((t) => t.tint)).toEqual([tileColors(0).tint, tileColors(1).tint]);
     const [a, b] = [...m.tiles].sort((p, q) => p.x - q.x);
     // Outlines straddle the piece edge.
     expect(b.x - (a.x + a.w) - MINI_PLAN.stroke).toBeCloseTo(4, 1);

@@ -22,7 +22,7 @@ npm test            # vitest: the core in Node
 npm run typecheck
 npm run test:host     # Python host smoke test (stub orca module)
 npm run build       # → dist/drawer_insert/drawer_insert.py (+ dist/page.html for browser debugging)
-npm run preview     # build, then open dist/preview.html in a browser with a fake Orca (sample designs, in memory)
+npm run preview     # build, then open dist/preview.html in a browser with a fake Orca (sample designs, in memory; `-- --no-open` only writes it)
 npm run profile     # generate() ms per template × finish setting (-- --runs N, -- --phases [setting])
 ```
 

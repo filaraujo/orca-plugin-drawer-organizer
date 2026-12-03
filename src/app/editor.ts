@@ -30,8 +30,8 @@ import {
   type Rect,
 } from "../core/index.js";
 import { call, toBase64 } from "./bridge.js";
-import { dimField, h, icon, isTextEntry, menuItem, pictureSeg, pictureToggles, popMenu, s, selectField, seg, type Child } from "./dom.js";
-import { allOrNone, exportSummary, MINI_PLAN, miniPlan, toggleTile } from "./exportpop.js";
+import { dimField, h, icon, isTextEntry, menuItem, pictureSeg, pictureToggles, popMenu, selectField, seg, type Child } from "./dom.js";
+import { allOrNone, exportSummary, miniPlan, miniPlanView } from "./exportpop.js";
 import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from "./designsections.js";
 import { exportFiles } from "./exportfiles.js";
 import { mm } from "./format.js";
@@ -1171,47 +1171,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
   exportBtn.addEventListener("click", () => (exp.open ? closeExport() : void openExport(null)));
 
-  /** The mini plan: each tile a button that leaves it out of the export or puts it back. */
-  function exportPlan(d: Design, r: GenerateResult, changed: () => void) {
-    const m = miniPlan(d, r);
-    const ids = r.tiles.map((t) => t.id);
-    const p = MINI_PLAN.stroke / 2;
-    return h(
-      "div",
-      { class: "xp-plan", style: `width:${m.w}px;height:${m.h}px` },
-      m.tiles.map((t) => {
-        const on = !exp.picked || exp.picked.has(t.id);
-        const ink = on ? "#2A3038" : "#C3C9D0";
-        const W = t.w + 2 * p;
-        const H = t.h + 2 * p;
-        return h(
-          "button",
-          {
-            type: "button",
-            class: on ? "xp-tile" : "xp-tile off",
-            "aria-pressed": String(on),
-            "aria-label": t.id,
-            style: `left:${t.x - p}px;top:${t.y - p}px;width:${W}px;height:${H}px`,
-            onClick: () => ((exp.picked = toggleTile(ids, exp.picked, t.id)), changed()),
-          },
-          s(
-            "svg",
-            { width: W, height: H, viewBox: `${-p} ${-p} ${W} ${H}`, "aria-hidden": "true" },
-            s("rect", { x: 0, y: 0, width: Math.max(t.w, 0), height: Math.max(t.h, 0), rx: 2, fill: on ? t.tint : "#F7F8FA", stroke: ink, "stroke-width": MINI_PLAN.stroke }),
-            t.lines.map((l) => s("line", { ...l, stroke: ink, "stroke-width": 1.5 })),
-            on
-              ? [
-                  s("circle", { cx: 14, cy: 14, r: 8, fill: "#0B7A70" }),
-                  s("path", { d: "M10 14l3 3 5-6", fill: "none", stroke: "#fff", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round" }),
-                ]
-              : s("circle", { cx: 14, cy: 14, r: 7.5, fill: "#fff", stroke: "#C3C9D0", "stroke-width": 1.5 }),
-            s("text", { x: t.w - 7, y: t.h - 8, "text-anchor": "end", fill: on ? "#2A3038" : "#8A939E" }, t.id),
-          ),
-        );
-      }),
-    );
-  }
-
   function renderExport() {
     exportPop.hidden = !exp.open;
     exportBtn.setAttribute("aria-expanded", String(exp.open));
@@ -1241,7 +1200,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           "div",
           { class: "xp-sec" },
           h("div", { class: "xp-h" }, "Tiles", h("button", { type: "button", class: "xp-link", onClick: () => ((exp.picked = all.next), changed()) }, all.label)),
-          h("div", { class: "xp-planw" }, exportPlan(design, result, changed)),
+          h("div", { class: "xp-planw" }, miniPlanView(miniPlan(design, result), exp.picked, (next) => ((exp.picked = next), changed()))),
         ),
       h(
         "div",
