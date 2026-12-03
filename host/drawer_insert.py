@@ -34,6 +34,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import uuid
 
@@ -195,47 +196,34 @@ def _which(program):
 
 
 # Orca asks before a plugin runs a program, and remembers the answer for that
-# exact command line. So every command here is fixed: what changes (a folder,
-# a title) goes in through the environment or stdin, never the arguments, and
-# one "Allow" covers every later use. The same lists are declared up front.
-_SH = "/bin/sh"
-COMMANDS = {
-    "mac-dialog": ["osascript", "-"],
-    "mac-show": [_SH, "-c", 'exec open "$DRAWER_FOLDER"'],
-    "zenity-folder": [_SH, "-c", 'exec zenity --file-selection --directory --title "$DRAWER_TITLE" --filename "$DRAWER_START/"'],
-    "zenity-file": [_SH, "-c", 'exec zenity --file-selection --title "$DRAWER_TITLE" --filename "$DRAWER_START/"'
-                               ' --file-filter "Design files (*.json) | *.json"'],
-    "kdialog-folder": [_SH, "-c", 'exec kdialog --title "$DRAWER_TITLE" --getexistingdirectory "$DRAWER_START"'],
-    "kdialog-file": [_SH, "-c", 'exec kdialog --title "$DRAWER_TITLE" --getopenfilename "$DRAWER_START" "*.json|Design files"'],
-    "linux-show": [_SH, "-c", 'exec xdg-open "$DRAWER_FOLDER"'],
-}
+# program: it matches the first argument, verbatim, and ignores the rest. So
+# each program is called by the same bare name everywhere, with an argument
+# list (no shell), and the same names are declared up front.
+PROGRAMS = {"mac": ["osascript", "open"], "linux": ["zenity", "kdialog", "xdg-open"]}
+# A dialog left open this long is given up on, so a hung program can't keep a request open.
+DIALOG_TIMEOUT = 15 * 60
 
 
 def process_permissions(system):
-    """The commands this OS may run, as Orca's process permission targets."""
-    names = {"mac": ["mac-dialog", "mac-show"],
-             "linux": ["zenity-folder", "zenity-file", "kdialog-folder", "kdialog-file", "linux-show"]}.get(system, [])
-    return [str(COMMANDS[n]) for n in names]
+    """The programs this OS may run, as Orca's process permission targets."""
+    return list(PROGRAMS.get(system, []))
 
 
-def _env(**values):
-    env = dict(os.environ)
-    env.update({f"DRAWER_{k.upper()}": v for k, v in values.items()})
-    return env
-
-
-def _run(command, stdin=None, **values):
-    """Run one of COMMANDS and wait for it; returns (exit code, stdout, stderr)."""
-    # No stdin from Orca: a dialog program must never wait on it.
-    r = subprocess.run(COMMANDS[command], input=stdin or "", env=_env(**values),
-                       capture_output=True, text=True, check=False)
+def _run(argv, stdin=None):
+    """Run a dialog program and wait for it; returns (exit code, stdout, stderr)."""
+    try:
+        # No stdin from Orca: a dialog program must never wait on it.
+        r = subprocess.run(argv, input=stdin or "", capture_output=True, text=True,
+                           check=False, timeout=DIALOG_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise OSError("The dialog was open too long and was closed") from None
     return r.returncode, r.stdout, r.stderr
 
 
-def _spawn(command, **values):
-    """Start one of COMMANDS without waiting for it (a file manager)."""
-    subprocess.Popen(COMMANDS[command], env=_env(**values), stdin=subprocess.DEVNULL,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+def _spawn(argv):
+    """Start a program without waiting for it (a file manager)."""
+    subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def _applescript_text(value):
@@ -248,9 +236,9 @@ def _mac_choose(what, title, start):
     if what == "file":
         script += ' of type {"public.json"}'
     if start and os.path.isdir(start):
-        script += f" default location (POSIX file {_applescript_text(start)})"
+        script += f" default location (POSIX file {_applescript_text(os.path.abspath(start))})"
     script += ")"
-    code, out, err = _run("mac-dialog", stdin=script)
+    code, out, err = _run(["osascript", "-"], stdin=script)
     if code != 0:
         if "-128" in err:  # "User canceled."
             return None
@@ -274,8 +262,15 @@ def _linux_dialog():
 def _linux_choose(what, title, start):
     """zenity or kdialog; the path, or None when cancelled."""
     program = _linux_dialog()
-    start = start if start and os.path.isdir(start) else os.path.expanduser("~")
-    code, out, err = _run(f"{program}-{what}", title=title, start=start.rstrip("/") or "/")
+    # Absolute, so a folder can't be read as an option.
+    start = os.path.abspath(start if start and os.path.isdir(start) else os.path.expanduser("~"))
+    if program == "zenity":
+        argv = ["zenity", "--file-selection", "--title", title, "--filename", start.rstrip("/") + "/"]
+        argv += ["--directory"] if what == "folder" else ["--file-filter", "Design files (*.json) | *.json"]
+    else:
+        argv = ["kdialog", "--title", title]
+        argv += ["--getexistingdirectory", start] if what == "folder" else ["--getopenfilename", start, "*.json|Design files"]
+    code, out, err = _run(argv)
     if code == 1:  # cancelled
         return None
     if code != 0:
@@ -364,9 +359,9 @@ def show_folder(folder):
     if system == "windows":
         os.startfile(folder)  # noqa: S606 - a folder path, opened in Explorer
     elif system == "mac":
-        _spawn("mac-show", folder=folder)
+        _spawn(["open", os.path.abspath(folder)])  # absolute: never read as an option
     elif _which("xdg-open"):
-        _spawn("linux-show", folder=folder)
+        _spawn(["xdg-open", os.path.abspath(folder)])
     else:
         raise OSError("Showing folders needs xdg-open")
 
@@ -541,9 +536,21 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
         folder = ask_folder(start or last_folder())
         return {"cancelled": True} if not folder else {"cancelled": False, "folder": folder}
 
+    # Requests that show a dialog. On macOS and Linux the dialog is another
+    # program, and waiting for it on Orca's main thread would freeze Orca, so
+    # they run on a worker thread and reply when the dialog closes. (The Win32
+    # dialogs run their own message loop, so Orca keeps drawing; no thread.)
+    DIALOGS = ("pickFolder", "openDesignFile")
+
     def on_message(self, msg):
         if not isinstance(msg, dict):
             return
+        if msg.get("type") in self.DIALOGS and _platform() != "windows":
+            threading.Thread(target=self._answer, args=(msg,), daemon=True).start()
+        else:
+            self._answer(msg)
+
+    def _answer(self, msg):
         msg_id = msg.get("id")
         kind = msg.get("type")
         try:
@@ -585,11 +592,12 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
 @orca.plugin
 class DrawerInsertPlugin(orca.base):
     def register_capabilities(self):
-        # On macOS and Linux, the dialog commands are asked for once, when the
-        # plugin is enabled (Windows needs none: its dialogs are in-process).
+        # On macOS and Linux, the dialog programs and the worker thread that
+        # waits for them are asked for once, when the plugin is enabled
+        # (Windows needs neither: its dialogs are in-process).
         # Orca prompts for a folder the first time an export writes to it; the
         # plugin's own storage folder needs no grant.
-        commands = process_permissions(_platform())
-        if commands:
-            orca.request_permissions(process=commands)
+        programs = process_permissions(_platform())
+        if programs:
+            orca.request_permissions(process=programs, threading=True)
         orca.register_capability(DrawerInsertPage)

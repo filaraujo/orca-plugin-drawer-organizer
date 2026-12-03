@@ -1,5 +1,5 @@
 """Host smoke test with a stub orca module. Run: npm run test:host (needs npm run build)."""
-import sys, types, base64, importlib.util, tempfile, os, time
+import sys, types, base64, importlib.util, tempfile, os, time, threading
 store = tempfile.mkdtemp()
 orca = types.ModuleType("orca")
 orca.plugin = lambda c: c
@@ -15,6 +15,16 @@ for bad in ["../x.stl", "a/b.stl", "..", "c:" + chr(92) + "x.stl"]:
 page = m.DrawerInsertPage()
 sent = []
 page.post_message = sent.append
+def send(msg):
+    """Send a request and wait for its reply: dialogs answer from a worker thread off Windows."""
+    page.on_message(msg)
+    for _ in range(200):
+        if any(r.get("id") == msg["id"] for r in sent):
+            break
+        time.sleep(0.02)
+    reply = [r for r in sent if r.get("id") == msg["id"]][-1]
+    sent.remove(reply); sent.append(reply)  # sent[-1] is this reply
+    return reply
 one = [{"name": "kitchen.stl", "base64": base64.b64encode(b"xyz").decode()}]
 target = os.path.join(d, "out")
 os.makedirs(target)
@@ -51,10 +61,10 @@ assert sent[-1]["result"]["lastFolder"] == other_dir, sent[-1]
 # Folder picker: cancelled or chosen; it starts at the given folder.
 picked = []
 m.ask_folder = lambda start: (picked.append(start), None)[1]
-page.on_message({"type": "pickFolder", "id": 7, "start": target})
+send({"type": "pickFolder", "id": 7, "start": target})
 assert sent[-1]["result"] == {"cancelled": True} and picked[-1] == target, sent[-1]
 m.ask_folder = lambda start: other_dir
-page.on_message({"type": "pickFolder", "id": 8})
+send({"type": "pickFolder", "id": 8})
 assert sent[-1]["result"] == {"cancelled": False, "folder": other_dir}, sent[-1]
 # Show folder: a missing folder is an error.
 shown = []
@@ -123,10 +133,10 @@ assert not sent[-1]["ok"] and "Bad design id" in sent[-1]["error"], sent[-1]
 src = os.path.join(d, "from export.json")
 with open(src, "w", encoding="utf-8") as fh: fh.write('{"name": "exported"}')
 m.ask_open_path = lambda folder: src
-page.on_message({"type": "openDesignFile", "id": 26})
+send({"type": "openDesignFile", "id": 26})
 assert sent[-1]["result"] == {"cancelled": False, "path": src, "text": '{"name": "exported"}'}, sent[-1]
 m.ask_open_path = lambda folder: None
-page.on_message({"type": "openDesignFile", "id": 27})
+send({"type": "openDesignFile", "id": 27})
 assert sent[-1]["result"] == {"cancelled": True}, sent[-1]
 
 # Defaults live in settings.json beside lastFolder.
@@ -139,7 +149,7 @@ assert "lastFolder" in m.load_settings()
 page.on_message({"type": "setDefaults", "id": 31, "defaults": [1]})
 assert not sent[-1]["ok"]
 # macOS and Linux dialogs, run for real against fake programs on PATH that
-# print what they were given (arguments, one per line, then stdin).
+# record what they were given (arguments, one per line, then stdin).
 spec.loader.exec_module(m)  # the real dialogs, not the stubs above
 fake = tempfile.mkdtemp()
 answer_file = os.path.join(fake, "answer")
@@ -160,9 +170,11 @@ def stdin_of(name):
     return open(os.path.join(fake, name + ".stdin")).read()
 pick_dir = os.path.join(tempfile.mkdtemp(), 'odd "name" $HOME `x`')
 os.makedirs(pick_dir)
-spawned = []
-real_spawn = m._spawn
-m._spawn = lambda command, **values: spawned.append((command, values))
+# Every program is called by its bare name, the name declared up front.
+called = []
+real_run, real_spawn = m._run, m._spawn
+m._run = lambda argv, stdin=None: (called.append(argv[0]), real_run(argv, stdin))[1]
+m._spawn = lambda argv: (called.append(argv[0]), real_spawn(argv))[1]
 
 m._platform = lambda: "mac"
 answer(0, pick_dir + "/\n")
@@ -173,27 +185,21 @@ assert "choose folder" in script and m._applescript_text(pick_dir) in script, sc
 answer(0, "/x/plan.json\n")
 assert m.ask_open_path(None) == "/x/plan.json"
 assert "choose file" in stdin_of("osascript") and "default location" not in stdin_of("osascript")
-answer(1)
-open(os.path.join(fake, "osascript"), "a").close()
-m._run = lambda command, stdin=None, **values: (1, "", "execution error: User canceled. (-128)")
+saved_run = m._run
+m._run = lambda argv, stdin=None: (1, "", "execution error: User canceled. (-128)")
 assert m.ask_folder(pick_dir) is None
-m._run = lambda command, stdin=None, **values: (1, "", "syntax error")
+m._run = lambda argv, stdin=None: (1, "", "syntax error")
 try: m.ask_folder(pick_dir); raise SystemExit("mac dialog error swallowed")
 except OSError: pass
-spec.loader.exec_module(m)
-m._spawn = lambda command, **values: spawned.append((command, values))
-m._platform = lambda: "mac"
+m._run = saved_run
 assert m._applescript_text('a"b\\c') == '"a\\"b\\\\c"'
-m.show_folder(pick_dir)
-assert spawned[-1] == ("mac-show", {"folder": pick_dir}), spawned
 
 m._platform = lambda: "linux"
 os.environ["XDG_CURRENT_DESKTOP"] = "GNOME"
 answer(0, pick_dir + "\n")
 assert m.ask_folder(pick_dir) == pick_dir
 args = given("zenity")
-assert args[:2] == ["--file-selection", "--directory"] and args[args.index("--filename") + 1] == pick_dir + "/", args
-assert args[args.index("--title") + 1] == "Export folder", args
+assert args[:4] == ["--file-selection", "--title", "Export folder", "--filename"] and args[4] == pick_dir + "/" and "--directory" in args, args
 answer(0, "/x/plan.json\n")
 assert m.ask_open_path(pick_dir) == "/x/plan.json"
 assert "--directory" not in given("zenity") and "Design files (*.json) | *.json" in given("zenity"), given("zenity")
@@ -209,45 +215,60 @@ assert given("kdialog") == ["--title", "Export folder", "--getexistingdirectory"
 answer(0, "/x/plan.json\n")
 assert m.ask_open_path(pick_dir) == "/x/plan.json"
 assert given("kdialog")[2:] == ["--getopenfilename", pick_dir, "*.json|Design files"], given("kdialog")
-# The commands never change, whatever the folder: one grant covers them all.
-seen = []
-m._run = lambda command, stdin=None, **values: (seen.append(m.COMMANDS[command]), (1, "", ""))[1]
-for start in [pick_dir, "/tmp", None]:
-    m.ask_folder(start)
-assert len({str(c) for c in seen}) == 1, seen
-spec.loader.exec_module(m)
-m._spawn = lambda command, **values: spawned.append((command, values))
-m._platform = lambda: "linux"
-# No dialog program: an error the page can show.
-m._which = lambda p: None
-try: m.ask_folder(pick_dir); raise SystemExit("no dialog program accepted")
-except OSError as e: assert "zenity or kdialog" in str(e)
-page.on_message({"type": "pickFolder", "id": 40, "start": pick_dir})
-assert not sent[-1]["ok"] and "zenity or kdialog" in sent[-1]["error"], sent[-1]
-try: m.show_folder(pick_dir); raise SystemExit("show folder without xdg-open")
-except OSError: pass
-m._which = lambda p: "/usr/bin/" + p
-m.show_folder(pick_dir)
-assert spawned[-1] == ("linux-show", {"folder": pick_dir}), spawned
-# The file managers, for real: the folder arrives as one argument.
-spec.loader.exec_module(m)
-for command, program in [("mac-show", "open"), ("linux-show", "xdg-open")]:
+# A folder named like an option is passed as an absolute path.
+cwd = os.getcwd()
+os.chdir(os.path.dirname(pick_dir))
+os.makedirs("-x", exist_ok=True)
+answer(0, pick_dir + "\n")
+assert m.ask_folder("-x") == pick_dir and given("kdialog")[-1] == os.path.abspath("-x"), given("kdialog")
+os.chdir(cwd)
+# The file managers, for real: the folder arrives as one absolute argument.
+for system, program in [("mac", "open"), ("linux", "xdg-open")]:
+    m._platform = lambda: system
     answer(0)
-    m._spawn(command, folder=pick_dir)
+    m.show_folder(pick_dir)
     for _ in range(100):
         if os.path.exists(os.path.join(fake, program + ".args")) and given(program) == [pick_dir]: break
         time.sleep(0.05)
     assert given(program) == [pick_dir], given(program)
-# Declared up front: the commands of this OS, as Orca's targets; none on Windows.
+assert set(called) <= {"osascript", "open", "zenity", "kdialog", "xdg-open"}, called
+assert set(called) == set(m.process_permissions("mac") + m.process_permissions("linux")), called
+
+# Through the page, off Windows: the dialog runs on a worker thread, so
+# on_message returns at once and the reply comes when the dialog closes.
+m._platform = lambda: "linux"
+gate = threading.Event()
+m.ask_folder = lambda start, title="Export folder": (gate.wait(5), pick_dir)[1]
+page.on_message({"type": "pickFolder", "id": 41, "start": pick_dir})
+assert not any(r.get("id") == 41 for r in sent), "replied before the dialog closed"
+gate.set()
+assert send({"type": "pickFolder", "id": 42})["result"] == {"cancelled": False, "folder": pick_dir}, sent[-1]
+assert any(r.get("id") == 41 and r["ok"] for r in sent), sent[-3:]
+# A dialog program that hangs is given up on.
+spec.loader.exec_module(m)
+m.DIALOG_TIMEOUT = 0.5
+try: m._run([sys.executable, "-c", "import time; time.sleep(5)"]); raise SystemExit("no dialog timeout")
+except OSError as e: assert "too long" in str(e)
+# No dialog program: an error the page can show.
+spec.loader.exec_module(m)
+m._platform = lambda: "linux"
+m._which = lambda p: None
+try: m.ask_folder(pick_dir); raise SystemExit("no dialog program accepted")
+except OSError as e: assert "zenity or kdialog" in str(e)
+reply = send({"type": "pickFolder", "id": 40, "start": pick_dir})
+assert not reply["ok"] and "zenity or kdialog" in reply["error"], reply
+try: m.show_folder(pick_dir); raise SystemExit("show folder without xdg-open")
+except OSError: pass
+# Declared up front: this OS's programs, by bare name, and the worker thread; nothing on Windows.
 assert m.process_permissions("windows") == []
-assert m.process_permissions("mac") == [str(m.COMMANDS["mac-dialog"]), str(m.COMMANDS["mac-show"])]
-assert len(m.process_permissions("linux")) == 5
+assert m.process_permissions("mac") == ["osascript", "open"]
+assert m.process_permissions("linux") == ["zenity", "kdialog", "xdg-open"]
 requested = []
 orca.request_permissions = lambda **kw: requested.append(kw)
 orca.register_capability = lambda c: None
 m._platform = lambda: "linux"
 m.DrawerInsertPlugin().register_capabilities()
-assert requested == [{"process": m.process_permissions("linux")}], requested
+assert requested == [{"process": ["zenity", "kdialog", "xdg-open"], "threading": True}], requested
 m._platform = lambda: "windows"
 m.DrawerInsertPlugin().register_capabilities()
 assert len(requested) == 1, requested
