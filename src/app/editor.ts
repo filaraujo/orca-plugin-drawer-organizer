@@ -1,4 +1,4 @@
-// The Editor: header, summary chips, the layered plan + 3D view, tiles bar,
+// The Editor: the layered plan + 3D view with its floating panels, tiles bar,
 // and the Selection / Design inspector. Owns undo history and autosave of the
 // open design; main.ts owns navigation and the host's design store.
 import {
@@ -30,7 +30,7 @@ import {
   type Rect,
 } from "../core/index.js";
 import { call, toBase64 } from "./bridge.js";
-import { dimField, h, icon, isTextEntry, menuItem, pictureSeg, popMenu, selectField, seg, dots, type Child } from "./dom.js";
+import { dimField, h, icon, isTextEntry, menuItem, pictureSeg, popMenu, selectField, seg, type Child } from "./dom.js";
 import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from "./designsections.js";
 import { exportFiles } from "./exportfiles.js";
 import { mm } from "./format.js";
@@ -60,33 +60,25 @@ type SplitUi = { axis: Axis; mode: SplitSpec["mode"]; n: string; mm: string; fro
 export function createEditor(root: HTMLElement, deps: EditorDeps) {
   // ---- layout --------------------------------------------------------------- //
   const nameSlot = h("div", { class: "name-slot" });
-  const savedEl = h("span", { class: "saved" });
-  const moreBtn = h("button", { type: "button", class: "ib ghost", "aria-label": "More" }, dots());
-  const undoBtn = h("button", { type: "button", class: "ib", "aria-label": "Undo", title: "Undo · Ctrl+Z", disabled: true }, icon("undo", 18));
-  const redoBtn = h("button", { type: "button", class: "ib", "aria-label": "Redo", title: "Redo · Ctrl+Y", disabled: true }, icon("redo", 18));
-  const exportBtn = h("button", { type: "button", class: "btn pri" }, icon("download"), "Export…");
-  const exportPop = h("div", { class: "popover export", role: "dialog", "aria-label": "Export", hidden: true });
-  const header = h(
-    "header",
-    { class: "ed-head" },
-    h("button", { type: "button", class: "btn ghost back", onClick: () => leave() }, icon("back", 18), "Designs"),
-    h("div", { class: "vsep" }),
+  const savedEl = h("span", { class: "saved", hidden: true });
+  const undoBtn = h("button", { type: "button", class: "fb", "aria-label": "Undo", title: "Undo · Ctrl+Z", disabled: true }, icon("undo", 18));
+  const redoBtn = h("button", { type: "button", class: "fb", "aria-label": "Redo", title: "Redo · Ctrl+Y", disabled: true }, icon("redo", 18));
+  const exportBtn = h("button", { type: "button", class: "fexport" }, icon("download", 16, 2.2), "Export");
+  const exportPop = h("div", { class: "popover export lv-over", role: "dialog", "aria-label": "Export", hidden: true });
+  // Floating panels over the plan (`lv-over`: the view leaves presses on them alone).
+  const leftPanel = h(
+    "div",
+    { class: "fpanel left lv-over" },
+    h("button", { type: "button", class: "fb", "aria-label": "Designs", title: "Designs", onClick: () => leave() }, icon("back", 20)),
+    h("span", { class: "fsep" }),
     nameSlot,
     savedEl,
-    moreBtn,
-    h("div", { class: "undo" }, undoBtn, redoBtn),
-    h("div", { class: "grow" }),
-    exportBtn,
-    exportPop,
   );
-  const chipsEl = h("div", { class: "chips" });
+  const rightPanel = h("div", { class: "fpanel right lv-over" }, undoBtn, redoBtn, h("span", { class: "fgap" }), exportBtn);
   const planArea = h("div", { class: "plan-area" });
   const tilesBar = h("section", { class: "tilesbar", "aria-label": "Tiles" });
   const inspector = h("aside", { class: "inspector" });
-  root.append(
-    header,
-    h("div", { class: "ed-body" }, h("main", { class: "ed-main" }, chipsEl, planArea, tilesBar), inspector),
-  );
+  root.append(h("div", { class: "ed-body" }, h("main", { class: "ed-main" }, planArea, tilesBar), inspector));
 
   // ---- state ---------------------------------------------------------------- //
   let design: Design | undefined;
@@ -97,9 +89,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let currentId: string | null = null;
   let selection: Selection = null;
   let tab: "sel" | "design" = "sel";
-  /** The open Design-tab section (one at a time), and the one to tint once: a chip led to it. */
+  /** The open Design-tab section (one at a time). */
   let openSec: SectionKey | null = null;
-  let tintSec: SectionKey | null = null;
   /** Sections that held an error at the last Design-tab build: only a new one opens itself. */
   let errorSecs = new Set<SectionKey>();
   /** The scoop size Floor › Scoop brings back after None. */
@@ -140,6 +131,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     },
   });
   const plan = view.plan;
+  // After the view's layers and controls, so they sit on top.
+  planArea.append(leftPanel, rightPanel, exportPop);
 
   // ---- generating ------------------------------------------------------------ //
 
@@ -281,12 +274,13 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let saveTimer: number | undefined;
   let saving: Promise<void> = Promise.resolve();
   let saveState: "saved" | "saving" | "failed" | "off" = "saved";
+  /** Nothing when saved; "Saving…", or an orange "Not saved" tag. */
   function showSaveState(next: typeof saveState) {
     saveState = next;
-    savedEl.replaceChildren(
-      ...(next === "saved" ? [icon("check", 14, 2.4), "Saved"] : next === "saving" ? ["Saving…"] : next === "failed" ? ["Not saved"] : ["Not saved"]),
-    );
-    savedEl.classList.toggle("bad", next === "failed" || next === "off");
+    const bad = next === "failed" || next === "off";
+    savedEl.hidden = next === "saved";
+    savedEl.replaceChildren(next === "saving" ? "Saving…" : bad ? h("span", { class: "tag" }, "Not saved") : "");
+    savedEl.classList.toggle("bad", bad);
   }
   function scheduleSave() {
     if (!deps.host) return showSaveState("off");
@@ -323,86 +317,76 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     deps.goHome();
   }
 
-  // ---- header ------------------------------------------------------------------ //
+  // ---- name (left panel) ------------------------------------------------------- //
 
+  /** The name with its ▾: opens the design menu. */
+  const nameText = h("span");
+  const nameBtn = h("button", { type: "button", class: "fname", "aria-haspopup": "menu", "aria-expanded": "false" }, nameText, icon("chevron", 16));
   function renderHeader() {
-    if (!design) return;
-    if (renaming) return;
-    nameSlot.replaceChildren(
-      h(
-        "button",
-        {
-          type: "button",
-          class: "btn ghost name",
-          onClick: () => {
-            renaming = true;
-            const input = h("input", { class: "name-input", value: design!.name, "aria-label": "Design name" });
-            let done = false;
-            const finish = (save: boolean) => {
-              if (done) return;
-              done = true;
-              renaming = false;
-              const v = input.value.trim();
-              if (save && v && design && v !== design.name) {
-                flushFormEdit();
-                apply({ ...design, name: v });
-                commit();
-              } else renderHeader();
-            };
-            input.addEventListener("keydown", (e) => {
-              if (e.key === "Enter") finish(true);
-              if (e.key === "Escape") finish(false);
-            });
-            input.addEventListener("blur", () => finish(true));
-            nameSlot.replaceChildren(input);
-            input.focus();
-            input.select();
-          },
-        },
-        design.name,
-        icon("pencil", 14),
-      ),
-    );
+    if (!design || renaming) return;
+    nameText.textContent = design.name;
+    nameBtn.title = design.name;
+    if (nameSlot.firstChild !== nameBtn) nameSlot.replaceChildren(nameBtn);
   }
+  let closeNameMenu: (() => void) | undefined;
+  nameBtn.addEventListener("click", () => {
+    // A second click on the name closes its menu.
+    if (nameBtn.getAttribute("aria-expanded") === "true") return closeNameMenu?.();
+    closeNameMenu = popMenu(
+      nameBtn,
+      (close) => [
+        menuItem("Rename", () => {
+          close();
+          rename();
+        }),
+        menuItem("Duplicate", () => {
+          close();
+          flushFormEdit();
+          if (design) deps.duplicate(structuredClone(design));
+        }),
+        menuItem("Open design file…", () => {
+          close();
+          deps.openFile();
+        }),
+        menuItem("Show export folder", () => {
+          close();
+          deps.showFolder(currentId);
+        }),
+      ],
+      "menu",
+      // Under the panel, not just the name.
+      { align: "left", gap: 8 },
+    );
+  });
 
-  moreBtn.addEventListener("click", () =>
-    popMenu(moreBtn, (close) => [
-      menuItem("Duplicate", () => {
-        close();
+  /** The name becomes a box: Enter or leaving it saves, Escape cancels. */
+  function rename() {
+    if (!design) return;
+    renaming = true;
+    const input = h("input", { class: "fname-input", value: design.name, "aria-label": "Design name" });
+    let done = false;
+    /** `refocus`: a key ended it, so the keyboard goes back to the name (not when focus left on its own). */
+    const finish = (save: boolean, refocus: boolean) => {
+      if (done) return;
+      done = true;
+      renaming = false;
+      const v = input.value.trim();
+      if (save && v && design && v !== design.name) {
         flushFormEdit();
-        if (design) deps.duplicate(structuredClone(design));
-      }),
-      menuItem("Open design file…", () => {
-        close();
-        deps.openFile();
-      }),
-      menuItem("Show export folder", () => {
-        close();
-        deps.showFolder(currentId);
-      }),
-    ]),
-  );
-
-  // ---- summary chips -------------------------------------------------------------- //
-
-  function renderChips() {
-    if (!design) return;
-    const d = design;
-    const chip = (sec: SectionKey, label: string, value: string) =>
-      h("button", { type: "button", class: "chip", onClick: () => showDesignTab(sec) }, h("strong", {}, label), value);
-    chipsEl.replaceChildren(
-      chip("drawer", "Drawer", `${mm(d.drawer.w)} × ${mm(d.drawer.d)} × ${mm(d.drawer.h)} mm`),
-      chip("bed", "Bed", `${mm(d.bed.w)} × ${mm(d.bed.d)} · ${mm(d.bedMargin)} mm margin`),
-      chip("clearance", "Fit", `${mm(d.clearance.x)} / ${mm(d.clearance.y)} / ${mm(d.clearance.z)} mm`),
-    );
-  }
-
-  function showDesignTab(sec: SectionKey) {
-    tab = "design";
-    openSec = sec;
-    tintSec = sec;
-    renderInspector(true);
-    inspector.querySelector(`[data-sec="${sec}"]`)?.scrollIntoView({ block: "nearest" });
+        apply({ ...design, name: v });
+        commit();
+      }
+      renderHeader();
+      if (refocus) nameBtn.focus();
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") finish(true, true);
+      if (e.key === "Escape") finish(false, true);
+    });
+    input.addEventListener("blur", () => finish(true, false));
+    nameSlot.replaceChildren(input);
+    input.focus();
+    input.select();
   }
 
   // ---- plan ------------------------------------------------------------------------ //
@@ -1068,9 +1052,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const d = design!;
     if (d.scoop > 0) lastScoop.mm = d.scoop;
     const bad = new Set([...fieldErrors(problems).keys()].map(sectionOf));
-    // A section with a new error opens, unless the open one holds one too (or a chip just picked one).
+    // A section with a new error opens, unless the open one holds one too.
     const fresh = SECTIONS.find(([k]) => bad.has(k) && !errorSecs.has(k))?.[0];
-    if (fresh && !tintSec && !(openSec && bad.has(openSec))) openSec = fresh;
+    if (fresh && !(openSec && bad.has(openSec))) openSec = fresh;
     errorSecs = bad;
     const p = properties<Design>({
       values: d,
@@ -1095,7 +1079,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       sums.set(key, sum);
       return h(
         "section",
-        { class: `dsec${open ? " open" : ""}${tintSec === key ? " tint" : ""}`, "data-sec": key },
+        { class: `dsec${open ? " open" : ""}`, "data-sec": key },
         h(
           "button",
           { type: "button", class: "dsec-h", "aria-expanded": String(open), "aria-controls": `dsec-${key}`, onClick: () => toggleSection(key) },
@@ -1126,7 +1110,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       sec("dividers", sub("Height"), line(p.dividerHeight()), sub("Finger notch"), line(p.notch()), sub("Junctions"), line(p.junctions())),
       sec("finish", sub("Floor"), line(p.floor()), sub("Top edge"), line(p.topEdge())),
     );
-    tintSec = null;
     designTabLive = () => {
       const cur = draft ?? design;
       if (!cur) return;
@@ -1319,7 +1302,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   function renderAll() {
     renderHeader();
-    renderChips();
     renderPlan();
     renderInspector();
     renderTiles();

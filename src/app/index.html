@@ -154,21 +154,32 @@
 
   /* ---- Editor ---- */
   #editor { height:100%; display:flex; flex-direction:column; }
-  .ed-head { position:relative; display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:10px 20px; background:#fff; border-bottom:1px solid var(--line); }
-  .ed-head .back { padding:0 8px; }
-  .vsep { width:1px; height:24px; background:var(--line); }
-  .ed-head .name { padding:0 8px; color:var(--ink); font-size:16px; font-weight:600; }
-  .ed-head .name svg { color:var(--muted); }
-  .name-input { height:34px; padding:0 10px; border:1px solid var(--accent); border-radius:8px; font-size:16px; font-weight:600; outline:0; color:var(--ink); background:#fff; }
-  .saved { display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--muted); }
-  .saved.bad { color:var(--warn-ink); }
-  .undo { display:flex; gap:6px; }
-  .popover { position:absolute; right:20px; top:calc(100% + 6px); width:340px; padding:16px; display:flex; flex-direction:column; gap:14px; background:#fff; border:1px solid var(--line2); border-radius:12px; box-shadow:0 4px 16px rgba(20,25,30,.10); z-index:20; }
+  /* Floating panels over the plan: back · name ▾ · save state (left), undo redo · Export (right). */
+  .fpanel { position:absolute; top:12px; z-index:5; display:flex; align-items:center; gap:2px; height:48px; padding:4px; background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 2px 8px rgba(20,25,30,.08); cursor:default; }
+  .fpanel.left { left:12px; max-width:calc(100% - 260px); }
+  .fpanel.right { right:12px; }
+  .fb { display:inline-flex; align-items:center; justify-content:center; flex:none; width:40px; height:40px; padding:0; border:0; border-radius:7px; background:transparent; color:var(--ink2); cursor:pointer; }
+  .fpanel.left .fb { color:var(--muted2); }
+  .fb:hover:not(:disabled) { background:#F1F3F5; }
+  .fb:disabled { opacity:.35; cursor:default; }
+  .fpanel button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  .fsep { flex:none; width:1px; height:24px; background:var(--line); }
+  .fgap { flex:none; width:4px; }
+  .name-slot { min-width:0; display:flex; }
+  .fname { display:inline-flex; align-items:center; gap:6px; min-width:0; height:40px; padding:0 8px 0 10px; border:0; border-radius:7px; background:transparent; font-size:14px; font-weight:600; color:var(--ink); cursor:pointer; }
+  .fname span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .fname svg { flex:none; color:var(--muted); }
+  .fname:hover, .fname[aria-expanded="true"] { background:#F1F3F5; }
+  .fname-input { width:200px; height:40px; padding:0 10px; border:0; border-radius:7px; outline:0; box-shadow:inset 0 0 0 1.5px var(--accent); background:#F1F3F5; font-size:14px; font-weight:600; color:var(--ink); }
+  .saved { flex:none; display:inline-flex; align-items:center; padding:0 8px 0 2px; font-size:12px; color:var(--muted); white-space:nowrap; }
+  .saved .tag { display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:6px; background:#FFF1EA; font-weight:600; color:var(--warn-ink); }
+  .fexport { display:inline-flex; align-items:center; gap:8px; flex:none; height:40px; padding:0 16px; border:0; border-radius:7px; background:var(--accent); color:#fff; font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap; }
+  /* Under the right panel (12 + 48 + 6 px). */
+  .popover { position:absolute; right:12px; top:66px; cursor:default; width:340px; padding:16px; display:flex; flex-direction:column; gap:14px; background:#fff; border:1px solid var(--line2); border-radius:12px; box-shadow:0 4px 16px rgba(20,25,30,.10); z-index:20; }
   .folder { display:flex; gap:6px; }
   .folder .path { flex:1; font-size:13px; color:var(--ink); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; display:block; line-height:32px; }
   .ed-body { flex:1; min-height:0; display:flex; }
   .ed-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:12px; padding:16px 22px; overflow:auto; }
-  .chips { display:flex; flex-wrap:wrap; gap:8px; }
   .plan-area { position:relative; flex:1 0 420px; min-height:420px; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
   /* Layered view: plan layer below, 3D layer above, one camera; controls on top. */
   .lv { touch-action:none; user-select:none; cursor:grab; }
@@ -300,8 +311,6 @@
   /* Design tab: collapsible sections, one open at a time; a header shows its section's values. */
   .design-tab { display:flex; flex-direction:column; }
   .dsec { border-bottom:1px solid #E6E9ED; }
-  .dsec.tint { animation:tint 1.6s ease-out; }
-  @keyframes tint { from { background:#FFF7EB; } to { background:transparent; } }
   .dsec-h { display:flex; align-items:center; gap:10px; width:100%; height:48px; padding:0; border:0; background:transparent; cursor:pointer; text-align:left; }
   .dsec-h .name { flex:none; font-size:13px; font-weight:600; color:var(--ink); }
   .dsec-h .sum { flex:1; min-width:0; text-align:right; font-size:12px; color:#6B7380; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

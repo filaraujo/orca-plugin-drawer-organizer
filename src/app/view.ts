@@ -24,14 +24,25 @@ export interface ViewModel {
   tiles: PreviewTile[];
 }
 
-/** Room around the drawer at fit, px: strips left and front, tab and explode chip at the back-right. */
-const PAD = { l: 52, r: 100, t: 58, b: 52 };
 /** The view zooms out at least this much while the tiles are apart (more if they would not fit). */
 const EXPLODE_ZOOM_OUT = 0.15;
 /** The tab sits this far out from the plan's back-right corner, px (diagonally, outward in the plan's plane). */
 const TAB_OUT = 37;
 /** The explode chip sits this far right of the tab, px. */
 const CHIP_RIGHT = 40;
+/** The corner controls' radius, px (`.lv-ctl`: 32 px circles). */
+const CTL_R = 16;
+/** The editor's floating panels end this far down the view, px (12 + 48). */
+const PANELS_BOTTOM = 60;
+/**
+ * Room around the drawer at fit, px: strips left and front, tab and explode
+ * chip at the back-right. At Top the tab's top is TAB_OUT/√2 + CTL_R above
+ * the back edge; it clears the panels by 8 px.
+ */
+const PAD = { l: 52, r: 100, t: PANELS_BOTTOM + Math.ceil(TAB_OUT / Math.SQRT2) + CTL_R + 8, b: 52 };
+
+/** Controls and overlays (the editor's panels are `lv-over`): a press on one never orbits, peeks or edits. */
+const OVER = ".lv-ctl, .lv-pop, .lv-over";
 
 const footprints = (m: ViewModel) => m.tiles.map((t) => ({ id: t.id, ...t.footprint }));
 
@@ -201,7 +212,7 @@ export function createView(host: HTMLElement, events: PlanEvents) {
   host.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || !model) return;
     const target = e.target as Element;
-    if (target.closest(".lv-ctl, .lv-pop")) return;
+    if (target.closest(OVER)) return;
     if (state.editable() && target.closest(DRAWER_SELECTOR)) return;
     state.orbitStart(e.clientX, e.clientY);
     orbiting = e.pointerId;
@@ -262,7 +273,7 @@ export function createView(host: HTMLElement, events: PlanEvents) {
   host.addEventListener(
     "wheel",
     (e) => {
-      if (!cam) return;
+      if (!cam || (e.target as Element).closest(".lv-over")) return;
       e.preventDefault();
       const next = wheelZoom(zoom, e.deltaY);
       if (next === zoom) return;
