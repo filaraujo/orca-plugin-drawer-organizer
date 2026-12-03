@@ -19,6 +19,20 @@ describe("npm run build", () => {
     expect(plugin.match(/^# version = "(.*)"$/m)?.[1]).toBe(pkg.version);
   });
 
+  // Orca's Plugin Hub takes plain X.Y.Z only: no -beta, no +build.
+  it("uses a plain X.Y.Z version", () => {
+    expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  // Orca shows these in the Plugins dialog.
+  it("fills the plugin header's name, description and author", () => {
+    const header = plugin.match(/^# \/\/\/ script\n([\s\S]*?)^# \/\/\/$/m)?.[1] ?? "";
+    expect(header).toContain("# [tool.orcaslicer.plugin]");
+    for (const key of ["name", "description", "author"]) {
+      expect(header).toMatch(new RegExp(`^# ${key} = ".+"$`, "m"));
+    }
+  });
+
   it("puts package.json's version in the app page", () => {
     expect(page).toContain(JSON.stringify(pkg.version));
     expect(page).not.toContain("__APP_VERSION__");
