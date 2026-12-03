@@ -1,0 +1,59 @@
+# Changelog
+
+Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
+
+## 0.1.0
+
+Everything before the convention, tagged `v0.1.0`.
+
+### Features
+
+- Walking skeleton: Drawer Insert tab, manifold WASM, STL export bridge (#13)
+- **editor:** single tray from the new-design form, Save As export (#14)
+- **plan:** nested split layout editor (#15)
+- **generator:** automatic split into tiles and multi-tile export (#16)
+- **generator:** manual seams and oversized compartments (#7)
+- **editor:** divider heights with a default and per-divider override (#5)
+- **home:** save and reopen designs, user defaults (#8)
+- **generator:** finger notches on inner dividers (#9)
+- **editor:** undo and redo (#12)
+- **editor:** locked UI design for Home and the canvas + inspector editor (#22)
+- **generator:** lower default dividers and junction finishes (#24)
+- **generator:** scoop fillet and top edge finish (#10)
+- **editor:** swap 3D preview and plan; wheel zoom replaces the zoom control (#25)
+- **plan:** reset view button; zoom kept across swaps
+- **generator:** closed tiles for every template and finish (#29)
+- **editor:** layered plan + 3D view with exploded tiles (#26)
+- **plan:** tiles as pieces with gap seams, 3 px dividers, bare tags (#34)
+- **plan:** add dividers by slicing from the edge (#35)
+- **3d:** plan-style model, ids on the floor, teal selection (#36)
+- **home:** compact W × D × H boxes, estimate in Create (#32)
+- **settings:** property rows, picture pickers, default printer bed (#33)
+- **editor:** tiles bar with square items, problems behind a click (#40)
+- **editor:** Design tab collapsed sections and picture controls (#42)
+- **editor:** legend popover by reset, no legend row (#46)
+- **editor:** picture segmented control replaces picture tiles (#44)
+- **home:** plan-view thumbnails, example cards, two-line design rows (#49)
+- **editor:** Selection tab Figma panel, filled fields, +/− overrides (#41)
+
+### Fixes
+
+- **editor:** show the finish size field as soon as a style is picked
+- **editor:** layered view review fixes (#26)
+- **plan:** plan content review fixes (#34)
+- **3d:** tile ids match the plan's (#36)
+- **editor:** Design tab shows a picked control before generating
+- **generator:** no sliver cuts at top edge inside corners under a big scoop
+- **generator:** scoop pick review fixes
+
+### Performance
+
+- **generator:** faster scoop and top edge finishes
+- **plan:** drag dividers without scoop and top edges; finish on release
+- **generator:** scoop layers within 0.1 mm share one hollow
+
+### Chores
+
+- **profiler:** `npm run profile` with phase timings and a time budget (#28)
+- **profiler:** split the scoop phase, add scoop 8, phases per setting
+- **skills:** rebuild skill to build and install into OrcaSlicer (#38)

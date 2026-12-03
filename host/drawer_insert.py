@@ -7,7 +7,7 @@ user defaults in the plugin's storage folder. All Orca-specific API calls live
 in this file.
 
 This file is the template; `npm run build` replaces PAGE_B64 with the bundled
-app and writes the installable plugin to dist/.
+app, fills the version from package.json, and writes the installable plugin to dist/.
 """
 
 # /// script
@@ -18,7 +18,7 @@ app and writes the installable plugin to dist/.
 # name = "Drawer Insert Generator"
 # description = "Design cabinet drawer inserts, split them to fit your bed, export STLs."
 # author = "filaraujo"
-# version = "0.1.0"
+# version = "__VERSION__"
 # ///
 
 import base64

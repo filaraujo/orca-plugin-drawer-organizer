@@ -1,0 +1,55 @@
+name: PR title
+
+# The PR title becomes the squash commit on main, so it must follow
+# Conventional Commits. See AGENTS.md › Commits & PRs.
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  conventional:
+    name: Conventional Commits title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: amannn/action-semantic-pull-request@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            perf
+            refactor
+            test
+            docs
+            build
+            ci
+            chore
+            revert
+            style
+          scopes: |
+            editor
+            plan
+            3d
+            home
+            settings
+            generator
+            export
+            host
+            profiler
+            skills
+            ci
+            deps
+          requireScope: false
+          subjectPattern: ^(?![A-Z]).+$
+          subjectPatternError: |
+            The subject "{subject}" in "{title}" must start with a lowercase letter.
+      - name: Title at most 72 characters, no trailing period
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if [ "${#TITLE}" -gt 72 ]; then echo "::error::PR title is ${#TITLE} characters; keep it to 72"; exit 1; fi
+          case "$TITLE" in *.) echo "::error::PR title ends with a period"; exit 1;; esac

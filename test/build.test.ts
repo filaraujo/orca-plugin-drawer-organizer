@@ -1,0 +1,27 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import pkg from "../package.json" with { type: "json" };
+
+const root = join(import.meta.dirname, "..");
+let plugin = "";
+let page = "";
+
+beforeAll(() => {
+  execFileSync(process.execPath, [join(root, "scripts/build.mjs")], { cwd: root });
+  plugin = readFileSync(join(root, "dist/drawer_insert/drawer_insert.py"), "utf8");
+  page = readFileSync(join(root, "dist/page.html"), "utf8");
+}, 60_000);
+
+describe("npm run build", () => {
+  it("puts package.json's version in the plugin header Orca reads", () => {
+    expect(plugin).toMatch(/^# version = "(.*)"$/m);
+    expect(plugin.match(/^# version = "(.*)"$/m)![1]).toBe(pkg.version);
+  });
+
+  it("puts package.json's version in the app page", () => {
+    expect(page).toContain(JSON.stringify(pkg.version));
+    expect(page).not.toContain("__APP_VERSION__");
+  });
+});
