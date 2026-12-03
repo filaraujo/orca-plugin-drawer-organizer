@@ -1,7 +1,7 @@
 // Open the built page in a browser with a fake Orca host: a few saved designs
 // (one with problems, one unreadable) kept in memory, so Home's list, rename,
 // duplicate and delete work without OrcaSlicer. A reload starts over.
-// Writes dist/preview.html; run `npm run preview` (builds first).
+// Writes dist/preview.html; run `npm run preview` (builds first; `-- --no-open` only writes it).
 import { execFile } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -25,6 +25,8 @@ function fakeHost(store) {
   let reply;
   let next = 1;
   let defaults = {};
+  /** Files exported, by folder. */
+  const written = {};
   const nameOf = (text) => {
     try {
       return JSON.parse(text).name || "Untitled";
@@ -61,6 +63,18 @@ function fakeHost(store) {
         return {};
       case "openDesignFile":
         return { cancelled: true };
+      case "exportFolder":
+        return { folder: `C:\\Users\\me\\Documents\\Drawer Insert\\${nameOf(find(m.designId)?.text ?? "")}` };
+      case "pickFolder":
+        return { cancelled: false, folder: `${m.start}\\Picked` };
+      case "exportTo": {
+        // Files already there ask before they're replaced (a second export to a folder).
+        const there = (written[m.folder] ??= new Set());
+        const exists = m.files.map((f) => f.name).filter((n) => there.has(n) && !m.overwrite.includes(n));
+        if (exists.length) return { folder: m.folder, exists };
+        for (const f of m.files) there.add(f.name);
+        return { folder: m.folder, written: m.files.map((f) => f.name) };
+      }
       default:
         return {};
     }
@@ -85,6 +99,7 @@ const out = join(root, "dist/preview.html");
 writeFileSync(out, page.replace("<body>", () => `<body>${script}`));
 console.log(`wrote ${out}`);
 
+if (process.argv.includes("--no-open")) process.exit(0);
 const [cmd, args] = process.platform === "win32" ? ["cmd", ["/c", "start", "", out]] : [process.platform === "darwin" ? "open" : "xdg-open", [out]];
 execFile(cmd, args, (err) => {
   if (err) console.log(`open it by hand: ${out}`);

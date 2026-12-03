@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.2.0
+
+### Features
+
+- **export:** tiles on a mini plan, folder box, picture toggles (#48)
+
 ## 0.1.0
 
 Everything before the convention, tagged `v0.1.0`.

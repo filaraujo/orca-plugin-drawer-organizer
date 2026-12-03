@@ -60,6 +60,8 @@ const ICONS: Record<string, string> = {
   minus: '<path d="M5 12h14"/>',
   bin: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
   legend: '<rect x="3" y="5" width="5" height="5" rx="1"/><path d="M12 7.5h9"/><rect x="3" y="14" width="5" height="5" rx="1"/><path d="M12 16.5h9"/>',
+  grid: '<rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M12 3.5v17"/><path d="M3.5 12h17"/>',
+  file: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/><path d="M10 13l-2 2 2 2M14 13l2 2-2 2"/>',
 };
 
 /** A stroke icon (24-unit grid) at `size` px. */
@@ -142,6 +144,22 @@ export function pictureSeg<T extends string>(options: { value: T; label: string;
       h(
         "button",
         { type: "button", class: o.value === current ? "on" : "", "aria-pressed": String(o.value === current), onClick: () => onPick(o.value) },
+        o.picture,
+        h("span", {}, o.label),
+      ),
+    ),
+  );
+}
+
+/** `pictureSeg`'s look, each segment on or off by itself: `onToggle` gets the segment's new state. */
+export function pictureToggles(options: { label: string; picture: Element; on: boolean; onToggle: (on: boolean) => void }[]) {
+  return h(
+    "div",
+    { class: "pseg", role: "group" },
+    options.map((o) =>
+      h(
+        "button",
+        { type: "button", class: o.on ? "on" : "", "aria-pressed": String(o.on), onClick: () => o.onToggle(!o.on) },
         o.picture,
         h("span", {}, o.label),
       ),
