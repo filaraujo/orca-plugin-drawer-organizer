@@ -1,13 +1,21 @@
 name: Release
 
 # Push a tag vX.Y.Z on main, matching package.json's version, to publish a GitHub
-# Release with the installable plugin file and that version's CHANGELOG notes.
+# Release with the installable plugin file and that version's CHANGELOG notes,
+# then the same file and notes to the Orca Cloud Plugin Hub.
+#
+# The hub step runs once the repo variable ORCA_CLOUD_PLUGIN_ID holds the
+# listing's id (from its Release workflow URL on Orca Cloud) and the listing is
+# connected to this repo (Edit plugin → GitHub publishing). It signs in with
+# GitHub's OIDC token: no secret. It runs here, not on `release: published`,
+# because a release created with GITHUB_TOKEN starts no other workflow.
 on:
   push:
     tags: ["v*.*.*"]
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   release:
@@ -49,3 +57,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/drawer_insert/drawer_insert.py --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+      - name: Publish to the Orca Cloud Plugin Hub
+        if: ${{ vars.ORCA_CLOUD_PLUGIN_ID != '' }}
+        env:
+          PUBLISH_URL: https://api.orcaslicer.com/api/v1/plugin-publish/plugins/${{ vars.ORCA_CLOUD_PLUGIN_ID }}/releases
+        run: node scripts/hub-metadata.mjs "$VERSION" > metadata.json && scripts/publish-hub.sh metadata.json dist/drawer_insert/drawer_insert.py

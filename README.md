@@ -93,7 +93,7 @@ Use this **or** Orca's *install from file*, not both: two copies with one key ma
 
 ## Release
 
-`package.json`'s version is the only version (see `AGENTS.md` › Version). It is always plain `X.Y.Z`: there are no prereleases, and each release is the tag `vX.Y.Z` on `main`. Releases ship from GitHub as the single `drawer_insert.py`.
+`package.json`'s version is the only version (see `AGENTS.md` › Version). It is always plain `X.Y.Z`: there are no prereleases, and each release is the tag `vX.Y.Z` on `main`. Releases ship as the single `drawer_insert.py`, on GitHub and on the Orca Cloud Plugin Hub.
 
 1. Merge the PRs. Each `feat`, `fix` or `perf` PR has already bumped the version and added its line to `CHANGELOG.md`.
 2. Tag `main` with that version and push the tag:
@@ -101,6 +101,7 @@ Use this **or** Orca's *install from file*, not both: two copies with one key ma
    v=v$(node -p "require('./package.json').version") && git tag "$v" && git push origin "$v"
    ```
 3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and publishes a GitHub Release with `drawer_insert.py` attached and that version's `CHANGELOG.md` section as its notes.
+4. It then uploads the same `drawer_insert.py` and notes to the Orca Cloud **Plugin Hub**, with `docs/hub-description.md` as the listing's description. This runs once the repo variable `ORCA_CLOUD_PLUGIN_ID` holds the listing's id (from its Release workflow URL on Orca Cloud) and the listing is connected to this repo (Edit plugin → GitHub publishing). It signs in with GitHub's OIDC token, so there's no secret. A version must be higher than the one already on the hub.
 
 CI also builds `drawer_insert.py` on every PR and push and uploads it as a workflow artifact.
 
