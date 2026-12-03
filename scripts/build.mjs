@@ -5,7 +5,18 @@ import { build } from "esbuild";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { homedir } from "node:os";
 import { stampVersion } from "./stamp.mjs";
+
+/** OrcaSlicer's data folder on this OS. */
+function orcaDataDir() {
+  if (process.platform === "win32") {
+    if (!process.env.APPDATA) throw new Error("APPDATA not set");
+    return join(process.env.APPDATA, "OrcaSlicer");
+  }
+  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support", "OrcaSlicer");
+  return join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "OrcaSlicer");
+}
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
@@ -45,9 +56,7 @@ writeFileSync(join(root, "dist", "page.html"), page);
 console.log(`built ${outFile} v${version} (${(plugin.length / 1024).toFixed(0)} KiB)`);
 
 if (process.argv.includes("--install")) {
-  const appData = process.env.APPDATA;
-  if (!appData) throw new Error("APPDATA not set");
-  const plugins = join(appData, "OrcaSlicer", "orca_plugins");
+  const plugins = join(orcaDataDir(), "orca_plugins");
   // Orca's "install from file" puts the same plugin under <file>.py/; two copies
   // with one key make Orca refuse both ("duplicate plugin key").
   const dialogCopy = join(plugins, "drawer_insert.py");

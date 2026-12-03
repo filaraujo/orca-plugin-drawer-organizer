@@ -1,5 +1,5 @@
 """Host smoke test with a stub orca module. Run: npm run test:host (needs npm run build)."""
-import sys, types, base64, importlib.util, tempfile, os
+import sys, types, base64, importlib.util, tempfile, os, time
 store = tempfile.mkdtemp()
 orca = types.ModuleType("orca")
 orca.plugin = lambda c: c
@@ -129,5 +129,119 @@ assert sent[-1]["result"] == {"wall": 2}, sent[-1]
 assert "lastFolder" in m.load_settings()
 page.on_message({"type": "setDefaults", "id": 31, "defaults": [1]})
 assert not sent[-1]["ok"]
+# macOS and Linux dialogs, run for real against fake programs on PATH that
+# print what they were given (arguments, one per line, then stdin).
+spec.loader.exec_module(m)  # the real dialogs, not the stubs above
+fake = tempfile.mkdtemp()
+answer_file = os.path.join(fake, "answer")
+def fake_program(name):
+    path = os.path.join(fake, name)
+    with open(path, "w") as fh:
+        fh.write("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.args\"\ncat > \"$0.stdin\"\n"
+                 "code=$(head -n1 \"" + answer_file + "\"); tail -n +2 \"" + answer_file + "\"; exit $code\n")
+    os.chmod(path, 0o755)
+for name in ["osascript", "zenity", "kdialog", "open", "xdg-open"]:
+    fake_program(name)
+os.environ["PATH"] = fake + os.pathsep + os.environ["PATH"]
+def answer(code, out=""):
+    with open(answer_file, "w") as fh: fh.write(f"{code}\n{out}")
+def given(name):
+    return open(os.path.join(fake, name + ".args")).read().splitlines()
+def stdin_of(name):
+    return open(os.path.join(fake, name + ".stdin")).read()
+pick_dir = os.path.join(tempfile.mkdtemp(), 'odd "name" $HOME `x`')
+os.makedirs(pick_dir)
+spawned = []
+real_spawn = m._spawn
+m._spawn = lambda command, **values: spawned.append((command, values))
+
+m._platform = lambda: "mac"
+answer(0, pick_dir + "/\n")
+assert m.ask_folder(pick_dir) == pick_dir
+assert given("osascript") == ["-"], given("osascript")
+script = stdin_of("osascript")
+assert "choose folder" in script and m._applescript_text(pick_dir) in script, script
+answer(0, "/x/plan.json\n")
+assert m.ask_open_path(None) == "/x/plan.json"
+assert "choose file" in stdin_of("osascript") and "default location" not in stdin_of("osascript")
+answer(1)
+open(os.path.join(fake, "osascript"), "a").close()
+m._run = lambda command, stdin=None, **values: (1, "", "execution error: User canceled. (-128)")
+assert m.ask_folder(pick_dir) is None
+m._run = lambda command, stdin=None, **values: (1, "", "syntax error")
+try: m.ask_folder(pick_dir); raise SystemExit("mac dialog error swallowed")
+except OSError: pass
+spec.loader.exec_module(m)
+m._spawn = lambda command, **values: spawned.append((command, values))
+m._platform = lambda: "mac"
+assert m._applescript_text('a"b\\c') == '"a\\"b\\\\c"'
+m.show_folder(pick_dir)
+assert spawned[-1] == ("mac-show", {"folder": pick_dir}), spawned
+
+m._platform = lambda: "linux"
+os.environ["XDG_CURRENT_DESKTOP"] = "GNOME"
+answer(0, pick_dir + "\n")
+assert m.ask_folder(pick_dir) == pick_dir
+args = given("zenity")
+assert args[:2] == ["--file-selection", "--directory"] and args[args.index("--filename") + 1] == pick_dir + "/", args
+assert args[args.index("--title") + 1] == "Export folder", args
+answer(0, "/x/plan.json\n")
+assert m.ask_open_path(pick_dir) == "/x/plan.json"
+assert "--directory" not in given("zenity") and "Design files (*.json) | *.json" in given("zenity"), given("zenity")
+answer(1)
+assert m.ask_folder(pick_dir) is None
+answer(5)
+try: m.ask_folder(pick_dir); raise SystemExit("zenity failure swallowed")
+except OSError: pass
+os.environ["XDG_CURRENT_DESKTOP"] = "KDE"
+answer(0, pick_dir + "\n")
+assert m.ask_folder(None) == pick_dir
+assert given("kdialog") == ["--title", "Export folder", "--getexistingdirectory", os.path.expanduser("~")], given("kdialog")
+answer(0, "/x/plan.json\n")
+assert m.ask_open_path(pick_dir) == "/x/plan.json"
+assert given("kdialog")[2:] == ["--getopenfilename", pick_dir, "*.json|Design files"], given("kdialog")
+# The commands never change, whatever the folder: one grant covers them all.
+seen = []
+m._run = lambda command, stdin=None, **values: (seen.append(m.COMMANDS[command]), (1, "", ""))[1]
+for start in [pick_dir, "/tmp", None]:
+    m.ask_folder(start)
+assert len({str(c) for c in seen}) == 1, seen
+spec.loader.exec_module(m)
+m._spawn = lambda command, **values: spawned.append((command, values))
+m._platform = lambda: "linux"
+# No dialog program: an error the page can show.
+m._which = lambda p: None
+try: m.ask_folder(pick_dir); raise SystemExit("no dialog program accepted")
+except OSError as e: assert "zenity or kdialog" in str(e)
+page.on_message({"type": "pickFolder", "id": 40, "start": pick_dir})
+assert not sent[-1]["ok"] and "zenity or kdialog" in sent[-1]["error"], sent[-1]
+try: m.show_folder(pick_dir); raise SystemExit("show folder without xdg-open")
+except OSError: pass
+m._which = lambda p: "/usr/bin/" + p
+m.show_folder(pick_dir)
+assert spawned[-1] == ("linux-show", {"folder": pick_dir}), spawned
+# The file managers, for real: the folder arrives as one argument.
+spec.loader.exec_module(m)
+for command, program in [("mac-show", "open"), ("linux-show", "xdg-open")]:
+    answer(0)
+    m._spawn(command, folder=pick_dir)
+    for _ in range(100):
+        if os.path.exists(os.path.join(fake, program + ".args")) and given(program) == [pick_dir]: break
+        time.sleep(0.05)
+    assert given(program) == [pick_dir], given(program)
+# Declared up front: the commands of this OS, as Orca's targets; none on Windows.
+assert m.process_permissions("windows") == []
+assert m.process_permissions("mac") == [str(m.COMMANDS["mac-dialog"]), str(m.COMMANDS["mac-show"])]
+assert len(m.process_permissions("linux")) == 5
+requested = []
+orca.request_permissions = lambda **kw: requested.append(kw)
+orca.register_capability = lambda c: None
+m._platform = lambda: "linux"
+m.DrawerInsertPlugin().register_capabilities()
+assert requested == [{"process": m.process_permissions("linux")}], requested
+m._platform = lambda: "windows"
+m.DrawerInsertPlugin().register_capabilities()
+assert len(requested) == 1, requested
+spec.loader.exec_module(m)
 assert "Drawer Insert" in m.page_html()
 print("host smoke ok")

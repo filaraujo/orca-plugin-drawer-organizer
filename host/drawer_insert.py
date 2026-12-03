@@ -6,6 +6,10 @@ cannot: show folder pickers and Open dialogs, write exported files, and keep des
 user defaults in the plugin's storage folder. All Orca-specific API calls live
 in this file.
 
+Orca's plugin API has no file dialogs, so the host shows the system's own:
+Win32 on Windows (ctypes), AppleScript on macOS (osascript), and zenity or
+kdialog on Linux. All three are part of the OS or desktop; nothing is installed.
+
 This file is the template; `npm run build` replaces PAGE_B64 with the bundled
 app, fills the version from package.json, and writes the installable plugin
 to dist/.
@@ -27,6 +31,9 @@ import ctypes
 import json
 import os
 import re
+import shutil
+import subprocess
+import sys
 import time
 import uuid
 
@@ -36,14 +43,24 @@ PAGE_B64 = "__PAGE_B64__"
 TAB_NAME = "Drawer Insert"
 
 
+def _platform():
+    """"windows", "mac" or "linux" (any other Unix counts as Linux)."""
+    if os.name == "nt":
+        return "windows"
+    return "mac" if sys.platform == "darwin" else "linux"
+
+
 def desktop_folder():
-    """The user's real Desktop (follows OneDrive/redirection), else ~/Desktop."""
+    """The user's real Desktop (follows OneDrive/redirection), else ~/Desktop, else home."""
     if os.name == "nt":
         buf = ctypes.create_unicode_buffer(1024)
         # SHGetFolderPathW(hwnd, CSIDL_DESKTOPDIRECTORY, token, SHGFP_TYPE_CURRENT, path)
         if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, buf) == 0 and buf.value:
             return buf.value
-    return os.path.join(os.path.expanduser("~"), "Desktop")
+    home = os.path.expanduser("~")
+    desktop = os.path.join(home, "Desktop")
+    # Some Linux desktops have no Desktop folder; exports never create one.
+    return desktop if os.name == "nt" or os.path.isdir(desktop) else home
 
 
 DEFAULT_FOLDER = desktop_folder()
@@ -85,10 +102,7 @@ class _OPENFILENAMEW(ctypes.Structure):
     ]
 
 
-def ask_open_path(folder, title="Open design"):
-    """Show an Open dialog for a design .json; return the chosen path or None."""
-    if os.name != "nt":
-        return None
+def _win_ask_open_path(folder, title):
     comdlg32 = ctypes.windll.comdlg32
     user32 = ctypes.windll.user32
     user32.GetActiveWindow.restype = ctypes.c_void_p
@@ -126,12 +140,7 @@ class _BROWSEINFOW(ctypes.Structure):
     ]
 
 
-def ask_folder(start, title="Export folder"):
-    """Show a folder picker (SHBrowseForFolderW); return the chosen folder or None.
-
-    `start` is selected when the dialog opens, if it exists."""
-    if os.name != "nt":
-        return None
+def _win_ask_folder(start, title):
     shell32 = ctypes.windll.shell32
     ole32 = ctypes.windll.ole32
     user32 = ctypes.windll.user32
@@ -175,6 +184,125 @@ def ask_folder(start, title="Export folder"):
     finally:
         if initialised:
             ole32.CoUninitialize()
+
+
+# --------------------------------------------------------------------------- #
+# macOS and Linux dialogs: the system's own, run as a separate program
+# --------------------------------------------------------------------------- #
+
+def _which(program):
+    return shutil.which(program)
+
+
+# Orca asks before a plugin runs a program, and remembers the answer for that
+# exact command line. So every command here is fixed: what changes (a folder,
+# a title) goes in through the environment or stdin, never the arguments, and
+# one "Allow" covers every later use. The same lists are declared up front.
+_SH = "/bin/sh"
+COMMANDS = {
+    "mac-dialog": ["osascript", "-"],
+    "mac-show": [_SH, "-c", 'exec open "$DRAWER_FOLDER"'],
+    "zenity-folder": [_SH, "-c", 'exec zenity --file-selection --directory --title "$DRAWER_TITLE" --filename "$DRAWER_START/"'],
+    "zenity-file": [_SH, "-c", 'exec zenity --file-selection --title "$DRAWER_TITLE" --filename "$DRAWER_START/"'
+                               ' --file-filter "Design files (*.json) | *.json"'],
+    "kdialog-folder": [_SH, "-c", 'exec kdialog --title "$DRAWER_TITLE" --getexistingdirectory "$DRAWER_START"'],
+    "kdialog-file": [_SH, "-c", 'exec kdialog --title "$DRAWER_TITLE" --getopenfilename "$DRAWER_START" "*.json|Design files"'],
+    "linux-show": [_SH, "-c", 'exec xdg-open "$DRAWER_FOLDER"'],
+}
+
+
+def process_permissions(system):
+    """The commands this OS may run, as Orca's process permission targets."""
+    names = {"mac": ["mac-dialog", "mac-show"],
+             "linux": ["zenity-folder", "zenity-file", "kdialog-folder", "kdialog-file", "linux-show"]}.get(system, [])
+    return [str(COMMANDS[n]) for n in names]
+
+
+def _env(**values):
+    env = dict(os.environ)
+    env.update({f"DRAWER_{k.upper()}": v for k, v in values.items()})
+    return env
+
+
+def _run(command, stdin=None, **values):
+    """Run one of COMMANDS and wait for it; returns (exit code, stdout, stderr)."""
+    # No stdin from Orca: a dialog program must never wait on it.
+    r = subprocess.run(COMMANDS[command], input=stdin or "", env=_env(**values),
+                       capture_output=True, text=True, check=False)
+    return r.returncode, r.stdout, r.stderr
+
+
+def _spawn(command, **values):
+    """Start one of COMMANDS without waiting for it (a file manager)."""
+    subprocess.Popen(COMMANDS[command], env=_env(**values), stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def _applescript_text(value):
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _mac_choose(what, title, start):
+    """AppleScript `choose folder` / `choose file`; the POSIX path, or None when cancelled."""
+    script = f"POSIX path of (choose {what} with prompt {_applescript_text(title)}"
+    if what == "file":
+        script += ' of type {"public.json"}'
+    if start and os.path.isdir(start):
+        script += f" default location (POSIX file {_applescript_text(start)})"
+    script += ")"
+    code, out, err = _run("mac-dialog", stdin=script)
+    if code != 0:
+        if "-128" in err:  # "User canceled."
+            return None
+        raise OSError(f"The {what} dialog failed: {err.strip() or code}")
+    path = out.strip()
+    if what == "folder" and len(path) > 1:
+        path = path.rstrip("/")
+    return path or None
+
+
+def _linux_dialog():
+    """The dialog program to use: kdialog on KDE when present, else zenity, else kdialog."""
+    kde = "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper()
+    order = ("kdialog", "zenity") if kde else ("zenity", "kdialog")
+    for program in order:
+        if _which(program):
+            return program
+    raise OSError("No file dialog found. Install zenity or kdialog, or export to the folder shown")
+
+
+def _linux_choose(what, title, start):
+    """zenity or kdialog; the path, or None when cancelled."""
+    program = _linux_dialog()
+    start = start if start and os.path.isdir(start) else os.path.expanduser("~")
+    code, out, err = _run(f"{program}-{what}", title=title, start=start.rstrip("/") or "/")
+    if code == 1:  # cancelled
+        return None
+    if code != 0:
+        raise OSError(f"The {what} dialog failed: {err.strip() or code}")
+    return out.strip() or None
+
+
+def ask_open_path(folder, title="Open design"):
+    """Show an Open dialog for a design .json; return the chosen path or None."""
+    system = _platform()
+    if system == "windows":
+        return _win_ask_open_path(folder, title)
+    if system == "mac":
+        return _mac_choose("file", title, folder)
+    return _linux_choose("file", title, folder)
+
+
+def ask_folder(start, title="Export folder"):
+    """Show a folder picker; return the chosen folder or None.
+
+    It opens at `start`, if that exists."""
+    system = _platform()
+    if system == "windows":
+        return _win_ask_folder(start, title)
+    if system == "mac":
+        return _mac_choose("folder", title, start)
+    return _linux_choose("folder", title, start)
 
 
 # --------------------------------------------------------------------------- #
@@ -232,10 +360,15 @@ def show_folder(folder):
     """Open a folder in the file manager."""
     if not os.path.isdir(folder):
         raise ValueError(f"Folder does not exist: {folder}")
-    if os.name == "nt":
+    system = _platform()
+    if system == "windows":
         os.startfile(folder)  # noqa: S606 - a folder path, opened in Explorer
+    elif system == "mac":
+        _spawn("mac-show", folder=folder)
+    elif _which("xdg-open"):
+        _spawn("linux-show", folder=folder)
     else:
-        raise OSError("Showing folders needs Windows")
+        raise OSError("Showing folders needs xdg-open")
 
 
 def get_defaults():
@@ -452,7 +585,11 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
 @orca.plugin
 class DrawerInsertPlugin(orca.base):
     def register_capabilities(self):
-        # No upfront permissions: enabling the plugin asks for nothing. Orca
-        # prompts for a folder the first time an export writes to it; the
+        # On macOS and Linux, the dialog commands are asked for once, when the
+        # plugin is enabled (Windows needs none: its dialogs are in-process).
+        # Orca prompts for a folder the first time an export writes to it; the
         # plugin's own storage folder needs no grant.
+        commands = process_permissions(_platform())
+        if commands:
+            orca.request_permissions(process=commands)
         orca.register_capability(DrawerInsertPage)
