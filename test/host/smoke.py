@@ -133,11 +133,23 @@ assert not sent[-1]["ok"] and "Bad design id" in sent[-1]["error"], sent[-1]
 src = os.path.join(d, "from export.json")
 with open(src, "w", encoding="utf-8") as fh: fh.write('{"name": "exported"}')
 m.ask_open_path = lambda folder: src
-send({"type": "openDesignFile", "id": 26})
-assert sent[-1]["result"] == {"cancelled": False, "path": src, "text": '{"name": "exported"}'}, sent[-1]
+# The dialog only picks (on a worker thread off Windows); the main thread then
+# reads that one file, and nothing else.
+assert send({"type": "openDesignFile", "id": 26})["result"] == {"cancelled": False, "path": src}, sent[-1]
+other_file = os.path.join(d, "other.json")
+open(other_file, "w").write("{}")
+assert not send({"type": "readDesignFile", "id": 261, "path": other_file})["ok"], sent[-1]
+assert not send({"type": "readDesignFile", "id": 262, "path": src})["ok"], "a refused read must end the pick"
+send({"type": "openDesignFile", "id": 263})
+page.on_message({"type": "readDesignFile", "id": 264, "path": src})
+assert sent[-1]["id"] == 264 and sent[-1]["result"] == {"path": src, "text": '{"name": "exported"}'}, sent[-1]
+page.on_message({"type": "readDesignFile", "id": 265, "path": src})
+assert not sent[-1]["ok"] and "just picked" in sent[-1]["error"], "read twice"
 m.ask_open_path = lambda folder: None
 send({"type": "openDesignFile", "id": 27})
 assert sent[-1]["result"] == {"cancelled": True}, sent[-1]
+page.on_message({"type": "readDesignFile", "id": 271, "path": src})
+assert not sent[-1]["ok"], "read after a cancelled pick"
 
 # Defaults live in settings.json beside lastFolder.
 page.on_message({"type": "getDefaults", "id": 28})

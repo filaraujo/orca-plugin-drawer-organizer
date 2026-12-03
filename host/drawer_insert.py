@@ -454,16 +454,21 @@ def delete_design(design_id):
         os.remove(path)
 
 
-def open_design_file():
-    """Open dialog for a design JSON in any folder; returns its text."""
+def pick_design_file():
+    """Open dialog for a design JSON in any folder; returns the path, not the text.
+
+    Off Windows this runs on a worker thread, and Orca can't ask for read access
+    from there, so the file is read by a second request, on the main thread."""
     path = ask_open_path(last_folder())
-    if not path:
-        return {"cancelled": True}
+    return {"cancelled": True} if not path else {"cancelled": False, "path": path}
+
+
+def read_design_file(path):
+    """The text of a design file the user picked."""
     if os.path.getsize(path) > MAX_DESIGN_BYTES:
         raise ValueError("That file is too large to be a design")
     with open(path, encoding="utf-8") as fh:
-        text = fh.read()
-    return {"cancelled": False, "path": path, "text": text}
+        return {"path": path, "text": fh.read()}
 
 
 # --------------------------------------------------------------------------- #
@@ -576,7 +581,14 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
                 delete_design(msg.get("designId"))
                 result = None
             elif kind == "openDesignFile":
-                result = open_design_file()
+                result = pick_design_file()
+                # Only the file just picked may be read next.
+                self._picked = result.get("path")
+            elif kind == "readDesignFile":
+                path, self._picked = getattr(self, "_picked", None), None
+                if not path or msg.get("path") != path:
+                    raise ValueError("Only the file just picked can be read")
+                result = read_design_file(path)
             elif kind == "getDefaults":
                 result = get_defaults()
             elif kind == "setDefaults":

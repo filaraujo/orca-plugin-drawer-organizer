@@ -140,6 +140,10 @@ export function createWebHost(io: WebHostIo) {
         if (text.length > MAX_DESIGN_CHARS) throw new Error("That file is too large to be a design");
         return { cancelled: false, path: "", text };
       }
+      // The Orca host reads a picked file in a second request; here
+      // openDesignFile already sent the text, so there is never one to read.
+      case "readDesignFile":
+        throw new Error("Only the file just picked can be read");
       case "exportFolder":
         return { folder: DOWNLOADS };
       case "pickFolder":

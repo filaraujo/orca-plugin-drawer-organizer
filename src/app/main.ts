@@ -71,9 +71,12 @@ async function main() {
   async function openFile() {
     if (!host) return toast("Opening files needs OrcaSlicer", "err");
     try {
-      const res = await call<{ cancelled: true } | { cancelled: false; path: string; text: string }>("openDesignFile");
+      const res = await call<{ cancelled: true } | { cancelled: false; path: string; text?: string }>("openDesignFile");
       if (res.cancelled) return;
-      const d = loadDesign(res.text);
+      // The Orca host only picks: it reads the file in a second request, on Orca's
+      // main thread, where Orca can ask for read access. The web host sends the text.
+      const text = res.text ?? (await call<{ path: string; text: string }>("readDesignFile", { path: res.path })).text;
+      const d = loadDesign(text);
       if (!editorEl.hidden) await editor.flush();
       // A file from elsewhere becomes a new saved design.
       showEditor(d, null);
