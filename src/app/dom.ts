@@ -224,13 +224,21 @@ export function selectField<T extends string>(opts: { label: string; options: { 
 }
 
 /**
- * A popup menu under `anchor`. `items` builds its content and may rebuild it
- * (call `refresh`); clicking outside or calling `close` removes it.
+ * A popup menu `at.gap` px under `anchor` (default 4), lined up with its
+ * right edge, or its left with `at.align` "left". `items` builds its content
+ * and may rebuild it (call `refresh`); clicking outside or calling `close`
+ * removes it. The anchor's `aria-expanded` says whether it is open.
  */
-export function popMenu(anchor: HTMLElement, items: (close: () => void, refresh: () => void) => HTMLElement[], cls = "menu") {
+export function popMenu(
+  anchor: HTMLElement,
+  items: (close: () => void, refresh: () => void) => HTMLElement[],
+  cls = "menu",
+  at: { align?: "left" | "right"; gap?: number } = {},
+) {
   const box = h("div", { class: cls, role: "menu" });
   const close = () => {
     box.remove();
+    anchor.setAttribute("aria-expanded", "false");
     document.removeEventListener("pointerdown", outside, true);
     document.removeEventListener("keydown", esc, true);
   };
@@ -246,9 +254,10 @@ export function popMenu(anchor: HTMLElement, items: (close: () => void, refresh:
   };
   refresh();
   const r = anchor.getBoundingClientRect();
-  box.style.top = `${r.bottom + 4}px`;
-  box.style.left = `${Math.max(8, r.right - 190)}px`;
+  box.style.top = `${r.bottom + (at.gap ?? 4)}px`;
+  box.style.left = `${Math.max(8, at.align === "left" ? r.left : r.right - 190)}px`;
   document.body.append(box);
+  anchor.setAttribute("aria-expanded", "true");
   document.addEventListener("pointerdown", outside, true);
   document.addEventListener("keydown", esc, true);
   return close;
