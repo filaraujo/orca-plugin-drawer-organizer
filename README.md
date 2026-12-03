@@ -28,7 +28,7 @@ The plugin is a small Python shim. Its tab loads the app from the hosted site, w
 
 If the app can't be reached, the tab says so and offers *Try again*. If the installed plugin is too old for the app, the app says to update the plugin from the hub.
 
-The plugin used to be called Drawer Insert. Its key is still `drawer_insert`. If you installed an older copy by hand, export your designs with **Design file** on before you switch, because the hub copy keeps its designs in a folder of its own. See [Install](docs/guide/install.md).
+The plugin used to be called Drawer Insert; its key is still `drawer_insert`. Orca installs hub plugins in a separate folder from hand-installed ones, so the hub copy may not find the designs of an older copy you installed by hand. Before you switch, export your designs with **Design file** on. See [Install](docs/guide/install.md).
 
 ## Use
 
