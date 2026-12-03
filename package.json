@@ -1,11 +1,13 @@
 {
   "name": "orca-plugin-drawer-organizer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "OrcaSlicer plugin: parametric cabinet drawer inserts",
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.mjs",
+    "build:web": "node scripts/build-web.mjs",
+    "test:web": "npm run build:web && node scripts/smoke-web.mjs",
     "install-plugin": "node scripts/build.mjs --install",
     "preview": "npm run build && node scripts/preview.mjs",
     "test:host": "npm run build && node scripts/test-host.mjs",

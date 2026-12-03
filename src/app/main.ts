@@ -2,7 +2,7 @@
 // Talks to the host for saved designs, defaults and folders.
 import wasmBytes from "manifold-3d/manifold.wasm";
 import { DEFAULTS, initGeometry, loadDefaults, loadDesign, serializeDesign, type Design, type UserDefaults } from "../core/index.js";
-import { call, hasHost } from "./bridge.js";
+import { call, hasFolders, hasHost } from "./bridge.js";
 import { h } from "./dom.js";
 import { createEditor } from "./editor.js";
 import { createHome, type SavedDesign } from "./home.js";
@@ -26,6 +26,7 @@ async function main() {
   }
 
   const host = hasHost();
+  const folders = hasFolders();
   let defaults: UserDefaults = structuredClone(DEFAULTS) as UserDefaults;
   let designs: SavedDesign[] = [];
   const homeEl = $("home");
@@ -114,6 +115,7 @@ async function main() {
 
   const home = createHome(homeEl, {
     host,
+    folders,
     defaults: () => defaults,
     setDefaults: (d) => void setDefaults(d),
     create: (d) => showEditor(d, null),
@@ -154,6 +156,7 @@ async function main() {
 
   const editor = createEditor(editorEl, {
     host,
+    folders,
     toast,
     goHome: () => void listDesigns().then(showHome),
     openFile: () => void openFile(),

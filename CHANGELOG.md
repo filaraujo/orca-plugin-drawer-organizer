@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.3.0
+
+### Features
+
+- **host:** publish the web app to GitHub Pages, same UI, browser host (#64)
+
 ## 0.2.0
 
 ### Features

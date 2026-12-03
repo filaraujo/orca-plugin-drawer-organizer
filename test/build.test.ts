@@ -48,3 +48,28 @@ describe("npm run build", () => {
     expect(build).not.toContain("pkg.name");
   });
 });
+
+describe("npm run build:web", () => {
+  let site = "";
+  beforeAll(() => {
+    execFileSync(process.execPath, [join(root, "scripts/build-web.mjs")], { cwd: root });
+    site = readFileSync(join(root, "dist/web/index.html"), "utf8");
+  }, 60_000);
+
+  it("puts package.json's version in the site", () => {
+    expect(site).toContain(JSON.stringify(pkg.version));
+    expect(site).not.toContain("__APP_VERSION__");
+  });
+
+  // One file: it works under the Pages base path (/<repo>/) and fetches nothing.
+  it("is one self-contained page", () => {
+    expect(site).not.toMatch(/<script[^>]+src=|<link[^>]+href=/);
+    expect(site).not.toContain("/*BUNDLE*/");
+  });
+
+  // The page is the plugin's page: same markup and styles, only the script differs.
+  it("uses the plugin's page around its bundle", () => {
+    const shell = (html: string) => html.replace(/<script>[\s\S]*<\/script>/, "");
+    expect(shell(site)).toBe(shell(page));
+  });
+});

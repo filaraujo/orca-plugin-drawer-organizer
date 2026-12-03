@@ -32,3 +32,10 @@ jobs:
           name: drawer_insert
           path: dist/drawer_insert/drawer_insert.py
           if-no-files-found: error
+      # The GitHub Pages site (pages.yml deploys it from main).
+      - run: npm run test:web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: dist/web/
+          if-no-files-found: error

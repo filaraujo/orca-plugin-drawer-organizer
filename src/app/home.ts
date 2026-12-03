@@ -18,6 +18,8 @@ export interface SavedDesign {
 
 export interface HomeDeps {
   host: boolean;
+  /** Export folders exist to show (OrcaSlicer, not the web site). */
+  folders: boolean;
   defaults(): UserDefaults;
   setDefaults(d: UserDefaults): void;
   /** Open a new, unsaved design in the editor. */
@@ -194,7 +196,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
           renderDesigns();
         }),
         menuItem("Duplicate", () => (close(), deps.duplicate(d.id))),
-        menuItem("Show export folder", () => (close(), deps.showFolder(d.id))),
+        ...(deps.folders ? [menuItem("Show export folder", () => (close(), deps.showFolder(d.id)))] : []),
         menuItem(
           armed ? "Confirm delete" : "Delete",
           () => {
