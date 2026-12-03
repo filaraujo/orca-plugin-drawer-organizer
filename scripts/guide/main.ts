@@ -105,6 +105,20 @@ write("edge-round.png", model(demo({ wall: 3, topEdge: { style: "round", size: 1
 pair("notch", demo(), demo({}, (l) => setNotch(l, "d1", {})));
 pair("divider-height", demo(), demo({}, (l) => setDividerHeight(l, "d1", 20)));
 
+log("icon");
+// The Plugin Hub icon: a tray of five compartments, on a
+// rounded teal square that reads on light and dark backgrounds. 320 × 320.
+{
+  const icon = newDesign("Icon", { w: 132, d: 96, h: 40 }, BED, { ...DEFAULTS, bed: BED });
+  let layout = splitCell(icon.layout, "c1", "y", equalParts(2));
+  layout = splitCell(layout, "c1", "x", equalParts(3));
+  layout = splitCell(layout, "c2", "x", equalParts(2));
+  const d = { ...icon, wall: 3, cornerRadius: 8, layout };
+  const r = generate(d);
+  const parts = r.tiles.map((t) => ({ stl: t.stl, color: "#F6C48F", offset: [t.footprint.x, t.footprint.y, 0] as [number, number, number] }));
+  write("icon.png", render(parts, { width: 320, height: 320, azimuth: 30, elevation: 42, margin: 26, background: "#1F8A84", rounded: 64 }));
+}
+
 log("tiles");
 // A drawer bigger than the bed: split into tiles, shown pulled apart.
 const big = newDesign("Big drawer", { w: 420, d: 300, h: 50 }, BED, { ...DEFAULTS, bed: BED });

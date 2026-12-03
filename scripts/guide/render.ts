@@ -25,11 +25,15 @@ export interface View {
   elevation?: number;
   /** Empty border, px. */
   margin?: number;
+  /** Background colour, #rrggbb (white by default). */
+  background?: string;
+  /** Rounds the picture's corners to this radius, px, with transparent corners (an RGBA PNG). */
+  rounded?: number;
 }
 
 const SS = 3;
 const INK: V3 = [42, 48, 56];
-const BG: V3 = [255, 255, 255];
+const WHITE: V3 = [255, 255, 255];
 /** Facets meeting at more than this are outlined; smaller steps are a curved surface. */
 const CREASE = Math.cos((28 * Math.PI) / 180);
 
@@ -170,6 +174,7 @@ export function render(parts: Part[], view: View): Uint8Array {
   }
   const thick = ink;
 
+  const BG = view.background ? hex(view.background) : WHITE;
   const w = view.width, h = view.height;
   const rgb = new Uint8Array(w * h * 3);
   for (let y = 0; y < h; y++)
@@ -183,7 +188,24 @@ export function render(parts: Part[], view: View): Uint8Array {
         }
       for (let ch = 0; ch < 3; ch++) rgb[(y * w + x) * 3 + ch] = Math.round(acc[ch] / (SS * SS));
     }
-  return png(w, h, rgb);
+  if (view.rounded === undefined) return png(w, h, rgb);
+  // Coverage of a rounded square, supersampled for a smooth edge.
+  const RC = view.rounded;
+  const rgba = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let inside = 0;
+      for (let sy = 0; sy < 4; sy++)
+        for (let sx = 0; sx < 4; sx++) {
+          const px = x + (sx + 0.5) / 4, py = y + (sy + 0.5) / 4;
+          const cx = Math.min(Math.max(px, RC), w - RC), cy = Math.min(Math.max(py, RC), h - RC);
+          if ((px - cx) ** 2 + (py - cy) ** 2 <= RC * RC) inside++;
+        }
+      const i = y * w + x;
+      rgba.set(rgb.subarray(i * 3, i * 3 + 3), i * 4);
+      rgba[i * 4 + 3] = Math.round((inside / 16) * 255);
+    }
+  return png(w, h, rgba, true);
 }
 
 const CRC = Array.from({ length: 256 }, (_, n) => {
@@ -204,14 +226,15 @@ function chunk(type: string, data: Uint8Array) {
   out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
   return out;
 }
-/** 8-bit RGB PNG. */
-export function png(w: number, h: number, rgb: Uint8Array): Uint8Array {
-  const raw = Buffer.alloc((w * 3 + 1) * h);
-  for (let y = 0; y < h; y++) raw.set(rgb.subarray(y * w * 3, (y + 1) * w * 3), y * (w * 3 + 1) + 1);
+/** 8-bit RGB (or RGBA) PNG. */
+export function png(w: number, h: number, pixels: Uint8Array, alpha = false): Uint8Array {
+  const n = alpha ? 4 : 3;
+  const raw = Buffer.alloc((w * n + 1) * h);
+  for (let y = 0; y < h; y++) raw.set(pixels.subarray(y * w * n, (y + 1) * w * n), y * (w * n + 1) + 1);
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(w, 0);
   ihdr.writeUInt32BE(h, 4);
-  ihdr.set([8, 2, 0, 0, 0], 8);
+  ihdr.set([8, alpha ? 6 : 2, 0, 0, 0], 8);
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", ihdr),
