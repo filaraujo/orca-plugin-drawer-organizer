@@ -279,8 +279,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     saveState = next;
     const bad = next === "failed" || next === "off";
     savedEl.hidden = next === "saved";
-    savedEl.replaceChildren(next === "saving" ? "Saving…" : bad ? h("span", { class: "tag" }, "Not saved") : "");
-    savedEl.classList.toggle("bad", bad);
+    if (next === "saving") savedEl.replaceChildren("Saving…");
+    else if (bad) savedEl.replaceChildren(h("span", { class: "tag" }, "Not saved"));
   }
   function scheduleSave() {
     if (!deps.host) return showSaveState("off");
@@ -322,7 +322,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   /** The name with its ▾: opens the design menu. */
   const nameText = h("span");
   const nameBtn = h("button", { type: "button", class: "fname", "aria-haspopup": "menu", "aria-expanded": "false" }, nameText, icon("chevron", 16));
-  function renderHeader() {
+  function renderName() {
     if (!design || renaming) return;
     nameText.textContent = design.name;
     nameBtn.title = design.name;
@@ -376,7 +376,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         apply({ ...design, name: v });
         commit();
       }
-      renderHeader();
+      renderName();
       if (refocus) nameBtn.focus();
     };
     input.addEventListener("keydown", (e) => {
@@ -1301,7 +1301,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   });
 
   function renderAll() {
-    renderHeader();
+    renderName();
     renderPlan();
     renderInspector();
     renderTiles();
