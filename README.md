@@ -101,7 +101,7 @@ Use this **or** Orca's *install from file*, not both: two copies with one key ma
    v=v$(node -p "require('./package.json').version") && git tag "$v" && git push origin "$v"
    ```
 3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and publishes a GitHub Release with `drawer_insert.py` attached and that version's `CHANGELOG.md` section as its notes.
-4. It then uploads the same `drawer_insert.py` and notes to the Orca Cloud **Plugin Hub**, with `docs/hub-description.md` as the listing's description. This runs once the repo variable `ORCA_CLOUD_PLUGIN_ID` holds the listing's id (from its Release workflow URL on Orca Cloud) and the listing is connected to this repo (Edit plugin → GitHub publishing). It signs in with GitHub's OIDC token, so there's no secret. A version must be higher than the one already on the hub.
+4. It then uploads the same plugin, as `drawer_insert_any.py` (Orca Cloud wants a target OS suffix; `_any` is every OS), and notes to the Orca Cloud **Plugin Hub**, with `docs/hub-description.md` as the listing's description. This runs once the repo variable `ORCA_CLOUD_PLUGIN_ID` holds the listing's id (from its Release workflow URL on Orca Cloud) and the listing is connected to this repo (Edit plugin → GitHub publishing). It signs in with GitHub's OIDC token, so there's no secret. A version must be higher than the one already on the hub.
 
 CI also builds `drawer_insert.py` on every PR and push and uploads it as a workflow artifact.
 

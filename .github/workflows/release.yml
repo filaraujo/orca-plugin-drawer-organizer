@@ -61,4 +61,8 @@ jobs:
         if: ${{ vars.ORCA_CLOUD_PLUGIN_ID != '' }}
         env:
           PUBLISH_URL: https://api.orcaslicer.com/api/v1/plugin-publish/plugins/${{ vars.ORCA_CLOUD_PLUGIN_ID }}/releases
-        run: node scripts/hub-metadata.mjs "$VERSION" > metadata.json && scripts/publish-hub.sh metadata.json dist/drawer_insert/drawer_insert.py
+        # Orca Cloud wants a target OS suffix in the file name; "_any" is every OS.
+        run: |
+          node scripts/hub-metadata.mjs "$VERSION" > metadata.json
+          cp dist/drawer_insert/drawer_insert.py drawer_insert_any.py
+          scripts/publish-hub.sh metadata.json drawer_insert_any.py
