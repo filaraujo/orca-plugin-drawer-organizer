@@ -23,4 +23,14 @@ describe("npm run build", () => {
     expect(page).toContain(JSON.stringify(pkg.version));
     expect(page).not.toContain("__APP_VERSION__");
   });
+
+  // Orca keys plugin storage (saved designs, settings) by the install folder.
+  // Renaming the repo or package must not move it.
+  it("keeps the plugin key drawer_insert, whatever the package is called", () => {
+    const build = readFileSync(join(root, "scripts/build.mjs"), "utf8");
+    expect(build).toContain('join(root, "dist", "drawer_insert")');
+    expect(build).toContain('join(plugins, "drawer_insert")');
+    expect(build).toContain('join(target, "drawer_insert.py")');
+    expect(build).not.toContain("pkg.name");
+  });
 });

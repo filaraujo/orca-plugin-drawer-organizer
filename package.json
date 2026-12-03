@@ -1,5 +1,5 @@
 {
-  "name": "orca-plugin-drawer-insert",
+  "name": "orca-plugin-drawer-organizer",
   "version": "0.2.0",
   "description": "OrcaSlicer plugin: parametric cabinet drawer inserts",
   "scripts": {
@@ -13,13 +13,13 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/filaraujo/orca-plugin-drawer-insert.git"
+    "url": "git+https://github.com/filaraujo/orca-plugin-drawer-organizer.git"
   },
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/filaraujo/orca-plugin-drawer-insert/issues"
+    "url": "https://github.com/filaraujo/orca-plugin-drawer-organizer/issues"
   },
-  "homepage": "https://github.com/filaraujo/orca-plugin-drawer-insert#readme",
+  "homepage": "https://github.com/filaraujo/orca-plugin-drawer-organizer#readme",
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/three": "^0.187.0",
