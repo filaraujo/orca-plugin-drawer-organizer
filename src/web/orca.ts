@@ -28,13 +28,13 @@ export function hasOrca(w: { orca?: Partial<OrcaPageApi> } = window): boolean {
 }
 
 export function pluginOutdated(got: unknown): string {
-  return `The Drawer Insert plugin (bridge ${got ?? "none"}) doesn't match this app (bridge ${BRIDGE_VERSION}). Update the plugin from OrcaSlicer's plugin hub, then restart OrcaSlicer.`;
+  return `The Drawer Organizer plugin (bridge ${got ?? "none"}) doesn't match this app (bridge ${BRIDGE_VERSION}). Update the plugin from OrcaSlicer's plugin hub, then restart OrcaSlicer.`;
 }
 
 /** How long a request waits for Python before it fails. */
 export const BRIDGE_TIMEOUT_MS = 10_000;
 
-export const PLUGIN_NO_ANSWER = "OrcaSlicer's Drawer Insert plugin didn't answer. Restart OrcaSlicer and try again.";
+export const PLUGIN_NO_ANSWER = "OrcaSlicer's Drawer Organizer plugin didn't answer. Restart OrcaSlicer and try again.";
 
 /**
  * Request/response over window.orca: each request carries an id, Python replies {type:"reply", id, ok, result|error}.

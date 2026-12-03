@@ -25,7 +25,7 @@ m, page, sent = load()
 
 # The tab: a small inline page that moves to the app's URL.
 html = page.get_ui()
-assert "Drawer Insert" in html and json.dumps(m.APP_URL) in html and "location.replace(APP_URL)" in html, html
+assert "Drawer Organizer" in html and json.dumps(m.APP_URL) in html and "location.replace(APP_URL)" in html, html
 assert m.APP_URL.startswith("https://"), m.APP_URL
 os.environ["DRAWER_INSERT_APP_URL"] = "http://127.0.0.1:8765/</script>"
 m2, page2, _ = load()
@@ -109,4 +109,5 @@ m.delete_design(keep)
 m3, page3, sent3 = load()
 page3.on_message({"type": "listDesigns", "id": 40})
 assert [x["id"] for x in sent3[-1]["result"]] == [did], sent3[-1]
+assert "Drawer Organizer" in m.page_html()
 print("host smoke ok")

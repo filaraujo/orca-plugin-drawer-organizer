@@ -43,7 +43,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     h("button", { type: "button", class: `tab${view === v ? " on" : ""}`, "aria-current": String(view === v), onClick: () => ((view = v), render()) }, label);
   const nav = h("nav");
   const body = h("div", { class: "home-body" });
-  root.append(h("header", { class: "home-head" }, h("span", { class: "app" }, "Drawer Insert"), nav), body);
+  root.append(h("header", { class: "home-head" }, h("span", { class: "app" }, "Drawer Organizer"), nav), body);
 
   // ---- new design card ---------------------------------------------------------- //
 

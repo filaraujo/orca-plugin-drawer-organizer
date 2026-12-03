@@ -2,55 +2,62 @@
 
 Design cabinet drawer inserts inside OrcaSlicer, split them into tiles that fit your printer bed, and export the tiles as STLs.
 
+![The cutlery tray example, split into four tiles](docs/guide/img/example-cutlery-tray.png)
+
 **Try it in your browser:** <https://drawer-organizer.exact-fit.workers.dev/>. It's the same app, no OrcaSlicer needed. Designs and settings stay in that browser, and an export downloads a zip.
 
-The repo was `orca-plugin-drawer-insert`; the plugin still installs as `drawer_insert` and shows a **Drawer Insert** tab, so saved designs stay where they are.
+**[User guide](docs/guide/README.md)**: install, your first insert, every setting with pictures, printing tips, how it works, FAQ.
 
 ## Requirements
 
-- OrcaSlicer 2.5 or later, with the Python plugin system (alpha). Tested on 2.5.x, on Windows.
+- A current **OrcaSlicer Nightly** build. Plugins on Orca Cloud are in beta, and for now only Nightly builds can install them.
+- An [Orca Cloud](https://cloud.orcaslicer.com) account, signed in both on the website and in OrcaSlicer.
 - An internet connection: the plugin loads the app from <https://drawer-organizer.exact-fit.workers.dev/>.
 
 ## Install
 
-Install **Drawer Insert Generator** from OrcaSlicer's plugin hub, restart OrcaSlicer, and open the **Drawer Insert** tab in the top bar. To update, update it from the hub. Saved designs are kept.
+Drawer Organizer installs from the Orca Cloud **Plugin Hub**:
+
+1. On [Orca Cloud](https://cloud.orcaslicer.com), open **Plugins → Plugin Hub**, find **Drawer Organizer** and press **Subscribe**. (**File → Plugins → Browse plugins** in OrcaSlicer opens the same hub.)
+2. In OrcaSlicer, sign in with the same account, open **File → Plugins**, press **Refresh** if needed, and tick **Activate**.
+3. Open the **Drawer Organizer** tab in the top bar.
+
+Updates come through the hub, and saved designs are kept.
 
 The plugin is a small Python shim. Its tab loads the app from the hosted site, which updates on every deploy, so the app is always the latest. Python keeps your designs and settings in the plugin's own storage folder (`<plugin storage>/designs/<id>.json` and `settings.json`), so they survive restarts and updates and need no permission. Exports are a zip download, which lands in your Downloads folder.
 
 If the app can't be reached, the tab says so and offers *Try again*. If the installed plugin is too old for the app, the app says to update the plugin from the hub.
 
+The plugin used to be called Drawer Insert. Its key is still `drawer_insert`. If you installed an older copy by hand, export your designs with **Design file** on before you switch, because the hub copy keeps its designs in a folder of its own. See [Install](docs/guide/install.md).
+
 ## Use
 
-1. **Home**: start a new design from the drawer's inner width, depth and height, or from an example (cutlery tray, spice rows, bits and drivers, desk stationery, junk drawer). Saved designs are listed here. Settings holds the defaults for new designs.
+1. **Home**: start a new design from the drawer's inner width, depth and height and your printer bed, or from an example (cutlery tray, spice rows, bits and drivers, desk stationery, junk drawer). Saved designs are listed here. Settings holds the defaults for new designs.
 2. **Plan**: slice compartments from the edges, drag dividers, and set divider heights and finger notches. Undo and redo work as usual.
 3. **3D**: check the model and its tiles, exploded or assembled.
-4. **Tiles**: the design is split automatically to fit the bed. Add or move seams by hand if you want to.
+4. **Tiles**: the design is split automatically to fit the bed. Each divider's **Tile seam** decides whether a cut may run along it: **Auto** (the plugin decides), **Split** (always) or **Joined** (never).
 5. **Export**: pick the tiles (and the assembly map or design file), and they download as one zip, each tile its own STL, ready to slice.
 
-Designs autosave.
+The [user guide](docs/guide/README.md) walks through it step by step. Designs autosave.
 
-## Parameters
+## Settings
 
-All sizes are in mm. Settings → defaults apply to new designs; each design keeps its own copy.
+All sizes are in mm. **Settings** on Home holds the defaults for new designs; each design keeps its own copy in its **Design** tab. The guide's [Settings](docs/guide/settings.md) page shows what each one does.
 
-| Parameter | Default | What it does |
+| Setting | Default | What it does |
 |---|---|---|
 | Drawer W × D × H | — | The drawer's inner size. |
-| Clearance X / Y / Z | 1 / 1.5 / 2 | Gap to the drawer on each side (X, Y) and below its top (Z). |
-| Bed W × D | 256 × 256 | The printable bed, used to split the insert into tiles. |
-| Bed margin | 5 | Space kept free on every bed edge for brim, skirt and purge. |
-| Tile gap | 0.2 | Gap between neighbouring tiles at a seam. |
-| Wall | 1.6 | Outer wall thickness. |
-| Floor | 1.2 | Floor thickness. |
+| Clearance X / Y / Top | 1 / 1.5 / 2 | Gap to the drawer on each side (X, Y) and below its top. |
+| Printer bed size | 256 × 256 | The printable bed, used to split the insert into tiles. |
+| Margin | 5 | Space kept free on every bed edge for brim, skirt and purge. |
+| Gap between tiles | 0.2 | Gap between neighbouring tiles at a seam. |
+| Wall, Floor | 1.6, 1.2 | Wall and divider thickness; floor thickness. |
 | Corner radius | 3 | Radius of the outer corners. |
-| Divider height | auto | Height of dividers without their own override. Auto stops them *divider drop* below the wall top. |
-| Divider drop | 5 | How far below the wall top auto-height dividers stop. |
-| Finger notch | 25 wide, ½ depth | Notch cut into dividers that have notches turned on. |
-| Junction | round 2 | Finish where dividers meet walls: none, chamfer or round. |
-| Scoop | 0 (off) | Radius of the cove between the floor and the walls, for easy pick-up. |
-| Top edge | none 0.6 | Finish on the top edges of walls and dividers. |
-
-<!-- Screenshots: add Home, Plan, 3D and Export captures under docs/ and link them here. -->
+| Divider height | Full, drop 5 | **Full**: dividers stop *Drop* below the wall top. **Custom**: one height for all, from the tray bottom. |
+| Finger notch | W 25, D 50 % | Width, and depth as a share of the divider's height, for dividers with a notch. |
+| Junctions | Round, 2 | Where dividers meet walls: None, Chamfer or Round. |
+| Floor fillet | None | **Scoop**: a cove of the given radius between the floor and the walls, for easy pick-up. |
+| Top edge | Flat | Chamfer or Round the top edges of walls and dividers. |
 
 ## How it's built
 
@@ -59,7 +66,7 @@ One app runs in three modes: on the hosted site, locally from a checkout, and in
 - **`src/core`**: a pure generator, `generate(design) → { tiles, seams, warnings }`, running on [manifold-3d](https://github.com/elalish/manifold) (WASM). It has no DOM or host dependencies, and it's what the tests cover: `generate()`, design load/save (`loadDesign`, `loadDefaults`), the editor's undo history (`createHistory`), and the app's pure helpers (tile estimate, divider placement, split planning, export file names, example templates, the view's shared camera, its Plan/3D state and exploded tiles, the Design tab's section summaries and field errors).
 - **`src/app`**: the UI (HTML/TS): Home (new design, examples from `src/templates`, saved designs, Settings) and the Editor (plan, inspector, tiles, export). It runs the core in the browser and asks its host (`bridge.ts`) for saved designs and settings.
 - **`src/web`**: the app's entry and its host, in the page. Exports are one zip download (`zip.ts`), *Open design file…* is a file input. Designs and settings live in `localStorage`, unless OrcaSlicer put `window.orca` on the page: then they go to the plugin's Python (`orca.ts`). `hello` checks the plugin's `bridgeVersion` first; on a mismatch the app says to update the plugin and stores nothing through it.
-- **`host/drawer_insert.py`**: the plugin, a one-file Python shim. It adds the top-bar **Drawer Insert** tab (Pages capability) on a small inline page that moves to the app's URL once it answers, and answers only `hello` and the design and settings requests, in the plugin's storage folder. No dialogs, no file writes outside its storage.
+- **`host/drawer_insert.py`**: the plugin, a one-file Python shim. It adds the top-bar **Drawer Organizer** tab (Pages capability) on a small inline page that moves to the app's URL once it answers, and answers only `hello` and the design and settings requests, in the plugin's storage folder. No dialogs, no file writes outside its storage.
 - **`scripts/build-web.mjs`**: bundles the app and the WASM into one HTML page, `dist/web/index.html` (stamping `package.json`'s version into it). That's what the site serves and what `npm run serve` serves locally.
 - **`scripts/build.mjs`**: fills the app's URL (`scripts/app-url.mjs`) and the version into the shim and writes `dist/drawer_insert/drawer_insert.py`.
 
@@ -80,6 +87,7 @@ npm run build:web   # → dist/web/index.html, the app (one file; deploy.yml dep
 npm run serve       # build:web, then serve it at http://127.0.0.1:8765/: the app run locally, no hosted site needed
 npm run test:web    # build:web, then drive it in headless Chrome, with browser storage and with a fake plugin: example → autosave → export (CHROME=… to pick the browser)
 npm run preview     # build:web, then open dist/preview.html in a browser with a fake plugin (sample designs, in memory; `-- --no-open` only writes it)
+npm run guide-images  # redraw the user guide's pictures in docs/guide/img (CI checks them with -- --check)
 npm run profile     # generate() ms per template × finish setting (-- --runs N, -- --phases [setting])
 ```
 

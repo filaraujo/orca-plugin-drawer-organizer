@@ -1,6 +1,6 @@
-"""Drawer Insert Generator — OrcaSlicer plugin shim.
+"""Drawer Organizer — OrcaSlicer plugin shim.
 
-Adds a 'Drawer Insert' top-bar tab that loads the web app (all of the UI and
+Adds a 'Drawer Organizer' top-bar tab that loads the web app (all of the UI and
 geometry) from APP_URL, and keeps the app's designs and settings in the
 plugin's storage folder. That is all Python does: exports are zip downloads
 and "Open design file…" is a file input, both in the page.
@@ -17,7 +17,7 @@ writes the installable plugin to dist/.
 # dependencies = []
 #
 # [tool.orcaslicer.plugin]
-# name = "Drawer Insert Generator"
+# name = "Drawer Organizer"
 # description = "Design cabinet drawer inserts, split them to fit your bed, export STLs."
 # author = "filaraujo"
 # version = "__VERSION__"
@@ -42,12 +42,12 @@ def _app_url():
     if override and _APP_URL.match(override):
         return override
     if override:
-        print(f"Drawer Insert: ignoring DRAWER_INSERT_APP_URL={override!r}, not an http(s) URL")
+        print(f"Drawer Organizer: ignoring DRAWER_INSERT_APP_URL={override!r}, not an http(s) URL")
     return BUILT_IN_APP_URL
 
 
 APP_URL = _app_url()
-TAB_NAME = "Drawer Insert"
+TAB_NAME = "Drawer Organizer"
 # The request/reply protocol the app speaks (BRIDGE_VERSION in src/web/orca.ts).
 # Bump both when a request is added or changes shape.
 BRIDGE_VERSION = 1
@@ -215,7 +215,7 @@ PAGE = """<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Drawer Insert</title>
+<title>Drawer Organizer</title>
 <style>
   body { margin:0; height:100vh; display:grid; place-items:center; font:14px/1.5 "Segoe UI", system-ui, sans-serif; color:#3b4250; background:#f6f7f9; }
   main { max-width:420px; padding:24px; text-align:center; }
@@ -225,8 +225,8 @@ PAGE = """<!doctype html>
 </head>
 <body>
 <main>
-  <p id="msg">Loading Drawer Insert…</p>
-  <p id="fail" hidden>Drawer Insert couldn't reach <code id="url"></code>. It needs an internet connection.<br><br><button id="retry">Try again</button> <button id="open">Open anyway</button></p>
+  <p id="msg">Loading Drawer Organizer…</p>
+  <p id="fail" hidden>Drawer Organizer couldn't reach <code id="url"></code>. It needs an internet connection.<br><br><button id="retry">Try again</button> <button id="open">Open anyway</button></p>
 </main>
 <script>
 "use strict";
@@ -259,7 +259,7 @@ def page_html():
 
 
 class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
-    """The 'Drawer Insert' tab. Answers the app's storage requests."""
+    """The 'Drawer Organizer' tab. Answers the app's storage requests."""
 
     def get_name(self):
         return TAB_NAME
