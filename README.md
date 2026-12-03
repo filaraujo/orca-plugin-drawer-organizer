@@ -1,8 +1,56 @@
 # Drawer Organizer (OrcaSlicer plugin)
 
+Design cabinet drawer inserts inside OrcaSlicer, split them into tiles that fit your printer bed, and export the tiles as STLs.
+
 The repo was `orca-plugin-drawer-insert`; the plugin still installs as `drawer_insert` and shows a **Drawer Insert** tab, so saved designs stay where they are.
 
-Design cabinet drawer inserts, split them into tiles that fit your bed, and export STLs. See issue #1 for the spec.
+## Requirements
+
+- OrcaSlicer 2.5 or later, with the Python plugin system (alpha). Tested on 2.5.x.
+- Windows. Folder pickers, the Open dialog and *Show folder* use Win32. On macOS and Linux the tab loads, but you cannot pick an export folder or open a design file.
+
+## Install
+
+1. Download `drawer_insert.py` from the [latest release](https://github.com/filaraujo/orca-plugin-drawer-organizer/releases/latest).
+2. In OrcaSlicer, open the Plugins dialog and choose *Install from file*, then pick `drawer_insert.py`.
+3. Restart OrcaSlicer, accept the permission prompt, and open the **Drawer Insert** tab in the top bar.
+
+The first export to a folder asks for permission to write there. Designs and settings live in the plugin's own storage folder and need no permission.
+
+To update, install the new `drawer_insert.py` the same way. Saved designs are kept.
+
+## Use
+
+1. **Home**: start a new design from the drawer's inner width, depth and height, or from an example (cutlery tray, spice rows, bits and drivers, desk stationery, junk drawer). Saved designs are listed here. Settings holds the defaults for new designs.
+2. **Plan**: slice compartments from the edges, drag dividers, and set divider heights and finger notches. Undo and redo work as usual.
+3. **3D**: check the model and its tiles, exploded or assembled.
+4. **Tiles**: the design is split automatically to fit the bed. Add or move seams by hand if you want to.
+5. **Export**: choose a folder, and each tile is written as its own STL, ready to slice.
+
+Designs autosave.
+
+## Parameters
+
+All sizes are in mm. Settings → defaults apply to new designs; each design keeps its own copy.
+
+| Parameter | Default | What it does |
+|---|---|---|
+| Drawer W × D × H | — | The drawer's inner size. |
+| Clearance X / Y / Z | 1 / 1.5 / 2 | Gap to the drawer on each side (X, Y) and below its top (Z). |
+| Bed W × D | 256 × 256 | The printable bed, used to split the insert into tiles. |
+| Bed margin | 5 | Space kept free on every bed edge for brim, skirt and purge. |
+| Tile gap | 0.2 | Gap between neighbouring tiles at a seam. |
+| Wall | 1.6 | Outer wall thickness. |
+| Floor | 1.2 | Floor thickness. |
+| Corner radius | 3 | Radius of the outer corners. |
+| Divider height | auto | Height of dividers without their own override. Auto stops them *divider drop* below the wall top. |
+| Divider drop | 5 | How far below the wall top auto-height dividers stop. |
+| Finger notch | 25 wide, ½ depth | Notch cut into dividers that have notches turned on. |
+| Junction | round 2 | Finish where dividers meet walls: none, chamfer or round. |
+| Scoop | 0 (off) | Radius of the cove between the floor and the walls, for easy pick-up. |
+| Top edge | none 0.6 | Finish on the top edges of walls and dividers. |
+
+<!-- Screenshots: add Home, Plan, 3D and Export captures under docs/ and link them here. -->
 
 ## How it's built
 
@@ -22,7 +70,7 @@ Notes on the Orca platform (v2.5.x, alpha plugin API):
 npm install
 npm test            # vitest: the core in Node
 npm run typecheck
-npm run test:host     # Python host smoke test (stub orca module)
+npm run test:host   # Python host smoke test (stub orca module; PYTHON=… to pick the interpreter)
 npm run build       # → dist/drawer_insert/drawer_insert.py (+ dist/page.html for browser debugging)
 npm run preview     # build, then open dist/preview.html in a browser with a fake Orca (sample designs, in memory; `-- --no-open` only writes it)
 npm run profile     # generate() ms per template × finish setting (-- --runs N, -- --phases [setting])
@@ -30,16 +78,27 @@ npm run profile     # generate() ms per template × finish setting (-- --runs N,
 
 The profiler's `--phases` table splits each template's time under one setting (`all` unless named, e.g. `-- --phases "scoop 8"`) into the stages of `generate()` (the same breakdown `generate(design, { onPhase })` gives). `profile.test.ts` holds a loose time budget that fails on a large slowdown.
 
-## Install into OrcaSlicer (Windows)
+### Install a dev build (Windows)
 
 ```sh
 npm run install-plugin   # copies to %APPDATA%\OrcaSlicer\orca_plugins\drawer_insert\
 ```
 
-Use this **or** Orca's *install from file*, not both: two copies with one key make Orca reject the plugin ("duplicate plugin key"). The script removes a dialog-installed copy for you.
+Use this **or** Orca's *install from file*, not both: two copies with one key make Orca reject the plugin ("duplicate plugin key"). The script removes a dialog-installed copy for you. Then restart OrcaSlicer.
 
-Then restart OrcaSlicer. Accept the permission prompt, and open the **Drawer Insert** tab in the top bar.
+## Release
+
+`package.json`'s version is the only version (see `AGENTS.md` › Version). It is always plain `X.Y.Z`: there are no prereleases, and each release is the tag `vX.Y.Z` on `main`. Releases ship from GitHub as the single `drawer_insert.py`.
+
+1. Merge the PRs. Each `feat`, `fix` or `perf` PR has already bumped the version and added its line to `CHANGELOG.md`.
+2. Tag `main` with that version and push the tag:
+   ```sh
+   v=v$(node -p "require('./package.json').version") && git tag "$v" && git push origin "$v"
+   ```
+3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and publishes a GitHub Release with `drawer_insert.py` attached and that version's `CHANGELOG.md` section as its notes.
+
+CI also builds `drawer_insert.py` on every PR and push and uploads it as a workflow artifact.
 
 ## License
 
-MIT
+[MIT](LICENSE)
