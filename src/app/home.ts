@@ -7,6 +7,7 @@ import { estimateTiles, newDesignProblems, type NewDesignField } from "./newdesi
 import { properties } from "./properties.js";
 import { TEMPLATES } from "./templates.js";
 import { EXAMPLE_THUMB, ROW_THUMB, summarize, type DesignSummary } from "./thumb.js";
+import { APP_VERSION } from "./version.js";
 
 export interface SavedDesign {
   id: string;
@@ -339,6 +340,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
         section("Dividers", row("Height", p.dividerHeight()), row("Finger notch", p.notch()), row("Junctions", p.junctions())),
         section("Finish", row("Floor fillet", p.floor()), row("Top edge", p.topEdge())),
       ),
+      h("p", { class: "muted ver" }, `v${APP_VERSION}`),
     );
   }
 

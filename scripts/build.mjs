@@ -5,8 +5,10 @@ import { build } from "esbuild";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stampVersion } from "./stamp.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const outDir = join(root, "dist", "drawer_insert");
 const outFile = join(outDir, "drawer_insert.py");
 
@@ -22,7 +24,7 @@ const bundle = await build({
   external: ["node:module"],
   // manifold.js builds a URL from import.meta.url (empty in an IIFE). Any valid
   // base works: the wasm bytes are passed in, so nothing is fetched from it.
-  define: { "import.meta.url": JSON.stringify("file:///drawer-insert/") },
+  define: { "import.meta.url": JSON.stringify("file:///drawer-insert/"), __APP_VERSION__: JSON.stringify(version) },
   logLevel: "warning",
 });
 const js = bundle.outputFiles[0].text.replaceAll("</script", "<\\/script");
@@ -33,13 +35,14 @@ if (page === html) throw new Error("index.html is missing the /*BUNDLE*/ marker"
 
 const template = readFileSync(join(root, "host/drawer_insert.py"), "utf8");
 const pageB64 = Buffer.from(page, "utf8").toString("base64");
-const plugin = template.replace('"__PAGE_B64__"', () => JSON.stringify(pageB64));
-if (plugin === template) throw new Error("host template is missing __PAGE_B64__");
+const withPage = template.replace('"__PAGE_B64__"', () => JSON.stringify(pageB64));
+if (withPage === template) throw new Error("host template is missing __PAGE_B64__");
+const plugin = stampVersion(withPage, version);
 
 mkdirSync(outDir, { recursive: true });
 writeFileSync(outFile, plugin);
 writeFileSync(join(root, "dist", "page.html"), page);
-console.log(`built ${outFile} (${(plugin.length / 1024).toFixed(0)} KiB)`);
+console.log(`built ${outFile} v${version} (${(plugin.length / 1024).toFixed(0)} KiB)`);
 
 if (process.argv.includes("--install")) {
   const appData = process.env.APPDATA;
