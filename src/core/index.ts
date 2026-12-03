@@ -333,8 +333,11 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
         const at = own(solid.slice(H - SLICE_OFF));
         const above = own(solid.slice(H + SLICE_OFF));
         // Reaches a little past the faces into open air, and stops a little short of
-        // taller material, so no face of the cut lies on a face of the tray.
-        const taller = own(above.offset(EDGE_OVERSHOOT, "Miter"));
+        // taller material, so no face of the cut lies on a face of the tray. Where a wall
+        // runs on past H the two slices should match, but float noise (worst with a scoop,
+        // whose cove adds vertices to the walls) leaves slivers between them; a sliver cut
+        // pinches the wall open. Taller reaches a hair further, so none are left.
+        const taller = own(above.offset(EDGE_OVERSHOOT + MIN_BAND / 10, "Miter"));
         const reach = own(own(at.offset(EDGE_OVERSHOOT, "Miter")).subtract(taller));
         // The inset shrinks with depth, so the layers kept are the top ones.
         const insets = Array.from({ length: n }, (_, i) => {
