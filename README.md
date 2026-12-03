@@ -88,7 +88,7 @@ Use this **or** Orca's *install from file*, not both: two copies with one key ma
 
 ## Release
 
-`package.json`'s version is the only version (see `AGENTS.md` › Version). It must be plain `X.Y.Z`, because Orca's Plugin Hub rejects suffixes.
+`package.json`'s version is the only version (see `AGENTS.md` › Version). It must be plain `X.Y.Z` (no `-beta` or `+build`), so it can still go on Orca's Plugin Hub later, which rejects suffixes. For now releases ship only from GitHub, as the single `drawer_insert.py`.
 
 1. Merge the PRs. Each `feat`, `fix` or `perf` PR has already bumped the version and added its line to `CHANGELOG.md`.
 2. Tag `main` with that version and push the tag:

@@ -19,7 +19,7 @@ describe("npm run build", () => {
     expect(plugin.match(/^# version = "(.*)"$/m)?.[1]).toBe(pkg.version);
   });
 
-  // Orca's Plugin Hub takes plain X.Y.Z only: no -beta, no +build.
+  // Plain X.Y.Z only (no -beta, no +build), which keeps a future Plugin Hub listing open.
   it("uses a plain X.Y.Z version", () => {
     expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
   });
