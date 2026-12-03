@@ -7,7 +7,8 @@ user defaults in the plugin's storage folder. All Orca-specific API calls live
 in this file.
 
 This file is the template; `npm run build` replaces PAGE_B64 with the bundled
-app, fills the version from package.json, and writes the installable plugin to dist/.
+app, fills the version from package.json, and writes the installable plugin
+to dist/.
 """
 
 # /// script

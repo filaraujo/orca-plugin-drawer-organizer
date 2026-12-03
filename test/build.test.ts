@@ -16,8 +16,7 @@ beforeAll(() => {
 
 describe("npm run build", () => {
   it("puts package.json's version in the plugin header Orca reads", () => {
-    expect(plugin).toMatch(/^# version = "(.*)"$/m);
-    expect(plugin.match(/^# version = "(.*)"$/m)![1]).toBe(pkg.version);
+    expect(plugin.match(/^# version = "(.*)"$/m)?.[1]).toBe(pkg.version);
   });
 
   it("puts package.json's version in the app page", () => {

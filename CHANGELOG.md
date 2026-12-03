@@ -54,6 +54,7 @@ Everything before the convention, tagged `v0.1.0`.
 
 ### Chores
 
+- initial commit
 - **profiler:** `npm run profile` with phase timings and a time budget (#28)
 - **profiler:** split the scoop phase, add scoop 8, phases per setting
 - **skills:** rebuild skill to build and install into OrcaSlicer (#38)
