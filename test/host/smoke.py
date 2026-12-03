@@ -72,7 +72,16 @@ page.on_message({"type": "exportFolder", "id": 10, "designId": "k1"})
 assert sent[-1]["result"] == {"folder": m.DEFAULT_FOLDER}, sent[-1]
 page.on_message({"type": "exportTo", "id": 12, "folder": target, "files": one})
 assert not sent[-1]["ok"] and not os.path.exists(target), sent[-1]
-assert m.DEFAULT_FOLDER.lower().endswith("desktop"), m.DEFAULT_FOLDER
+# The Desktop, or the home folder when there is none (common on Linux).
+home = os.path.expanduser("~")
+expected = os.path.join(home, "Desktop") if os.name == "nt" or os.path.isdir(os.path.join(home, "Desktop")) else home
+assert m.DEFAULT_FOLDER == expected or (os.name == "nt" and m.DEFAULT_FOLDER.lower().endswith("desktop")), m.DEFAULT_FOLDER
+real_home = os.environ.get("HOME")
+os.environ["HOME"] = tempfile.mkdtemp()
+assert m.desktop_folder() == os.environ["HOME"] or os.name == "nt"
+os.makedirs(os.path.join(os.environ["HOME"], "Desktop"))
+assert m.desktop_folder() == os.path.join(os.environ["HOME"], "Desktop") or os.name == "nt"
+if real_home is not None: os.environ["HOME"] = real_home
 # Settings that cannot be written must not fail an export whose files were saved.
 os.makedirs(target)
 m.save_settings = lambda _s: (_ for _ in ()).throw(OSError("read-only"))
