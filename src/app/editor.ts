@@ -30,7 +30,8 @@ import {
   type Rect,
 } from "../core/index.js";
 import { call, toBase64 } from "./bridge.js";
-import { dimField, h, icon, isTextEntry, menuItem, pictureSeg, popMenu, selectField, seg, type Child } from "./dom.js";
+import { dimField, h, icon, isTextEntry, menuItem, pictureSeg, pictureToggles, popMenu, s, selectField, seg, type Child } from "./dom.js";
+import { allOrNone, exportSummary, MINI_PLAN, miniPlan, toggleTile } from "./exportpop.js";
 import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from "./designsections.js";
 import { exportFiles } from "./exportfiles.js";
 import { mm } from "./format.js";
@@ -104,7 +105,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   /** A position typed out of range: kept, with its message, while that divider stays selected. */
   let posError: { id: string; raw: string; text: string } | null = null;
   let renaming = false;
-  const exp = { open: false, folder: "", picked: null as Set<string> | null, map: true, json: true, replace: null as string[] | null };
+  /** The export popover. `mapPref`: the map choice a normal opening starts with (a tiles-bar opening starts without the map). */
+  const exp = { open: false, folder: "", picked: null as Set<string> | null, fromTile: false, map: true, mapPref: true, json: false, replace: null as string[] | null };
 
   const view = createView(planArea, {
     select(sel) {
@@ -1150,6 +1152,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   async function openExport(picked: Set<string> | null) {
     exp.open = true;
     exp.picked = picked;
+    // From a tile in the tiles bar: that tile alone, without the map.
+    exp.fromTile = picked !== null;
+    exp.map = exp.fromTile ? false : exp.mapPref;
     exp.replace = null;
     renderExport();
     if (!deps.host) return;
@@ -1166,78 +1171,101 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
   exportBtn.addEventListener("click", () => (exp.open ? closeExport() : void openExport(null)));
 
+  /** The mini plan: each tile a button that leaves it out of the export or puts it back. */
+  function exportPlan(d: Design, r: GenerateResult, changed: () => void) {
+    const m = miniPlan(d, r);
+    const ids = r.tiles.map((t) => t.id);
+    const p = MINI_PLAN.stroke / 2;
+    return h(
+      "div",
+      { class: "xp-plan", style: `width:${m.w}px;height:${m.h}px` },
+      m.tiles.map((t) => {
+        const on = !exp.picked || exp.picked.has(t.id);
+        const ink = on ? "#2A3038" : "#C3C9D0";
+        const W = t.w + 2 * p;
+        const H = t.h + 2 * p;
+        return h(
+          "button",
+          {
+            type: "button",
+            class: on ? "xp-tile" : "xp-tile off",
+            "aria-pressed": String(on),
+            "aria-label": t.id,
+            style: `left:${t.x - p}px;top:${t.y - p}px;width:${W}px;height:${H}px`,
+            onClick: () => ((exp.picked = toggleTile(ids, exp.picked, t.id)), changed()),
+          },
+          s(
+            "svg",
+            { width: W, height: H, viewBox: `${-p} ${-p} ${W} ${H}`, "aria-hidden": "true" },
+            s("rect", { x: 0, y: 0, width: Math.max(t.w, 0), height: Math.max(t.h, 0), rx: 2, fill: on ? t.tint : "#F7F8FA", stroke: ink, "stroke-width": MINI_PLAN.stroke }),
+            t.lines.map((l) => s("line", { ...l, stroke: ink, "stroke-width": 1.5 })),
+            on
+              ? [
+                  s("circle", { cx: 14, cy: 14, r: 8, fill: "#0B7A70" }),
+                  s("path", { d: "M10 14l3 3 5-6", fill: "none", stroke: "#fff", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round" }),
+                ]
+              : s("circle", { cx: 14, cy: 14, r: 7.5, fill: "#fff", stroke: "#C3C9D0", "stroke-width": 1.5 }),
+            s("text", { x: t.w - 7, y: t.h - 8, "text-anchor": "end", fill: on ? "#2A3038" : "#8A939E" }, t.id),
+          ),
+        );
+      }),
+    );
+  }
+
   function renderExport() {
     exportPop.hidden = !exp.open;
     exportBtn.setAttribute("aria-expanded", String(exp.open));
     if (!exp.open) return exportPop.replaceChildren();
-    const tiles = result?.tiles ?? [];
-    const isOn = (id: string) => !exp.picked || exp.picked.has(id);
-    const count = tiles.filter((t) => isOn(t.id)).length;
-    const multi = tiles.length > 1;
-    const ck = (label: string, on: boolean, set: (v: boolean) => void) =>
-      h("label", { class: "ck" }, h("input", { type: "checkbox", checked: on, onChange: (e: Event) => set((e.target as HTMLInputElement).checked) }), label);
-    const n = exp.replace?.length ?? 0;
-    const go = exp.replace
-      ? h("button", { type: "button", class: "btn pri big", onClick: () => void runExport(true) }, `Replace ${n} existing file${n === 1 ? "" : "s"}`)
-      : h(
-          "button",
-          { type: "button", class: "btn pri big", disabled: !result || count === 0 || (deps.host && !exp.folder), onClick: () => void runExport(false) },
-          count === 0 ? "Export" : count === tiles.length ? `Export ${count} STL${count === 1 ? "" : "s"}` : `Export ${count} of ${tiles.length} STLs`,
-        );
+    const ids = result?.tiles.map((t) => t.id) ?? [];
+    const multi = ids.length > 1;
+    const sum = exportSummary({ tiles: ids, picked: exp.picked, map: exp.map, json: exp.json, replace: exp.replace });
+    const all = allOrNone(ids, exp.picked);
     /** Any change to what or where is exported asks again before replacing. */
     const changed = () => ((exp.replace = null), renderExport());
-    exportPop.replaceChildren();
-    exportPop.append(
-      ...h("div", {},
-      h("div", { class: "row" }, h("span", { class: "st" }, "Export"), h("button", { type: "button", class: "ib ghost sm", "aria-label": "Close", onClick: closeExport }, icon("close", 14))),
-      h(
+    exportPop.replaceChildren(
+      ...h(
         "div",
-        { class: "f" },
-        "Folder",
-        h(
-          "div",
-          { class: "folder" },
-          h("span", { class: "fi path", title: exp.folder }, exp.folder || "—"),
-          h("button", { type: "button", class: "btn", disabled: !deps.host, onClick: () => void changeFolder() }, "Change…"),
-        ),
+        {},
+      h("div", { class: "xp-head" }, h("span", { class: "st" }, sum.title), h("button", { type: "button", class: "ib ghost sm", "aria-label": "Close", onClick: closeExport }, icon("close", 14))),
+      h(
+        "button",
+        { type: "button", class: "xp-folder", title: exp.folder, "aria-label": `Folder: ${exp.folder || "none"}`, disabled: !deps.host, onClick: () => void changeFolder() },
+        icon("folder", 16),
+        h("span", { class: "path" }, exp.folder || "—"),
+        icon("chevron", 14),
       ),
       multi &&
+        design &&
+        result &&
         h(
           "div",
-          { class: "f" },
-          "Tiles",
-          h(
-            "div",
-            { class: "presets" },
-            tiles.map((t, i) =>
-              h(
-                "button",
-                {
-                  type: "button",
-                  class: `chip${isOn(t.id) ? " on" : ""}`,
-                  "aria-pressed": String(isOn(t.id)),
-                  onClick: () => {
-                    const next = new Set(tiles.filter((x) => isOn(x.id)).map((x) => x.id));
-                    if (next.has(t.id)) next.delete(t.id);
-                    else next.add(t.id);
-                    exp.picked = next;
-                    changed();
-                  },
-                },
-                h("i", { class: "dot", style: `background:${tileColors(i).dot}` }),
-                t.id,
-              ),
-            ),
-            h("button", { type: "button", class: "chip", onClick: () => ((exp.picked = null), changed()) }, "All"),
-          ),
+          { class: "xp-sec" },
+          h("div", { class: "xp-h" }, "Tiles", h("button", { type: "button", class: "xp-link", onClick: () => ((exp.picked = all.next), changed()) }, all.label)),
+          h("div", { class: "xp-planw" }, exportPlan(design, result, changed)),
         ),
       h(
         "div",
-        { class: "col" },
-        multi && ck("Assembly map", exp.map, (v) => ((exp.map = v), changed())),
-        ck("Copy of the design (.json)", exp.json, (v) => ((exp.json = v), changed())),
+        { class: "xp-sec" },
+        h("div", { class: "xp-h" }, "Also save"),
+        pictureToggles([
+          ...(multi
+            ? [{ label: "Assembly map", picture: icon("grid", 20, 1.8), on: exp.map, onToggle: (v: boolean) => ((exp.map = v), exp.fromTile || (exp.mapPref = v), changed()) }]
+            : []),
+          { label: "Design file", picture: icon("file", 20, 1.8), on: exp.json, onToggle: (v: boolean) => ((exp.json = v), changed()) },
+        ]),
       ),
-      go,
+      sum.existing && h("div", { class: "xp-note" }, sum.existing),
+      h(
+        "button",
+        {
+          type: "button",
+          class: "btn pri xp-go",
+          disabled: !result || sum.disabled || (deps.host && !exp.folder),
+          onClick: () => void runExport(exp.replace !== null),
+        },
+        !exp.replace && icon("download", 16, 2.2),
+        sum.button,
+      ),
       ).childNodes,
     );
   }
