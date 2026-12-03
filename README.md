@@ -88,14 +88,14 @@ Use this **or** Orca's *install from file*, not both: two copies with one key ma
 
 ## Release
 
-`package.json`'s version is the only version (see `AGENTS.md` › Version). It must be plain `X.Y.Z` (no `-beta` or `+build`), so it can still go on Orca's Plugin Hub later, which rejects suffixes. For now releases ship only from GitHub, as the single `drawer_insert.py`.
+`package.json`'s version is the only version (see `AGENTS.md` › Version). It is always plain `X.Y.Z`: there are no prereleases, and each release is the tag `vX.Y.Z` on `main`. Releases ship from GitHub as the single `drawer_insert.py`.
 
 1. Merge the PRs. Each `feat`, `fix` or `perf` PR has already bumped the version and added its line to `CHANGELOG.md`.
 2. Tag `main` with that version and push the tag:
    ```sh
-   git tag v$(node -p "require('./package.json').version") && git push --tags
+   v=v$(node -p "require('./package.json').version") && git tag "$v" && git push origin "$v"
    ```
-3. The **Release** workflow checks that the tag matches `package.json`, runs the checks, builds the plugin, and publishes a GitHub Release with `drawer_insert.py` attached and that version's `CHANGELOG.md` section as its notes.
+3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and publishes a GitHub Release with `drawer_insert.py` attached and that version's `CHANGELOG.md` section as its notes.
 
 CI also builds `drawer_insert.py` on every PR and push and uploads it as a workflow artifact.
 

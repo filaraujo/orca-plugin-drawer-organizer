@@ -19,7 +19,7 @@ describe("npm run build", () => {
     expect(plugin.match(/^# version = "(.*)"$/m)?.[1]).toBe(pkg.version);
   });
 
-  // Plain X.Y.Z only (no -beta, no +build), which keeps a future Plugin Hub listing open.
+  // Releases are vX.Y.Z tags with no prereleases (AGENTS.md › Version): no -beta, no +build.
   it("uses a plain X.Y.Z version", () => {
     expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
   });
