@@ -1,4 +1,6 @@
-# Drawer Insert Generator (OrcaSlicer plugin)
+# Drawer Organizer (OrcaSlicer plugin)
+
+The repo was `orca-plugin-drawer-insert`; the plugin still installs as `drawer_insert` and shows a **Drawer Insert** tab, so saved designs stay where they are.
 
 Design cabinet drawer inserts, split them into tiles that fit your bed, and export STLs. See issue #1 for the spec.
 
