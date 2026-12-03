@@ -1081,13 +1081,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         clearTimeout(formTimer);
         // The picked control shows at once; generating (slow with finishes) runs after the paint.
         renderInspector(true);
+        const run = () => {
+          if (!draft) return;
+          flushFormEdit();
+          renderInspector(true);
+        };
+        // A hidden page gets no frames: the timer applies the pick anyway.
+        formTimer = window.setTimeout(run, 100);
         requestAnimationFrame(() => {
           clearTimeout(formTimer);
-          formTimer = window.setTimeout(() => {
-            if (!draft) return;
-            flushFormEdit();
-            renderInspector(true);
-          });
+          formTimer = window.setTimeout(run);
         });
       },
       live: true,
