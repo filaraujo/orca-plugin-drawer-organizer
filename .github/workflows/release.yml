@@ -4,23 +4,25 @@ name: Release
 # Release with the installable plugin file and that version's CHANGELOG notes,
 # then the same file and notes to the Orca Cloud Plugin Hub.
 #
-# The hub step runs once the repo variable ORCA_CLOUD_PLUGIN_ID holds the
+# The hub job runs once the repo variable ORCA_CLOUD_PLUGIN_ID holds the
 # listing's id (from its Release workflow URL on Orca Cloud) and the listing is
 # connected to this repo (Edit plugin → GitHub publishing). It signs in with
-# GitHub's OIDC token: no secret. It runs here, not on `release: published`,
-# because a release created with GITHUB_TOKEN starts no other workflow.
+# GitHub's OIDC token: no secret. Only that job may mint the token, and it
+# installs nothing. It's a job here, not a workflow on `release: published`,
+# because a release created with GITHUB_TOKEN starts no other workflow; as its
+# own job it can be re-run alone if the hub refuses or times out.
 on:
   push:
     tags: ["v*.*.*"]
 
-permissions:
-  contents: write
-  id-token: write
+permissions: {}
 
 jobs:
   release:
     name: Build and publish
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,13 +58,35 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/drawer_insert/drawer_insert.py --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
-      - name: Publish to the Orca Cloud Plugin Hub
-        if: ${{ vars.ORCA_CLOUD_PLUGIN_ID != '' }}
+        # Already there (a re-run): keep it.
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" dist/drawer_insert/drawer_insert.py --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+
+  hub:
+    name: Publish to the Orca Cloud Plugin Hub
+    needs: release
+    if: ${{ vars.ORCA_CLOUD_PLUGIN_ID != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The exact file the GitHub release carries. Orca Cloud wants a target OS
+      # suffix in the file name; "_any" is every OS.
+      - name: Plugin file from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --pattern drawer_insert.py
+          mv drawer_insert.py drawer_insert_any.py
+      - name: Upload
         env:
           PUBLISH_URL: https://api.orcaslicer.com/api/v1/plugin-publish/plugins/${{ vars.ORCA_CLOUD_PLUGIN_ID }}/releases
-        # Orca Cloud wants a target OS suffix in the file name; "_any" is every OS.
         run: |
-          node scripts/hub-metadata.mjs "$VERSION" > metadata.json
-          cp dist/drawer_insert/drawer_insert.py drawer_insert_any.py
+          node scripts/hub-metadata.mjs "${GITHUB_REF_NAME#v}" > metadata.json
           scripts/publish-hub.sh metadata.json drawer_insert_any.py

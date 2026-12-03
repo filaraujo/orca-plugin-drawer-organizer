@@ -21,10 +21,10 @@ if [[ "$status" == 2* ]] && jq -e '.status == "held_for_review"' response.json >
   echo "::notice::Orca Cloud is holding this release for review"
   exit 0
 fi
-if [[ "$status" != "201" ]]; then
+if [[ "$status" != 2* ]]; then
   echo "::error::Orca Cloud rejected the release (HTTP $status): $(head -c 2000 response.json)"
   # 401: the listing isn't connected to this repo. A version error: the tag
   # isn't higher than the listing's version. 503: the check didn't finish; re-run.
   exit 1
 fi
-echo "Published to Orca Cloud: $(jq -c '{version, status}' response.json 2>/dev/null || cat response.json)"
+echo "Published to Orca Cloud (HTTP $status): $(jq -c '{version, status}' response.json 2>/dev/null || cat response.json)"

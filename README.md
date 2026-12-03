@@ -8,18 +8,21 @@ The repo was `orca-plugin-drawer-insert`; the plugin still installs as `drawer_i
 
 ## Requirements
 
-- OrcaSlicer 2.5 or later, with the Python plugin system (alpha). Tested on 2.5.x.
-- Windows. Folder pickers, the Open dialog and *Show folder* use Win32. On macOS and Linux the tab loads, but you cannot pick an export folder or open a design file.
+- A current **OrcaSlicer Nightly** build. Plugins on Orca Cloud are in beta, and for now only Nightly builds can install them.
+- An [Orca Cloud](https://cloud.orcaslicer.com) account, signed in both on the website and in OrcaSlicer.
+- Windows. Folder pickers, the Open dialog and *Show export folder* use Win32. On macOS and Linux the tab loads, but you cannot pick an export folder or open a design file.
 
 ## Install
 
-1. Download `drawer_insert.py` from the [latest release](https://github.com/filaraujo/orca-plugin-drawer-organizer/releases/latest).
-2. In OrcaSlicer, open the Plugins dialog and choose *Install from file*, then pick `drawer_insert.py`.
-3. Restart OrcaSlicer, accept the permission prompt, and open the **Drawer Insert** tab in the top bar.
+Drawer Organizer installs from the Orca Cloud **Plugin Hub**:
 
-The first export to a folder asks for permission to write there. Designs and settings live in the plugin's own storage folder and need no permission.
+1. On [Orca Cloud](https://cloud.orcaslicer.com), open **Plugins → Plugin Hub**, find **Drawer Organizer** and press **Subscribe**. (**File → Plugins → Browse plugins** in OrcaSlicer opens the same hub.)
+2. In OrcaSlicer, sign in with the same account, open **File → Plugins**, press **Refresh** if needed, and tick **Activate**.
+3. Open the **Drawer Organizer** tab in the top bar.
 
-To update, install the new `drawer_insert.py` the same way. Saved designs are kept.
+Updates come through the hub. The first export to a folder asks for permission to write there; designs and settings live in the plugin's own storage folder and need none.
+
+The plugin used to be called Drawer Insert. Its key is still `drawer_insert`. If you installed an older copy by hand, export your designs with **Design file** on before you switch, because the hub copy keeps its designs in a folder of its own. See [Install](docs/guide/install.md).
 
 ## Use
 
@@ -93,7 +96,7 @@ Use this **or** Orca's *install from file*, not both: two copies with one key ma
 
 ## Release
 
-`package.json`'s version is the only version (see `AGENTS.md` › Version). It is always plain `X.Y.Z`: there are no prereleases, and each release is the tag `vX.Y.Z` on `main`. Releases ship as the single `drawer_insert.py`, on GitHub and on the Orca Cloud Plugin Hub.
+`package.json`'s version is the only version (see `AGENTS.md` › Version). It is always plain `X.Y.Z`: there are no prereleases, and each release is the tag `vX.Y.Z` on `main`. Releases ship as the single `drawer_insert.py`. Users install it from the Orca Cloud Plugin Hub; the GitHub release keeps the same file for the record.
 
 1. Merge the PRs. Each `feat`, `fix` or `perf` PR has already bumped the version and added its line to `CHANGELOG.md`.
 2. Tag `main` with that version and push the tag:
@@ -101,7 +104,13 @@ Use this **or** Orca's *install from file*, not both: two copies with one key ma
    v=v$(node -p "require('./package.json').version") && git tag "$v" && git push origin "$v"
    ```
 3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and publishes a GitHub Release with `drawer_insert.py` attached and that version's `CHANGELOG.md` section as its notes.
-4. It then uploads the same plugin, as `drawer_insert_any.py` (Orca Cloud wants a target OS suffix; `_any` is every OS), and notes to the Orca Cloud **Plugin Hub**, with `docs/hub-description.md` as the listing's description. This runs once the repo variable `ORCA_CLOUD_PLUGIN_ID` holds the listing's id (from its Release workflow URL on Orca Cloud) and the listing is connected to this repo (Edit plugin → GitHub publishing). It signs in with GitHub's OIDC token, so there's no secret. A version must be higher than the one already on the hub.
+4. A second job, **Publish to the Orca Cloud Plugin Hub**, then uploads that release's `drawer_insert.py` as `drawer_insert_any.py` (Orca Cloud wants a target OS suffix; `_any` is every OS), with the same notes and `docs/hub-description.md` as the listing's description. It runs only when the repo variable `ORCA_CLOUD_PLUGIN_ID` holds the listing's id (from its Release workflow URL on Orca Cloud) and the listing is connected to this repo (Edit plugin → GitHub publishing). It signs in with GitHub's OIDC token, so there's no secret, and only this job can mint one. If the hub refuses or times out, re-run just that job.
+
+The hub only takes a version higher than the one it has. For the first listing:
+
+1. Upload `drawer_insert_any.py` for 0.4.0 by hand when you create the listing.
+2. Tag `v0.4.0` while `ORCA_CLOUD_PLUGIN_ID` is still unset, so that release goes to GitHub only.
+3. Then set `ORCA_CLOUD_PLUGIN_ID`. From `v0.5.0` on, every release goes to both.
 
 CI also builds `drawer_insert.py` on every PR and push and uploads it as a workflow artifact.
 
