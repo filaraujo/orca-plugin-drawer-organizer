@@ -8,6 +8,12 @@ const args = process.argv.slice(2);
 const runsAt = args.indexOf("--runs");
 const runs = runsAt >= 0 ? Number(args[runsAt + 1]) : 1;
 if (!(runs >= 1)) throw new Error("--runs takes a count of 1 or more");
+// Checked before the matrix runs, so a mistyped name fails at once.
+const phasesAt = args.indexOf("--phases");
+const named = args[phasesAt + 1];
+const phasesName = phasesAt < 0 ? null : named && !named.startsWith("--") ? named : "all";
+const phasesSetting = phasesName === null ? null : SETTINGS.find((s) => s.name === phasesName);
+if (phasesSetting === undefined) throw new Error(`unknown setting "${phasesName}"; one of: ${SETTINGS.map((s) => s.name).join(", ")}`);
 
 const table = (head: string[], rows: string[][]) => {
   const widths = head.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)));
@@ -24,12 +30,8 @@ const m = profileMatrix({ runs });
 console.log(`generate() ms, best of ${runs}\n`);
 table(["template", ...m.settings], m.templates.map((name, i) => [name, ...m.ms[i].map(ms)]));
 
-const phasesAt = args.indexOf("--phases");
-if (phasesAt >= 0) {
-  const named = args[phasesAt + 1];
-  const name = named && !named.startsWith("--") ? named : "all";
-  const setting = SETTINGS.find((s) => s.name === name);
-  if (!setting) throw new Error(`unknown setting "${name}"; one of: ${SETTINGS.map((s) => s.name).join(", ")}`);
+if (phasesSetting) {
+  const setting = phasesSetting;
   const phases: Phase[] = ["walls", "junctions", "union", "scoopLayers", "scoopUnion", "scoopCarve", "clip", "topEdge", "stl"];
   const rows = TEMPLATES.map((t) => {
     const sums = new Map<Phase, number>();
@@ -38,6 +40,6 @@ if (phasesAt >= 0) {
     });
     return [t.name, String(tiles.length), ...phases.map((p) => ms(sums.get(p) ?? 0))];
   });
-  console.log(`\nphases under "${name}", ms (clip, topEdge and stl summed over tiles)\n`);
+  console.log(`\nphases under "${setting.name}", ms (clip, topEdge and stl summed over tiles)\n`);
   table(["template", "tiles", ...phases], rows);
 }
