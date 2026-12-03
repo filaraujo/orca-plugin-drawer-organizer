@@ -2,6 +2,8 @@
 
 Design cabinet drawer inserts inside OrcaSlicer, split them into tiles that fit your printer bed, and export the tiles as STLs.
 
+<!-- Once GitHub Pages is live (#64), add: **Try it in your browser:** <https://filaraujo.github.io/orca-plugin-drawer-organizer/>. It's the same app, no OrcaSlicer needed. Designs and settings stay in that browser, and an export downloads the files. -->
+
 The repo was `orca-plugin-drawer-insert`; the plugin still installs as `drawer_insert` and shows a **Drawer Insert** tab, so saved designs stay where they are.
 
 ## Requirements
@@ -57,6 +59,7 @@ All sizes are in mm. Settings → defaults apply to new designs; each design kee
 - **`src/core`**: a pure generator, `generate(design) → { tiles, seams, warnings }`, running on [manifold-3d](https://github.com/elalish/manifold) (WASM). It has no DOM or host dependencies, and it's what the tests cover: `generate()`, design load/save (`loadDesign`, `loadDefaults`), the editor's undo history (`createHistory`), and the app's pure helpers (tile estimate, divider placement, split planning, export file names, example templates, the view's shared camera, its Plan/3D state and exploded tiles, the Design tab's section summaries and field errors).
 - **`src/app`**: the tab UI (HTML/TS): Home (new design, examples from `src/templates`, saved designs, Settings) and the Editor (plan, inspector, tiles, export). It runs the core in the browser and talks to the host via `orca.postMessage` / `orca.onMessage`, using request/response with ids.
 - **`host/drawer_insert.py`**: the thin Python host. It adds a top-bar **Drawer Insert** tab (Pages capability), shows the folder picker and Open dialog (Win32 via ctypes; Orca's Python has no tkinter), writes exported files, and keeps designs (`<plugin storage>/designs/<id>.json`, autosaved), Settings (the defaults for new designs) and export folders (`settings.json`) in the plugin's storage folder. Every Orca API call lives here.
+- **`src/web`**: the GitHub Pages site's browser host. It answers the same requests as the Python host, in the page: designs and settings in `localStorage`, exports as downloads, *Open design file…* as a file input. There are no export folders on the web, so the app hides the folder button and *Show export folder*.
 - **`scripts/build.mjs`**: bundles the app and the WASM into one HTML page, embeds it base64 in the host, stamps `package.json`'s version into the plugin header and the app, and writes a single-file plugin to `dist/drawer_insert/drawer_insert.py`.
 
 Notes on the Orca platform (v2.5.x, alpha plugin API):
@@ -72,6 +75,8 @@ npm test            # vitest: the core in Node
 npm run typecheck
 npm run test:host   # Python host smoke test (stub orca module; PYTHON=… to pick the interpreter)
 npm run build       # → dist/drawer_insert/drawer_insert.py (+ dist/page.html for browser debugging)
+npm run build:web   # → dist/web/index.html, the GitHub Pages site (one file; pages.yml deploys it from main once the PAGES_ENABLED repo variable is true)
+npm run test:web    # build:web, then drive it in headless Chrome: example → autosave → export (CHROME=… to pick the browser)
 npm run preview     # build, then open dist/preview.html in a browser with a fake Orca (sample designs, in memory; `-- --no-open` only writes it)
 npm run profile     # generate() ms per template × finish setting (-- --runs N, -- --phases [setting])
 ```

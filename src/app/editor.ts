@@ -46,6 +46,8 @@ import { createView } from "./view.js";
 
 export interface EditorDeps {
   host: boolean;
+  /** Export folders can be picked and shown (OrcaSlicer, not the web site). */
+  folders: boolean;
   toast(text: string, kind?: "ok" | "err"): void;
   goHome(): void;
   /** Open dialog for a design file; main shows it in the editor. */
@@ -350,10 +352,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           close();
           deps.openFile();
         }),
-        menuItem("Show export folder", () => {
-          close();
-          deps.showFolder(currentId);
-        }),
+        ...(deps.folders
+          ? [
+              menuItem("Show export folder", () => {
+                close();
+                deps.showFolder(currentId);
+              }),
+            ]
+          : []),
       ],
       "menu",
       // Under the panel, not just the name.
@@ -1186,13 +1192,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         "div",
         {},
       h("div", { class: "xp-head" }, h("span", { class: "st" }, sum.title), h("button", { type: "button", class: "ib ghost sm", "aria-label": "Close", onClick: closeExport }, icon("close", 14))),
-      h(
-        "button",
-        { type: "button", class: "xp-folder", title: exp.folder, "aria-label": `Folder: ${exp.folder || "none"}`, disabled: !deps.host, onClick: () => void changeFolder() },
-        icon("folder", 16),
-        h("span", { class: "path" }, exp.folder || "—"),
-        icon("chevron", 14),
-      ),
+      deps.folders &&
+        h(
+          "button",
+          { type: "button", class: "xp-folder", title: exp.folder, "aria-label": `Folder: ${exp.folder || "none"}`, disabled: !deps.host, onClick: () => void changeFolder() },
+          icon("folder", 16),
+          h("span", { class: "path" }, exp.folder || "—"),
+          icon("chevron", 14),
+        ),
       multi &&
         design &&
         result &&

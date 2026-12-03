@@ -4,6 +4,8 @@
 interface OrcaPageApi {
   postMessage(msg: unknown): void;
   onMessage(cb: (msg: any) => void): void;
+  /** Set by the browser host (the GitHub Pages site): no folders to pick or show. */
+  web?: boolean;
 }
 
 declare global {
@@ -19,6 +21,11 @@ let listening = false;
 
 export function hasHost(): boolean {
   return typeof window.orca?.postMessage === "function";
+}
+
+/** Export folders can be picked and shown (OrcaSlicer, not the web site). */
+export function hasFolders(): boolean {
+  return hasHost() && !window.orca?.web;
 }
 
 function listen(orca: OrcaPageApi) {
