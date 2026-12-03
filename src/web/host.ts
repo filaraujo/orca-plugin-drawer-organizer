@@ -30,8 +30,11 @@ export const KEYS = {
 
 /** Where exports go, as shown in "Saved N files to …". */
 export const DOWNLOADS = "Downloads";
-/** Same limit as the Python host's MAX_DESIGN_BYTES. */
-const MAX_DESIGN_CHARS = 5 * 1024 * 1024;
+/** Per design. localStorage holds about 5 MB per origin (UTF-16, so ~2.5 M
+ * characters), shared by every design, the settings and other sites on the
+ * same github.io host; real designs are a few KB. */
+const MAX_DESIGN_CHARS = 1024 * 1024;
+export const STORAGE_FULL = "Browser storage is full. Delete some designs and try again.";
 const SAFE_NAME = /^[\w\-. ]+$/;
 
 function nameOf(text: string): string {
@@ -40,6 +43,23 @@ function nameOf(text: string): string {
   } catch {
     return "Untitled";
   }
+}
+
+/** Same check as the Python host's _check_design_text. */
+function checkDesignText(text: unknown): string {
+  if (typeof text !== "string" || text.length > MAX_DESIGN_CHARS) throw new Error("Design must be JSON text under 1 MB");
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new Error("Design must be a JSON object");
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("Design must be a JSON object");
+  return text;
+}
+
+function isQuotaError(e: unknown): boolean {
+  return e instanceof Error && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
 }
 
 function fromBase64(b64: string): Uint8Array {
@@ -59,7 +79,15 @@ export function createWebHost(io: WebHostIo) {
       return [];
     }
   };
-  const saveIndex = (list: Entry[]) => store.setItem(KEYS.index, JSON.stringify(list));
+  /** A full store says so in words, not as a DOMException. */
+  const put = (key: string, value: string) => {
+    try {
+      store.setItem(key, value);
+    } catch (e) {
+      throw isQuotaError(e) ? new Error(STORAGE_FULL) : e;
+    }
+  };
+  const saveIndex = (list: Entry[]) => put(KEYS.index, JSON.stringify(list));
   const newId = () => `${io.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
   async function handle(msg: Record<string, any>): Promise<unknown> {
@@ -74,15 +102,20 @@ export function createWebHost(io: WebHostIo) {
         return { id: msg.designId, text };
       }
       case "writeDesign": {
-        const text = String(msg.text ?? "");
-        if (text.length > MAX_DESIGN_CHARS) throw new Error("Design is too large");
+        const text = checkDesignText(msg.text);
         const list = index();
         let entry = msg.designId ? list.find((d) => d.id === msg.designId) : undefined;
+        const isNew = !entry;
         if (!entry) list.push((entry = { id: msg.designId || newId(), name: "", modified: 0 }));
         // The design first: a full store fails before the list names it.
-        store.setItem(KEYS.design(entry.id), text);
+        put(KEYS.design(entry.id), text);
         Object.assign(entry, { name: nameOf(text), modified: io.now() });
-        saveIndex(list);
+        try {
+          saveIndex(list);
+        } catch (e) {
+          if (isNew) store.removeItem(KEYS.design(entry.id)); // no design the list doesn't name
+          throw e;
+        }
         return { id: entry.id };
       }
       case "deleteDesign": {
@@ -99,7 +132,7 @@ export function createWebHost(io: WebHostIo) {
         }
       }
       case "setDefaults":
-        store.setItem(KEYS.defaults, JSON.stringify(msg.defaults ?? {}));
+        put(KEYS.defaults, JSON.stringify(msg.defaults ?? {}));
         return null;
       case "openDesignFile": {
         const text = await io.pickFile();

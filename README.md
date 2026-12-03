@@ -2,7 +2,7 @@
 
 Design cabinet drawer inserts inside OrcaSlicer, split them into tiles that fit your printer bed, and export the tiles as STLs.
 
-**Try it in your browser:** <https://filaraujo.github.io/orca-plugin-drawer-organizer/>. It's the same app, no OrcaSlicer needed. Designs and settings stay in that browser, and an export downloads the files.
+<!-- Once GitHub Pages is live (#64), add: **Try it in your browser:** <https://filaraujo.github.io/orca-plugin-drawer-organizer/>. It's the same app, no OrcaSlicer needed. Designs and settings stay in that browser, and an export downloads the files. -->
 
 The repo was `orca-plugin-drawer-insert`; the plugin still installs as `drawer_insert` and shows a **Drawer Insert** tab, so saved designs stay where they are.
 
@@ -75,7 +75,7 @@ npm test            # vitest: the core in Node
 npm run typecheck
 npm run test:host   # Python host smoke test (stub orca module; PYTHON=… to pick the interpreter)
 npm run build       # → dist/drawer_insert/drawer_insert.py (+ dist/page.html for browser debugging)
-npm run build:web   # → dist/web/index.html, the GitHub Pages site (one file, deployed from main by pages.yml)
+npm run build:web   # → dist/web/index.html, the GitHub Pages site (one file; pages.yml deploys it from main once the PAGES_ENABLED repo variable is true)
 npm run test:web    # build:web, then drive it in headless Chrome: example → autosave → export (CHROME=… to pick the browser)
 npm run preview     # build, then open dist/preview.html in a browser with a fake Orca (sample designs, in memory; `-- --no-open` only writes it)
 npm run profile     # generate() ms per template × finish setting (-- --runs N, -- --phases [setting])

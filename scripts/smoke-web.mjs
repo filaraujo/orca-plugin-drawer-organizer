@@ -1,6 +1,6 @@
 // Smoke test of the GitHub Pages build (dist/web/index.html, `npm run build:web`)
 // in headless Chrome, with no test dependencies: a copy of the page gets a script
-// that drives it (start from an example, wait for autosave, export) and writes
+// that drives it (cancel Open, start from an example, wait for autosave, export) and writes
 // what happened into the page, read back over the DevTools protocol.
 // CHROME=… picks the browser; otherwise the usual install paths are tried.
 import { spawn } from "node:child_process";
@@ -45,6 +45,14 @@ function drive() {
   (async () => {
     await until(() => document.querySelector(".ex-card"));
     out.home = true;
+    // Open, then the picker closes with no file and no `cancel` event (older Safari):
+    // the input is in the page, and the window getting focus back ends the pick.
+    document.querySelector(".btn.open").click();
+    out.openInput = !!document.querySelector('input[type="file"]');
+    await new Promise((r) => setTimeout(r, 50));
+    window.dispatchEvent(new Event("focus"));
+    await until(() => !document.querySelector('input[type="file"]'), 5000);
+    out.openCancelled = true;
     document.querySelector(".ex-card").click();
     await until(() => !document.getElementById("editor").hidden);
     out.editor = true;
@@ -109,6 +117,8 @@ try {
   console.log(r);
   const fails = [
     !r.home && "Home did not render",
+    !r.openInput && "Open did not put a file input in the page",
+    !r.openCancelled && "a cancelled Open never finished",
     !r.editor && "the editor did not open",
     !r.saved && "the design was not saved",
     r.folderButton && "the export folder button shows on the web",

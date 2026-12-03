@@ -1,7 +1,8 @@
 name: Pages
 
 # Publish the web app (npm run build:web) to GitHub Pages from main.
-# Repo settings › Pages › Source must be "GitHub Actions".
+# Off until Pages is on: set Settings › Pages › Source to "GitHub Actions", then
+# the repo variable PAGES_ENABLED to true. CI builds and smoke-tests the site either way.
 on:
   push:
     branches: [main]
@@ -19,6 +20,7 @@ concurrency:
 jobs:
   build:
     name: Build site
+    if: vars.PAGES_ENABLED == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +36,7 @@ jobs:
   deploy:
     name: Deploy
     needs: build
+    if: vars.PAGES_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
