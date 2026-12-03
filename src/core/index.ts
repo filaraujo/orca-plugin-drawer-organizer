@@ -106,8 +106,10 @@ export interface GenerateResult {
  * A stage of generate(), as reported to `onPhase`. The last three run once per tile.
  * The divider walls' booleans are counted in "union", and merging the scoop into the
  * tray in the first tile's "clip": building them earlier can change the mesh.
+ * The scoop has three: its layer outlines ("scoopLayers"), merging the layers'
+ * hollows ("scoopUnion") and carving them from the block ("scoopCarve").
  */
-export type Phase = "walls" | "junctions" | "union" | "scoop" | "clip" | "topEdge" | "stl";
+export type Phase = "walls" | "junctions" | "union" | "scoopLayers" | "scoopUnion" | "scoopCarve" | "clip" | "topEdge" | "stl";
 
 export interface GenerateOptions {
   /** Called as each phase ends with its wall time, ms. Off (no timing at all) when omitted. */
@@ -128,6 +130,8 @@ const MAX_LAYERS = 40;
 const SLICE_OFF = 0.01;
 /** Thinnest band a finish layer adds or removes, mm. */
 const MIN_BAND = 0.01;
+/** Scoop layers whose reach differs by less than this share one hollow, mm: no printer shows the step. */
+const SCOOP_TOL = 0.1;
 /** How far a top edge cut reaches past the faces it finishes, mm. */
 const EDGE_OVERSHOOT = 0.05;
 
@@ -286,6 +290,8 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     // in thin layers: one solid block over the free floor, less a stack of hollows,
     // each the floor outline drawn in by the cove's reach at that height. (Carving a
     // block is many times faster than merging stacked bands, whose sides all coincide.)
+    // Near the top the reach barely changes, so layers within SCOOP_TOL of each other
+    // share a hollow: fewer, and every step of the scoop costs per hollow.
     // A seam gap is filled too; clipping the tiles takes it out again.
     if (design.scoop > 0) {
       const r = design.scoop;
@@ -297,18 +303,24 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       const reaches = Array.from({ length: n }, (_, i) => arcInset(r, (r * i) / n, (r * (i + 1)) / n)).filter((v) => v >= MIN_BAND);
       const m = reaches.length;
       if (m) {
+        const groups = scoopGroups(reaches, SCOOP_TOL);
         // Reaches a quarter wall into the walls so no face lies on theirs, and starts
         // inside the floor so it joins it without a coplanar bottom.
         const block = own(own(own(free.offset(wall / 4, "Miter")).extrude(z(m) - floor / 2)).translate([0, 0, floor / 2]));
-        const hollows = reaches.map((reach, i) => {
+        const hollows = groups.map(([from, to], g) => {
+          // The group's reach is the average over all its layers.
+          const reach = arcInset(r, (r * from) / n, (r * to) / n);
           const kept = own(own(free.offset(-reach, "Round", 2, CIRCLE_SEGMENTS)).simplify(MIN_BAND / 10));
           // The lowest runs down through the block; each overlaps the next by half a layer.
-          const z0 = i === 0 ? 0 : z(i);
-          const z1 = i === m - 1 ? z(m) + 1 : z(i + 1) + r / n / 2;
+          const z0 = g === 0 ? 0 : z(from);
+          const z1 = g === groups.length - 1 ? z(m) + 1 : z(to) + r / n / 2;
           return own(own(kept.extrude(z1 - z0)).translate([0, 0, z0]));
         });
-        const cove = own(block.subtract(own(Manifold.union(hollows))));
-        lap("scoop", cove);
+        lap("scoopLayers", ...hollows);
+        const hollow = own(Manifold.union(hollows));
+        lap("scoopUnion", hollow);
+        const cove = own(block.subtract(hollow));
+        lap("scoopCarve", cove);
         tray = own(Manifold.union([tray, cove]));
       }
     }
@@ -328,8 +340,11 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
         const at = own(solid.slice(H - SLICE_OFF));
         const above = own(solid.slice(H + SLICE_OFF));
         // Reaches a little past the faces into open air, and stops a little short of
-        // taller material, so no face of the cut lies on a face of the tray.
-        const taller = own(above.offset(EDGE_OVERSHOOT, "Miter"));
+        // taller material, so no face of the cut lies on a face of the tray. Where a wall
+        // runs on past H the two slices should match, but float noise (worst with a scoop,
+        // whose cove adds vertices to the walls) leaves slivers between them; a sliver cut
+        // pinches the wall open. Taller reaches a hair further, so none are left.
+        const taller = own(above.offset(EDGE_OVERSHOOT + MIN_BAND / 10, "Miter"));
         const reach = own(own(at.offset(EDGE_OVERSHOOT, "Miter")).subtract(taller));
         // The inset shrinks with depth, so the layers kept are the top ones.
         const insets = Array.from({ length: n }, (_, i) => {
@@ -451,6 +466,21 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
 
 /** Layers for a finish of size `r` at about `step` each. */
 const layerCount = (r: number, step: number) => Math.min(Math.max(Math.ceil(r / step), 4), MAX_LAYERS);
+
+/**
+ * Runs of consecutive layers, as [first, end) indices, whose reaches stay within
+ * `tol` of the run's first. `reaches` shrink layer by layer.
+ */
+function scoopGroups(reaches: number[], tol: number): [number, number][] {
+  const groups: [number, number][] = [];
+  for (let i = 0; i < reaches.length; ) {
+    let j = i + 1;
+    while (j < reaches.length && reaches[i] - reaches[j] < tol) j++;
+    groups.push([i, j]);
+    i = j;
+  }
+  return groups;
+}
 
 /**
  * How far, on average between depths `a` and `b`, a quarter circle of radius r stands

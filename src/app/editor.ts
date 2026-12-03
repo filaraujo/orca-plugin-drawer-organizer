@@ -1049,7 +1049,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function designTab(): HTMLElement {
-    const d = design!;
+    // A pick shows before it generates: the draft holds it until then.
+    const d = draft ?? design!;
     if (d.scoop > 0) lastScoop.mm = d.scoop;
     const bad = new Set([...fieldErrors(problems).keys()].map(sectionOf));
     // A section with a new error opens, unless the open one holds one too.
@@ -1061,8 +1062,20 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       type: (change) => formEdit(change),
       pick(change) {
         formEdit(change);
-        flushFormEdit();
+        clearTimeout(formTimer);
+        // The picked control shows at once; generating (slow with finishes) runs after the paint.
         renderInspector(true);
+        const run = () => {
+          if (!draft) return;
+          flushFormEdit();
+          renderInspector(true);
+        };
+        // A hidden page gets no frames: the timer applies the pick anyway.
+        formTimer = window.setTimeout(run, 100);
+        requestAnimationFrame(() => {
+          clearTimeout(formTimer);
+          formTimer = window.setTimeout(run);
+        });
       },
       live: true,
       prefixAll: true,

@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, setDividerHeight, setNotch, splitCell, type Design } from "../src/core/index.js";
+import { TEMPLATES } from "../src/app/templates.js";
+import { generate, initGeometry, loadDesign, setDividerHeight, setNotch, splitCell, type Design } from "../src/core/index.js";
 import { plainDesign } from "./fixtures.js";
 import { readStl } from "./stl-reader.js";
 
@@ -130,6 +131,15 @@ describe("top edge finish", () => {
     const plain = volume(d);
     d.topEdge = { style: "round", size: 0.8 };
     expect(volume(d)).toBeLessThan(plain);
+  });
+
+  // A big scoop puts extra vertices on the rounded inside corners; the two slices at
+  // a divider height then differ by float noise, and a sliver cut pinched the wall open.
+  it.each(["round", "chamfer"] as const)("keeps rounded inside corners closed under a big scoop: %s", (style) => {
+    const d = loadDesign(TEMPLATES.find((t) => t.name === "Cutlery tray")!.text);
+    d.scoop = 8;
+    d.topEdge = { style, size: 0.8 };
+    volume(d);
   });
 
   it("none takes nothing off", () => {
