@@ -19,12 +19,6 @@ describe("user guide", () => {
     expect(missing).toEqual([]);
   });
 
-  it("lists every screenshot it asks for", () => {
-    const list = readFileSync(join(guide, "screenshots", "README.md"), "utf8");
-    const asked = pages.flatMap((p) => [...text(p).matchAll(/Screenshot needed:\*\* `screenshots\/([^`]+)`/g)].map((m) => m[1]));
-    for (const name of asked) expect(list).toContain(`\`${name}\``);
-  });
-
   it("is linked from the README", () => {
     const readme = readFileSync(join(dirname(dirname(guide)), "README.md"), "utf8");
     expect(readme).toContain("docs/guide/README.md");

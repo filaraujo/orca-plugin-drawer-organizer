@@ -24,8 +24,6 @@ Or pick one under **Start from an example**:
 
 An example opens as a new design of your own, with the example's own settings and a 256 × 256 bed: set your bed in the **Design** tab. Change its size to your drawer: dividers placed in % move with it, and dividers placed in mm stay where they are.
 
-> **Screenshot needed:** `screenshots/home.png`. Home with a few saved designs under **Your designs** and the five examples showing.
-
 Your designs are listed under **Your designs**. Every change saves itself.
 
 ## 3. Lay out compartments
@@ -39,15 +37,11 @@ The editor opens on the **plan**: the drawer seen from above, front at the botto
 
 Select a divider to set its own height, add a finger notch, or decide whether the tiles may be cut along it (**Tile seam**: Auto, Split or Joined).
 
-> **Screenshot needed:** `screenshots/editor-plan.png`. The editor on the plan with one divider selected, the Selection panel showing its position, height, notch and tile seam.
-
 ![Plan of the cutlery tray: each tile in its own colour](img/plan-cutlery-tray.svg)
 
 ## 4. Check it in 3D
 
 Switch to **3D** to see the tray as it will print. **Explode tiles** pulls the tiles apart so you can see where they split.
-
-> **Screenshot needed:** `screenshots/editor-3d.png`. The editor in 3D with **Explode tiles** on, for the cutlery tray example.
 
 ## 5. Check the tiles
 
@@ -63,7 +57,5 @@ Press **Export** (or a tile's own export button in the tiles bar). Pick the tile
 - **Design file**: the design as JSON, to keep or share. Open it later with **Open design file…** on Home.
 
 Files are named after the design and the tile's row and column, counted from the front left: `Cutlery tray_r1c1.stl`, `Cutlery tray_r1c2.stl` and so on, plus `Cutlery tray_map.svg` and `Cutlery tray.json`. A one-tile design gives just `Cutlery tray.stl`. Characters other than letters, digits, spaces, `_`, `-` and `.` in the design's name become `_` in file names. Everything downloads as one zip named after the design, which lands in your Downloads folder.
-
-> **Screenshot needed:** `screenshots/export.png`. The Export panel open: the mini plan with all tiles picked, and **Assembly map** and **Design file** toggles.
 
 Then unzip it, load the STLs into OrcaSlicer's Prepare tab and slice them. See [Printing tips](printing.md).
