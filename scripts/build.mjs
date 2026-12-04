@@ -1,7 +1,7 @@
 // Write the plugin: the Python shim (host/drawer_insert.py) with the app's URL
-// and package.json's version filled in → dist/drawer-organizer/, one file per
-// target, e.g. drawer-organizer_win_x86_64.py. Orca only takes plugin files
-// whose name ends with an OS/arch target; the shim has no OS-specific code.
+// and package.json's version filled in → dist/drawer-organizer/drawer-organizer_any.py.
+// Orca only takes plugin files whose name ends with an OS/arch target; the shim
+// has no OS-specific code, so its target is `any`: one file for every OS.
 // The app itself is the web build (`npm run build:web`), served from APP_URL.
 //   --app-url <url>   load the app from another URL (also the APP_URL env var),
 //                     e.g. a local server: `npm run serve`, then
@@ -17,9 +17,7 @@ import { stampVersion } from "./stamp.mjs";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const outDir = join(root, "dist", "drawer-organizer");
-// Windows is the only target the plugin has been tried on (README › Orca platform notes).
-const TARGETS = ["win_x86_64"];
-const outFiles = TARGETS.map((target) => join(outDir, `drawer-organizer_${target}.py`));
+const outFile = join(outDir, "drawer-organizer_any.py");
 
 const flag = process.argv.indexOf("--app-url");
 const appUrl = (flag >= 0 ? process.argv[flag + 1] : process.env.APP_URL) || DEFAULT_APP_URL;
@@ -32,10 +30,8 @@ const plugin = stampVersion(withUrl, version);
 
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
-for (const file of outFiles) {
-  writeFileSync(file, plugin);
-  console.log(`built ${file} v${version} (${(plugin.length / 1024).toFixed(0)} KiB), app at ${appUrl}`);
-}
+writeFileSync(outFile, plugin);
+console.log(`built ${outFile} v${version} (${(plugin.length / 1024).toFixed(0)} KiB), app at ${appUrl}`);
 
 if (process.argv.includes("--install")) {
   const appData = process.env.APPDATA;
@@ -52,6 +48,6 @@ if (process.argv.includes("--install")) {
   }
   const target = join(plugins, "drawer_insert");
   mkdirSync(target, { recursive: true });
-  copyFileSync(join(outDir, "drawer-organizer_win_x86_64.py"), join(target, "drawer_insert.py"));
+  copyFileSync(outFile, join(target, "drawer_insert.py"));
   console.log(`installed to ${target}`);
 }

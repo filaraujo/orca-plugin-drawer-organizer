@@ -68,7 +68,7 @@ One app runs in three modes: on the hosted site, locally from a checkout, and in
 - **`src/web`**: the app's entry and its host, in the page. Exports are one zip download (`zip.ts`), *Open design file…* is a file input. Designs and settings live in `localStorage`, unless OrcaSlicer put `window.orca` on the page: then they go to the plugin's Python (`orca.ts`). `hello` checks the plugin's `bridgeVersion` first; on a mismatch the app says to update the plugin and stores nothing through it.
 - **`host/drawer_insert.py`**: the plugin, a one-file Python shim. It adds the top-bar **Drawer Organizer** tab (Pages capability) on a small inline page that moves to the app's URL once it answers, and answers only `hello` and the design and settings requests, in the plugin's storage folder. No dialogs, no file writes outside its storage.
 - **`scripts/build-web.mjs`**: bundles the app and the WASM into one HTML page, `dist/web/index.html` (stamping `package.json`'s version into it). That's what the site serves and what `npm run serve` serves locally.
-- **`scripts/build.mjs`**: fills the app's URL (`scripts/app-url.mjs`) and the version into the shim and writes `dist/drawer-organizer/drawer-organizer_win_x86_64.py`. Orca takes a plugin file only when its name ends with an OS/arch target (`_win_x86_64`); the shim has no OS-specific code, so other targets are the same file under another name once they're tried.
+- **`scripts/build.mjs`**: fills the app's URL (`scripts/app-url.mjs`) and the version into the shim and writes `dist/drawer-organizer/drawer-organizer_any.py`. Orca takes a plugin file only when its name ends with an OS/arch target; the shim has no OS-specific code, so its target is `_any`, one file for every OS.
 
 Notes on the Orca platform (v2.5.x, alpha plugin API), from the #71 spike on Windows:
 - Page HTML must be an inline string, and an inline page has no `localStorage`. A remote page the tab navigates to keeps `window.orca`, and has working storage, downloads and file inputs. Iframes were unreliable, so the tab navigates.
@@ -82,7 +82,7 @@ npm install
 npm test            # vitest: the core in Node
 npm run typecheck
 npm run test:host   # Python shim smoke test (stub orca module; PYTHON=… to pick the interpreter)
-npm run build       # → dist/drawer-organizer/drawer-organizer_win_x86_64.py, the plugin (`-- --app-url <url>` loads the app from elsewhere)
+npm run build       # → dist/drawer-organizer/drawer-organizer_any.py, the plugin (`-- --app-url <url>` loads the app from elsewhere)
 npm run build:web   # → dist/web/index.html, the app (one file; deploy.yml deploys it to Cloudflare Workers from main)
 npm run serve       # build:web, then serve it at http://127.0.0.1:8765/: the app run locally, no hosted site needed
 npm run test:web    # build:web, then drive it in headless Chrome, with browser storage and with a fake plugin: example → autosave → export (CHROME=… to pick the browser)
@@ -102,18 +102,18 @@ npm run install-plugin -- --app-url http://127.0.0.1:8765/     # copies to %APPD
 
 Or keep the plugin as it is and start OrcaSlicer with `DRAWER_INSERT_APP_URL=http://127.0.0.1:8765/` set: it overrides the plugin's URL (an http(s) URL only; anything else is ignored). Rebuild with `npm run build:web` and reload the tab to see a change.
 
-Use `install-plugin` **or** an install from the hub or from file, not both: each copy adds its own tab, and two copies with one key make Orca reject the plugin ("duplicate plugin key"). The script removes an old dialog-installed `drawer_insert.py` for you. Then restart OrcaSlicer. Orca keys a hand-installed plugin's storage by its file name, so `install-plugin` installs it as `drawer_insert.py` and designs stay keyed `drawer_insert`; a copy installed from file as `drawer-organizer_win_x86_64.py` gets its own storage, and a hub copy is keyed by its hub id.
+Use `install-plugin` **or** an install from the hub or from file, not both: each copy adds its own tab, and two copies with one key make Orca reject the plugin ("duplicate plugin key"). The script removes an old dialog-installed `drawer_insert.py` for you. Then restart OrcaSlicer. Orca keys a hand-installed plugin's storage by its file name, so `install-plugin` installs it as `drawer_insert.py` and designs stay keyed `drawer_insert`; a copy installed from file as `drawer-organizer_any.py` gets its own storage, and a hub copy is keyed by its hub id.
 
 ## Release
 
-`package.json`'s version is the only version (see `AGENTS.md` › Version). It is always plain `X.Y.Z`: there are no prereleases, and each release is the tag `vX.Y.Z` on `main`. Releases ship as the plugin file `drawer-organizer_win_x86_64.py`, published to the OrcaSlicer plugin hub; the app itself ships on every push to `main` (deploy.yml).
+`package.json`'s version is the only version (see `AGENTS.md` › Version). It is always plain `X.Y.Z`: there are no prereleases, and each release is the tag `vX.Y.Z` on `main`. Releases ship as the plugin file `drawer-organizer_any.py`, published to the OrcaSlicer plugin hub; the app itself ships on every push to `main` (deploy.yml).
 
 1. Merge the PRs. Each `feat`, `fix` or `perf` PR has already bumped the version and added its line to `CHANGELOG.md`.
 2. Tag `main` with that version and push the tag:
    ```sh
    v=v$(node -p "require('./package.json').version") && git tag "$v" && git push origin "$v"
    ```
-3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and publishes a GitHub Release with the plugin file(s) from `dist/drawer-organizer/` attached; upload the same file to the hub and that version's `CHANGELOG.md` section as its notes.
+3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and publishes a GitHub Release with `drawer-organizer_any.py` attached; upload the same file to the hub and that version's `CHANGELOG.md` section as its notes.
 
 CI also builds the plugin on every PR and push and uploads it as the `drawer-organizer` workflow artifact.
 

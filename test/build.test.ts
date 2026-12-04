@@ -11,7 +11,7 @@ let plugin = "";
 
 const buildPlugin = (...args: string[]) => {
   execFileSync(process.execPath, [join(root, "scripts/build.mjs"), ...args], { cwd: root, env: { ...process.env, APP_URL: "" } });
-  return readFileSync(join(root, "dist/drawer-organizer/drawer-organizer_win_x86_64.py"), "utf8");
+  return readFileSync(join(root, "dist/drawer-organizer/drawer-organizer_any.py"), "utf8");
 };
 
 beforeAll(() => {
@@ -56,10 +56,9 @@ describe("npm run build", () => {
   });
 
   // Orca accepts a plugin file only when its name ends with an OS/arch target (#77).
-  it("names each plugin file drawer-organizer_<os>_<arch>.py", () => {
-    const files = readdirSync(join(root, "dist/drawer-organizer"));
-    expect(files).toContain("drawer-organizer_win_x86_64.py");
-    for (const file of files) expect(file).toMatch(/^drawer-organizer_(win|macos|linux)_(x86_64|arm64|aarch64)\.py$/);
+  // The shim has no OS-specific code, so one file, target `any`, serves every OS.
+  it("names the plugin file drawer-organizer_any.py", () => {
+    expect(readdirSync(join(root, "dist/drawer-organizer"))).toEqual(["drawer-organizer_any.py"]);
   });
 
   // Orca keys a local plugin's storage (saved designs, settings) by its file name.

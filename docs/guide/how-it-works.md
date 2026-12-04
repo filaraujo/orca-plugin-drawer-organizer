@@ -34,4 +34,4 @@ A divider set to **Joined** is never cut.
 
 ## What the plugin is made of
 
-The plugin is one small Python file, `drawer-organizer_win_x86_64.py`. It adds the **Drawer Organizer** tab, which loads the app (a web page with the editor and the geometry engine) from <https://drawer-organizer.exact-fit.workers.dev/>, the same page you can open in a browser. So the app is always the latest, and it needs an internet connection. The Python side keeps your designs and settings on disk, in the plugin's storage folder; exports are downloads from the page.
+The plugin is one small Python file, `drawer-organizer_any.py`. It adds the **Drawer Organizer** tab, which loads the app (a web page with the editor and the geometry engine) from <https://drawer-organizer.exact-fit.workers.dev/>, the same page you can open in a browser. So the app is always the latest, and it needs an internet connection. The Python side keeps your designs and settings on disk, in the plugin's storage folder; exports are downloads from the page.
