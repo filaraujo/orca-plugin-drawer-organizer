@@ -69,6 +69,13 @@ describe("npm run build", () => {
     expect(build).toContain('join(target, "drawer_insert.py")');
     expect(build).not.toContain("pkg.name");
   });
+
+  // A dialog install of either file next to install-plugin's copy means a
+  // refused duplicate key or a second tab, so --install removes both.
+  it("install-plugin removes dialog-installed copies of the plugin", () => {
+    const build = readFileSync(join(root, "scripts/build.mjs"), "utf8");
+    expect(build).toContain('["drawer_insert.py", "drawer-organizer_any.py"]');
+  });
 });
 
 describe("npm run build:web", () => {

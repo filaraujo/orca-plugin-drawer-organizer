@@ -39,12 +39,15 @@ if (process.argv.includes("--install")) {
   const plugins = join(appData, "OrcaSlicer", "orca_plugins");
   // Orca keys a local plugin by its file name, so the installed copy keeps the
   // old name: its key, and so its storage (saved designs), stays drawer_insert.
-  // Orca's "install from file" puts the same plugin under <file>.py/; two copies
-  // with one key make Orca refuse both ("duplicate plugin key").
-  const dialogCopy = join(plugins, "drawer_insert.py");
-  if (existsSync(dialogCopy)) {
-    rmSync(dialogCopy, { recursive: true, force: true });
-    console.log(`removed duplicate install at ${dialogCopy}`);
+  // Orca's "install from file" puts a plugin under <file>.py/. A dialog copy of
+  // drawer_insert.py has the same key, and Orca refuses both ("duplicate plugin
+  // key"); one of drawer-organizer_any.py has its own key and adds a second tab.
+  for (const name of ["drawer_insert.py", "drawer-organizer_any.py"]) {
+    const dialogCopy = join(plugins, name);
+    if (existsSync(dialogCopy)) {
+      rmSync(dialogCopy, { recursive: true, force: true });
+      console.log(`removed duplicate install at ${dialogCopy}`);
+    }
   }
   const target = join(plugins, "drawer_insert");
   mkdirSync(target, { recursive: true });
