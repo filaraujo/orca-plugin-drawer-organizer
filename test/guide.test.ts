@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GUIDE_FILES, guidePage, guidePages, headingId } from "../scripts/guide-pages.mjs";
-import { EDITOR_HELP, MEASURE, SETTINGS_SECTIONS } from "../src/app/guidelinks.js";
+import { appTakesClick, EDITOR_HELP, MEASURE, SETTINGS_SECTIONS } from "../src/app/guidelinks.js";
 
 const guide = join(import.meta.dirname, "..", "docs", "guide");
 const pages = readdirSync(guide).filter((f) => f.endsWith(".md"));
@@ -88,5 +88,23 @@ describe("in-app guide", () => {
     expect(() => guidePage("x.md", "# X\n\n[readme](../../README.md)", read)).toThrow(/not a guide page/);
     expect(() => guidePage("x.md", "# X\n\n![p](https://example.com/a.png)", read)).toThrow(/picture/);
     expect(() => guidePage("x.md", "# X\n\n<div>hi</div>", read)).toThrow(/raw HTML/);
+  });
+});
+
+describe("guide link clicks", () => {
+  const click = (o: Partial<MouseEvent> = {}) => ({ button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...o }) as MouseEvent;
+  const modified = [click({ ctrlKey: true }), click({ metaKey: true }), click({ shiftKey: true }), click({ altKey: true }), click({ button: 1 })];
+
+  it("handles a plain click in the app, and leaves modified ones to the browser", () => {
+    expect(appTakesClick(click(), "/guide", false)).toBe(true);
+    for (const e of modified) expect(appTakesClick(e, "/guide", false)).toBe(false);
+  });
+
+  it("handles every click in OrcaSlicer's tab, so none becomes a new-window reload", () => {
+    for (const e of [click(), ...modified]) expect(appTakesClick(e, "/guide", true)).toBe(true);
+  });
+
+  it("handles every click on a # link (file://)", () => {
+    for (const e of modified) expect(appTakesClick(e, "#", false)).toBe(true);
   });
 });
