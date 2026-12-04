@@ -185,16 +185,30 @@ def delete_design(design_id):
 
 # --------------------------------------------------------------------------- #
 # One-time copy from the old storage. Up to 0.5.0 the plugin file was
-# drawer_insert.py, so Orca kept its storage under the key drawer_insert. A copy
-# installed from file as drawer-organizer_any.py, or from the hub (keyed by its
-# hub id), gets a new, empty storage beside it. The first time this storage is
-# used while still empty, copy the old designs and settings into it. The old
-# storage is only read, never changed; a marker file keeps this from running again.
+# drawer_insert.py, so Orca kept its storage under the key drawer_insert, in
+# <orca_plugins>/plugin_data/drawer_insert. A copy installed from file as
+# drawer-organizer_any.py gets plugin_data/drawer-organizer_any beside it; one
+# from the hub gets plugin_data/_subscribed/<user_id>/<uuid>. The first time
+# this storage is used while still empty, copy the old designs and settings
+# into it. The old storage is only read, never changed. An in-progress marker
+# lets an interrupted copy resume; a done marker keeps this from running again.
 # --------------------------------------------------------------------------- #
 
 OLD_STORAGE_KEY = "drawer_insert"
-MIGRATION_MARKER = "migrated-from-drawer_insert.json"
+SUBSCRIBED_DIR = "_subscribed"  # OrcaSlicer's PLUGIN_SUBSCRIBED_DIR
+# 0.5.1's marker was migrated-from-drawer_insert.json; a hub install wrote it
+# without finding the old storage, so this one has a new name and those retry.
+MIGRATION_MARKER = "copied-from-drawer_insert.json"
+MIGRATION_IN_PROGRESS = "copying-from-drawer_insert.json"
 _migration_checked = False
+
+
+def _old_storage(storage):
+    """The drawer_insert storage: in plugin_data, above _subscribed/<user_id>/ for a hub install."""
+    parent = os.path.dirname(os.path.normpath(storage))
+    if os.path.basename(os.path.dirname(parent)) == SUBSCRIBED_DIR:
+        parent = os.path.dirname(os.path.dirname(parent))
+    return os.path.join(parent, OLD_STORAGE_KEY)
 
 
 def _storage_is_empty(storage):
@@ -205,57 +219,86 @@ def _storage_is_empty(storage):
 
 
 def _copy_new(src, dst):
-    """Copy src to dst unless dst exists; never overwrites."""
+    """Copy src to dst unless dst exists; never overwrites, never leaves a partial dst."""
+    if os.path.exists(dst):
+        return False
     with open(src, "rb") as fh:
         data = fh.read()
+    tmp = f"{dst}.{uuid.uuid4().hex[:8]}.tmp"
     try:
-        with open(dst, "xb") as out:
+        with open(tmp, "xb") as out:
             out.write(data)
+        try:
+            os.link(tmp, dst)  # fails if dst appeared meanwhile
+        except FileExistsError:
+            return False
+        except OSError:  # no hard links on this file system
+            if os.path.exists(dst):
+                return False
+            os.replace(tmp, dst)
         return True
-    except FileExistsError:
-        return False
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 def _same_path(a, b):
     return os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
 
 
+def _write_json(path, value):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(value, fh)
+    os.replace(tmp, path)
+
+
 def migrate_old_storage():
     """Copy designs and settings from the drawer_insert storage, once, into an empty storage.
 
     Returns the number of designs copied: 0 when it already ran, there is nothing
-    to copy, or this storage already holds designs or settings."""
+    to copy, or this storage already holds designs or settings. A copy that
+    stopped partway (its in-progress marker is still there) carries on."""
     storage = str(orca.host.plugin.storage())
     marker = os.path.join(storage, MIGRATION_MARKER)
-    old = os.path.join(os.path.dirname(os.path.normpath(storage)), OLD_STORAGE_KEY)
+    in_progress = os.path.join(storage, MIGRATION_IN_PROGRESS)
+    old = _old_storage(storage)
     if os.path.exists(marker) or _same_path(old, storage):
         return 0
-    copied = 0
-    if os.path.isdir(old) and _storage_is_empty(storage):
+    found = os.path.isdir(old)
+    copied = skipped = 0
+    if found and (os.path.exists(in_progress) or _storage_is_empty(storage)):
+        os.makedirs(storage, exist_ok=True)
+        _write_json(in_progress, {"from": old, "at": int(time.time())})
         old_designs = os.path.join(old, "designs")
         if os.path.isdir(old_designs):
             names = sorted(n for n in os.listdir(old_designs) if n.endswith(".json") and _DESIGN_ID.match(n[:-5]))
+            names = [n for n in names if os.path.isfile(os.path.join(old_designs, n))]
+            skipped = max(0, len(names) - MAX_DESIGNS)
             folder = designs_folder()
             total = 0
             for name in names[:MAX_DESIGNS]:
-                src = os.path.join(old_designs, name)
-                if not os.path.isfile(src):
+                src, dst = os.path.join(old_designs, name), os.path.join(folder, name)
+                if os.path.exists(dst):  # copied by an earlier, interrupted run
+                    total += os.path.getsize(dst)
                     continue
                 size = os.path.getsize(src)
                 if size > MAX_DESIGN_BYTES or total + size > MAX_TOTAL_DESIGN_BYTES:
+                    skipped += 1
                     continue
-                if _copy_new(src, os.path.join(folder, name)):
+                if _copy_new(src, dst):
                     copied += 1
                     total += size
         old_settings = os.path.join(old, "settings.json")
         if os.path.isfile(old_settings):
-            os.makedirs(storage, exist_ok=True)
             _copy_new(old_settings, _settings_path())
     os.makedirs(storage, exist_ok=True)
-    with open(marker, "w", encoding="utf-8") as fh:
-        json.dump({"from": OLD_STORAGE_KEY, "designs": copied, "at": int(time.time())}, fh)
-    if copied:
-        print(f"Drawer Organizer: copied {copied} saved design(s) from the {OLD_STORAGE_KEY} plugin's storage")
+    _write_json(marker, {"from": old, "found": found, "designs": copied, "skipped": skipped, "at": int(time.time())})
+    if os.path.exists(in_progress):
+        os.remove(in_progress)
+    if copied or skipped:
+        print(f"Drawer Organizer: copied {copied} saved design(s) from the {OLD_STORAGE_KEY} plugin's storage"
+              + (f", skipped {skipped} over the size or count limits" if skipped else ""))
     return copied
 
 
@@ -375,5 +418,5 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
 class DrawerInsertPlugin(orca.base):
     def register_capabilities(self):
         # No permissions: designs and settings live in the plugin's own storage folder
-        # (the one-time copy only reads the old drawer_insert storage beside it).
+        # (the one-time copy only reads the old plugin_data/drawer_insert storage).
         orca.register_capability(DrawerInsertPage)
