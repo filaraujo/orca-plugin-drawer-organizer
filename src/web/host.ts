@@ -1,4 +1,4 @@
-// The browser host for the GitHub Pages site: answers the same requests the
+// The browser host for the hosted web app: answers the same requests the
 // Python host does (host/drawer_insert.py), in the page. Designs and settings
 // live in the browser's storage; exports are downloads; "Open design file…" is
 // a file input. Folders don't exist on the web, so the app hides that UI.
@@ -31,8 +31,8 @@ export const KEYS = {
 /** Where exports go, as shown in "Saved N files to …". */
 export const DOWNLOADS = "Downloads";
 /** Per design. localStorage holds about 5 MB per origin (UTF-16, so ~2.5 M
- * characters), shared by every design, the settings and other sites on the
- * same github.io host; real designs are a few KB. */
+ * characters), shared by every design and the settings; real designs are a
+ * few KB. */
 const MAX_DESIGN_CHARS = 1024 * 1024;
 export const STORAGE_FULL = "Browser storage is full. Delete some designs and try again.";
 const SAFE_NAME = /^[\w\-. ]+$/;

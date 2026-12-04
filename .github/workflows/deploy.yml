@@ -1,0 +1,73 @@
+name: Deploy
+
+# Publish the web app (npm run build:web → dist/web) to Cloudflare Workers from main.
+# Needs the repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID; without
+# them the deploy is skipped with a notice and the run still succeeds.
+#
+# Two jobs: build installs, tests and builds with no secrets; deploy only
+# downloads that build and runs wrangler with the token, so dependency code
+# never shares a workspace with it. Deploy can be re-run on its own.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:web # builds dist/web, then smoke-tests it in headless Chrome
+      # wrangler.jsonc rides along so the deploy job needs no checkout.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: |
+            wrangler.jsonc
+            dist/web
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy
+    needs: build
+    # A manual run on another branch must not replace the live app.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - id: secrets
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$TOKEN" ] && [ -n "$ACCOUNT" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set; skipping the deploy."
+          fi
+      - if: steps.secrets.outputs.ready == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: web
+      - if: steps.secrets.outputs.ready == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.171.0"
+          command: deploy

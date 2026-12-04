@@ -75,7 +75,7 @@ npm test            # vitest: the core in Node
 npm run typecheck
 npm run test:host   # Python host smoke test (stub orca module; PYTHON=… to pick the interpreter)
 npm run build       # → dist/drawer_insert/drawer_insert.py (+ dist/page.html for browser debugging)
-npm run build:web   # → dist/web/index.html, the GitHub Pages site (one file; pages.yml deploys it from main once the PAGES_ENABLED repo variable is true)
+npm run build:web   # → dist/web/index.html, the hosted web app (one file; deploy.yml deploys it to Cloudflare Workers from main)
 npm run test:web    # build:web, then drive it in headless Chrome: example → autosave → export (CHROME=… to pick the browser)
 npm run preview     # build, then open dist/preview.html in a browser with a fake Orca (sample designs, in memory; `-- --no-open` only writes it)
 npm run profile     # generate() ms per template × finish setting (-- --runs N, -- --phases [setting])

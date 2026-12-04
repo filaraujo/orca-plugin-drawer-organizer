@@ -4,7 +4,7 @@
 interface OrcaPageApi {
   postMessage(msg: unknown): void;
   onMessage(cb: (msg: any) => void): void;
-  /** Set by the browser host (the GitHub Pages site): no folders to pick or show. */
+  /** Set by the browser host (the hosted web app): no folders to pick or show. */
   web?: boolean;
 }
 
