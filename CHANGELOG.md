@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Bug Fixes
 
-- **host:** plugin file ends with its os/arch target, drawer-organizer_win_x86_64.py (#77)
+- **host:** plugin file named for its target, _win_x86_64.py (#77)
 
 ## 0.5.0
 
