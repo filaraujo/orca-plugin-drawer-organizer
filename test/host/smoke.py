@@ -113,8 +113,9 @@ assert [x["id"] for x in sent3[-1]["result"]] == [did], sent3[-1]
 assert "Drawer Organizer" in m.page_html()
 
 
-# One-time copy from the old drawer_insert storage into a new, empty one
-# (a from-file install keyed drawer-organizer_any, or a hub install keyed by a UUID).
+# One-time copy from the old plugin_data/drawer_insert storage into a new, empty one:
+# a from-file install (plugin_data/drawer-organizer_any) or a hub install
+# (plugin_data/_subscribed/<user_id>/<uuid>, OrcaSlicer's PluginManager::get_storage_dir).
 def tree(folder):
     out = {}
     for dirpath, _, files in os.walk(folder):
@@ -130,28 +131,69 @@ def write(path, text):
         fh.write(text)
 
 
-for key in ["drawer-organizer_any", "3f2b8c1e-9d4a-4f6e-8b7a-2c1d0e9f8a7b"]:
-    data = tempfile.mkdtemp()
+def old_storage():
+    data = os.path.join(tempfile.mkdtemp(), "plugin_data")
     old = os.path.join(data, "drawer_insert")
     write(os.path.join(old, "designs", "kitchen.json"), '{"name": "kitchen"}')
     write(os.path.join(old, "designs", "garage.json"), '{"name": "garage"}')
     write(os.path.join(old, "designs", "bad id!.json"), '{"name": "skipped"}')
     write(os.path.join(old, "settings.json"), '{"defaults": {"wall": 3}}')
+    return data, old
+
+
+HUB_KEY = os.path.join("_subscribed", "user42", "3f2b8c1e-9d4a-4f6e-8b7a-2c1d0e9f8a7b")
+for key in ["drawer-organizer_any", HUB_KEY]:
+    data, old = old_storage()
     before = tree(old)
     store = os.path.join(data, key)
     mm, pp, ss = load()
     pp.on_message({"type": "listDesigns", "id": 50})
-    assert sorted(x["name"] for x in ss[-1]["result"]) == ["garage", "kitchen"], ss[-1]
+    assert sorted(x["name"] for x in ss[-1]["result"]) == ["garage", "kitchen"], (key, ss[-1])
     pp.on_message({"type": "getDefaults", "id": 51})
     assert ss[-1]["result"] == {"wall": 3}, ss[-1]
     assert tree(old) == before  # the old storage is only read
-    assert os.path.exists(os.path.join(store, mm.MIGRATION_MARKER))
+    with open(os.path.join(store, mm.MIGRATION_MARKER), encoding="utf-8") as fh:
+        done = json.load(fh)
+    assert done["found"] and done["designs"] == 2 and done["skipped"] == 0, done
+    assert not os.path.exists(os.path.join(store, mm.MIGRATION_IN_PROGRESS))
+    assert not [f for f in os.listdir(os.path.join(store, "designs")) if f.endswith(".tmp")]
     # It runs once: designs deleted here, or added to the old storage later, don't come back.
     mm.delete_design("garage")
     write(os.path.join(old, "designs", "later.json"), '{"name": "later"}')
     mm, pp, ss = load()
     pp.on_message({"type": "listDesigns", "id": 52})
     assert [x["name"] for x in ss[-1]["result"]] == ["kitchen"], ss[-1]
+
+# A hub install that ran 0.5.1 wrote its old marker without finding the old storage: it retries.
+data, old = old_storage()
+store = os.path.join(data, HUB_KEY)
+write(os.path.join(store, "migrated-from-drawer_insert.json"), '{"from": "drawer_insert", "designs": 0}')
+mm, _, _ = load()
+assert mm.migrate_old_storage() == 2
+
+# A copy that stopped partway (in-progress marker, some designs already here) carries on,
+# even though this storage isn't empty any more, and keeps what's already here.
+data, old = old_storage()
+store = os.path.join(data, HUB_KEY)
+write(os.path.join(store, "designs", "garage.json"), '{"name": "garage, already copied"}')
+write(os.path.join(store, "copying-from-drawer_insert.json"), "{}")
+mm, pp, ss = load()
+pp.on_message({"type": "listDesigns", "id": 55})
+assert sorted(x["name"] for x in ss[-1]["result"]) == ["garage, already copied", "kitchen"], ss[-1]
+assert not os.path.exists(os.path.join(store, mm.MIGRATION_IN_PROGRESS))
+assert os.path.exists(os.path.join(store, mm.MIGRATION_MARKER))
+
+# Designs over the size or count limits are counted as skipped.
+data, old = old_storage()
+write(os.path.join(old, "designs", "huge.json"), json.dumps({"name": "huge", "pad": "x" * 500}))
+store = os.path.join(data, "drawer-organizer_any")
+mm, _, _ = load()
+mm.MAX_DESIGN_BYTES = 100
+mm.MAX_DESIGNS = 1
+assert mm.migrate_old_storage() == 1
+with open(os.path.join(store, mm.MIGRATION_MARKER), encoding="utf-8") as fh:
+    done = json.load(fh)
+assert done["designs"] == 1 and done["skipped"] == 2, done
 
 # Never into a storage that already holds designs, and never overwrites them.
 data = tempfile.mkdtemp()
@@ -162,6 +204,9 @@ mm, pp, ss = load()
 pp.on_message({"type": "listDesigns", "id": 53})
 assert [x["name"] for x in ss[-1]["result"]] == ["new kitchen"], ss[-1]
 assert os.path.exists(os.path.join(store, mm.MIGRATION_MARKER))
+src = os.path.join(data, "drawer_insert", "designs", "kitchen.json")
+assert not mm._copy_new(src, os.path.join(store, "designs", "kitchen.json"))
+assert tree(store)[os.path.join("designs", "kitchen.json")] == '{"name": "new kitchen"}'
 
 # The old plugin itself (key drawer_insert) and a fresh install with no old storage copy nothing.
 data = tempfile.mkdtemp()
@@ -169,8 +214,10 @@ store = os.path.join(data, "drawer_insert")
 write(os.path.join(store, "designs", "kitchen.json"), '{"name": "kitchen"}')
 mm, _, _ = load()
 assert mm.migrate_old_storage() == 0 and not os.path.exists(os.path.join(store, mm.MIGRATION_MARKER))
-store = os.path.join(tempfile.mkdtemp(), "drawer-organizer_any")
+store = os.path.join(tempfile.mkdtemp(), "plugin_data", HUB_KEY)
 mm, pp, ss = load()
 pp.on_message({"type": "listDesigns", "id": 54})
 assert ss[-1]["ok"] and ss[-1]["result"] == [], ss[-1]
+with open(os.path.join(store, mm.MIGRATION_MARKER), encoding="utf-8") as fh:
+    assert json.load(fh)["found"] is False
 print("host smoke ok")
