@@ -31,8 +31,8 @@ jobs:
           PYTHON: python
       - uses: actions/upload-artifact@v4
         with:
-          name: drawer_insert
-          path: dist/drawer_insert/drawer_insert.py
+          name: drawer-organizer
+          path: dist/drawer-organizer/*.py
           if-no-files-found: error
       # The web app (deploy.yml deploys it to Cloudflare from main).
       - run: npm run test:web

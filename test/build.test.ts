@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import pkg from "../package.json" with { type: "json" };
@@ -11,7 +11,7 @@ let plugin = "";
 
 const buildPlugin = (...args: string[]) => {
   execFileSync(process.execPath, [join(root, "scripts/build.mjs"), ...args], { cwd: root, env: { ...process.env, APP_URL: "" } });
-  return readFileSync(join(root, "dist/drawer_insert/drawer_insert.py"), "utf8");
+  return readFileSync(join(root, "dist/drawer-organizer/drawer-organizer_any.py"), "utf8");
 };
 
 beforeAll(() => {
@@ -55,14 +55,26 @@ describe("npm run build", () => {
     expect(plugin).toMatch(new RegExp(`^BRIDGE_VERSION = ${BRIDGE_VERSION}$`, "m"));
   });
 
-  // Orca keys plugin storage (saved designs, settings) by the install folder.
-  // Renaming the repo or package must not move it.
+  // Orca accepts a plugin file only when its name ends with an OS/arch target (#77).
+  // The shim has no OS-specific code, so one file, target `any`, serves every OS.
+  it("names the plugin file drawer-organizer_any.py", () => {
+    expect(readdirSync(join(root, "dist/drawer-organizer"))).toEqual(["drawer-organizer_any.py"]);
+  });
+
+  // Orca keys a local plugin's storage (saved designs, settings) by its file name.
+  // Renaming the repo, package or release file must not move it.
   it("keeps the plugin key drawer_insert, whatever the package is called", () => {
     const build = readFileSync(join(root, "scripts/build.mjs"), "utf8");
-    expect(build).toContain('join(root, "dist", "drawer_insert")');
     expect(build).toContain('join(plugins, "drawer_insert")');
     expect(build).toContain('join(target, "drawer_insert.py")');
     expect(build).not.toContain("pkg.name");
+  });
+
+  // A dialog install of either file next to install-plugin's copy means a
+  // refused duplicate key or a second tab, so --install removes both.
+  it("install-plugin removes dialog-installed copies of the plugin", () => {
+    const build = readFileSync(join(root, "scripts/build.mjs"), "utf8");
+    expect(build).toContain('["drawer_insert.py", "drawer-organizer_any.py"]');
   });
 });
 
