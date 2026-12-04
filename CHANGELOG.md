@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Features
 
-- **host:** thin plugin loads the hosted app, python keeps only storage (#74)
+- **host:** thin plugin loads the hosted app, python keeps storage (#74)
 
 ## 0.3.0
 
