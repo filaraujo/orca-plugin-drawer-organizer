@@ -2,14 +2,14 @@
 
 Design cabinet drawer inserts inside OrcaSlicer, split them into tiles that fit your printer bed, and export the tiles as STLs.
 
-**Try it in your browser:** <https://drawer-organizer.exactfit-6e6.workers.dev/>. It's the same app, no OrcaSlicer needed. Designs and settings stay in that browser, and an export downloads a zip.
+**Try it in your browser:** <https://drawer-organizer.exact-fit.workers.dev/>. It's the same app, no OrcaSlicer needed. Designs and settings stay in that browser, and an export downloads a zip.
 
 The repo was `orca-plugin-drawer-insert`; the plugin still installs as `drawer_insert` and shows a **Drawer Insert** tab, so saved designs stay where they are.
 
 ## Requirements
 
 - OrcaSlicer 2.5 or later, with the Python plugin system (alpha). Tested on 2.5.x, on Windows.
-- An internet connection: the plugin loads the app from <https://drawer-organizer.exactfit-6e6.workers.dev/>.
+- An internet connection: the plugin loads the app from <https://drawer-organizer.exact-fit.workers.dev/>.
 
 ## Install
 
