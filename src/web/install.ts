@@ -1,22 +1,16 @@
-// Puts the browser host (host.ts) where the app looks for OrcaSlicer's page
-// messaging, window.orca. Imported before the app (see main.ts).
+// Sets the app's host (host.ts) before the app starts (see main.ts): browser
+// storage, or the plugin's storage when OrcaSlicer's Python shim loaded the page.
+import { setHost } from "../app/bridge.js";
 import { createWebHost } from "./host.js";
-
-/** Downloads a moment apart: browsers drop some of a burst of downloads. */
-const DOWNLOAD_GAP_MS = 250;
-let downloadAt = 0;
+import { createPluginBridge, hasOrca } from "./orca.js";
 
 function download(name: string, bytes: Uint8Array) {
-  const wait = Math.max(0, downloadAt - Date.now());
-  downloadAt = Date.now() + wait + DOWNLOAD_GAP_MS;
-  setTimeout(() => {
-    const url = URL.createObjectURL(new Blob([bytes as BlobPart]));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  }, wait);
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart]));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /** How long after the window gets focus back a pick may still report a file. */
@@ -53,16 +47,6 @@ function pickFile(): Promise<string | null> {
   });
 }
 
-const host = createWebHost({ store: localStorage, download, pickFile, now: Date.now });
-let reply: (msg: unknown) => void = () => {};
-window.orca = {
-  web: true,
-  onMessage: (cb) => (reply = cb),
-  // Answered in the same turn (no setTimeout) so the file picker keeps the user's click.
-  postMessage: (msg: any) => {
-    host.handle(msg).then(
-      (result) => reply({ type: "reply", id: msg.id, ok: true, result }),
-      (e: Error) => reply({ type: "reply", id: msg.id, ok: false, error: e.message }),
-    );
-  },
-};
+// OrcaSlicer puts window.orca on the tab's page before its scripts run.
+const plugin = hasOrca() ? createPluginBridge(window.orca!) : undefined;
+setHost(createWebHost({ store: localStorage, download, pickFile, now: Date.now, plugin }).handle);

@@ -1,6 +1,6 @@
 // Cloudflare Workers static-assets deploy of the web app.
 // `npm run build:web` writes dist/web/index.html; deploy.yml uploads it from main.
-// Served at https://drawer-organizer.<account-subdomain>.workers.dev/ unless a
+// Served at https://drawer-organizer.exactfit.workers.dev/ unless a
 // custom domain is added (a "routes" entry with "custom_domain": true).
 {
   "name": "drawer-organizer",

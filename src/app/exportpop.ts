@@ -11,8 +11,6 @@ export interface ExportChoice {
   picked: Set<string> | null;
   map: boolean;
   json: boolean;
-  /** Files already in the folder the user is asked to replace; null = not asked. */
-  replace: string[] | null;
 }
 
 const isOn = (picked: Set<string> | null, id: string) => !picked || picked.has(id);
@@ -24,15 +22,7 @@ export function exportSummary(c: ExportChoice) {
   const on = c.tiles.filter((id) => isOn(c.picked, id)).length;
   const count = on + (multi && c.map ? 1 : 0) + (c.json ? 1 : 0);
   const title = !multi ? "Export" : on === c.tiles.length ? "Export all tiles" : `Export ${on} of ${c.tiles.length} tiles`;
-  const n = c.replace?.length ?? 0;
-  return {
-    title,
-    files: count,
-    button: c.replace ? `Replace ${files(n)}` : `Export ${files(count)}`,
-    /** The grey line over the button when files would be replaced. */
-    existing: c.replace ? `${files(n)} already in this folder` : null,
-    disabled: !c.replace && count === 0,
-  };
+  return { title, files: count, button: `Export ${files(count)}`, disabled: count === 0 };
 }
 
 /** The picked set after clicking tile `id` (on ↔ off). */

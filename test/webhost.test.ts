@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { createWebHost, DOWNLOADS, KEYS, STORAGE_FULL } from "../src/web/host.js";
+import { readFileSync } from "node:fs";
+import { createWebHost, DOWNLOADS, KEYS, STORAGE_FULL, type WebHostIo } from "../src/web/host.js";
+import { BRIDGE_VERSION, createPluginBridge, hasOrca, PLUGIN_REQUESTS } from "../src/web/orca.js";
+
+const python = readFileSync(new URL("../host/drawer_insert.py", import.meta.url), "utf8");
+const pythonKinds = [...python.matchAll(/kind == "(\w+)"/g)].map((m) => m[1]);
 
 /** `quota`: total characters the store holds before it throws like a full localStorage. */
-function setup(picked: string | null = null, quota = Infinity) {
+function setup(picked: string | null = null, quota = Infinity, plugin?: WebHostIo["plugin"]) {
   const data = new Map<string, string>();
   const used = () => [...data.values()].reduce((n, v) => n + v.length, 0);
   const store = {
@@ -15,7 +20,7 @@ function setup(picked: string | null = null, quota = Infinity) {
   };
   const downloads: { name: string; bytes: Uint8Array }[] = [];
   let t = 1000;
-  const host = createWebHost({ store, download: (name, bytes) => downloads.push({ name, bytes }), pickFile: async () => picked, now: () => t++ });
+  const host = createWebHost({ store, download: (name, bytes) => downloads.push({ name, bytes }), pickFile: async () => picked, now: () => t++, plugin });
   return { host, data, downloads };
 }
 
@@ -68,14 +73,18 @@ describe("web host", () => {
     expect(await host.handle({ type: "getDefaults" })).toEqual({ wall: 2 });
   });
 
-  it("exports as downloads and has no folders to pick", async () => {
+  it("exports one zip download named after the design", async () => {
     const { host, downloads } = setup();
-    expect(await host.handle({ type: "exportFolder", designId: null })).toEqual({ folder: DOWNLOADS });
-    expect(await host.handle({ type: "pickFolder", start: DOWNLOADS })).toEqual({ cancelled: true });
-    const res = await host.handle({ type: "exportTo", folder: DOWNLOADS, overwrite: [], files: [{ name: "a_r1c1.stl", base64: btoa("solid") }] });
-    expect(res).toEqual({ folder: DOWNLOADS, written: ["a_r1c1.stl"] });
-    expect(downloads.map((d) => [d.name, new TextDecoder().decode(d.bytes)])).toEqual([["a_r1c1.stl", "solid"]]);
-    await expect(host.handle({ type: "exportTo", files: [{ name: "../x.stl", base64: "" }] })).rejects.toThrow("Unsafe");
+    const files = [
+      { name: "a_r1c1.stl", data: new TextEncoder().encode("solid") },
+      { name: "a.json", data: new TextEncoder().encode("{}") },
+    ];
+    const res = await host.handle({ type: "export", name: "a", files });
+    expect(res).toEqual({ folder: DOWNLOADS, zip: "a.zip", written: ["a_r1c1.stl", "a.json"] });
+    expect(downloads.map((d) => d.name)).toEqual(["a.zip"]);
+    expect(new TextDecoder().decode(downloads[0].bytes.subarray(0, 4))).toBe("PK\x03\x04");
+    await expect(host.handle({ type: "export", name: "a", files: [{ name: "../x.stl", data: new Uint8Array() }] })).rejects.toThrow("Unsafe");
+    await expect(host.handle({ type: "export", name: "../a", files: [] })).rejects.toThrow("Unsafe");
   });
 
   it("opens a design file, or reports a cancel", async () => {
@@ -83,14 +92,83 @@ describe("web host", () => {
     expect(await setup(null).host.handle({ type: "openDesignFile" })).toEqual({ cancelled: true });
   });
 
-  it("answers every request the Python host does", async () => {
-    const py = await import("node:fs").then((fs) => fs.readFileSync(new URL("../host/drawer_insert.py", import.meta.url), "utf8"));
-    const kinds = [...py.matchAll(/kind == "(\w+)"/g)].map((m) => m[1]);
-    expect(kinds.length).toBeGreaterThan(5);
+  // Run locally or on the hosted site, the page answers the storage requests itself.
+  it("answers every request the Python shim does", async () => {
+    expect(pythonKinds.length).toBeGreaterThan(5);
     const { host } = setup();
-    for (const type of kinds) {
+    for (const type of pythonKinds) {
       await host.handle({ type, designId: "x", files: [] }).catch((e: Error) => expect(e.message).not.toMatch(/Unknown request/));
     }
     await expect(host.handle({ type: "nope" })).rejects.toThrow("Unknown request");
   });
+
+  it("sends exactly the requests the Python shim answers to it", () => {
+    expect([...PLUGIN_REQUESTS].sort()).toEqual([...pythonKinds].sort());
+  });
 });
+
+/** A fake window.orca that answers like host/drawer_insert.py. */
+function fakeOrca(bridgeVersion: unknown = BRIDGE_VERSION) {
+  const seen: Record<string, any>[] = [];
+  const designs = new Map<string, string>([["old", JSON.stringify({ name: "From 0.3" })]]);
+  let reply: (m: unknown) => void = () => {};
+  const orca = {
+    onMessage: (cb: (m: unknown) => void) => void (reply = cb),
+    postMessage(m: any) {
+      seen.push(m);
+      const answer = (result: unknown) => reply({ type: "reply", id: m.id, ok: true, result });
+      // Orca may hand replies over as JSON text.
+      if (m.type === "hello") return queueMicrotask(() => reply(JSON.stringify({ type: "reply", id: m.id, ok: true, result: { bridgeVersion } })));
+      if (m.type === "listDesigns") return queueMicrotask(() => answer([...designs.keys()].map((id) => ({ id, name: JSON.parse(designs.get(id)!).name, modified: 1 }))));
+      if (m.type === "readDesign") return queueMicrotask(() => (designs.has(m.designId) ? answer({ id: m.designId, text: designs.get(m.designId) }) : reply({ type: "reply", id: m.id, ok: false, error: "FileNotFoundError" })));
+      if (m.type === "writeDesign") return queueMicrotask(() => (designs.set(m.designId ?? "new", m.text), answer({ id: m.designId ?? "new" })));
+      queueMicrotask(() => answer(null));
+    },
+  };
+  return { orca, seen, designs };
+}
+
+describe("inside OrcaSlicer (the Python shim)", () => {
+  it("finds window.orca only when OrcaSlicer put it there", () => {
+    expect(hasOrca({})).toBe(false);
+    expect(hasOrca({ orca: { postMessage() {} } })).toBe(false);
+    expect(hasOrca({ orca: fakeOrca().orca })).toBe(true);
+  });
+
+  it("keeps designs and settings in the plugin's storage, not the browser's", async () => {
+    const { orca, seen, designs } = fakeOrca();
+    const { host, data } = setup(null, Infinity, createPluginBridge(orca));
+    expect(await host.handle({ type: "hello" })).toEqual({ storage: "plugin" });
+    // Designs saved by the 0.3 plugin are still there.
+    expect(await host.handle({ type: "listDesigns" })).toEqual([{ id: "old", name: "From 0.3", modified: 1 }]);
+    expect(await host.handle({ type: "readDesign", designId: "old" })).toEqual({ id: "old", text: designs.get("old") });
+    await expect(host.handle({ type: "readDesign", designId: "gone" })).rejects.toThrow("FileNotFoundError");
+    await host.handle({ type: "writeDesign", designId: null, text: design("New") });
+    await host.handle({ type: "setDefaults", defaults: { wall: 2 } });
+    expect(designs.get("new")).toBe(design("New"));
+    expect(data.size).toBe(0);
+    expect(seen.map((m) => m.type)).toEqual(["hello", "listDesigns", "readDesign", "readDesign", "writeDesign", "setDefaults"]);
+    expect(new Set(seen.map((m) => m.id)).size).toBe(seen.length);
+  });
+
+  it("exports and opens files in the page, not through Python", async () => {
+    const { orca, seen } = fakeOrca();
+    const { host, downloads } = setup(design("F"), Infinity, createPluginBridge(orca));
+    await host.handle({ type: "export", name: "a", files: [{ name: "a.stl", data: new Uint8Array([1]) }] });
+    expect(await host.handle({ type: "openDesignFile" })).toEqual({ cancelled: false, path: "", text: design("F") });
+    expect(downloads.map((d) => d.name)).toEqual(["a.zip"]);
+    expect(seen).toEqual([]);
+  });
+
+  // The hosted app updates on every deploy; the shim only with the plugin.
+  it("says to update the plugin when its bridge doesn't match, and then stores nothing through it", async () => {
+    for (const old of [null, BRIDGE_VERSION - 1, BRIDGE_VERSION + 1]) {
+      const { orca, seen } = fakeOrca(old);
+      const { host } = setup(null, Infinity, createPluginBridge(orca));
+      await expect(host.handle({ type: "hello" })).rejects.toThrow(/Update the plugin from OrcaSlicer's plugin hub/);
+      await expect(host.handle({ type: "writeDesign", designId: null, text: design("X") })).rejects.toThrow(/Update the plugin/);
+      expect(seen.map((m) => m.type)).toEqual(["hello"]);
+    }
+  });
+});
+

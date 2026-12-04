@@ -1,8 +1,8 @@
 // App start-up and navigation: Home first, the Editor for one design.
-// Talks to the host for saved designs, defaults and folders.
+// Talks to the host (bridge.ts) for saved designs and defaults.
 import wasmBytes from "manifold-3d/manifold.wasm";
 import { DEFAULTS, initGeometry, loadDefaults, loadDesign, serializeDesign, type Design, type UserDefaults } from "../core/index.js";
-import { call, hasFolders, hasHost } from "./bridge.js";
+import { call, hasHost } from "./bridge.js";
 import { h } from "./dom.js";
 import { createEditor } from "./editor.js";
 import { createHome, type SavedDesign } from "./home.js";
@@ -26,7 +26,6 @@ async function main() {
   }
 
   const host = hasHost();
-  const folders = hasFolders();
   let defaults: UserDefaults = structuredClone(DEFAULTS) as UserDefaults;
   let designs: SavedDesign[] = [];
   const homeEl = $("home");
@@ -69,7 +68,7 @@ async function main() {
   }
 
   async function openFile() {
-    if (!host) return toast("Opening files needs OrcaSlicer", "err");
+    if (!host) return toast("Opening files needs a host", "err");
     try {
       const res = await call<{ cancelled: true } | { cancelled: false; path: string; text: string }>("openDesignFile");
       if (res.cancelled) return;
@@ -93,15 +92,6 @@ async function main() {
     }
   }
 
-  async function showFolder(designId: string | null) {
-    if (!host) return toast("Needs OrcaSlicer", "err");
-    try {
-      await call("showFolder", { designId });
-    } catch (e) {
-      toast(`Could not show the folder: ${(e as Error).message}`, "err");
-    }
-  }
-
   async function setDefaults(next: UserDefaults) {
     defaults = next;
     home.defaultsChanged();
@@ -115,7 +105,6 @@ async function main() {
 
   const home = createHome(homeEl, {
     host,
-    folders,
     defaults: () => defaults,
     setDefaults: (d) => void setDefaults(d),
     create: (d) => showEditor(d, null),
@@ -151,12 +140,10 @@ async function main() {
       await listDesigns();
       home.show(designs);
     },
-    showFolder: (id) => void showFolder(id),
   });
 
   const editor = createEditor(editorEl, {
     host,
-    folders,
     toast,
     goHome: () => void listDesigns().then(showHome),
     openFile: () => void openFile(),
@@ -165,7 +152,6 @@ async function main() {
       const id = await saveCopy(d);
       if (id) showEditor(d, id);
     },
-    showFolder: (id) => void showFolder(id),
   });
 
   if (host) {
@@ -174,7 +160,8 @@ async function main() {
       defaults = loadDefaults(await call("getDefaults"));
       await listDesigns();
     } catch (e) {
-      toast(`Host start-up failed: ${(e as Error).message}`, "err");
+      // A plugin that doesn't match the app says so in its own words.
+      toast((e as Error).message, "err");
     }
   }
   showHome();

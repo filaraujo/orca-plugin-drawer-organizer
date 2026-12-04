@@ -1,14 +1,15 @@
-"""Drawer Insert Generator — OrcaSlicer plugin host.
+"""Drawer Insert Generator — OrcaSlicer plugin shim.
 
-Thin host: adds a 'Drawer Insert' top-bar tab with the bundled HTML/JS app
-(all geometry runs there, in manifold-3d WASM) and does the few things a page
-cannot: show folder pickers and Open dialogs, write exported files, and keep designs and
-user defaults in the plugin's storage folder. All Orca-specific API calls live
-in this file.
+Adds a 'Drawer Insert' top-bar tab that loads the web app (all of the UI and
+geometry) from APP_URL, and keeps the app's designs and settings in the
+plugin's storage folder. That is all Python does: exports are zip downloads
+and "Open design file…" is a file input, both in the page.
 
-This file is the template; `npm run build` replaces PAGE_B64 with the bundled
-app, fills the version from package.json, and writes the installable plugin
-to dist/.
+APP_URL is the hosted app unless the DRAWER_INSERT_APP_URL environment variable
+names another (a local server while developing: `npm run serve`).
+
+This file is the template; `npm run build` fills APP_URL and the version and
+writes the installable plugin to dist/.
 """
 
 # /// script
@@ -22,8 +23,6 @@ to dist/.
 # version = "__VERSION__"
 # ///
 
-import base64
-import ctypes
 import json
 import os
 import re
@@ -32,153 +31,15 @@ import uuid
 
 import orca
 
-PAGE_B64 = "__PAGE_B64__"
+APP_URL = os.environ.get("DRAWER_INSERT_APP_URL") or "__APP_URL__"
 TAB_NAME = "Drawer Insert"
-
-
-def desktop_folder():
-    """The user's real Desktop (follows OneDrive/redirection), else ~/Desktop."""
-    if os.name == "nt":
-        buf = ctypes.create_unicode_buffer(1024)
-        # SHGetFolderPathW(hwnd, CSIDL_DESKTOPDIRECTORY, token, SHGFP_TYPE_CURRENT, path)
-        if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, buf) == 0 and buf.value:
-            return buf.value
-    return os.path.join(os.path.expanduser("~"), "Desktop")
-
-
-DEFAULT_FOLDER = desktop_folder()
-
-
-def page_html():
-    return base64.b64decode(PAGE_B64).decode("utf-8")
+# The request/reply protocol the app speaks (BRIDGE_VERSION in src/web/orca.ts).
+# Bump both when a request is added or changes shape.
+BRIDGE_VERSION = 1
 
 
 # --------------------------------------------------------------------------- #
-# Save-as dialog (Win32 GetSaveFileNameW via ctypes; no tkinter in Orca's Python)
-# --------------------------------------------------------------------------- #
-
-class _OPENFILENAMEW(ctypes.Structure):
-    _fields_ = [
-        ("lStructSize", ctypes.c_uint32),
-        ("hwndOwner", ctypes.c_void_p),
-        ("hInstance", ctypes.c_void_p),
-        ("lpstrFilter", ctypes.c_wchar_p),
-        ("lpstrCustomFilter", ctypes.c_wchar_p),
-        ("nMaxCustFilter", ctypes.c_uint32),
-        ("nFilterIndex", ctypes.c_uint32),
-        ("lpstrFile", ctypes.c_wchar_p),
-        ("nMaxFile", ctypes.c_uint32),
-        ("lpstrFileTitle", ctypes.c_wchar_p),
-        ("nMaxFileTitle", ctypes.c_uint32),
-        ("lpstrInitialDir", ctypes.c_wchar_p),
-        ("lpstrTitle", ctypes.c_wchar_p),
-        ("Flags", ctypes.c_uint32),
-        ("nFileOffset", ctypes.c_uint16),
-        ("nFileExtension", ctypes.c_uint16),
-        ("lpstrDefExt", ctypes.c_wchar_p),
-        ("lCustData", ctypes.c_void_p),
-        ("lpfnHook", ctypes.c_void_p),
-        ("lpTemplateName", ctypes.c_wchar_p),
-        ("pvReserved", ctypes.c_void_p),
-        ("dwReserved", ctypes.c_uint32),
-        ("FlagsEx", ctypes.c_uint32),
-    ]
-
-
-def ask_open_path(folder, title="Open design"):
-    """Show an Open dialog for a design .json; return the chosen path or None."""
-    if os.name != "nt":
-        return None
-    comdlg32 = ctypes.windll.comdlg32
-    user32 = ctypes.windll.user32
-    user32.GetActiveWindow.restype = ctypes.c_void_p
-    file_buf = ctypes.create_unicode_buffer("", 1024)
-    filter_buf = ctypes.create_unicode_buffer("Design files (*.json)\0*.json\0\0", 64)
-    ofn = _OPENFILENAMEW()
-    ofn.lStructSize = ctypes.sizeof(ofn)
-    ofn.hwndOwner = user32.GetActiveWindow()
-    ofn.lpstrFilter = ctypes.cast(filter_buf, ctypes.c_wchar_p)
-    ofn.nFilterIndex = 1
-    ofn.lpstrFile = ctypes.cast(file_buf, ctypes.c_wchar_p)
-    ofn.nMaxFile = 1024
-    ofn.lpstrInitialDir = folder
-    ofn.lpstrTitle = title
-    # OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_EXPLORER
-    ofn.Flags = 0x8 | 0x800 | 0x1000 | 0x80000
-    if not comdlg32.GetOpenFileNameW(ctypes.byref(ofn)):
-        code = comdlg32.CommDlgExtendedError()
-        if code:  # 0 means the user cancelled
-            raise OSError(f"Open dialog failed (CommDlgExtendedError {code:#x})")
-        return None
-    return file_buf.value or None
-
-
-class _BROWSEINFOW(ctypes.Structure):
-    _fields_ = [
-        ("hwndOwner", ctypes.c_void_p),
-        ("pidlRoot", ctypes.c_void_p),
-        ("pszDisplayName", ctypes.c_wchar_p),
-        ("lpszTitle", ctypes.c_wchar_p),
-        ("ulFlags", ctypes.c_uint32),
-        ("lpfn", ctypes.c_void_p),
-        ("lParam", ctypes.c_void_p),
-        ("iImage", ctypes.c_int),
-    ]
-
-
-def ask_folder(start, title="Export folder"):
-    """Show a folder picker (SHBrowseForFolderW); return the chosen folder or None.
-
-    `start` is selected when the dialog opens, if it exists."""
-    if os.name != "nt":
-        return None
-    shell32 = ctypes.windll.shell32
-    ole32 = ctypes.windll.ole32
-    user32 = ctypes.windll.user32
-    user32.GetActiveWindow.restype = ctypes.c_void_p
-    shell32.SHBrowseForFolderW.restype = ctypes.c_void_p
-    shell32.SHGetPathFromIDListW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
-    ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
-    # BFFM_INITIALIZED (1) → BFFM_SETSELECTIONW (WM_USER + 103) with the start folder.
-    callback_type = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p)
-    start_buf = ctypes.create_unicode_buffer(start if start and os.path.isdir(start) else "")
-
-    def on_event(hwnd, msg, _lparam, _data):
-        if msg == 1 and start_buf.value:
-            user32.SendMessageW(ctypes.c_void_p(hwnd), 0x400 + 103, 1, ctypes.cast(start_buf, ctypes.c_void_p))
-        return 0
-
-    callback = callback_type(on_event)
-    name_buf = ctypes.create_unicode_buffer(260)
-    info = _BROWSEINFOW()
-    info.hwndOwner = user32.GetActiveWindow()
-    info.pszDisplayName = ctypes.cast(name_buf, ctypes.c_wchar_p)
-    info.lpszTitle = title
-    # BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE
-    info.ulFlags = 0x1 | 0x40
-    info.lpfn = ctypes.cast(callback, ctypes.c_void_p)
-    # S_OK (0) or S_FALSE (1, already initialised) must be balanced by
-    # CoUninitialize; RPC_E_CHANGED_MODE (already MTA) must not.
-    ole32.CoInitialize.restype = ctypes.c_long
-    initialised = ole32.CoInitialize(None) in (0, 1)
-    try:
-        pidl = shell32.SHBrowseForFolderW(ctypes.byref(info))
-        if not pidl:
-            return None
-        try:
-            path = ctypes.create_unicode_buffer(1024)
-            if not shell32.SHGetPathFromIDListW(pidl, path):
-                raise OSError("That location is not a folder on disk")
-            return path.value or None
-        finally:
-            ole32.CoTaskMemFree(pidl)
-    finally:
-        if initialised:
-            ole32.CoUninitialize()
-
-
-# --------------------------------------------------------------------------- #
-# Plugin settings (plugin storage folder; remembers the last export folder)
+# Settings: <storage>/settings.json (the defaults for new designs)
 # --------------------------------------------------------------------------- #
 
 def _settings_path():
@@ -195,47 +56,11 @@ def load_settings():
 
 
 def save_settings(settings):
-    with open(_settings_path(), "w", encoding="utf-8") as fh:
+    path = _settings_path()
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(settings, fh, indent=2)
-
-
-def last_folder():
-    """Last folder saved to, or the Desktop when unset or since removed."""
-    folder = load_settings().get("lastFolder")
-    return folder if folder and os.path.isdir(folder) else DEFAULT_FOLDER
-
-
-def export_folder(design_id=None):
-    """The folder a design last exported to, else the last export folder, else the Desktop."""
-    settings = load_settings()
-    folders = settings.get("exportFolders")
-    if design_id and isinstance(folders, dict):
-        folder = folders.get(design_id)
-        if isinstance(folder, str) and os.path.isdir(folder):
-            return folder
-    return last_folder()
-
-
-def remember_folder(folder, design_id=None):
-    """Remember an export folder (globally, and for the design when given)."""
-    settings = load_settings()
-    settings["lastFolder"] = folder
-    if design_id:
-        folders = settings.get("exportFolders")
-        folders = folders if isinstance(folders, dict) else {}
-        folders[design_id] = folder
-        settings["exportFolders"] = folders
-    save_settings(settings)
-
-
-def show_folder(folder):
-    """Open a folder in the file manager."""
-    if not os.path.isdir(folder):
-        raise ValueError(f"Folder does not exist: {folder}")
-    if os.name == "nt":
-        os.startfile(folder)  # noqa: S606 - a folder path, opened in Explorer
-    else:
-        raise OSError("Showing folders needs Windows")
+    os.replace(tmp, path)
 
 
 def get_defaults():
@@ -247,7 +72,7 @@ def get_defaults():
 def set_defaults(defaults):
     if not isinstance(defaults, dict):
         raise ValueError("defaults must be an object")
-    settings = load_settings()
+    settings = load_settings()  # keeps keys older versions wrote
     settings["defaults"] = defaults
     save_settings(settings)
 
@@ -326,51 +151,83 @@ def delete_design(design_id):
         os.remove(path)
 
 
-def open_design_file():
-    """Open dialog for a design JSON in any folder; returns its text."""
-    path = ask_open_path(last_folder())
-    if not path:
-        return {"cancelled": True}
-    if os.path.getsize(path) > MAX_DESIGN_BYTES:
-        raise ValueError("That file is too large to be a design")
-    with open(path, encoding="utf-8") as fh:
-        text = fh.read()
-    return {"cancelled": False, "path": path, "text": text}
+def handle(msg):
+    """One request from the app -> its result. Raises on a bad request."""
+    kind = msg.get("type")
+    if kind == "hello":
+        return {"bridgeVersion": BRIDGE_VERSION}
+    if kind == "listDesigns":
+        return list_designs()
+    if kind == "readDesign":
+        return {"id": msg.get("designId"), "text": read_design(msg.get("designId"))}
+    if kind == "writeDesign":
+        return {"id": write_design(msg.get("designId"), msg.get("text"))}
+    if kind == "deleteDesign":
+        delete_design(msg.get("designId"))
+        return None
+    if kind == "getDefaults":
+        return get_defaults()
+    if kind == "setDefaults":
+        set_defaults(msg.get("defaults"))
+        return None
+    raise ValueError(f"Unknown request: {kind}")
 
 
 # --------------------------------------------------------------------------- #
-# File writing
+# The tab (Pages capability). Orca takes the page as an HTML string, so the tab
+# starts on a small inline page that moves to the app; Orca keeps window.orca on
+# the page it navigates to.
 # --------------------------------------------------------------------------- #
 
-_SAFE_NAME = re.compile(r"^[\w\-. ]+$")
+PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drawer Insert</title>
+<style>
+  body { margin:0; height:100vh; display:grid; place-items:center; font:14px/1.5 "Segoe UI", system-ui, sans-serif; color:#3b4250; background:#f6f7f9; }
+  main { max-width:420px; padding:24px; text-align:center; }
+  button { font:inherit; padding:6px 14px; border-radius:7px; border:1px solid #cfd4dc; background:#fff; cursor:pointer; }
+  code { font-size:12px; word-break:break-all; }
+</style>
+</head>
+<body>
+<main>
+  <p id="msg">Loading Drawer Insert…</p>
+  <p id="fail" hidden>Drawer Insert couldn't reach <code id="url"></code>. It needs an internet connection.<br><br><button id="retry">Try again</button> <button id="open">Open anyway</button></p>
+</main>
+<script>
+"use strict";
+const APP_URL = __APP_URL_JSON__;
+document.getElementById("url").textContent = APP_URL;
+const open = () => location.replace(APP_URL);
+function fail() {
+  document.getElementById("msg").hidden = true;
+  document.getElementById("fail").hidden = false;
+}
+function go() {
+  document.getElementById("msg").hidden = false;
+  document.getElementById("fail").hidden = true;
+  // Leave this page only once the app answers (an opaque reply is enough): a
+  // tab sent to an unreachable page can't come back.
+  const timer = setTimeout(fail, 15000);
+  fetch(APP_URL, { mode: "no-cors", cache: "no-store" }).then(open, fail).finally(() => clearTimeout(timer));
+}
+document.getElementById("retry").onclick = go;
+document.getElementById("open").onclick = open;
+go();
+</script>
+</body>
+</html>
+"""
 
 
-def save_files(folder, files):
-    """Write [{name, base64}] into folder; names must be plain file names."""
-    if not folder:
-        raise ValueError("No output folder")
-    folder = os.path.abspath(os.path.expanduser(folder))
-    # Never create folders: the folder picker only returns existing ones.
-    if not os.path.isdir(folder):
-        raise ValueError(f"Folder does not exist: {folder}")
-    written = []
-    for f in files:
-        name = f.get("name", "")
-        if not _SAFE_NAME.match(name) or name in (".", ".."):
-            raise ValueError(f"Unsafe file name: {name!r}")
-        path = os.path.join(folder, name)
-        with open(path, "wb") as fh:
-            fh.write(base64.b64decode(f["base64"]))
-        written.append(path)
-    return written
+def page_html():
+    return PAGE.replace("__APP_URL_JSON__", json.dumps(APP_URL).replace("</", "<\\/"))
 
-
-# --------------------------------------------------------------------------- #
-# Top-bar page (Pages capability, like other device/hub tabs)
-# --------------------------------------------------------------------------- #
 
 class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
-    """The 'Drawer Insert' tab. Answers the page's requests."""
+    """The 'Drawer Insert' tab. Answers the app's storage requests."""
 
     def get_name(self):
         return TAB_NAME
@@ -378,81 +235,23 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
     def get_ui(self):
         return page_html()
 
-    def reply(self, msg_id, ok, result=None, error=None):
-        self.post_message({"type": "reply", "id": msg_id, "ok": ok,
-                           "result": result, "error": error})
-
-    def _export(self, folder, design_id, files, overwrite=()):
-        """Write the files into the folder, then remember it for the design.
-
-        A file already there is only replaced when its name is in
-        `overwrite` (the names the user agreed to replace); otherwise nothing
-        is written and the names in the way come back as `exists`."""
-        if not folder:
-            raise ValueError("No output folder")
-        folder = os.path.abspath(os.path.expanduser(folder))
-        allowed = set(overwrite) if isinstance(overwrite, (list, tuple)) else set()
-        exists = [f.get("name", "") for f in files
-                  if f.get("name", "") not in allowed and os.path.exists(os.path.join(folder, f.get("name", "")))]
-        if exists:
-            return {"folder": folder, "exists": exists}
-        written = save_files(folder, files)
-        try:  # remembering the folder must never fail a finished export
-            remember_folder(folder, design_id)
-        except OSError:
-            pass
-        return {"folder": folder, "written": written}
-
-    def _pick_folder(self, start):
-        """Folder picker starting at `start` (else the last export folder)."""
-        folder = ask_folder(start or last_folder())
-        return {"cancelled": True} if not folder else {"cancelled": False, "folder": folder}
-
     def on_message(self, msg):
+        if isinstance(msg, str):
+            try:
+                msg = json.loads(msg)
+            except ValueError:
+                return
         if not isinstance(msg, dict):
             return
-        msg_id = msg.get("id")
-        kind = msg.get("type")
         try:
-            if kind == "hello":
-                result = {"lastFolder": last_folder(),
-                          "storage": str(orca.host.plugin.storage())}
-            elif kind == "exportFolder":
-                result = {"folder": export_folder(msg.get("designId"))}
-            elif kind == "pickFolder":
-                result = self._pick_folder(msg.get("start"))
-            elif kind == "exportTo":
-                result = self._export(msg.get("folder"), msg.get("designId"), msg.get("files") or [], msg.get("overwrite") or ())
-            elif kind == "showFolder":
-                show_folder(export_folder(msg.get("designId")))
-                result = None
-            elif kind == "listDesigns":
-                result = list_designs()
-            elif kind == "readDesign":
-                result = {"id": msg.get("designId"), "text": read_design(msg.get("designId"))}
-            elif kind == "writeDesign":
-                result = {"id": write_design(msg.get("designId"), msg.get("text"))}
-            elif kind == "deleteDesign":
-                delete_design(msg.get("designId"))
-                result = None
-            elif kind == "openDesignFile":
-                result = open_design_file()
-            elif kind == "getDefaults":
-                result = get_defaults()
-            elif kind == "setDefaults":
-                set_defaults(msg.get("defaults"))
-                result = None
-            else:
-                raise ValueError(f"Unknown request: {kind}")
-            self.reply(msg_id, True, result)
+            reply = {"type": "reply", "id": msg.get("id"), "ok": True, "result": handle(msg)}
         except Exception as exc:  # never let the tab die on a bug
-            self.reply(msg_id, False, error=f"{type(exc).__name__}: {exc}")
+            reply = {"type": "reply", "id": msg.get("id"), "ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        self.post_message(reply)
 
 
 @orca.plugin
 class DrawerInsertPlugin(orca.base):
     def register_capabilities(self):
-        # No upfront permissions: enabling the plugin asks for nothing. Orca
-        # prompts for a folder the first time an export writes to it; the
-        # plugin's own storage folder needs no grant.
+        # No permissions: designs and settings live in the plugin's own storage folder.
         orca.register_capability(DrawerInsertPage)

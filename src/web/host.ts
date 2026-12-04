@@ -1,7 +1,9 @@
-// The browser host for the hosted web app: answers the same requests the
-// Python host does (host/drawer_insert.py), in the page. Designs and settings
-// live in the browser's storage; exports are downloads; "Open design file…" is
-// a file input. Folders don't exist on the web, so the app hides that UI.
+// The app's host, in the page: answers the app's requests (src/app/bridge.ts).
+// Designs and settings live in the browser's storage, or, inside OrcaSlicer, in
+// the plugin's storage through the Python shim (`plugin`). An export is one zip
+// download; "Open design file…" is a file input.
+import { BRIDGE_VERSION, PLUGIN_REQUESTS, pluginOutdated } from "./orca.js";
+import { zip } from "./zip.js";
 
 /** The part of `localStorage` used. */
 export interface KeyValueStore {
@@ -17,6 +19,8 @@ export interface WebHostIo {
   /** Let the user pick a design file; its text, or null when cancelled. */
   pickFile(): Promise<string | null>;
   now(): number;
+  /** Inside OrcaSlicer: Python answers the storage requests (PLUGIN_REQUESTS). */
+  plugin?: (msg: Record<string, any>) => Promise<unknown>;
 }
 
 type Entry = { id: string; name: string; modified: number };
@@ -28,7 +32,7 @@ export const KEYS = {
   defaults: "drawer-organizer/defaults",
 };
 
-/** Where exports go, as shown in "Saved N files to …". */
+/** Where exports go, as shown in "Saved … to Downloads". */
 export const DOWNLOADS = "Downloads";
 /** Per design. localStorage holds about 5 MB per origin (UTF-16, so ~2.5 M
  * characters), shared by every design and the settings; real designs are a
@@ -62,13 +66,6 @@ function isQuotaError(e: unknown): boolean {
   return e instanceof Error && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
 }
 
-function fromBase64(b64: string): Uint8Array {
-  const s = atob(b64);
-  const bytes = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
-  return bytes;
-}
-
 export function createWebHost(io: WebHostIo) {
   const { store } = io;
   const index = (): Entry[] => {
@@ -90,10 +87,29 @@ export function createWebHost(io: WebHostIo) {
   const saveIndex = (list: Entry[]) => put(KEYS.index, JSON.stringify(list));
   const newId = () => `${io.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
-  async function handle(msg: Record<string, any>): Promise<unknown> {
+  /** Set when the plugin's bridge doesn't match: nothing is read or written through it. */
+  let outdated: string | null = null;
+
+  async function viaPlugin(plugin: NonNullable<WebHostIo["plugin"]>, msg: Record<string, any>): Promise<unknown> {
+    if (msg.type === "hello") {
+      const res = (await plugin({ type: "hello" })) as { bridgeVersion?: unknown } | null;
+      outdated = res?.bridgeVersion === BRIDGE_VERSION ? null : pluginOutdated(res?.bridgeVersion);
+      if (outdated) throw new Error(outdated);
+      return { storage: "plugin" };
+    }
+    if (outdated) throw new Error(outdated);
+    return plugin(msg);
+  }
+
+  function handle(msg: Record<string, any>): Promise<unknown> {
+    if (io.plugin && PLUGIN_REQUESTS.has(msg.type)) return viaPlugin(io.plugin, msg);
+    return local(msg);
+  }
+
+  async function local(msg: Record<string, any>): Promise<unknown> {
     switch (msg.type) {
       case "hello":
-        return { lastFolder: DOWNLOADS, storage: "browser" };
+        return { storage: "browser" };
       case "listDesigns":
         return index().sort((a, b) => b.modified - a.modified);
       case "readDesign": {
@@ -140,19 +156,15 @@ export function createWebHost(io: WebHostIo) {
         if (text.length > MAX_DESIGN_CHARS) throw new Error("That file is too large to be a design");
         return { cancelled: false, path: "", text };
       }
-      case "exportFolder":
-        return { folder: DOWNLOADS };
-      case "pickFolder":
-        return { cancelled: true };
-      case "showFolder":
-        return null;
-      case "exportTo": {
-        const files: { name: string; base64: string }[] = msg.files ?? [];
-        for (const f of files) {
-          if (!SAFE_NAME.test(f.name) || f.name === "." || f.name === "..") throw new Error(`Unsafe file name: ${f.name}`);
+      case "export": {
+        // One zip, so a many-tile export is one download (browsers drop some of a burst).
+        const files: { name: string; data: Uint8Array }[] = msg.files ?? [];
+        const name = `${msg.name}.zip`;
+        for (const n of [name, ...files.map((f) => f.name)]) {
+          if (!SAFE_NAME.test(n) || n === "." || n === "..") throw new Error(`Unsafe file name: ${n}`);
         }
-        for (const f of files) io.download(f.name, fromBase64(f.base64));
-        return { folder: DOWNLOADS, written: files.map((f) => f.name) };
+        io.download(name, zip(files, new Date(io.now())));
+        return { folder: DOWNLOADS, zip: name, written: files.map((f) => f.name) };
       }
       default:
         throw new Error(`Unknown request: ${msg.type}`);

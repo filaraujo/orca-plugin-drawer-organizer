@@ -1,6 +1,8 @@
-// Open the built page in a browser with a fake Orca host: a few saved designs
-// (one with problems, one unreadable) kept in memory, so Home's list, rename,
-// duplicate and delete work without OrcaSlicer. A reload starts over.
+// Open the web app in a browser as if OrcaSlicer's plugin shim loaded it: a
+// fake window.orca answers the storage requests like host/drawer_insert.py, with
+// a few saved designs (one with problems, one unreadable) kept in memory, so
+// Home's list, rename, duplicate and delete work without OrcaSlicer. A reload
+// starts over. Exports download a zip, as in the plugin.
 // Writes dist/preview.html; run `npm run preview` (builds first; `-- --no-open` only writes it).
 import { execFile } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -25,8 +27,6 @@ function fakeHost(store) {
   let reply;
   let next = 1;
   let defaults = {};
-  /** Files exported, by folder. */
-  const written = {};
   const nameOf = (text) => {
     try {
       return JSON.parse(text).name || "Untitled";
@@ -37,6 +37,8 @@ function fakeHost(store) {
   const find = (id) => store.find((d) => d.id === id);
   const handle = (m) => {
     switch (m.type) {
+      case "hello":
+        return { bridgeVersion: 1 };
       case "listDesigns":
         return [...store].sort((a, b) => b.modified - a.modified).map(({ id, name, modified }) => ({ id, name, modified }));
       case "readDesign": {
@@ -61,22 +63,8 @@ function fakeHost(store) {
       case "setDefaults":
         defaults = m.defaults;
         return {};
-      case "openDesignFile":
-        return { cancelled: true };
-      case "exportFolder":
-        return { folder: `C:\\Users\\me\\Documents\\Drawer Insert\\${nameOf(find(m.designId)?.text ?? "")}` };
-      case "pickFolder":
-        return { cancelled: false, folder: `${m.start}\\Picked` };
-      case "exportTo": {
-        // Files already there ask before they're replaced (a second export to a folder).
-        const there = (written[m.folder] ??= new Set());
-        const exists = m.files.map((f) => f.name).filter((n) => there.has(n) && !m.overwrite.includes(n));
-        if (exists.length) return { folder: m.folder, exists };
-        for (const f of m.files) there.add(f.name);
-        return { folder: m.folder, written: m.files.map((f) => f.name) };
-      }
       default:
-        return {};
+        throw new Error(`Unknown request: ${m.type}`);
     }
   };
   window.orca = {
@@ -92,8 +80,8 @@ function fakeHost(store) {
   };
 }
 
-const page = readFileSync(join(root, "dist/page.html"), "utf8");
-if (!page.includes("<body>")) throw new Error("dist/page.html has no <body> tag to put the fake host after");
+const page = readFileSync(join(root, "dist/web/index.html"), "utf8");
+if (!page.includes("<body>")) throw new Error("dist/web/index.html has no <body> tag to put the fake host after");
 const script = `<script>(${fakeHost})(${JSON.stringify(seed).replaceAll("</", "<\\/")});</script>`;
 const out = join(root, "dist/preview.html");
 writeFileSync(out, page.replace("<body>", () => `<body>${script}`));

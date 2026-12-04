@@ -2,24 +2,22 @@
 
 Design cabinet drawer inserts inside OrcaSlicer, split them into tiles that fit your printer bed, and export the tiles as STLs.
 
-<!-- Once GitHub Pages is live (#64), add: **Try it in your browser:** <https://filaraujo.github.io/orca-plugin-drawer-organizer/>. It's the same app, no OrcaSlicer needed. Designs and settings stay in that browser, and an export downloads the files. -->
+**Try it in your browser:** <https://drawer-organizer.exactfit.workers.dev/>. It's the same app, no OrcaSlicer needed. Designs and settings stay in that browser, and an export downloads a zip.
 
 The repo was `orca-plugin-drawer-insert`; the plugin still installs as `drawer_insert` and shows a **Drawer Insert** tab, so saved designs stay where they are.
 
 ## Requirements
 
-- OrcaSlicer 2.5 or later, with the Python plugin system (alpha). Tested on 2.5.x.
-- Windows. Folder pickers, the Open dialog and *Show folder* use Win32. On macOS and Linux the tab loads, but you cannot pick an export folder or open a design file.
+- OrcaSlicer 2.5 or later, with the Python plugin system (alpha). Tested on 2.5.x, on Windows.
+- An internet connection: the plugin loads the app from <https://drawer-organizer.exactfit.workers.dev/>.
 
 ## Install
 
-1. Download `drawer_insert.py` from the [latest release](https://github.com/filaraujo/orca-plugin-drawer-organizer/releases/latest).
-2. In OrcaSlicer, open the Plugins dialog and choose *Install from file*, then pick `drawer_insert.py`.
-3. Restart OrcaSlicer, accept the permission prompt, and open the **Drawer Insert** tab in the top bar.
+Install **Drawer Insert Generator** from OrcaSlicer's plugin hub, restart OrcaSlicer, and open the **Drawer Insert** tab in the top bar. To update, update it from the hub. Saved designs are kept.
 
-The first export to a folder asks for permission to write there. Designs and settings live in the plugin's own storage folder and need no permission.
+The plugin is a small Python shim. Its tab loads the app from the hosted site, which updates on every deploy, so the app is always the latest. Python keeps your designs and settings in the plugin's own storage folder (`<plugin storage>/designs/<id>.json` and `settings.json`), so they survive restarts and updates and need no permission. Exports are a zip download, which lands in your Downloads folder.
 
-To update, install the new `drawer_insert.py` the same way. Saved designs are kept.
+If the app can't be reached, the tab says so and offers *Try again*. If the installed plugin is too old for the app, the app says to update the plugin from the hub.
 
 ## Use
 
@@ -27,7 +25,7 @@ To update, install the new `drawer_insert.py` the same way. Saved designs are ke
 2. **Plan**: slice compartments from the edges, drag dividers, and set divider heights and finger notches. Undo and redo work as usual.
 3. **3D**: check the model and its tiles, exploded or assembled.
 4. **Tiles**: the design is split automatically to fit the bed. Add or move seams by hand if you want to.
-5. **Export**: choose a folder, and each tile is written as its own STL, ready to slice.
+5. **Export**: pick the tiles (and the assembly map or design file), and they download as one zip, each tile its own STL, ready to slice.
 
 Designs autosave.
 
@@ -56,16 +54,19 @@ All sizes are in mm. Settings → defaults apply to new designs; each design kee
 
 ## How it's built
 
-- **`src/core`**: a pure generator, `generate(design) → { tiles, seams, warnings }`, running on [manifold-3d](https://github.com/elalish/manifold) (WASM). It has no DOM or host dependencies, and it's what the tests cover: `generate()`, design load/save (`loadDesign`, `loadDefaults`), the editor's undo history (`createHistory`), and the app's pure helpers (tile estimate, divider placement, split planning, export file names, example templates, the view's shared camera, its Plan/3D state and exploded tiles, the Design tab's section summaries and field errors).
-- **`src/app`**: the tab UI (HTML/TS): Home (new design, examples from `src/templates`, saved designs, Settings) and the Editor (plan, inspector, tiles, export). It runs the core in the browser and talks to the host via `orca.postMessage` / `orca.onMessage`, using request/response with ids.
-- **`host/drawer_insert.py`**: the thin Python host. It adds a top-bar **Drawer Insert** tab (Pages capability), shows the folder picker and Open dialog (Win32 via ctypes; Orca's Python has no tkinter), writes exported files, and keeps designs (`<plugin storage>/designs/<id>.json`, autosaved), Settings (the defaults for new designs) and export folders (`settings.json`) in the plugin's storage folder. Every Orca API call lives here.
-- **`src/web`**: the GitHub Pages site's browser host. It answers the same requests as the Python host, in the page: designs and settings in `localStorage`, exports as downloads, *Open design file…* as a file input. There are no export folders on the web, so the app hides the folder button and *Show export folder*.
-- **`scripts/build.mjs`**: bundles the app and the WASM into one HTML page, embeds it base64 in the host, stamps `package.json`'s version into the plugin header and the app, and writes a single-file plugin to `dist/drawer_insert/drawer_insert.py`.
+One app runs in three modes: on the hosted site, locally from a checkout, and in OrcaSlicer through the plugin.
 
-Notes on the Orca platform (v2.5.x, alpha plugin API):
-- Page HTML must be an inline string, so the WASM is embedded rather than fetched.
-- Messages are JSON only, so STL bytes travel as base64.
-- No file dialogs are exposed. The folder picker uses the Win32 `SHBrowseForFolderW`.
+- **`src/core`**: a pure generator, `generate(design) → { tiles, seams, warnings }`, running on [manifold-3d](https://github.com/elalish/manifold) (WASM). It has no DOM or host dependencies, and it's what the tests cover: `generate()`, design load/save (`loadDesign`, `loadDefaults`), the editor's undo history (`createHistory`), and the app's pure helpers (tile estimate, divider placement, split planning, export file names, example templates, the view's shared camera, its Plan/3D state and exploded tiles, the Design tab's section summaries and field errors).
+- **`src/app`**: the UI (HTML/TS): Home (new design, examples from `src/templates`, saved designs, Settings) and the Editor (plan, inspector, tiles, export). It runs the core in the browser and asks its host (`bridge.ts`) for saved designs and settings.
+- **`src/web`**: the app's entry and its host, in the page. Exports are one zip download (`zip.ts`), *Open design file…* is a file input. Designs and settings live in `localStorage`, unless OrcaSlicer put `window.orca` on the page: then they go to the plugin's Python (`orca.ts`). `hello` checks the plugin's `bridgeVersion` first; on a mismatch the app says to update the plugin and stores nothing through it.
+- **`host/drawer_insert.py`**: the plugin, a one-file Python shim. It adds the top-bar **Drawer Insert** tab (Pages capability) on a small inline page that moves to the app's URL once it answers, and answers only `hello` and the design and settings requests, in the plugin's storage folder. No dialogs, no file writes outside its storage.
+- **`scripts/build-web.mjs`**: bundles the app and the WASM into one HTML page, `dist/web/index.html` (stamping `package.json`'s version into it). That's what the site serves and what `npm run serve` serves locally.
+- **`scripts/build.mjs`**: fills the app's URL (`scripts/app-url.mjs`) and the version into the shim and writes `dist/drawer_insert/drawer_insert.py`.
+
+Notes on the Orca platform (v2.5.x, alpha plugin API), from the #71 spike on Windows:
+- Page HTML must be an inline string, and an inline page has no `localStorage`. A remote page the tab navigates to keeps `window.orca`, and has working storage, downloads and file inputs. Iframes were unreliable, so the tab navigates.
+- Messages are JSON only.
+- Whoever can deploy the Worker controls code that talks to the plugin's Python, so the bridge only reads and writes design and settings JSON in the plugin's storage folder.
 
 ## Develop
 
@@ -73,27 +74,31 @@ Notes on the Orca platform (v2.5.x, alpha plugin API):
 npm install
 npm test            # vitest: the core in Node
 npm run typecheck
-npm run test:host   # Python host smoke test (stub orca module; PYTHON=… to pick the interpreter)
-npm run build       # → dist/drawer_insert/drawer_insert.py (+ dist/page.html for browser debugging)
-npm run build:web   # → dist/web/index.html, the hosted web app (one file; deploy.yml deploys it to Cloudflare Workers from main)
-npm run test:web    # build:web, then drive it in headless Chrome: example → autosave → export (CHROME=… to pick the browser)
-npm run preview     # build, then open dist/preview.html in a browser with a fake Orca (sample designs, in memory; `-- --no-open` only writes it)
+npm run test:host   # Python shim smoke test (stub orca module; PYTHON=… to pick the interpreter)
+npm run build       # → dist/drawer_insert/drawer_insert.py, the plugin (`-- --app-url <url>` loads the app from elsewhere)
+npm run build:web   # → dist/web/index.html, the app (one file; deploy.yml deploys it to Cloudflare Workers from main)
+npm run serve       # build:web, then serve it at http://127.0.0.1:8765/: the app run locally, no hosted site needed
+npm run test:web    # build:web, then drive it in headless Chrome, with browser storage and with a fake plugin: example → autosave → export (CHROME=… to pick the browser)
+npm run preview     # build:web, then open dist/preview.html in a browser with a fake plugin (sample designs, in memory; `-- --no-open` only writes it)
 npm run profile     # generate() ms per template × finish setting (-- --runs N, -- --phases [setting])
 ```
 
 The profiler's `--phases` table splits each template's time under one setting (`all` unless named, e.g. `-- --phases "scoop 8"`) into the stages of `generate()` (the same breakdown `generate(design, { onPhase })` gives). `profile.test.ts` holds a loose time budget that fails on a large slowdown.
 
-### Install a dev build (Windows)
+### Run in OrcaSlicer against a local app (Windows)
 
 ```sh
-npm run install-plugin   # copies to %APPDATA%\OrcaSlicer\orca_plugins\drawer_insert\
+npm run serve                                                  # the app at http://127.0.0.1:8765/
+npm run install-plugin -- --app-url http://127.0.0.1:8765/     # copies to %APPDATA%\OrcaSlicer\orca_plugins\drawer_insert\
 ```
 
-Use this **or** Orca's *install from file*, not both: two copies with one key make Orca reject the plugin ("duplicate plugin key"). The script removes a dialog-installed copy for you. Then restart OrcaSlicer.
+Or keep the plugin as it is and start OrcaSlicer with `DRAWER_INSERT_APP_URL=http://127.0.0.1:8765/` set: it overrides the plugin's URL. Rebuild with `npm run build:web` and reload the tab to see a change.
+
+Use `install-plugin` **or** an install from the hub or from file, not both: two copies with one key make Orca reject the plugin ("duplicate plugin key"). The script removes a dialog-installed copy for you. Then restart OrcaSlicer. Designs stay in the plugin's storage, keyed `drawer_insert`, whichever way it was installed.
 
 ## Release
 
-`package.json`'s version is the only version (see `AGENTS.md` › Version). It is always plain `X.Y.Z`: there are no prereleases, and each release is the tag `vX.Y.Z` on `main`. Releases ship from GitHub as the single `drawer_insert.py`.
+`package.json`'s version is the only version (see `AGENTS.md` › Version). It is always plain `X.Y.Z`: there are no prereleases, and each release is the tag `vX.Y.Z` on `main`. Releases ship as the single `drawer_insert.py`, published to the OrcaSlicer plugin hub; the app itself ships on every push to `main` (deploy.yml).
 
 1. Merge the PRs. Each `feat`, `fix` or `perf` PR has already bumped the version and added its line to `CHANGELOG.md`.
 2. Tag `main` with that version and push the tag:

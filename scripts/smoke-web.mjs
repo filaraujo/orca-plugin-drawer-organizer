@@ -1,7 +1,9 @@
 // Smoke test of the web build (dist/web/index.html, `npm run build:web`)
 // in headless Chrome, with no test dependencies: a copy of the page gets a script
 // that drives it (cancel Open, start from an example, wait for autosave, export) and writes
-// what happened into the page, read back over the DevTools protocol.
+// what happened into the page, read back over the DevTools protocol. It runs
+// twice: as on the web (browser storage), and as in OrcaSlicer, with a fake
+// window.orca answering like the Python shim (plugin storage).
 // CHROME=… picks the browser; otherwise the usual install paths are tried.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -41,7 +43,8 @@ function drive() {
       const tick = () => (test() ? resolve() : Date.now() - t0 > ms ? reject(new Error(`timed out: ${test}`)) : setTimeout(tick, 50));
       tick();
     });
-  const index = () => JSON.parse(localStorage.getItem("drawer-organizer/designs") ?? "[]");
+  const browserIndex = () => JSON.parse(localStorage.getItem("drawer-organizer/designs") ?? "[]");
+  const index = () => (window.__plugin ? [...window.__plugin.designs.keys()] : browserIndex());
   (async () => {
     await until(() => document.querySelector(".ex-card"));
     out.home = true;
@@ -58,13 +61,13 @@ function drive() {
     out.editor = true;
     await until(() => index().length > 0);
     out.saved = index().length;
+    out.inBrowser = browserIndex().length;
     await until(() => document.querySelector(".fexport"));
     document.querySelector(".fexport").click();
     await until(() => document.querySelector(".xp-go:not(:disabled)"));
-    out.folderButton = !!document.querySelector(".xp-folder");
     document.querySelector(".xp-go").click();
-    await until(() => downloads.some((n) => n.endsWith(".stl")));
-    await new Promise((r) => setTimeout(r, 2000)); // the rest of the staggered downloads
+    await until(() => downloads.length > 0);
+    await until(() => document.querySelector(".toast.ok"));
     out.toasts = [...document.querySelectorAll(".toast")].map((t) => t.textContent);
   })()
     .catch((e) => out.errors.push(e.message))
@@ -74,11 +77,72 @@ function drive() {
     });
 }
 
+// As OrcaSlicer would: window.orca before the app's scripts, answered like
+// host/drawer_insert.py (JSON text replies included), designs kept in memory.
+function fakePlugin() {
+  const designs = new Map();
+  const seen = [];
+  window.__plugin = { designs, seen };
+  let reply = () => {};
+  const answer = (m) => {
+    switch (m.type) {
+      case "hello":
+        return { bridgeVersion: 1 };
+      case "listDesigns":
+        return [...designs].map(([id, text]) => ({ id, name: JSON.parse(text).name, modified: 1 }));
+      case "readDesign":
+        return { id: m.designId, text: designs.get(m.designId) };
+      case "writeDesign": {
+        const id = m.designId || `d${designs.size + 1}`;
+        designs.set(id, m.text);
+        return { id };
+      }
+      case "getDefaults":
+        return null;
+      case "setDefaults":
+        return null;
+      default:
+        throw new Error(`Unknown request: ${m.type}`);
+    }
+  };
+  window.orca = {
+    onMessage: (cb) => (reply = cb),
+    postMessage: (m) => {
+      seen.push(m.type);
+      setTimeout(() => {
+        try {
+          reply(JSON.stringify({ type: "reply", id: m.id, ok: true, result: answer(m) }));
+        } catch (e) {
+          reply({ type: "reply", id: m.id, ok: false, error: e.message });
+        }
+      }, 5);
+    },
+  };
+}
+
 const page = readFileSync(join(root, "dist/web/index.html"), "utf8");
-if (!page.includes("</body>")) throw new Error("dist/web/index.html has no </body>");
+if (!page.includes("</body>") || !page.includes("<body>")) throw new Error("dist/web/index.html has no <body>…</body>");
+
+for (const mode of ["web", "plugin"]) {
+  const r = await run(mode === "plugin" ? page.replace("<body>", () => `<body><script>(${fakePlugin})();</script>`) : page);
+  const fails = [
+    !r.home && "Home did not render",
+    !r.openInput && "Open did not put a file input in the page",
+    !r.openCancelled && "a cancelled Open never finished",
+    !r.editor && "the editor did not open",
+    !r.saved && "the design was not saved",
+    mode === "plugin" && r.inBrowser && "the design was saved in the browser, not the plugin",
+    !(r.downloads.length === 1 && r.downloads[0].endsWith(".zip")) && `expected one zip download, got ${JSON.stringify(r.downloads)}`,
+    ...r.errors,
+  ].filter(Boolean);
+  if (fails.length) throw new Error(`${mode} smoke test failed: ${fails.join("; ")}`);
+  console.log(`${mode} smoke test passed: saved, downloaded ${r.downloads.join(", ")}`);
+}
+
+async function run(html) {
 const dir = mkdtempSync(join(tmpdir(), "drawer-smoke-"));
 const file = join(dir, "smoke.html");
-writeFileSync(file, page.replace("</body>", () => `<script>(${drive})();</script></body>`));
+writeFileSync(file, html.replace("</body>", () => `<script>(${drive})();</script></body>`));
 const profile = join(dir, "profile");
 const browser = spawn(chrome, ["--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--window-size=1440,900", "--no-sandbox", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, pathToFileURL(file).href], {
   stdio: "ignore",
@@ -115,20 +179,10 @@ try {
   if (!json) throw new Error("The smoke script never finished");
   const r = JSON.parse(json);
   console.log(r);
-  const fails = [
-    !r.home && "Home did not render",
-    !r.openInput && "Open did not put a file input in the page",
-    !r.openCancelled && "a cancelled Open never finished",
-    !r.editor && "the editor did not open",
-    !r.saved && "the design was not saved",
-    r.folderButton && "the export folder button shows on the web",
-    !r.downloads.some((n) => n.endsWith(".stl")) && "no STL was downloaded",
-    ...r.errors,
-  ].filter(Boolean);
-  if (fails.length) throw new Error(`web smoke test failed: ${fails.join("; ")}`);
-  console.log(`web smoke test passed: ${r.downloads.length} file(s) downloaded`);
+  return r;
 } finally {
   browser.kill();
   await wait(500);
   rmSync(dir, { recursive: true, force: true });
+}
 }
