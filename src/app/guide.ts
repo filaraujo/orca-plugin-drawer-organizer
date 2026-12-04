@@ -3,7 +3,7 @@
 // text that copies its address, so nothing in the guide leaves the app.
 import { h, icon } from "./dom.js";
 import { GUIDE } from "./guidecontent.js";
-import type { GuideSpot } from "./guidelinks.js";
+import { appTakesClick, type GuideSpot } from "./guidelinks.js";
 
 export interface GuideDeps {
   /** Show a guide page, scrolled to a section (`""`: the top). */
@@ -17,20 +17,20 @@ export interface GuideDeps {
   back(): { name: string; resume(): void } | null;
 }
 
-/** A plain left click, which the app handles itself; a modified one is the browser's. */
-export const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
-
 /** The page with this slug, if the guide has it. */
 export const guidePage = (slug: string) => GUIDE.find((p) => p.slug === slug);
 
 /** An in-app link to a guide page or section. */
 export function guideLink(deps: GuideDeps, spot: GuideSpot, cls: string, ...children: (Node | string)[]) {
   const a = h("a", { class: cls, href: deps.href(spot) }, ...children);
-  a.addEventListener("click", (e) => {
-    if (!plainClick(e) && deps.href(spot) !== "#") return;
+  const take = (e: MouseEvent) => {
+    // auxclick: the middle button, which never fires `click`; the right one opens the menu.
+    if (e.button > 1 || !appTakesClick(e, deps.href(spot))) return;
     e.preventDefault();
     deps.go(spot);
-  });
+  };
+  a.addEventListener("click", take);
+  a.addEventListener("auxclick", take);
   return a;
 }
 

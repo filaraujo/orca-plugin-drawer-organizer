@@ -8,6 +8,15 @@ describe("app URLs", () => {
     expect(parseUrl("/app/", "").base).toBe("/app/");
   });
 
+  it("opens Home at / from a path that isn't the app's", () => {
+    for (const path of ["/foo", "/foo/bar", "/tools/drawer/app.js", "/foo/bar.html"]) {
+      const p = parseUrl(path, "#x");
+      expect(p).toEqual({ route: { view: "home" }, base: "/", redirect: true });
+      expect(href(p.base, p.route)).toBe("/");
+    }
+    expect(parseUrl("/tools/drawer/index.html", "")).toEqual({ route: { view: "home" }, base: "/tools/drawer/", redirect: false });
+  });
+
   it("reads a guide page and its section", () => {
     expect(parseUrl("/guide", "")).toEqual({ route: { view: "guide", page: "index", anchor: "" }, base: "/", redirect: false });
     expect(parseUrl("/guide/settings", "#fit-and-clearance")).toEqual({
