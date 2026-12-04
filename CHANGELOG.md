@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Bug Fixes
 
-- **host:** hub installs find the drawer_insert designs, partial copies resume (#77)
+- **host:** hub installs find the old drawer_insert designs (#77)
 
 ## 0.6.0
 
