@@ -9,6 +9,6 @@ The guide's 3D pictures and diagrams come from `npm run guide-images`. These one
 | `home.png` | first-insert.md | Home with a few saved designs under **Your designs** and the five examples showing. |
 | `editor-plan.png` | first-insert.md | The editor on the plan with one divider selected, the Selection panel showing its position, height, notch and tile seam. |
 | `editor-3d.png` | first-insert.md | The editor in 3D with **Explode tiles** on, for the cutlery tray example. |
-| `export.png` | first-insert.md | The Export panel open: the mini plan with all tiles picked, the folder box, and the **Assembly map** and **Design file** toggles. |
+| `export.png` | first-insert.md | The Export panel open: the mini plan with all tiles picked, and the **Assembly map** and **Design file** toggles. |
 
-Take them at the window's normal size, light theme, with no personal folder names showing in the folder box.
+Take them at the window's normal size, light theme, with no personal names showing.
