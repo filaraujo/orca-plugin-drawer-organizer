@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createWebHost, DOWNLOADS, KEYS, STORAGE_FULL, type WebHostIo } from "../src/web/host.js";
-import { BRIDGE_VERSION, createPluginBridge, hasOrca, PLUGIN_REQUESTS } from "../src/web/orca.js";
+import { BRIDGE_TIMEOUT_MS, BRIDGE_VERSION, createPluginBridge, hasOrca, PLUGIN_NO_ANSWER, PLUGIN_REQUESTS } from "../src/web/orca.js";
 
 const python = readFileSync(new URL("../host/drawer_insert.py", import.meta.url), "utf8");
 const pythonKinds = [...python.matchAll(/kind == "(\w+)"/g)].map((m) => m[1]);
@@ -170,5 +170,31 @@ describe("inside OrcaSlicer (the Python shim)", () => {
       expect(seen.map((m) => m.type)).toEqual(["hello"]);
     }
   });
-});
 
+  it("fails a request Python never answers after the timeout, with a message that says what to do", async () => {
+    vi.useFakeTimers();
+    try {
+      const replies: ((m: unknown) => void)[] = [];
+      const sent: any[] = [];
+      const bridge = createPluginBridge({ postMessage: (m) => sent.push(m), onMessage: (cb) => replies.push(cb) });
+      const lost = bridge({ type: "hello" });
+      const answered = bridge({ type: "listDesigns" });
+      replies[0]({ type: "reply", id: sent[1].id, ok: true, result: [] });
+      expect(await answered).toEqual([]);
+      const failed = expect(lost).rejects.toThrow(PLUGIN_NO_ANSWER);
+      await vi.advanceTimersByTimeAsync(BRIDGE_TIMEOUT_MS);
+      await failed;
+      expect(PLUGIN_NO_ANSWER).toMatch(/Restart OrcaSlicer/);
+      // A late reply is ignored.
+      replies[0]({ type: "reply", id: sent[0].id, ok: true, result: { bridgeVersion: BRIDGE_VERSION } });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("fails a request at once when postMessage throws", async () => {
+    const bridge = createPluginBridge({ postMessage: () => { throw new Error("gone"); }, onMessage: () => {} });
+    await expect(bridge({ type: "hello" })).rejects.toThrow("gone");
+  });
+});

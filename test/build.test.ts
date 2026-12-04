@@ -40,12 +40,12 @@ describe("npm run build", () => {
   // The shim loads the app from its URL; nothing of the app is bundled.
   it("is a small shim that loads the app from its URL", () => {
     expect(plugin.length).toBeLessThan(32 * 1024);
-    expect(plugin).toContain(`APP_URL = os.environ.get("DRAWER_INSERT_APP_URL") or ${JSON.stringify(DEFAULT_APP_URL)}`);
+    expect(plugin).toContain(`BUILT_IN_APP_URL = ${JSON.stringify(DEFAULT_APP_URL)}`);
     expect(plugin).not.toContain("__APP_URL__");
   });
 
   it("takes another app URL with --app-url (a local server while developing)", () => {
-    expect(buildPlugin("--app-url", "http://127.0.0.1:8765/")).toContain('or "http://127.0.0.1:8765/"');
+    expect(buildPlugin("--app-url", "http://127.0.0.1:8765/")).toContain('BUILT_IN_APP_URL = "http://127.0.0.1:8765/"');
     expect(() => buildPlugin("--app-url", 'x"; import os')).toThrow();
     plugin = buildPlugin();
   });

@@ -92,7 +92,7 @@ npm run serve                                                  # the app at http
 npm run install-plugin -- --app-url http://127.0.0.1:8765/     # copies to %APPDATA%\OrcaSlicer\orca_plugins\drawer_insert\
 ```
 
-Or keep the plugin as it is and start OrcaSlicer with `DRAWER_INSERT_APP_URL=http://127.0.0.1:8765/` set: it overrides the plugin's URL. Rebuild with `npm run build:web` and reload the tab to see a change.
+Or keep the plugin as it is and start OrcaSlicer with `DRAWER_INSERT_APP_URL=http://127.0.0.1:8765/` set: it overrides the plugin's URL (an http(s) URL only; anything else is ignored). Rebuild with `npm run build:web` and reload the tab to see a change.
 
 Use `install-plugin` **or** an install from the hub or from file, not both: two copies with one key make Orca reject the plugin ("duplicate plugin key"). The script removes a dialog-installed copy for you. Then restart OrcaSlicer. Designs stay in the plugin's storage, keyed `drawer_insert`, whichever way it was installed.
 

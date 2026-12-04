@@ -31,6 +31,11 @@ os.environ["DRAWER_INSERT_APP_URL"] = "http://127.0.0.1:8765/</script>"
 m2, page2, _ = load()
 assert m2.APP_URL == "http://127.0.0.1:8765/</script>"
 assert '"http://127.0.0.1:8765/<\\/script>"' in page2.get_ui()  # can't close the page's script
+# A run-time override gets the build's check; a bad one falls back to the built-in URL.
+for bad in ["javascript:alert(1)", "file:///etc/passwd", "htp://typo", "https://a b", 'https://x"y']:
+    os.environ["DRAWER_INSERT_APP_URL"] = bad
+    m4, _, _ = load()
+    assert m4.APP_URL == m.APP_URL, (bad, m4.APP_URL)
 del os.environ["DRAWER_INSERT_APP_URL"]
 
 page.on_message({"type": "hello", "id": 1})
@@ -86,6 +91,19 @@ assert sent[-1]["result"] == {"wall": 2}, sent[-1]
 assert m.load_settings()["lastFolder"] == store
 page.on_message({"type": "setDefaults", "id": 31, "defaults": [1]})
 assert not sent[-1]["ok"]
+
+# Caps: a count and a total size, so the app can't fill the disk; overwrites still work.
+m.MAX_DESIGNS = 2
+keep = m.write_design(None, '{"name": "second"}')
+try: m.write_design(None, '{"name": "third"}'); raise SystemExit("passed MAX_DESIGNS")
+except ValueError as e: assert "Too many saved designs" in str(e), e
+assert m.write_design(keep, '{"name": "second again"}') == keep
+m.MAX_DESIGNS = 1000
+m.MAX_TOTAL_DESIGN_BYTES = 200
+page.on_message({"type": "writeDesign", "id": 32, "designId": None, "text": json.dumps({"name": "big", "pad": "x" * 200})})
+assert not sent[-1]["ok"] and "delete some first" in sent[-1]["error"], sent[-1]
+m.MAX_TOTAL_DESIGN_BYTES = 200 * 1024 * 1024
+m.delete_design(keep)
 
 # A new load (an Orca restart) reads the same storage.
 m3, page3, sent3 = load()

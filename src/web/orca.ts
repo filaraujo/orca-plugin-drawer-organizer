@@ -31,8 +31,16 @@ export function pluginOutdated(got: unknown): string {
   return `The Drawer Insert plugin (bridge ${got ?? "none"}) doesn't match this app (bridge ${BRIDGE_VERSION}). Update the plugin from OrcaSlicer's plugin hub, then restart OrcaSlicer.`;
 }
 
-/** Request/response over window.orca: each request carries an id, Python replies {type:"reply", id, ok, result|error}. */
-export function createPluginBridge(orca: OrcaPageApi): (msg: Record<string, any>) => Promise<unknown> {
+/** How long a request waits for Python before it fails. */
+export const BRIDGE_TIMEOUT_MS = 10_000;
+
+export const PLUGIN_NO_ANSWER = "OrcaSlicer's Drawer Insert plugin didn't answer. Restart OrcaSlicer and try again.";
+
+/**
+ * Request/response over window.orca: each request carries an id, Python replies {type:"reply", id, ok, result|error}.
+ * A request with no reply in timeoutMs fails with PLUGIN_NO_ANSWER rather than waiting forever.
+ */
+export function createPluginBridge(orca: OrcaPageApi, timeoutMs = BRIDGE_TIMEOUT_MS): (msg: Record<string, any>) => Promise<unknown> {
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   let nextId = 1;
   orca.onMessage((msg) => {
@@ -52,8 +60,21 @@ export function createPluginBridge(orca: OrcaPageApi): (msg: Record<string, any>
   return (msg) => {
     const id = nextId++;
     return new Promise((resolve, reject) => {
-      pending.set(id, { resolve, reject });
-      orca.postMessage({ ...msg, id });
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(PLUGIN_NO_ANSWER));
+      }, timeoutMs);
+      const settle = <T,>(fn: (v: T) => void) => (v: T) => {
+        clearTimeout(timer);
+        fn(v);
+      };
+      pending.set(id, { resolve: settle(resolve), reject: settle(reject) });
+      try {
+        orca.postMessage({ ...msg, id });
+      } catch (e) {
+        pending.delete(id);
+        settle(reject)(e as Error);
+      }
     });
   };
 }

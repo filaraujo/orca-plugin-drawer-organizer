@@ -31,7 +31,22 @@ import uuid
 
 import orca
 
-APP_URL = os.environ.get("DRAWER_INSERT_APP_URL") or "__APP_URL__"
+BUILT_IN_APP_URL = "__APP_URL__"
+# The same check the build applies to --app-url (scripts/build.mjs).
+_APP_URL = re.compile(r'^https?://[^\s"\\]+$')
+
+
+def _app_url():
+    """DRAWER_INSERT_APP_URL when it is an http(s) URL, else the built-in one."""
+    override = os.environ.get("DRAWER_INSERT_APP_URL")
+    if override and _APP_URL.match(override):
+        return override
+    if override:
+        print(f"Drawer Insert: ignoring DRAWER_INSERT_APP_URL={override!r}, not an http(s) URL")
+    return BUILT_IN_APP_URL
+
+
+APP_URL = _app_url()
 TAB_NAME = "Drawer Insert"
 # The request/reply protocol the app speaks (BRIDGE_VERSION in src/web/orca.ts).
 # Bump both when a request is added or changes shape.
@@ -83,6 +98,9 @@ def set_defaults(defaults):
 
 _DESIGN_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 MAX_DESIGN_BYTES = 5 * 1024 * 1024
+# Caps on what the app can make Python write, so a misbehaving page can't fill the disk.
+MAX_DESIGNS = 1000
+MAX_TOTAL_DESIGN_BYTES = 200 * 1024 * 1024
 
 
 def designs_folder():
@@ -102,6 +120,19 @@ def _check_design_text(text):
         raise ValueError("Design must be JSON text under 5 MB")
     if not isinstance(json.loads(text), dict):
         raise ValueError("Design must be a JSON object")
+
+
+def _check_room(path, size):
+    """Refuse a write that would pass MAX_DESIGNS or MAX_TOTAL_DESIGN_BYTES."""
+    count, total = 0, 0
+    for entry in os.scandir(designs_folder()):
+        if entry.is_file() and entry.name.endswith(".json") and entry.path != path:
+            count += 1
+            total += entry.stat().st_size
+    if count + 1 > MAX_DESIGNS:
+        raise ValueError(f"Too many saved designs (limit {MAX_DESIGNS}); delete some first")
+    if total + size > MAX_TOTAL_DESIGN_BYTES:
+        raise ValueError(f"Saved designs would pass {MAX_TOTAL_DESIGN_BYTES // (1024 * 1024)} MB; delete some first")
 
 
 def list_designs():
@@ -138,6 +169,7 @@ def write_design(design_id, text):
     if not design_id:
         design_id = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
     path = _design_path(design_id)
+    _check_room(path, len(text.encode("utf-8")))
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(text)
