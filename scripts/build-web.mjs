@@ -1,7 +1,8 @@
-// The GitHub Pages site: the same page as the plugin (src/app/index.html, app
-// bundle and manifold WASM inline), started from src/web/main.ts, which answers
-// the host's requests in the browser. Writes dist/web/index.html: one file, so
-// it works under any base path (/<repo>/ on Pages) and fetches nothing.
+// The hosted web app (Cloudflare Workers, deploy.yml): the same page as the
+// plugin (src/app/index.html, app bundle and manifold WASM inline), started
+// from src/web/main.ts, which answers the host's requests in the browser.
+// Writes dist/web/index.html: one file, so it works under any base path and
+// fetches nothing.
 // The esbuild options match scripts/build.mjs; keep the two in step.
 import { build } from "esbuild";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

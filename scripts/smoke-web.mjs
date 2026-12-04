@@ -1,4 +1,4 @@
-// Smoke test of the GitHub Pages build (dist/web/index.html, `npm run build:web`)
+// Smoke test of the web build (dist/web/index.html, `npm run build:web`)
 // in headless Chrome, with no test dependencies: a copy of the page gets a script
 // that drives it (cancel Open, start from an example, wait for autosave, export) and writes
 // what happened into the page, read back over the DevTools protocol.
