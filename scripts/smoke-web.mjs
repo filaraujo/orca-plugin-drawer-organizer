@@ -149,9 +149,9 @@ const browser = spawn(chrome, ["--headless=new", "--use-angle=swiftshader", "--e
 });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
-  // Chrome writes its DevTools port here once it listens.
+  // Chrome writes its DevTools port here once it listens (slow on a busy CI runner).
   let port;
-  for (let i = 0; i < 200 && !port; i++, await wait(100)) {
+  for (let i = 0; i < 600 && !port; i++, await wait(100)) {
     try {
       port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0];
     } catch {}
