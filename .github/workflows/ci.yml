@@ -24,6 +24,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Guide pictures match the generator
+        run: npm run guide-images -- --check
       - run: npm run test:host
         env:
           PYTHON: python

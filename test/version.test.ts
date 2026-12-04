@@ -4,7 +4,7 @@ import { stampVersion } from "../scripts/stamp.mjs";
 import { APP_VERSION } from "../src/app/version.js";
 
 const header = `# [tool.orcaslicer.plugin]
-# name = "Drawer Insert Generator"
+# name = "Drawer Organizer"
 # version = "__VERSION__"
 # ///
 `;
