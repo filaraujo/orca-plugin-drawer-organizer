@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Webview Spike 2</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --fg:#1d2330; --mute:#5c6475; --line:#d9dde5;
+          --pass:#137333; --passbg:#e6f4ea; --fail:#b3261e; --failbg:#fce8e6; --wait:#8a5a00; --waitbg:#fff4d6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#16181d; --card:#1f232b; --fg:#e6e8ee; --mute:#9aa2b2; --line:#343a46;
+            --pass:#81c995; --passbg:#183823; --fail:#f28b82; --failbg:#3c1a18; --wait:#fdd663; --waitbg:#3a2f10; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--fg); font:14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  h1 { font-size:18px; margin:0 0 4px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  p.lead { margin:0 0 16px; color:var(--mute); }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin-bottom:12px; }
+  h2 { font-size:15px; margin:0 0 6px; }
+  .check { display:flex; gap:10px; align-items:center; margin:4px 0; }
+  .badge { font-size:12px; font-weight:700; padding:2px 8px; border-radius:99px; background:var(--line); color:var(--mute); white-space:nowrap; }
+  .badge.pass { background:var(--passbg); color:var(--pass); }
+  .badge.fail { background:var(--failbg); color:var(--fail); }
+  .badge.wait { background:var(--waitbg); color:var(--wait); }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
+  button { font:inherit; padding:5px 12px; border-radius:6px; border:1px solid var(--line); background:var(--bg); color:var(--fg); cursor:pointer; }
+  button:hover { border-color:var(--mute); }
+  .hint { color:var(--mute); font-size:13px; margin:4px 0; }
+  pre { margin:6px 0 0; padding:8px; background:var(--bg); border-radius:6px; font:12px/1.4 Consolas, monospace; white-space:pre-wrap; word-break:break-all; max-height:220px; overflow:auto; }
+</style>
+</head>
+<body>
+<h1>Webview Spike 2 (#71) <span class="badge" id="modeBadge"></span></h1>
+<p class="lead">The app page, served from localhost. Run the checks, then copy the summary at the bottom into the PR.</p>
+
+<section>
+  <h2>Environment</h2>
+  <pre id="env"></pre>
+</section>
+
+<section>
+  <h2 id="h1"></h2>
+  <div class="check"><span class="badge" id="b-load">not run</span><span>Page loaded</span></div>
+  <div class="check"><span class="badge" id="b-usable">not run</span><span>Tab stays usable</span></div>
+  <p class="hint">Switch to another Orca tab (Prepare, Preview) and back a few times, then press <b>Reload page</b>. The counters below should go up and this page should come back each time. Then mark the result.</p>
+  <div class="row"><button id="reloadBtn">Reload page</button><button id="backBtn">Back to the launcher</button></div>
+  <div class="row"><button id="usableOk">Tab works</button><button id="usableBad">Something broke</button></div>
+  <pre id="o-load"></pre>
+</section>
+
+<section>
+  <h2>C. Python message bridge</h2>
+  <div class="check"><span class="badge" id="b-bridge">not run</span><span>Send a message, get a reply</span></div>
+  <div class="check"><span class="badge" id="b-pystore">not run</span><span>Save a value to plugin storage and read it back</span></div>
+  <div class="check"><span class="badge" id="b-pyrestart">not run</span><span>The value is still there after an Orca restart</span></div>
+  <p class="hint">The reply check runs on load. Press <b>Save value</b>, then fully quit and restart Orca and open this page again: the restart badge turns PASS on its own.</p>
+  <div class="row"><button id="pingBtn">Ping again</button><button id="pySaveBtn">Save value</button></div>
+  <pre id="o-bridge"></pre>
+</section>
+
+<section>
+  <h2>D. localStorage + IndexedDB</h2>
+  <div class="check"><span class="badge" id="b-storage">not run</span><span>Write and read back</span></div>
+  <div class="check"><span class="badge" id="b-storerestart">not run</span><span>Both values are still there after an Orca restart</span></div>
+  <p class="hint">Press <b>Write values</b>, restart Orca, open this page again. If the bridge works the restart is detected; otherwise press <b>I restarted Orca</b> after the restart.</p>
+  <div class="row"><button id="storeBtn">Write values</button><button id="restartedBtn">I restarted Orca</button><button id="clearBtn">Clear</button></div>
+  <pre id="o-storage"></pre>
+</section>
+
+<section>
+  <h2>E. Zip download and file picker</h2>
+  <div class="check"><span class="badge" id="b-zip">not run</span><span>Zip download (PASS once you pick the saved zip and it matches)</span></div>
+  <div class="check"><span class="badge" id="b-picker">not run</span><span>File picker reads a file</span></div>
+  <p class="hint">Press <b>Download zip</b> and note whether a Save dialog appears and where it saved. Then pick that zip with the file input: the page compares it byte for byte with what it sent. Nothing scans the disk.</p>
+  <div class="row"><button id="zipBtn">Download zip</button><input type="file" id="file"></div>
+  <pre id="o-zip"></pre>
+</section>
+
+<section>
+  <h2>Summary <button id="copyBtn">Copy</button></h2>
+  <pre id="summary"></pre>
+</section>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const FRAMED = window.top !== window;
+const MODE = FRAMED ? "iframe" : "direct";
+const LETTER = FRAMED ? "b" : "a";
+const NS = "webview-spike2";
+const TOKEN = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); // this page load
+const LOADED_AT = Date.now();
+$("modeBadge").textContent = FRAMED ? "in an iframe (check b)" : "tab page (check a)";
+$("h1").textContent = FRAMED ? "B. Loaded in an iframe inside the inline page" : "A. Loaded directly as the tab's page";
+
+// ---- local storage helpers that never throw ----
+function lsGet(k) { try { return JSON.parse(localStorage.getItem(NS + "." + k)); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(NS + "." + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+
+// ---- results, kept across loads (localStorage and, when the bridge works, plugin storage) ----
+const CHECKS = [
+  ["load", "Page loaded"], ["usable", "Tab stays usable (switch tabs, reload)"],
+  ["bridge", "Bridge: message + reply"], ["pystore", "Bridge: save + read back in plugin storage"], ["pyrestart", "Bridge: value after Orca restart"],
+  ["storage", "localStorage + IndexedDB write/read"], ["storerestart", "localStorage + IndexedDB after Orca restart"],
+  ["zip", "Zip download"], ["picker", "File picker"],
+];
+const results = lsGet("results." + MODE) || {};
+for (const k in results) results[k].earlier = true;
+function show(k) {
+  const r = results[k], b = $("b-" + k);
+  if (!r) return;
+  b.className = "badge " + (r.state === "PASS" ? "pass" : r.state === "FAIL" ? "fail" : "wait");
+  b.textContent = r.state + (r.earlier ? " (earlier)" : "");
+  b.title = r.text;
+}
+function setResult(k, state, text, out) {
+  results[k] = { state, text, at: new Date().toISOString() };
+  show(k);
+  if (out) log(out, k + ": " + state + " — " + text);
+  lsSet("results." + MODE, results);
+  if (bridge) ask("set", { key: "results-" + MODE, value: results }).catch(() => {});
+  summary();
+}
+function log(out, line) { const o = $("o-" + out); o.textContent += (o.textContent ? "\n" : "") + line; }
+function summary() {
+  const lines = ["Webview Spike 2 — check " + LETTER + " (" + MODE + ") — " + new Date().toISOString(), location.href, navigator.userAgent,
+                 "bridge route: " + (bridge ? bridge.name : "none"), ""];
+  for (const [k, name] of CHECKS) {
+    const r = results[k];
+    lines.push(name + ": " + (r ? r.state + (r.earlier ? " (from an earlier load)" : "") + " — " + r.text : "not run"));
+  }
+  $("summary").textContent = lines.join("\n");
+}
+CHECKS.forEach(([k]) => show(k));
+
+// ---- load counters (does switching tabs reload the page?) ----
+const loads = (lsGet("loads." + MODE) || 0) + 1; lsSet("loads." + MODE, loads);
+let sessionLoads = 1; try { sessionLoads = Number(sessionStorage.getItem(NS + ".loads") || 0) + 1; sessionStorage.setItem(NS + ".loads", sessionLoads); } catch (e) {}
+const nav = (performance.getEntriesByType("navigation")[0] || {}).type || "?";
+let shown = 0, hidden = 0;
+document.addEventListener("visibilitychange", () => {
+  document.hidden ? hidden++ : shown++;
+  log("load", new Date().toLocaleTimeString() + " visibility: " + document.visibilityState + " (hidden " + hidden + "×, shown again " + shown + "×)");
+});
+window.addEventListener("focus", () => log("load", new Date().toLocaleTimeString() + " window got focus"));
+
+// ---- the bridge: window.orca, the parent page (iframe relay), or raw WebView2 ----
+const pending = new Map();
+let nextId = 1, bridge = null;
+function onReply(msg) {
+  if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch (e) { return; } }
+  if (!msg || msg.type !== "reply" || !pending.has(msg.id)) return;
+  const p = pending.get(msg.id);
+  pending.delete(msg.id);
+  msg.ok ? p.resolve(msg.result) : p.reject(new Error(msg.error));
+}
+const ROUTES = [];
+if (typeof window.orca === "object" && window.orca && typeof window.orca.postMessage === "function") {
+  try { window.orca.onMessage(onReply); } catch (e) {}
+  ROUTES.push({ name: "window.orca", send: (m) => window.orca.postMessage(m) });
+}
+if (FRAMED) {
+  window.addEventListener("message", (e) => {
+    if (e.source === window.parent && e.data && e.data.spike2 === "reply") onReply(e.data.msg);
+  });
+  // The inline parent has an opaque origin, so it cannot be named as the target.
+  ROUTES.push({ name: "parent relay", send: (m) => window.parent.postMessage({ spike2: "req", msg: m }, "*") });
+}
+const wv = window.chrome && window.chrome.webview;
+if (wv && typeof wv.postMessage === "function") {
+  try { wv.addEventListener("message", (e) => onReply(e.data)); } catch (e) {}
+  ROUTES.push({ name: "chrome.webview", send: (m) => wv.postMessage(m) });
+}
+function askVia(route, type, extra, ms) {
+  const id = MODE + "-" + TOKEN + "-" + nextId++;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    try { route.send(Object.assign({ type, id }, extra || {})); } catch (e) { pending.delete(id); reject(e); return; }
+    setTimeout(() => { if (pending.delete(id)) reject(new Error("no reply in " + ms / 1000 + " s")); }, ms);
+  });
+}
+function ask(type, extra) {
+  if (!bridge) return Promise.reject(new Error("no working bridge"));
+  return askVia(bridge, type, extra, 10000);
+}
+
+$("env").textContent = [
+  "Mode: " + MODE + "   (window.top " + (FRAMED ? "is another page" : "is this page") + ")",
+  "URL: " + location.href,
+  "Origin: " + location.origin + "   secure context: " + window.isSecureContext,
+  "window.orca: " + (typeof window.orca === "object" && window.orca ? "yes (" + Object.keys(window.orca).join(", ") + ")" : "no"),
+  "chrome.webview: " + (wv ? "yes" : "no"),
+  "Loads of this page in " + MODE + " mode: " + loads + " total, " + sessionLoads + " in this session; navigation type: " + nav + "; history.length " + history.length,
+  "User agent: " + navigator.userAgent,
+].join("\n");
+
+let boot = null; // the plugin's process id: a new one means Orca restarted
+async function ping() {
+  $("o-bridge").textContent = "";
+  if (!ROUTES.length) { setResult("bridge", "FAIL", "no route to Python: no window.orca, not framed, no chrome.webview", "bridge"); return; }
+  const worked = [];
+  for (const r of ROUTES) {
+    try {
+      const res = await askVia(r, "ping", { mode: MODE, href: location.href }, 4000);
+      log("bridge", r.name + ": reply " + JSON.stringify(res));
+      worked.push(r);
+      boot = res.boot;
+    } catch (e) { log("bridge", r.name + ": " + e.message); }
+  }
+  bridge = worked[0] || null;
+  if (bridge) setResult("bridge", "PASS", "reply over " + worked.map((r) => r.name).join(" and ") + " (plugin boot " + boot + ")", "bridge");
+  else setResult("bridge", "FAIL", "no reply over " + ROUTES.map((r) => r.name).join(", "), "bridge");
+}
+
+// ---- C: plugin storage, and after a restart ----
+const PYKEY = "probe-" + MODE;
+async function pySave() {
+  try {
+    const value = { token: TOKEN, at: new Date().toISOString() };
+    await ask("set", { key: PYKEY, value });
+    const back = await ask("get", { key: PYKEY });
+    const ok = back && back.value && back.value.token === TOKEN;
+    lsSet("pywrote." + MODE, { token: TOKEN, boot });
+    log("bridge", "read back: " + JSON.stringify(back));
+    setResult("pystore", ok ? "PASS" : "FAIL", ok ? "saved and read back " + TOKEN + " (" + back.path + ")" : "read back something else", "bridge");
+    if (ok) setResult("pyrestart", "WAIT", "saved in plugin boot " + boot + "; restart Orca and open this page again", "bridge");
+  } catch (e) { setResult("pystore", "FAIL", e.message, "bridge"); }
+}
+async function pyCheckRestart() {
+  let back;
+  try { back = await ask("get", { key: PYKEY }); } catch (e) { return; }
+  if (!back || !back.value) return;
+  log("bridge", "found in plugin storage: " + JSON.stringify(back));
+  const mine = lsGet("pywrote." + MODE);
+  const same = !mine || mine.token === back.value.token; // the page remembers what it wrote, when it can
+  if (back.boot === boot) return; // saved during this Orca run
+  setResult("pyrestart", same ? "PASS" : "FAIL", same ? "value saved at " + back.value.at + " (plugin boot " + back.boot + ") read after a restart (now boot " + boot + ")"
+                                                     : "plugin storage holds " + back.value.token + " but this page wrote " + mine.token, "bridge");
+}
+
+// ---- D: localStorage + IndexedDB ----
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(NS, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function idbDo(mode, fn) {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction("kv", mode), req = fn(tx.objectStore("kv"));
+    tx.oncomplete = () => { db.close(); res(req && req.result); }; tx.onerror = () => rej(tx.error);
+  });
+}
+async function readBoth() {
+  let ls = null, db = null;
+  try { ls = localStorage.getItem(NS + ".probe." + MODE); } catch (e) { log("storage", "localStorage read: " + e.message); }
+  try { db = await idbDo("readonly", (s) => s.get("probe-" + MODE)); } catch (e) { log("storage", "IndexedDB read: " + e.message); }
+  const parse = (v) => { try { return JSON.parse(v); } catch (e) { return null; } };
+  return { ls: parse(ls), db: parse(db) };
+}
+async function writeStore() {
+  $("o-storage").textContent = "";
+  const v = JSON.stringify({ token: TOKEN, boot, mode: MODE, at: new Date().toISOString() });
+  let lsOk = false, dbOk = false;
+  try { localStorage.setItem(NS + ".probe." + MODE, v); lsOk = true; } catch (e) { log("storage", "localStorage write: " + e.message); }
+  try { await idbDo("readwrite", (s) => s.put(v, "probe-" + MODE)); dbOk = true; } catch (e) { log("storage", "IndexedDB write: " + e.message); }
+  const r = await readBoth();
+  lsOk = lsOk && r.ls && r.ls.token === TOKEN; dbOk = dbOk && r.db && r.db.token === TOKEN;
+  setResult("storage", lsOk && dbOk ? "PASS" : "FAIL", "localStorage " + (lsOk ? "ok" : "failed") + ", IndexedDB " + (dbOk ? "ok" : "failed"), "storage");
+  if (lsOk || dbOk) setResult("storerestart", "WAIT", "written (token " + TOKEN + "); restart Orca and open this page again", "storage");
+}
+async function checkStoreRestart(confirmed) {
+  const r = await readBoth();
+  if (!r.ls && !r.db) { if (confirmed) setResult("storerestart", "FAIL", "nothing stored", "storage"); return; }
+  log("storage", "localStorage: " + JSON.stringify(r.ls) + "\nIndexedDB:    " + JSON.stringify(r.db));
+  const v = r.ls || r.db;
+  if (v.token === TOKEN) { if (confirmed) log("storage", "Written by this load; restart Orca first."); return; }
+  const restarted = confirmed || (boot && v.boot && v.boot !== boot);
+  if (!restarted) { log("storage", "Values from an earlier load. If Orca was restarted since, press I restarted Orca."); return; }
+  const both = r.ls && r.db && r.ls.token === r.db.token;
+  setResult("storerestart", both ? "PASS" : "FAIL", both ? "both values written at " + v.at + " came back after a restart"
+                                                          : "localStorage " + (r.ls ? "kept" : "empty") + ", IndexedDB " + (r.db ? "kept" : "empty"), "storage");
+}
+
+// ---- E: zip download + file picker ----
+function stl(name, s) {
+  const v = (x, y, z) => "      vertex " + x + " " + y + " " + z;
+  const p = [[0,0,0],[s,0,0],[s,s,0],[0,s,0],[0,0,s],[s,0,s],[s,s,s],[0,s,s]];
+  const f = [[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[1,2,6],[1,6,5],[2,3,7],[2,7,6],[3,0,4],[3,4,7]];
+  return "solid " + name + "\n" + f.map(([a, b, c]) => ["  facet normal 0 0 0", "    outer loop", v(...p[a]), v(...p[b]), v(...p[c]), "    endloop", "  endfacet"].join("\n")).join("\n") + "\nendsolid " + name + "\n";
+}
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function zip(files) { // stored (no compression)
+  const enc = new TextEncoder(), parts = [], central = [];
+  let offset = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), crc = crc32(f.data), n = f.data.length;
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(12, 0x21, true);
+    h.setUint32(14, crc, true); h.setUint32(18, n, true); h.setUint32(22, n, true); h.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(h.buffer), name, f.data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(14, 0x21, true);
+    c.setUint32(16, crc, true); c.setUint32(20, n, true); c.setUint32(24, n, true); c.setUint16(28, name.length, true);
+    c.setUint32(42, offset, true);
+    central.push(new Uint8Array(c.buffer), name);
+    offset += 30 + name.length + n;
+  }
+  const size = central.reduce((s, p) => s + p.length, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+  e.setUint32(12, size, true); e.setUint32(16, offset, true);
+  const all = [...parts, ...central, new Uint8Array(e.buffer)];
+  const out = new Uint8Array(all.reduce((s, p) => s + p.length, 0));
+  let o = 0; for (const p of all) { out.set(p, o); o += p.length; }
+  return out;
+}
+function downloadZip() {
+  const enc = new TextEncoder();
+  const bytes = zip([{ name: "cube-10mm.stl", data: enc.encode(stl("cube10", 10)) }, { name: "cube-20mm.stl", data: enc.encode(stl("cube20", 20)) }]);
+  const name = NS + "-" + MODE + "-" + new Date().toISOString().slice(11, 19).replace(/:/g, "") + ".zip";
+  try {
+    const url = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const sent = { name, size: bytes.length, crc: crc32(bytes) };
+    lsSet("zip." + MODE, sent); window.__sentZip = sent;
+    setResult("zip", "WAIT", "download of " + name + " (" + bytes.length + " bytes) triggered; save it if asked, then pick it with the file input", "zip");
+  } catch (e) { setResult("zip", "FAIL", "could not trigger the download: " + e.message, "zip"); }
+}
+const fileInput = $("file");
+fileInput.addEventListener("click", () => log("zip", "picker requested…"));
+fileInput.addEventListener("cancel", () => log("zip", "picker cancelled"));
+fileInput.addEventListener("change", async () => {
+  const f = fileInput.files && fileInput.files[0];
+  if (!f) return;
+  let buf;
+  try { buf = new Uint8Array(await f.arrayBuffer()); }
+  catch (e) { setResult("picker", "FAIL", "picked " + f.name + " but could not read it: " + e.message, "zip"); return; }
+  setResult("picker", buf.length === f.size ? "PASS" : "FAIL", "read " + f.name + ", " + buf.length + " of " + f.size + " bytes", "zip");
+  const sent = window.__sentZip || lsGet("zip." + MODE);
+  if (!sent) { log("zip", "No download from this page to compare with; press Download zip first."); return; }
+  const crc = crc32(buf);
+  if (buf.length === sent.size && crc === sent.crc) setResult("zip", "PASS", "the picked file " + f.name + " is the zip this page sent (" + sent.size + " bytes, crc " + crc.toString(16) + ")", "zip");
+  else log("zip", "Not the downloaded zip: " + buf.length + " bytes, crc " + crc.toString(16) + "; expected " + sent.size + " bytes, crc " + sent.crc.toString(16));
+});
+
+// ---- wiring ----
+$("reloadBtn").onclick = () => location.reload();
+$("backBtn").onclick = () => { if (FRAMED) { log("load", "In iframe mode the launcher is the page around this frame."); return; } history.back(); };
+$("usableOk").onclick = () => setResult("usable", "PASS", "marked by hand after " + loads + " loads, hidden " + hidden + "× / shown " + shown + "× in this load", "load");
+$("usableBad").onclick = () => {
+  const note = prompt("What broke?") || "no note";
+  setResult("usable", "FAIL", note + " (" + loads + " loads, hidden " + hidden + "× / shown " + shown + "×)", "load");
+};
+$("pingBtn").onclick = ping;
+$("pySaveBtn").onclick = pySave;
+$("storeBtn").onclick = writeStore;
+$("restartedBtn").onclick = () => checkStoreRestart(true);
+$("clearBtn").onclick = async () => {
+  try { localStorage.removeItem(NS + ".probe." + MODE); } catch (e) {}
+  try { await idbDo("readwrite", (s) => s.delete("probe-" + MODE)); } catch (e) {}
+  $("o-storage").textContent = "cleared";
+};
+$("zipBtn").onclick = downloadZip;
+$("copyBtn").onclick = async () => {
+  const text = $("summary").textContent;
+  try { await navigator.clipboard.writeText(text); $("copyBtn").textContent = "Copied"; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($("summary")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $("copyBtn").textContent = "Selected — Ctrl+C"; }
+};
+
+(async () => {
+  setResult("load", "PASS", "loaded " + location.href + " " + (FRAMED ? "in an iframe" : "as the tab's page") + " (load " + loads + ", " + nav + ")", "load");
+  await ping();
+  if (bridge) { // earlier results this page could not keep in localStorage come from plugin storage
+    try {
+      const back = await ask("get", { key: "results-" + MODE });
+      const earlier = (back && back.value) || {};
+      for (const k in earlier) if (!results[k]) { results[k] = Object.assign(earlier[k], { earlier: true }); show(k); }
+    } catch (e) {}
+  }
+  await pyCheckRestart();
+  await checkStoreRestart(false);
+  summary();
+  document.documentElement.dataset.ready = "1";
+})();
+</script>
+</body>
+</html>
