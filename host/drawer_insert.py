@@ -183,8 +183,97 @@ def delete_design(design_id):
         os.remove(path)
 
 
+# --------------------------------------------------------------------------- #
+# One-time copy from the old storage. Up to 0.5.0 the plugin file was
+# drawer_insert.py, so Orca kept its storage under the key drawer_insert. A copy
+# installed from file as drawer-organizer_any.py, or from the hub (keyed by its
+# hub id), gets a new, empty storage beside it. The first time this storage is
+# used while still empty, copy the old designs and settings into it. The old
+# storage is only read, never changed; a marker file keeps this from running again.
+# --------------------------------------------------------------------------- #
+
+OLD_STORAGE_KEY = "drawer_insert"
+MIGRATION_MARKER = "migrated-from-drawer_insert.json"
+_migration_checked = False
+
+
+def _storage_is_empty(storage):
+    if os.path.exists(os.path.join(storage, "settings.json")):
+        return False
+    folder = os.path.join(storage, "designs")
+    return not (os.path.isdir(folder) and any(n.endswith(".json") for n in os.listdir(folder)))
+
+
+def _copy_new(src, dst):
+    """Copy src to dst unless dst exists; never overwrites."""
+    with open(src, "rb") as fh:
+        data = fh.read()
+    try:
+        with open(dst, "xb") as out:
+            out.write(data)
+        return True
+    except FileExistsError:
+        return False
+
+
+def _same_path(a, b):
+    return os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+
+
+def migrate_old_storage():
+    """Copy designs and settings from the drawer_insert storage, once, into an empty storage.
+
+    Returns the number of designs copied: 0 when it already ran, there is nothing
+    to copy, or this storage already holds designs or settings."""
+    storage = str(orca.host.plugin.storage())
+    marker = os.path.join(storage, MIGRATION_MARKER)
+    old = os.path.join(os.path.dirname(os.path.normpath(storage)), OLD_STORAGE_KEY)
+    if os.path.exists(marker) or _same_path(old, storage):
+        return 0
+    copied = 0
+    if os.path.isdir(old) and _storage_is_empty(storage):
+        old_designs = os.path.join(old, "designs")
+        if os.path.isdir(old_designs):
+            names = sorted(n for n in os.listdir(old_designs) if n.endswith(".json") and _DESIGN_ID.match(n[:-5]))
+            folder = designs_folder()
+            total = 0
+            for name in names[:MAX_DESIGNS]:
+                src = os.path.join(old_designs, name)
+                if not os.path.isfile(src):
+                    continue
+                size = os.path.getsize(src)
+                if size > MAX_DESIGN_BYTES or total + size > MAX_TOTAL_DESIGN_BYTES:
+                    continue
+                if _copy_new(src, os.path.join(folder, name)):
+                    copied += 1
+                    total += size
+        old_settings = os.path.join(old, "settings.json")
+        if os.path.isfile(old_settings):
+            os.makedirs(storage, exist_ok=True)
+            _copy_new(old_settings, _settings_path())
+    os.makedirs(storage, exist_ok=True)
+    with open(marker, "w", encoding="utf-8") as fh:
+        json.dump({"from": OLD_STORAGE_KEY, "designs": copied, "at": int(time.time())}, fh)
+    if copied:
+        print(f"Drawer Organizer: copied {copied} saved design(s) from the {OLD_STORAGE_KEY} plugin's storage")
+    return copied
+
+
+def _migrate_once():
+    """migrate_old_storage() on the first request of each run; a failure never breaks the tab."""
+    global _migration_checked
+    if _migration_checked:
+        return
+    _migration_checked = True
+    try:
+        migrate_old_storage()
+    except Exception as exc:
+        print(f"Drawer Organizer: couldn't copy designs from the {OLD_STORAGE_KEY} storage: {exc}")
+
+
 def handle(msg):
     """One request from the app -> its result. Raises on a bad request."""
+    _migrate_once()
     kind = msg.get("type")
     if kind == "hello":
         return {"bridgeVersion": BRIDGE_VERSION}
@@ -285,5 +374,6 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
 @orca.plugin
 class DrawerInsertPlugin(orca.base):
     def register_capabilities(self):
-        # No permissions: designs and settings live in the plugin's own storage folder.
+        # No permissions: designs and settings live in the plugin's own storage folder
+        # (the one-time copy only reads the old drawer_insert storage beside it).
         orca.register_capability(DrawerInsertPage)

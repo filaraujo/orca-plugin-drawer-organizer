@@ -102,7 +102,7 @@ npm run install-plugin -- --app-url http://127.0.0.1:8765/     # copies to %APPD
 
 Or keep the plugin as it is and start OrcaSlicer with `DRAWER_INSERT_APP_URL=http://127.0.0.1:8765/` set: it overrides the plugin's URL (an http(s) URL only; anything else is ignored). Rebuild with `npm run build:web` and reload the tab to see a change.
 
-Use `install-plugin` **or** an install from the hub or from file, not both: each copy adds its own tab, and two copies with one key make Orca reject the plugin ("duplicate plugin key"). The script removes a dialog-installed `drawer_insert.py` or `drawer-organizer_any.py` for you. Then restart OrcaSlicer. Orca keys a hand-installed plugin's storage by its file name, so `install-plugin` installs it as `drawer_insert.py` and designs stay keyed `drawer_insert`; a copy installed from file as `drawer-organizer_any.py` gets its own storage, and a hub copy is keyed by its hub id.
+Use `install-plugin` **or** an install from the hub or from file, not both: each copy adds its own tab, and two copies with one key make Orca reject the plugin ("duplicate plugin key"). The script removes a dialog-installed `drawer_insert.py` or `drawer-organizer_any.py` for you. Then restart OrcaSlicer. Orca keys a hand-installed plugin's storage by its file name, so `install-plugin` installs it as `drawer_insert.py` and designs stay keyed `drawer_insert`; a copy installed from file as `drawer-organizer_any.py` gets its own storage, and a hub copy is keyed by its hub id. The first time such a copy runs with empty storage, it copies the designs and settings from the old `drawer_insert` storage, once; the old storage is left as it was. Remove the old plugin afterwards so there's one tab.
 
 ## Release
 

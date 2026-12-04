@@ -1,7 +1,8 @@
 """Shim smoke test with a stub orca module. Run: npm run test:host (needs npm run build)."""
 import importlib.util, json, os, sys, tempfile, types
 
-store = tempfile.mkdtemp()
+# Orca keeps each plugin's storage in a folder named by its key, all side by side.
+store = os.path.join(tempfile.mkdtemp(), "drawer-organizer_any")
 orca = types.ModuleType("orca")
 orca.plugin = lambda c: c
 orca.base = object
@@ -110,4 +111,66 @@ m3, page3, sent3 = load()
 page3.on_message({"type": "listDesigns", "id": 40})
 assert [x["id"] for x in sent3[-1]["result"]] == [did], sent3[-1]
 assert "Drawer Organizer" in m.page_html()
+
+
+# One-time copy from the old drawer_insert storage into a new, empty one
+# (a from-file install keyed drawer-organizer_any, or a hub install keyed by a UUID).
+def tree(folder):
+    out = {}
+    for dirpath, _, files in os.walk(folder):
+        for f in files:
+            with open(os.path.join(dirpath, f), encoding="utf-8") as fh:
+                out[os.path.relpath(os.path.join(dirpath, f), folder)] = fh.read()
+    return out
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
+for key in ["drawer-organizer_any", "3f2b8c1e-9d4a-4f6e-8b7a-2c1d0e9f8a7b"]:
+    data = tempfile.mkdtemp()
+    old = os.path.join(data, "drawer_insert")
+    write(os.path.join(old, "designs", "kitchen.json"), '{"name": "kitchen"}')
+    write(os.path.join(old, "designs", "garage.json"), '{"name": "garage"}')
+    write(os.path.join(old, "designs", "bad id!.json"), '{"name": "skipped"}')
+    write(os.path.join(old, "settings.json"), '{"defaults": {"wall": 3}}')
+    before = tree(old)
+    store = os.path.join(data, key)
+    mm, pp, ss = load()
+    pp.on_message({"type": "listDesigns", "id": 50})
+    assert sorted(x["name"] for x in ss[-1]["result"]) == ["garage", "kitchen"], ss[-1]
+    pp.on_message({"type": "getDefaults", "id": 51})
+    assert ss[-1]["result"] == {"wall": 3}, ss[-1]
+    assert tree(old) == before  # the old storage is only read
+    assert os.path.exists(os.path.join(store, mm.MIGRATION_MARKER))
+    # It runs once: designs deleted here, or added to the old storage later, don't come back.
+    mm.delete_design("garage")
+    write(os.path.join(old, "designs", "later.json"), '{"name": "later"}')
+    mm, pp, ss = load()
+    pp.on_message({"type": "listDesigns", "id": 52})
+    assert [x["name"] for x in ss[-1]["result"]] == ["kitchen"], ss[-1]
+
+# Never into a storage that already holds designs, and never overwrites them.
+data = tempfile.mkdtemp()
+write(os.path.join(data, "drawer_insert", "designs", "kitchen.json"), '{"name": "old kitchen"}')
+store = os.path.join(data, "drawer-organizer_any")
+write(os.path.join(store, "designs", "kitchen.json"), '{"name": "new kitchen"}')
+mm, pp, ss = load()
+pp.on_message({"type": "listDesigns", "id": 53})
+assert [x["name"] for x in ss[-1]["result"]] == ["new kitchen"], ss[-1]
+assert os.path.exists(os.path.join(store, mm.MIGRATION_MARKER))
+
+# The old plugin itself (key drawer_insert) and a fresh install with no old storage copy nothing.
+data = tempfile.mkdtemp()
+store = os.path.join(data, "drawer_insert")
+write(os.path.join(store, "designs", "kitchen.json"), '{"name": "kitchen"}')
+mm, _, _ = load()
+assert mm.migrate_old_storage() == 0 and not os.path.exists(os.path.join(store, mm.MIGRATION_MARKER))
+store = os.path.join(tempfile.mkdtemp(), "drawer-organizer_any")
+mm, pp, ss = load()
+pp.on_message({"type": "listDesigns", "id": 54})
+assert ss[-1]["ok"] and ss[-1]["result"] == [], ss[-1]
 print("host smoke ok")
