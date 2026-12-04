@@ -348,7 +348,14 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       return h("div", { class: pk ? "r pk" : "r" }, h("span", {}, label), h("div", { class: "c" }, controls));
     };
     const section = (title: string, ...rows: HTMLElement[]) =>
-      h("div", { class: "sec" }, h("div", { class: "sec-h" }, h("span", { class: "st" }, title), guideLink(guideDeps, SETTINGS_SECTIONS[title], "ilink", icon("book", 14), "In the guide")), rows);
+      h("div", { class: "sec" }, h("div", { class: "sec-h" }, h("span", { class: "st" }, title), sectionHelp(title)), rows);
+    /** The ? after a section's title: that section of the guide's Settings page. */
+    function sectionHelp(title: string) {
+      const a = guideLink(guideDeps, SETTINGS_SECTIONS[title], "gq", icon("help", 14));
+      a.setAttribute("aria-label", `${title} in the guide`);
+      a.title = `${title} in the guide`;
+      return a;
+    }
 
     const copy = h("button", { type: "button", class: "btn", disabled: !designs.length }, "Copy from a design…");
     copy.addEventListener("click", () =>
