@@ -12,37 +12,28 @@ const four = ["r1c1", "r1c2", "r2c1", "r2c2"];
 
 describe("exportSummary: what the export popover says", () => {
   it("all tiles + map: 'Export all tiles', 5 files", () => {
-    const s = exportSummary({ tiles: four, picked: null, map: true, json: false, replace: null });
+    const s = exportSummary({ tiles: four, picked: null, map: true, json: false });
     expect(s.title).toBe("Export all tiles");
     expect(s.files).toBe(5);
     expect(s.button).toBe("Export 5 files");
   });
 
   it("some tiles: 'Export 2 of 4 tiles', counts the design file", () => {
-    const s = exportSummary({ tiles: four, picked: new Set(["r1c2", "r2c2"]), map: false, json: true, replace: null });
+    const s = exportSummary({ tiles: four, picked: new Set(["r1c2", "r2c2"]), map: false, json: true });
     expect(s.title).toBe("Export 2 of 4 tiles");
     expect(s.button).toBe("Export 3 files");
   });
 
   it("one-tile design: 'Export', no map file, '1 file'", () => {
-    const s = exportSummary({ tiles: ["c1"], picked: null, map: true, json: false, replace: null });
+    const s = exportSummary({ tiles: ["c1"], picked: null, map: true, json: false });
     expect(s.title).toBe("Export");
     expect(s.button).toBe("Export 1 file");
   });
 
   it("nothing on: 0 files, disabled", () => {
-    const s = exportSummary({ tiles: four, picked: new Set(), map: false, json: false, replace: null });
+    const s = exportSummary({ tiles: four, picked: new Set(), map: false, json: false });
     expect(s.files).toBe(0);
     expect(s.disabled).toBe(true);
-  });
-
-  it("files already there: a line and 'Replace N files' (N = files found)", () => {
-    const s = exportSummary({ tiles: four, picked: null, map: true, json: false, replace: ["a", "b", "c", "d", "e"] });
-    expect(s.existing).toBe("5 files already in this folder");
-    expect(s.button).toBe("Replace 5 files");
-    expect(s.disabled).toBe(false);
-    expect(exportSummary({ tiles: four, picked: null, map: true, json: false, replace: ["a"] }).existing).toBe("1 file already in this folder");
-    expect(exportSummary({ tiles: four, picked: null, map: true, json: false, replace: null }).existing).toBeNull();
   });
 });
 
@@ -56,10 +47,10 @@ describe("picking tiles", () => {
   it("All/None: 'None' when all are on (turns all off), 'All' otherwise (turns all on)", () => {
     const none = allOrNone(four, null);
     expect(none.label).toBe("None");
-    expect(exportSummary({ tiles: four, picked: none.next, map: false, json: false, replace: null }).files).toBe(0);
+    expect(exportSummary({ tiles: four, picked: none.next, map: false, json: false }).files).toBe(0);
     const all = allOrNone(four, new Set(["r1c1"]));
     expect(all.label).toBe("All");
-    expect(exportSummary({ tiles: four, picked: all.next, map: false, json: false, replace: null }).title).toBe("Export all tiles");
+    expect(exportSummary({ tiles: four, picked: all.next, map: false, json: false }).title).toBe("Export all tiles");
     // All picked one by one also reads None.
     expect(allOrNone(four, new Set(four)).label).toBe("None");
   });

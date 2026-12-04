@@ -1,10 +1,15 @@
-// Bundle the app (JS + manifold WASM) into one HTML page, embed it in the
-// Python host, and write dist/drawer_insert/drawer_insert.py.
-// `--install` also copies it into OrcaSlicer's plugin folder.
-import { build } from "esbuild";
+// Write the plugin: the Python shim (host/drawer_insert.py) with the app's URL
+// and package.json's version filled in → dist/drawer_insert/drawer_insert.py.
+// The app itself is the web build (`npm run build:web`), served from APP_URL.
+//   --app-url <url>   load the app from another URL (also the APP_URL env var),
+//                     e.g. a local server: `npm run serve`, then
+//                     `npm run build -- --app-url http://127.0.0.1:8765/`
+//   --install         also copy it into OrcaSlicer's plugin folder (Windows).
+// At run time the DRAWER_INSERT_APP_URL environment variable overrides the URL.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DEFAULT_APP_URL } from "./app-url.mjs";
 import { stampVersion } from "./stamp.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -12,37 +17,18 @@ const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
 const outDir = join(root, "dist", "drawer_insert");
 const outFile = join(outDir, "drawer_insert.py");
 
-const bundle = await build({
-  entryPoints: [join(root, "src/app/main.ts")],
-  bundle: true,
-  write: false,
-  format: "iife",
-  platform: "browser",
-  target: "es2022",
-  minify: true,
-  loader: { ".wasm": "binary" },
-  external: ["node:module"],
-  // manifold.js builds a URL from import.meta.url (empty in an IIFE). Any valid
-  // base works: the wasm bytes are passed in, so nothing is fetched from it.
-  define: { "import.meta.url": JSON.stringify("file:///drawer-insert/"), __APP_VERSION__: JSON.stringify(version) },
-  logLevel: "warning",
-});
-const js = bundle.outputFiles[0].text.replaceAll("</script", "<\\/script");
-
-const html = readFileSync(join(root, "src/app/index.html"), "utf8");
-const page = html.replace("/*BUNDLE*/", () => js);
-if (page === html) throw new Error("index.html is missing the /*BUNDLE*/ marker");
+const flag = process.argv.indexOf("--app-url");
+const appUrl = (flag >= 0 ? process.argv[flag + 1] : process.env.APP_URL) || DEFAULT_APP_URL;
+if (!/^https?:\/\/[^\s"\\]+$/.test(appUrl)) throw new Error(`Bad app URL: ${appUrl}`);
 
 const template = readFileSync(join(root, "host/drawer_insert.py"), "utf8");
-const pageB64 = Buffer.from(page, "utf8").toString("base64");
-const withPage = template.replace('"__PAGE_B64__"', () => JSON.stringify(pageB64));
-if (withPage === template) throw new Error("host template is missing __PAGE_B64__");
-const plugin = stampVersion(withPage, version);
+const withUrl = template.replace('"__APP_URL__"', () => JSON.stringify(appUrl));
+if (withUrl === template) throw new Error("host template is missing __APP_URL__");
+const plugin = stampVersion(withUrl, version);
 
 mkdirSync(outDir, { recursive: true });
 writeFileSync(outFile, plugin);
-writeFileSync(join(root, "dist", "page.html"), page);
-console.log(`built ${outFile} v${version} (${(plugin.length / 1024).toFixed(0)} KiB)`);
+console.log(`built ${outFile} v${version} (${(plugin.length / 1024).toFixed(0)} KiB), app at ${appUrl}`);
 
 if (process.argv.includes("--install")) {
   const appData = process.env.APPDATA;

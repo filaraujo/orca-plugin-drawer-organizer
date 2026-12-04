@@ -29,11 +29,11 @@ import {
   type Position,
   type Rect,
 } from "../core/index.js";
-import { call, toBase64 } from "./bridge.js";
+import { call } from "./bridge.js";
 import { dimField, h, icon, isTextEntry, menuItem, pictureSeg, pictureToggles, popMenu, selectField, seg, type Child } from "./dom.js";
 import { allOrNone, exportSummary, miniPlan, miniPlanView } from "./exportpop.js";
 import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from "./designsections.js";
-import { exportFiles } from "./exportfiles.js";
+import { exportFiles, safeFileName } from "./exportfiles.js";
 import { mm } from "./format.js";
 import type { Selection } from "./plan.js";
 import { mmAfter, properties, times } from "./properties.js";
@@ -46,15 +46,12 @@ import { createView } from "./view.js";
 
 export interface EditorDeps {
   host: boolean;
-  /** Export folders can be picked and shown (OrcaSlicer, not the web site). */
-  folders: boolean;
   toast(text: string, kind?: "ok" | "err"): void;
   goHome(): void;
   /** Open dialog for a design file; main shows it in the editor. */
   openFile(): void;
   /** A copy of `design` saved as a new design and opened. */
   duplicate(design: Design): void;
-  showFolder(designId: string | null): void;
 }
 
 /** The split controls as typed: `mm` is the second part when `fromEnd`. */
@@ -108,7 +105,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let posError: { id: string; raw: string; text: string } | null = null;
   let renaming = false;
   /** The export popover. `mapPref`: the map choice a normal opening starts with (a tiles-bar opening starts without the map). */
-  const exp = { open: false, folder: "", picked: null as Set<string> | null, fromTile: false, map: true, mapPref: true, json: false, replace: null as string[] | null };
+  const exp = { open: false, picked: null as Set<string> | null, fromTile: false, map: true, mapPref: true, json: false };
 
   const view = createView(planArea, {
     select(sel) {
@@ -152,7 +149,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       result = r;
       good = { design: candidate, result: r };
       problems = [];
-      exp.replace = null; // a confirmation to replace files was for the design as it was
       view.setModel({
         size: insertSize(candidate),
         tileGap: candidate.tileGap,
@@ -166,7 +162,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       if (!force) return false;
       design = candidate;
       result = undefined;
-      exp.replace = null;
       problems = e instanceof DesignError ? e.problems : [(e as Error).message];
     }
     renderAll();
@@ -352,14 +347,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           close();
           deps.openFile();
         }),
-        ...(deps.folders
-          ? [
-              menuItem("Show export folder", () => {
-                close();
-                deps.showFolder(currentId);
-              }),
-            ]
-          : []),
       ],
       "menu",
       // Under the panel, not just the name.
@@ -506,7 +493,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       item.kind === "tile" &&
         h(
           "button",
-          { type: "button", class: "ti-exp", "aria-label": `Export ${item.id}`, title: `Export ${item.id}`, onClick: () => void openExport(new Set([item.id])) },
+          { type: "button", class: "ti-exp", "aria-label": `Export ${item.id}`, title: `Export ${item.id}`, onClick: () => openExport(new Set([item.id])) },
           icon("download", 14),
         ),
     );
@@ -1155,27 +1142,19 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   // ---- export ---------------------------------------------------------------------------- //
 
-  async function openExport(picked: Set<string> | null) {
+  function openExport(picked: Set<string> | null) {
     exp.open = true;
     exp.picked = picked;
     // From a tile in the tiles bar: that tile alone, without the map.
     exp.fromTile = picked !== null;
     exp.map = exp.fromTile ? false : exp.mapPref;
-    exp.replace = null;
-    renderExport();
-    if (!deps.host) return;
-    try {
-      exp.folder = (await call<{ folder: string }>("exportFolder", { designId: currentId })).folder;
-    } catch (e) {
-      deps.toast(`Could not read the export folder: ${(e as Error).message}`, "err");
-    }
     renderExport();
   }
   function closeExport() {
     exp.open = false;
     renderExport();
   }
-  exportBtn.addEventListener("click", () => (exp.open ? closeExport() : void openExport(null)));
+  exportBtn.addEventListener("click", () => (exp.open ? closeExport() : openExport(null)));
 
   function renderExport() {
     exportPop.hidden = !exp.open;
@@ -1183,23 +1162,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (!exp.open) return exportPop.replaceChildren();
     const ids = result?.tiles.map((t) => t.id) ?? [];
     const multi = ids.length > 1;
-    const sum = exportSummary({ tiles: ids, picked: exp.picked, map: exp.map, json: exp.json, replace: exp.replace });
+    const sum = exportSummary({ tiles: ids, picked: exp.picked, map: exp.map, json: exp.json });
     const all = allOrNone(ids, exp.picked);
-    /** Any change to what or where is exported asks again before replacing. */
-    const changed = () => ((exp.replace = null), renderExport());
+    const changed = () => renderExport();
     exportPop.replaceChildren(
       ...h(
         "div",
         {},
       h("div", { class: "xp-head" }, h("span", { class: "st" }, sum.title), h("button", { type: "button", class: "ib ghost sm", "aria-label": "Close", onClick: closeExport }, icon("close", 14))),
-      deps.folders &&
-        h(
-          "button",
-          { type: "button", class: "xp-folder", title: exp.folder, "aria-label": `Folder: ${exp.folder || "none"}`, disabled: !deps.host, onClick: () => void changeFolder() },
-          icon("folder", 16),
-          h("span", { class: "path" }, exp.folder || "—"),
-          icon("chevron", 14),
-        ),
       multi &&
         design &&
         result &&
@@ -1220,36 +1190,24 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           { label: "Design file", picture: icon("file", 20, 1.8), on: exp.json, onToggle: (v: boolean) => ((exp.json = v), changed()) },
         ]),
       ),
-      sum.existing && h("div", { class: "xp-note" }, sum.existing),
       h(
         "button",
         {
           type: "button",
           class: "btn pri xp-go",
-          disabled: !result || sum.disabled || (deps.host && !exp.folder),
-          onClick: () => void runExport(exp.replace !== null),
+          disabled: !result || sum.disabled,
+          onClick: () => void runExport(),
         },
-        !exp.replace && icon("download", 16, 2.2),
+        icon("download", 16, 2.2),
         sum.button,
       ),
       ).childNodes,
     );
   }
 
-  async function changeFolder() {
-    try {
-      const res = await call<{ cancelled: true } | { cancelled: false; folder: string }>("pickFolder", { start: exp.folder });
-      if (!res.cancelled) exp.folder = res.folder;
-      exp.replace = null;
-      renderExport();
-    } catch (e) {
-      deps.toast(`Could not pick a folder: ${(e as Error).message}`, "err");
-    }
-  }
-
-  async function runExport(overwrite: boolean) {
+  async function runExport() {
     if (!design || !result) return;
-    if (!deps.host) return deps.toast("Export needs OrcaSlicer", "err");
+    if (!deps.host) return deps.toast("Export needs a host", "err");
     flushFormEdit();
     await saveNow();
     const tiles = result.tiles;
@@ -1262,20 +1220,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       json: exp.json ? serializeDesign(design) : null,
     });
     try {
-      const res = await call<{ folder: string; written?: string[]; exists?: string[] }>("exportTo", {
-        folder: exp.folder,
-        designId: currentId,
-        // Only the files the user agreed to replace; any other existing file asks again.
-        overwrite: overwrite ? (exp.replace ?? []) : [],
-        files: files.map((f) => ({ name: f.name, base64: toBase64(f.data) })),
-      });
-      exp.folder = res.folder;
-      if (res.exists || !res.written) {
-        exp.replace = res.exists ?? [];
-        return renderExport();
-      }
+      // One zip download (src/web/host.ts), named after the design.
+      const res = await call<{ folder: string; zip: string; written: string[] }>("export", { name: safeFileName(design.name), files });
       closeExport();
-      deps.toast(`Saved ${res.written.length} file${res.written.length === 1 ? "" : "s"} to ${res.folder}`, "ok");
+      const n = res.written.length;
+      deps.toast(`Saved ${n} file${n === 1 ? "" : "s"} to ${res.folder} (${res.zip})`, "ok");
     } catch (e) {
       deps.toast(`Export failed: ${(e as Error).message}`, "err");
     }

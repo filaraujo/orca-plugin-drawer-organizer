@@ -1,9 +1,9 @@
-// The hosted web app (Cloudflare Workers, deploy.yml): the same page as the
-// plugin (src/app/index.html, app bundle and manifold WASM inline), started
-// from src/web/main.ts, which answers the host's requests in the browser.
+// The app: hosted on Cloudflare Workers (deploy.yml), run locally (`npm run
+// serve`), and loaded by the plugin's Python shim as its OrcaSlicer tab.
+// src/app/index.html with the app bundle and manifold WASM inline, started from
+// src/web/main.ts, which picks browser or plugin storage.
 // Writes dist/web/index.html: one file, so it works under any base path and
 // fetches nothing.
-// The esbuild options match scripts/build.mjs; keep the two in step.
 import { build } from "esbuild";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -23,7 +23,8 @@ const bundle = await build({
   minify: true,
   loader: { ".wasm": "binary" },
   external: ["node:module"],
-  // As in build.mjs: the wasm bytes are passed in, so this base is never fetched.
+  // manifold.js builds a URL from import.meta.url (empty in an IIFE). Any valid
+  // base works: the wasm bytes are passed in, so nothing is fetched from it.
   define: { "import.meta.url": JSON.stringify("file:///drawer-insert/"), __APP_VERSION__: JSON.stringify(version) },
   logLevel: "warning",
 });
