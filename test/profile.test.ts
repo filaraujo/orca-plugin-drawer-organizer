@@ -58,14 +58,19 @@ describe("profileMatrix", () => {
   });
 
   // Generous, so a busy machine doesn't fail it: it is here to catch a feature
-  // that makes generate() several times slower, not a few percent.
-  it("keeps every template within its time budget", { timeout: 120_000 }, () => {
-    const m = profileMatrix({ settings: ["none", "all"], runs: 2 });
+  // that makes generate() several times slower, not a few percent. CI runners
+  // are slower and noisier than a desk machine (a shared runner once took
+  // 1565 ms for the junk drawer with every finish), so there the budget doubles;
+  // the release job runs these tests too, and a flaky budget mustn't block it.
+  it("keeps every template within its time budget", { timeout: 180_000 }, () => {
+    const slack = process.env.CI ? 2 : 1;
+    const [noneBudget, allBudget] = [250 * slack, 1500 * slack];
+    const m = profileMatrix({ settings: ["none", "all"], runs: 3 });
     const over = m.templates.flatMap((name, i) => {
       const [none, all] = m.ms[i];
       return [
-        ...(none > 250 ? [`${name}, no finishes: ${none.toFixed(0)} ms > 250`] : []),
-        ...(all > 1500 ? [`${name}, all finishes: ${all.toFixed(0)} ms > 1500`] : []),
+        ...(none > noneBudget ? [`${name}, no finishes: ${none.toFixed(0)} ms > ${noneBudget}`] : []),
+        ...(all > allBudget ? [`${name}, all finishes: ${all.toFixed(0)} ms > ${allBudget}`] : []),
       ];
     });
     expect(over).toEqual([]);
