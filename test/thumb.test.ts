@@ -31,7 +31,7 @@ describe("summarize: plan-view thumbnail", () => {
 
   it("pulls tiles apart on a seam: a white gap between their outlines", () => {
     const s = summarize(wide(), ROW_THUMB);
-    const rects = [...s.thumb.matchAll(/<rect data-tile x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/g)].map((m) => [+m[1], +m[1] + +m[2]]);
+    const rects = [...s.thumb.matchAll(/<rect data-tile="" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/g)].map((m) => [+m[1], +m[1] + +m[2]]);
     expect(rects).toHaveLength(2);
     const [a, b] = rects.sort((p, q) => p[0] - q[0]);
     // Outlines straddle the rect edge.

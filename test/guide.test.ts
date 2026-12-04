@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { GUIDE_FILES, guidePage, guidePages, headingId } from "../scripts/guide-pages.mjs";
+import { EDITOR_HELP, MEASURE, SETTINGS_SECTIONS } from "../src/app/guidelinks.js";
 
 const guide = join(import.meta.dirname, "..", "docs", "guide");
 const pages = readdirSync(guide).filter((f) => f.endsWith(".md"));
@@ -19,8 +21,72 @@ describe("user guide", () => {
     expect(missing).toEqual([]);
   });
 
+  // A bare attribute (`<rect data-tile …>`) is fine in HTML but not in an SVG file:
+  // browsers refuse it as an <img>, and GitHub shows it broken.
+  it.each(readdirSync(join(guide, "img")).filter((f) => f.endsWith(".svg")))("img/%s is well-formed XML", (f) => {
+    const svg = readFileSync(join(guide, "img", f), "utf8");
+    const bare = [...svg.matchAll(/<[a-zA-Z][^\s/>]*([^>]*)>/g)]
+      .flatMap((m) => m[1].replace(/="[^"]*"/g, "=").replace(/\/$/, "").trim().split(/\s+/))
+      .filter((a) => a && !a.endsWith("="));
+    expect(bare).toEqual([]);
+  });
+
   it("is linked from the README", () => {
     const readme = readFileSync(join(dirname(dirname(guide)), "README.md"), "utf8");
     expect(readme).toContain("docs/guide/README.md");
+  });
+});
+
+describe("in-app guide", () => {
+  const built = guidePages(guide);
+  const bySlug = new Map(built.map((p) => [p.slug, p]));
+
+  it("has every page, the overview first", () => {
+    expect(GUIDE_FILES.slice().sort()).toEqual(pages.slice().sort());
+    expect(built.map((p) => p.slug)).toEqual(["index", "install", "first-insert", "settings", "printing", "how-it-works", "faq"]);
+    expect(built[0].title).toBe("Overview");
+    expect(bySlug.get("faq")?.title).toBe("FAQ and troubleshooting");
+  });
+
+  it.each(built.map((p) => [p.slug, p] as const))("%s has no link that leaves the app", (_, p) => {
+    expect(p.html).not.toMatch(/\shref=/);
+    expect(p.html).not.toMatch(/<a\s(?![^>]*data-go=)/);
+    // Pictures are inline.
+    for (const [, src] of p.html.matchAll(/<img src="([^"]*)"/g)) expect(src).toMatch(/^data:image\/(png|svg\+xml);base64,/);
+  });
+
+  it("links pages to sections that exist", () => {
+    for (const p of built) {
+      for (const [, page, anchor] of p.html.matchAll(/data-go="([^"]*)" data-anchor="([^"]*)"/g)) {
+        const target = bySlug.get(page);
+        expect(target, `${p.slug} → ${page}`).toBeDefined();
+        if (anchor) expect(target!.html, `${p.slug} → ${page}#${anchor}`).toContain(`data-section="${anchor}"`);
+      }
+    }
+  });
+
+  it("turns other sites into text that copies the address", () => {
+    const html = bySlug.get("install")!.html;
+    expect(html).toContain('data-copy="https://cloud.orcaslicer.com"');
+    expect(html).toMatch(/data-copy="https:\/\/drawer-organizer\.exact-fit\.workers\.dev\/"[^>]*>drawer-organizer\.exact-fit\.workers\.dev</);
+  });
+
+  it("gives sections GitHub's anchors", () => {
+    expect(headingId("1. Measure the drawer")).toBe("1-measure-the-drawer");
+    expect(headingId("Elephant's foot")).toBe("elephants-foot");
+    expect(bySlug.get("printing")!.heads.map(([id]) => id)).toContain("elephants-foot");
+  });
+
+  it("lands the app's contextual links on real sections", () => {
+    for (const spot of [EDITOR_HELP, MEASURE, ...Object.values(SETTINGS_SECTIONS)]) {
+      expect(bySlug.get(spot.page)?.html, `${spot.page}#${spot.anchor}`).toContain(`data-section="${spot.anchor}"`);
+    }
+  });
+
+  it("refuses links it can't keep in the app", () => {
+    const read = () => new Uint8Array();
+    expect(() => guidePage("x.md", "# X\n\n[readme](../../README.md)", read)).toThrow(/not a guide page/);
+    expect(() => guidePage("x.md", "# X\n\n![p](https://example.com/a.png)", read)).toThrow(/picture/);
+    expect(() => guidePage("x.md", "# X\n\n<div>hi</div>", read)).toThrow(/raw HTML/);
   });
 });

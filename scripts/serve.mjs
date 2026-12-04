@@ -13,7 +13,8 @@ const port = Number(process.env.PORT) || 8765;
 
 createServer(async (req, res) => {
   const path = new URL(req.url ?? "/", "http://localhost").pathname;
-  if (path !== "/" && path !== "/index.html") {
+  // The app's own URLs (src/app/route.ts): Home, and the guide's pages under /guide and /help.
+  if (path !== "/" && path !== "/index.html" && !/^\/(guide|help)(\/[\w-]*)?\/?$/.test(path)) {
     res.writeHead(404, { "content-type": "text/plain" }).end("Not found");
     return;
   }
