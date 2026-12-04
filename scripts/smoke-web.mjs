@@ -204,10 +204,18 @@ async function run(html) {
       replies.get(m.id)?.(m);
     };
     ws.onclose = () => [...replies.values()].forEach((r) => r({ error: { message: "DevTools connection closed" } }));
+    // The page's last step, read on every poll, so a hang can say where it stopped.
+    let step = "";
+    // A page whose main thread is stuck never answers Runtime.evaluate: each call
+    // gets 10 s, then the run fails naming the call and the last step seen.
     const send = (method, params) =>
-      new Promise((resolve) => {
+      new Promise((resolve, reject) => {
         const n = ++id;
-        replies.set(n, (m) => (replies.delete(n), resolve(m)));
+        const timer = setTimeout(() => {
+          replies.delete(n);
+          reject(new Error(`DevTools didn't answer ${method} in 10 s; the page's last step: ${step || "none"}`));
+        }, 10000);
+        replies.set(n, (m) => (clearTimeout(timer), replies.delete(n), resolve(m)));
         ws.send(JSON.stringify({ id: n, method, params }));
       });
     // The value, or why there is none (the page crashed, or threw).
@@ -219,21 +227,25 @@ async function run(html) {
     };
     const started = Date.now();
     console.log(`Chrome ready in ${started - t0} ms`);
-    await send("Page.navigate", { url: pathToFileURL(file).href });
-    let json;
-    while (!json && !exited && Date.now() - started < 120000) {
-      json = await evaluate(`document.getElementById("smoke")?.textContent`);
-      if (!json) await wait(100);
-    }
-    if (!json) {
-      const where = exited ? "Chrome exited" : (await evaluate(`JSON.stringify(window.__smoke)`)) || problem || "no page";
+    try {
+      await send("Page.navigate", { url: pathToFileURL(file).href });
+      let json;
+      while (!json && !exited && Date.now() - started < 120000) {
+        const poll = await evaluate(`[document.getElementById("smoke")?.textContent, window.__smoke?.step]`);
+        json = poll?.[0];
+        step = poll?.[1] || step;
+        if (!json) await wait(100);
+      }
+      if (!json) {
+        const where = exited ? "Chrome exited" : (await evaluate(`JSON.stringify(window.__smoke)`)) || problem || "no page";
+        throw new Error(`The smoke script never finished in ${Date.now() - started} ms: ${where}`);
+      }
+      const r = JSON.parse(json);
+      console.log(r);
+      return r;
+    } finally {
       ws.close();
-      throw new Error(`The smoke script never finished in ${Date.now() - started} ms: ${where}`);
     }
-    ws.close();
-    const r = JSON.parse(json);
-    console.log(r);
-    return r;
   } finally {
     browser.kill();
     await wait(500);
