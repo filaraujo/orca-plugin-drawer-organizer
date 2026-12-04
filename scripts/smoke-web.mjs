@@ -1,6 +1,7 @@
 // Smoke test of the web build (dist/web/index.html, `npm run build:web`)
 // in headless Chrome, with no test dependencies: a copy of the page gets a script
-// that drives it (cancel Open, start from an example, wait for autosave, export) and writes
+// that drives it (cancel Open, start from an example, wait for autosave, export,
+// open the guide from the editor and come back) and writes
 // what happened into the page, read back over the DevTools protocol. It runs
 // twice: as on the web (browser storage), and as in OrcaSlicer, with a fake
 // window.orca answering like the Python shim (plugin storage).
@@ -69,6 +70,17 @@ function drive() {
     await until(() => downloads.length > 0);
     await until(() => document.querySelector(".toast.ok"));
     out.toasts = [...document.querySelectorAll(".toast")].map((t) => t.textContent);
+    // The editor's ? opens the guide, whose pages link to each other and back to the design.
+    document.querySelector('.fpanel [aria-label="User guide"]').click();
+    await until(() => document.querySelector(".prose h1"));
+    const title = () => document.querySelector(".prose h1").textContent;
+    out.guide = [title()];
+    // A dispatched click: HTMLAnchorElement's click() is stubbed above to catch downloads.
+    document.querySelector(".pg.next").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    out.guide.push(title());
+    document.querySelector(".guide-back").click();
+    await until(() => !document.getElementById("editor").hidden);
+    out.guideBack = true;
   })()
     .catch((e) => out.errors.push(e.message))
     .finally(() => {
@@ -132,6 +144,8 @@ for (const mode of ["web", "plugin"]) {
     !r.editor && "the editor did not open",
     !r.saved && "the design was not saved",
     mode === "plugin" && r.inBrowser && "the design was saved in the browser, not the plugin",
+    r.guide?.join() !== "Your first insert,Settings" && `the guide showed ${JSON.stringify(r.guide)}`,
+    !r.guideBack && "the guide's Back did not return to the design",
     !(r.downloads.length === 1 && r.downloads[0].endsWith(".zip")) && `expected one zip download, got ${JSON.stringify(r.downloads)}`,
     ...r.errors,
   ].filter(Boolean);

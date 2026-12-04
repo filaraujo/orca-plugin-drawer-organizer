@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { href, parseUrl } from "../src/app/route.js";
+
+describe("app URLs", () => {
+  it("reads Home at the app's path", () => {
+    expect(parseUrl("/", "")).toEqual({ route: { view: "home" }, base: "/", redirect: false });
+    expect(parseUrl("/index.html", "")).toEqual({ route: { view: "home" }, base: "/", redirect: false });
+    expect(parseUrl("/app/", "").base).toBe("/app/");
+  });
+
+  it("reads a guide page and its section", () => {
+    expect(parseUrl("/guide", "")).toEqual({ route: { view: "guide", page: "index", anchor: "" }, base: "/", redirect: false });
+    expect(parseUrl("/guide/settings", "#fit-and-clearance")).toEqual({
+      route: { view: "guide", page: "settings", anchor: "fit-and-clearance" },
+      base: "/",
+      redirect: false,
+    });
+  });
+
+  it("works under a sub-path", () => {
+    const p = parseUrl("/tools/drawer/guide/install", "");
+    expect(p.base).toBe("/tools/drawer/");
+    expect(href(p.base, { view: "home" })).toBe("/tools/drawer/");
+    expect(href(p.base, p.route)).toBe("/tools/drawer/guide/install");
+  });
+
+  it("redirects /help to the guide", () => {
+    for (const [path, hash, to] of [
+      ["/help", "", "/guide"],
+      ["/help/", "", "/guide"],
+      ["/help/settings", "#walls", "/guide/settings#walls"],
+    ]) {
+      const p = parseUrl(path, hash);
+      expect(p.redirect).toBe(true);
+      expect(href(p.base, p.route)).toBe(to);
+    }
+  });
+
+  it("keeps an unknown page's URL, and tidies the rest", () => {
+    expect(parseUrl("/guide/nope", "")).toMatchObject({ route: { view: "guide", page: "nope", anchor: "" }, redirect: false });
+    expect(parseUrl("/help/nope", "")).toMatchObject({ route: { view: "guide", page: "nope" }, redirect: true });
+    expect(parseUrl("/guide/index", "").redirect).toBe(true);
+    expect(parseUrl("/guide/install/", "").redirect).toBe(true);
+  });
+
+  it("writes routes as URLs", () => {
+    expect(href("/", { view: "guide", page: "index", anchor: "" })).toBe("/guide");
+    expect(href("/", { view: "guide", page: "settings", anchor: "walls" })).toBe("/guide/settings#walls");
+  });
+});

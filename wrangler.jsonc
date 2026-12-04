@@ -9,7 +9,8 @@
     "directory": "./dist/web",
     // The app is the one file index.html, served at /.
     "html_handling": "auto-trailing-slash",
-    // Unknown URLs get a plain 404, not the app.
-    "not_found_handling": "none"
+    // Every other URL gets the app too: its guide pages are /guide/<page>, and
+    // /help sends you there (src/app/route.ts). An unknown URL opens Home.
+    "not_found_handling": "single-page-application"
   }
 }

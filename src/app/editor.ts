@@ -48,6 +48,8 @@ export interface EditorDeps {
   host: boolean;
   toast(text: string, kind?: "ok" | "err"): void;
   goHome(): void;
+  /** Leave for Home's Guide tab, which offers a way back to `name` (the OrcaSlicer tab has no Back button). */
+  openGuide(name: string): void;
   /** Open dialog for a design file; main shows it in the editor. */
   openFile(): void;
   /** A copy of `design` saved as a new design and opened. */
@@ -74,7 +76,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     nameSlot,
     savedEl,
   );
-  const rightPanel = h("div", { class: "fpanel right lv-over" }, undoBtn, redoBtn, h("span", { class: "fgap" }), exportBtn);
+  const helpBtn = h("button", { type: "button", class: "fb", "aria-label": "User guide", title: "User guide (F1)", onClick: () => leave(true) }, icon("help", 18));
+  const rightPanel = h("div", { class: "fpanel right lv-over" }, helpBtn, h("span", { class: "fsep" }), undoBtn, redoBtn, h("span", { class: "fgap" }), exportBtn);
   const planArea = h("div", { class: "plan-area" });
   const tilesBar = h("section", { class: "tilesbar", "aria-label": "Tiles" });
   const inspector = h("aside", { class: "inspector" });
@@ -309,11 +312,13 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return saving;
   }
 
-  async function leave() {
+  /** Save and go Home, or to its Guide tab. */
+  async function leave(toGuide = false) {
     flushFormEdit();
     await saveNow();
     closeExport();
-    deps.goHome();
+    if (toGuide) deps.openGuide(design?.name ?? "design");
+    else deps.goHome();
   }
 
   // ---- name (left panel) ------------------------------------------------------- //
@@ -1234,6 +1239,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   document.addEventListener("keydown", (e) => {
     if (root.hidden || !design) return;
+    if (e.key === "F1") {
+      e.preventDefault();
+      void leave(true);
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       if (isTextEntry(e.target)) return;
       const key = e.key.toLowerCase();

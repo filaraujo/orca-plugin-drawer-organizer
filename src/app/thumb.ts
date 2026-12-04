@@ -107,10 +107,10 @@ function thumbSvg(input: ThumbInput, box: ThumbBox): string {
   const { w: W, h: H, pad: p, tiles: drawn, bars, notches } = planShapes(input, box);
   const parts: string[] = input.tiles.map((t, i) => {
     const b = drawn[i];
-    return `<rect data-tile x="${n(b.l)}" y="${n(b.t)}" width="${n(Math.max(b.r - b.l, 0))}" height="${n(Math.max(b.b - b.t, 0))}" rx="${n(stroke)}" fill="${t.tint}" stroke="${INK}" stroke-width="${stroke}"/>`;
+    return `<rect data-tile="" x="${n(b.l)}" y="${n(b.t)}" width="${n(Math.max(b.r - b.l, 0))}" height="${n(Math.max(b.b - b.t, 0))}" rx="${n(stroke)}" fill="${t.tint}" stroke="${INK}" stroke-width="${stroke}"/>`;
   });
-  for (const l of bars) parts.push(`<line data-div x1="${n(l.x1)}" y1="${n(l.y1)}" x2="${n(l.x2)}" y2="${n(l.y2)}" stroke="${INK}" stroke-width="${stroke}"/>`);
-  for (const r of notches) parts.push(`<rect data-notch x="${n(r.x)}" y="${n(r.y)}" width="${n(r.w)}" height="${n(r.h)}" fill="${NOTCH}"/>`);
+  for (const l of bars) parts.push(`<line data-div="" x1="${n(l.x1)}" y1="${n(l.y1)}" x2="${n(l.x2)}" y2="${n(l.y2)}" stroke="${INK}" stroke-width="${stroke}"/>`);
+  for (const r of notches) parts.push(`<rect data-notch="" x="${n(r.x)}" y="${n(r.y)}" width="${n(r.w)}" height="${n(r.h)}" fill="${NOTCH}"/>`);
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${n(W)}" height="${n(H)}" viewBox="${n(-p)} ${n(-p)} ${n(W)} ${n(H)}" aria-hidden="true">` +
     // White behind the plan: seam gaps stay white whatever the plan sits on.

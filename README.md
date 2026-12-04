@@ -6,7 +6,7 @@ Design cabinet drawer inserts inside OrcaSlicer, split them into tiles that fit 
 
 **Try it in your browser:** <https://drawer-organizer.exact-fit.workers.dev/>. It's the same app, no OrcaSlicer needed. Designs and settings stay in that browser, and an export downloads a zip.
 
-**[User guide](docs/guide/README.md)**: install, your first insert, every setting with pictures, printing tips, how it works, FAQ.
+**[User guide](docs/guide/README.md)**: install, your first insert, every setting with pictures, printing tips, how it works, FAQ. The app has it too, in Home's **Guide** tab.
 
 ## Requirements
 
@@ -32,7 +32,7 @@ The plugin used to be called Drawer Insert; its key is still `drawer_insert`. Or
 
 ## Use
 
-1. **Home**: start a new design from the drawer's inner width, depth and height and your printer bed, or from an example (cutlery tray, spice rows, bits and drivers, desk stationery, junk drawer). Saved designs are listed here. Settings holds the defaults for new designs.
+1. **Home**: start a new design from the drawer's inner width, depth and height and your printer bed, or from an example (cutlery tray, spice rows, bits and drivers, desk stationery, junk drawer). Saved designs are listed here. Settings holds the defaults for new designs. **Guide** is the user guide, also at `/guide` (and `/help`) and behind the editor's **?** button (F1).
 2. **Plan**: slice compartments from the edges, drag dividers, and set divider heights and finger notches. Undo and redo work as usual.
 3. **3D**: check the model and its tiles, exploded or assembled.
 4. **Tiles**: the design is split automatically to fit the bed. Each divider's **Tile seam** decides whether a cut may run along it: **Auto** (the plugin decides), **Split** (always) or **Joined** (never).
@@ -64,10 +64,10 @@ All sizes are in mm. **Settings** on Home holds the defaults for new designs; ea
 One app runs in three modes: on the hosted site, locally from a checkout, and in OrcaSlicer through the plugin.
 
 - **`src/core`**: a pure generator, `generate(design) → { tiles, seams, warnings }`, running on [manifold-3d](https://github.com/elalish/manifold) (WASM). It has no DOM or host dependencies, and it's what the tests cover: `generate()`, design load/save (`loadDesign`, `loadDefaults`), the editor's undo history (`createHistory`), and the app's pure helpers (tile estimate, divider placement, split planning, export file names, example templates, the view's shared camera, its Plan/3D state and exploded tiles, the Design tab's section summaries and field errors).
-- **`src/app`**: the UI (HTML/TS): Home (new design, examples from `src/templates`, saved designs, Settings) and the Editor (plan, inspector, tiles, export). It runs the core in the browser and asks its host (`bridge.ts`) for saved designs and settings.
+- **`src/app`**: the UI (HTML/TS): Home (new design, examples from `src/templates`, saved designs, Settings, Guide) and the Editor (plan, inspector, tiles, export). Its URLs (`route.ts`) are Home and the guide's pages, `/guide/<page>#<section>`; `/help` goes there too. It runs the core in the browser and asks its host (`bridge.ts`) for saved designs and settings.
 - **`src/web`**: the app's entry and its host, in the page. Exports are one zip download (`zip.ts`), *Open design file…* is a file input. Designs and settings live in `localStorage`, unless OrcaSlicer put `window.orca` on the page: then they go to the plugin's Python (`orca.ts`). `hello` checks the plugin's `bridgeVersion` first; on a mismatch the app says to update the plugin and stores nothing through it.
 - **`host/drawer_insert.py`**: the plugin, a one-file Python shim. It adds the top-bar **Drawer Organizer** tab (Pages capability) on a small inline page that moves to the app's URL once it answers, and answers only `hello` and the design and settings requests, in the plugin's storage folder. No dialogs, no file writes outside its storage.
-- **`scripts/build-web.mjs`**: bundles the app and the WASM into one HTML page, `dist/web/index.html` (stamping `package.json`'s version into it). That's what the site serves and what `npm run serve` serves locally.
+- **`scripts/build-web.mjs`**: bundles the app, the WASM and the user guide into one HTML page, `dist/web/index.html` (stamping `package.json`'s version into it). `scripts/guide-pages.mjs` turns `docs/guide` into the guide's HTML: pictures inline, links between pages as app routes, and links to other sites as text that copies the address, so no link leaves the app. That's what the site serves and what `npm run serve` serves locally.
 - **`scripts/build.mjs`**: fills the app's URL (`scripts/app-url.mjs`) and the version into the shim and writes `dist/drawer-organizer/drawer-organizer_any.py`. Orca takes a plugin file only when its name ends with an OS/arch target; the shim has no OS-specific code, so its target is `_any`, one file for every OS.
 
 Notes on the Orca platform (v2.5.x, alpha plugin API), from the #71 spike on Windows:

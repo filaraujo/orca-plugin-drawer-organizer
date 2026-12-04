@@ -1,10 +1,14 @@
-// Home: the first screen. New design, examples, saved designs, and Settings
-// (the defaults for new designs). It draws and reports; main.ts talks to the host.
+// Home: the first screen. New design, examples, saved designs, Settings
+// (the defaults for new designs) and the Guide. It draws and reports; main.ts
+// talks to the host and keeps the URL.
 import { DEFAULTS, loadDefaults, loadDesign, newDesign, type Design, type UserDefaults } from "../core/index.js";
 import { h, icon, dimField, menuItem, popMenu, dots, type Child } from "./dom.js";
 import { mm, relativeTime } from "./format.js";
+import { guideLink, guideView, markSection, scrollToSection } from "./guide.js";
+import { MEASURE, SETTINGS_SECTIONS, type GuideSpot } from "./guidelinks.js";
 import { estimateTiles, newDesignProblems, type NewDesignField } from "./newdesign.js";
 import { properties } from "./properties.js";
+import type { Route } from "./route.js";
 import { TEMPLATES } from "./templates.js";
 import { EXAMPLE_THUMB, ROW_THUMB, summarize, type DesignSummary } from "./thumb.js";
 import { APP_VERSION } from "./version.js";
@@ -14,6 +18,12 @@ export interface SavedDesign {
   name: string;
   /** Last change, ms since epoch. */
   modified: number;
+}
+
+/** A way back to the editor, shown in the Guide. */
+export interface BackTo {
+  name: string;
+  resume(): void;
 }
 
 export interface HomeDeps {
@@ -28,10 +38,19 @@ export interface HomeDeps {
   rename(id: string, name: string): void;
   duplicate(id: string): void;
   remove(id: string): void;
+  /** The user moved to another tab or guide page: put it in the URL. */
+  navigate(route: Route): void;
+  /** A route's URL, for links' href. */
+  href(route: Route): string;
+  toast(text: string, kind?: "ok" | "err"): void;
 }
 
 export function createHome(root: HTMLElement, deps: HomeDeps) {
-  let view: "designs" | "settings" = "designs";
+  let view: "designs" | "settings" | "guide" = "designs";
+  /** The guide page and section last shown. */
+  let guideAt: GuideSpot = { page: "index", anchor: "" };
+  /** The design the guide was opened from, until the user moves to Designs or Settings. */
+  let backTo: BackTo | null = null;
   let designs: SavedDesign[] = [];
   /** Per saved design; `s` null when it can't be read. */
   const summaries = new Map<string, { modified: number; s: DesignSummary | null }>();
@@ -40,7 +59,33 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   let quiet = false;
 
   const tabBtn = (v: typeof view, label: string) =>
-    h("button", { type: "button", class: `tab${view === v ? " on" : ""}`, "aria-current": String(view === v), onClick: () => ((view = v), render()) }, label);
+    h("button", { type: "button", class: `tab${view === v ? " on" : ""}`, "aria-current": String(view === v), onClick: () => go(v, v === "guide" ? { page: guideAt.page, anchor: "" } : undefined, true) }, label);
+
+  /** Show a tab (and a guide page), scrolled to its top or the page's section. */
+  function go(v: typeof view, spot?: GuideSpot, push = false) {
+    view = v;
+    if (view !== "guide") backTo = null;
+    if (spot) guideAt = spot;
+    render();
+    if (view === "guide") {
+      scrollToSection(body, guideAt.anchor);
+      markSection(body);
+    } else window.scrollTo(0, 0);
+    if (push) deps.navigate(view === "guide" ? { view: "guide", ...guideAt } : { view: "home" });
+  }
+  const guideDeps = {
+    go: (spot: GuideSpot) => go("guide", spot, true),
+    href: (spot: GuideSpot) => deps.href({ view: "guide", ...spot }),
+    toast: deps.toast,
+    designs: () => go("designs", undefined, true),
+    /** The way back to the design the guide was opened from, used once. */
+    back: (): BackTo | null => {
+      const b = backTo;
+      return b && { name: b.name, resume: () => ((backTo = null), b.resume()) };
+    },
+  };
+  // The side list follows the section being read.
+  window.addEventListener("scroll", () => view === "guide" && !root.hidden && markSection(body), { passive: true });
   const nav = h("nav");
   const body = h("div", { class: "home-body" });
   root.append(h("header", { class: "home-head" }, h("span", { class: "app" }, "Drawer Organizer"), nav), body);
@@ -112,7 +157,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     };
     const times = () => h("span", { class: "x", "aria-hidden": "true" }, "×");
     const unit = () => h("span", { class: "u" }, "mm");
-    const group = (label: string, ...rows: HTMLElement[]) => h("div", { class: "grp" }, h("span", { class: "gl" }, label), ...rows);
+    const group = (label: string | HTMLElement, ...rows: HTMLElement[]) => h("div", { class: "grp" }, typeof label === "string" ? h("span", { class: "gl" }, label) : label, ...rows);
     const name = dimField({ label: "Name", value: form.name, placeholder: "New design", numeric: false, onInput: (raw) => (form.name = raw) });
     name.el.classList.add("name");
 
@@ -126,7 +171,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       { class: "card new", "aria-label": "New design" },
       group("Name", name.el),
       group(
-        "Drawer, inside",
+        h("div", { class: "gl" }, h("span", {}, "Drawer, inside"), guideLink(guideDeps, MEASURE, "ilink", icon("help", 14), "How to measure")),
         h("div", { class: "dims" }, box("w", "W", "Drawer width", "w"), times(), box("d", "D", "Drawer depth", "d"), times(), box("h", "H", "Drawer height", "h"), unit()),
         drawerErr,
       ),
@@ -302,7 +347,8 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       const pk = controls.some((c) => c instanceof HTMLElement && c.classList.contains("pseg"));
       return h("div", { class: pk ? "r pk" : "r" }, h("span", {}, label), h("div", { class: "c" }, controls));
     };
-    const section = (title: string, ...rows: HTMLElement[]) => h("div", { class: "sec" }, h("span", { class: "st" }, title), rows);
+    const section = (title: string, ...rows: HTMLElement[]) =>
+      h("div", { class: "sec" }, h("div", { class: "sec-h" }, h("span", { class: "st" }, title), guideLink(guideDeps, SETTINGS_SECTIONS[title], "ilink", icon("book", 14), "In the guide")), rows);
 
     const copy = h("button", { type: "button", class: "btn", disabled: !designs.length }, "Copy from a design…");
     copy.addEventListener("click", () =>
@@ -338,14 +384,18 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
         section("Dividers", row("Height", p.dividerHeight()), row("Finger notch", p.notch()), row("Junctions", p.junctions())),
         section("Finish", row("Floor fillet", p.floor()), row("Top edge", p.topEdge())),
       ),
-      h("p", { class: "muted ver" }, `v${APP_VERSION}`),
+      h("p", { class: "muted ver" }, `v${APP_VERSION} · `, guideLink(guideDeps, { page: "index", anchor: "" }, "ilink", "User guide")),
     );
   }
 
   // ---- screen -------------------------------------------------------------------------- //
 
   function render() {
-    nav.replaceChildren(tabBtn("designs", "Designs"), tabBtn("settings", "Settings"));
+    nav.replaceChildren(tabBtn("designs", "Designs"), tabBtn("settings", "Settings"), tabBtn("guide", "Guide"));
+    if (view === "guide") {
+      body.replaceChildren(guideView(guideDeps, guideAt.page, guideAt.anchor));
+      return;
+    }
     if (view === "settings") {
       body.replaceChildren(settings());
       return;
@@ -383,6 +433,16 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       for (const id of summaries.keys()) if (!list.some((d) => d.id === id)) summaries.delete(id);
       render();
       void summarizeAll();
+    },
+    /** Show a route's tab or guide page, as from the URL (the URL stays as it is). Home's own route keeps the tab unless it is the Guide. */
+    go(route: Route) {
+      if (route.view === "guide") go("guide", { page: route.page, anchor: route.anchor });
+      else go(view === "guide" ? "designs" : view);
+    },
+    /** Show a guide page and put it in the URL; `back` offers a way back to the design it was opened from. */
+    openGuide(spot: GuideSpot, back?: BackTo) {
+      backTo = back ?? null;
+      go("guide", spot, true);
     },
     /** Settings changed elsewhere (saved, reset): redraw if showing them. */
     defaultsChanged() {

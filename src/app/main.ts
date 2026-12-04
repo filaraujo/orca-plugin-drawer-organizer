@@ -1,11 +1,14 @@
 // App start-up and navigation: Home first, the Editor for one design.
-// Talks to the host (bridge.ts) for saved designs and defaults.
+// Talks to the host (bridge.ts) for saved designs and defaults, and keeps the
+// URL (route.ts): Home, or a guide page.
 import wasmBytes from "manifold-3d/manifold.wasm";
 import { DEFAULTS, initGeometry, loadDefaults, loadDesign, serializeDesign, type Design, type UserDefaults } from "../core/index.js";
 import { call, hasHost } from "./bridge.js";
 import { h } from "./dom.js";
 import { createEditor } from "./editor.js";
+import { EDITOR_HELP } from "./guidelinks.js";
 import { createHome, type SavedDesign } from "./home.js";
+import { href, parseUrl, type Route } from "./route.js";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
@@ -15,6 +18,19 @@ function toast(text: string, kind: "ok" | "err" = "ok") {
   const el = h("div", { class: `toast ${kind}` }, text);
   toasts.append(el);
   setTimeout(() => el.remove(), kind === "err" ? 8000 : 4000);
+}
+
+/** The URL follows the app only when served over http(s); a file:// page (the preview) keeps its own. */
+const canRoute = /^https?:$/.test(location.protocol);
+const here = () => parseUrl(location.pathname, location.hash);
+const start = here();
+// `/help…` and a trailing slash: the guide's own URL.
+if (canRoute && start.redirect) history.replaceState(null, "", href(start.base, start.route));
+const routeHref = (r: Route) => (canRoute ? href(start.base, r) : "#");
+function navigate(r: Route) {
+  if (!canRoute) return;
+  const to = href(start.base, r);
+  if (to !== location.pathname + location.hash) history.pushState(null, "", to);
 }
 
 async function main() {
@@ -54,7 +70,15 @@ async function main() {
   function showEditor(d: Design, id: string | null) {
     homeEl.hidden = true;
     editorEl.hidden = false;
+    navigate({ view: "home" });
     editor.open(d, id);
+  }
+
+  /** Back to the design left for the guide, as it was (it saved on the way out). */
+  function resumeEditor() {
+    homeEl.hidden = true;
+    editorEl.hidden = false;
+    navigate({ view: "home" });
   }
 
   async function openSaved(id: string) {
@@ -105,6 +129,9 @@ async function main() {
 
   const home = createHome(homeEl, {
     host,
+    navigate,
+    href: routeHref,
+    toast,
     defaults: () => defaults,
     setDefaults: (d) => void setDefaults(d),
     create: (d) => showEditor(d, null),
@@ -146,6 +173,11 @@ async function main() {
     host,
     toast,
     goHome: () => void listDesigns().then(showHome),
+    async openGuide(name) {
+      await listDesigns();
+      showHome();
+      home.openGuide(EDITOR_HELP, { name, resume: resumeEditor });
+    },
     openFile: () => void openFile(),
     async duplicate(d) {
       await editor.flush();
@@ -165,6 +197,19 @@ async function main() {
     }
   }
   showHome();
+  home.go(start.route);
+
+  // Back, forward, or a #section typed in the address bar.
+  window.addEventListener("popstate", async () => {
+    const { route } = here();
+    if (!editorEl.hidden) {
+      if (route.view === "home") return;
+      await editor.flush();
+      await listDesigns();
+      showHome();
+    }
+    home.go(route);
+  });
 }
 
 main();
