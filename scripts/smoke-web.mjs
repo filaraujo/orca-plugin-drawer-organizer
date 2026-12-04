@@ -27,7 +27,8 @@ if (!chrome) throw new Error("No Chrome found; set CHROME to its path");
 
 // Runs in the page after the app's bundle.
 function drive() {
-  const out = { home: false, editor: false, saved: 0, downloads: [], errors: [] };
+  const out = { home: false, editor: false, saved: 0, downloads: [], errors: [], steps: [] };
+  window.__smoke = out;
   const downloads = out.downloads;
   HTMLAnchorElement.prototype.click = function () {
     if (this.download) downloads.push(this.download);
@@ -40,6 +41,7 @@ function drive() {
   };
   const until = (test, ms = 20000) =>
     new Promise((resolve, reject) => {
+      out.steps.push([Math.round(performance.now()), String(test).slice(6, 70)]);
       const t0 = Date.now();
       const tick = () => (test() ? resolve() : Date.now() - t0 > ms ? reject(new Error(`timed out: ${test}`)) : setTimeout(tick, 50));
       tick();
@@ -136,7 +138,7 @@ const page = readFileSync(join(root, "dist/web/index.html"), "utf8");
 if (!page.includes("</body>") || !page.includes("<body>")) throw new Error("dist/web/index.html has no <body>…</body>");
 
 for (const mode of ["web", "plugin"]) {
-  const r = await run(mode === "plugin" ? page.replace("<body>", () => `<body><script>(${fakePlugin})();</script>`) : page);
+  const r = await run(mode === "plugin" ? page.replace("<body>", () => `<body><script>(${fakePlugin})();</script>`) : page, mode);
   const fails = [
     !r.home && "Home did not render",
     !r.openInput && "Open did not put a file input in the page",
@@ -153,11 +155,12 @@ for (const mode of ["web", "plugin"]) {
   console.log(`${mode} smoke test passed: saved, downloaded ${r.downloads.join(", ")}`);
 }
 
-async function run(html) {
+async function run(html, mode) {
 const dir = mkdtempSync(join(tmpdir(), "drawer-smoke-"));
 const file = join(dir, "smoke.html");
 writeFileSync(file, html.replace("</body>", () => `<script>(${drive})();</script></body>`));
 const profile = join(dir, "profile");
+const started = Date.now();
 const browser = spawn(chrome, ["--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--window-size=1440,900", "--no-sandbox", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, pathToFileURL(file).href], {
   stdio: "ignore",
 });
@@ -171,6 +174,7 @@ try {
     } catch {}
   }
   if (!port) throw new Error("Chrome did not start");
+  console.log(`${mode}: devtools port after ${Date.now() - started} ms`);
   const tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const tab = tabs.find((t) => t.type === "page");
   const ws = new WebSocket(tab.webSocketDebuggerUrl);
@@ -187,9 +191,13 @@ try {
       replies.set(n, (m) => resolve(m.result?.result?.value));
       ws.send(JSON.stringify({ id: n, method: "Runtime.evaluate", params: { expression, returnByValue: true } }));
     });
+  const t0 = Date.now();
+  console.log(`${mode}: chrome up, page at ${await evaluate("Math.round(performance.now())")} ms`);
   let json;
   for (let i = 0; i < 1200 && !json; i++, await wait(100)) json = await evaluate(`document.getElementById("smoke")?.textContent`);
+  const state = await evaluate("JSON.stringify(window.__smoke ?? null) + ' at ' + Math.round(performance.now()) + ' ms, ' + location.href");
   ws.close();
+  console.log(`${mode}: polled ${Date.now() - t0} ms; ${state}`);
   if (!json) throw new Error("The smoke script never finished");
   const r = JSON.parse(json);
   console.log(r);
