@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.6.1
+
+### Bug Fixes
+
+- **host:** hub installs find the drawer_insert designs, partial copies resume (#77)
+
 ## 0.6.0
 
 ### Features
