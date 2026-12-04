@@ -16,8 +16,6 @@ import {
   initGeometry,
   loadDesign,
   newDesign,
-  setDividerHeight,
-  setNotch,
   splitCell,
   type Design,
 } from "../../src/core/index.js";
@@ -82,9 +80,9 @@ for (const t of TEMPLATES) {
 
 // A small two-compartment tray, the base for every "what this setting does" picture.
 const BED = { w: 256, d: 256 };
-function demo(change: Partial<Design> = {}, divider: (l: Design["layout"]) => Design["layout"] = (l) => l): Design {
+function demo(change: Partial<Design> = {}): Design {
   const d = newDesign("Demo", { w: 122, d: 82, h: 46 }, BED, { ...DEFAULTS, bed: BED });
-  const layout = divider(splitCell(d.layout, "c1", "x", equalParts(2)));
+  const layout = splitCell(d.layout, "c1", "x", equalParts(2));
   return { ...d, ...change, layout };
 }
 const small: View = { width: 420, height: 300, azimuth: 28, elevation: 40, margin: 12 };
@@ -102,8 +100,6 @@ pair("scoop", demo({ scoop: 0 }), demo({ scoop: 10 }));
 write("edge-none.png", model(demo({ wall: 3, topEdge: { style: "none", size: 1.4 } }), 0, small));
 write("edge-chamfer.png", model(demo({ wall: 3, topEdge: { style: "chamfer", size: 1.4 } }), 0, small));
 write("edge-round.png", model(demo({ wall: 3, topEdge: { style: "round", size: 1.4 } }), 0, small));
-pair("notch", demo(), demo({}, (l) => setNotch(l, "d1", {})));
-pair("divider-height", demo(), demo({}, (l) => setDividerHeight(l, "d1", 20)));
 
 log("icon");
 // The Plugin Hub icon: a tray of five compartments, on a

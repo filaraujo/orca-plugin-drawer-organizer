@@ -10,7 +10,7 @@ Design cabinet drawer inserts inside OrcaSlicer, split them into tiles that fit 
 
 ## Requirements
 
-- A current **OrcaSlicer Nightly** build. Plugins on Orca Cloud are in beta, and for now only Nightly builds can install them.
+- **OrcaSlicer 2.5.0** or later, the first release that installs Orca Cloud plugins.
 - An [Orca Cloud](https://cloud.orcaslicer.com) account, signed in both on the website and in OrcaSlicer.
 - An internet connection: the plugin loads the app from <https://drawer-organizer.exact-fit.workers.dev/>.
 
