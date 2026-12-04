@@ -12,4 +12,4 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run build:web
-      - run: for i in 1 2 3; do node scripts/smoke-web.mjs || true; done
+      - run: for i in 1 2 3 4; do sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null; node scripts/smoke-web.mjs || true; done
