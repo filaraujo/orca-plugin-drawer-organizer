@@ -113,14 +113,24 @@ Use `install-plugin` **or** an install from the hub or from file, not both: each
    ```sh
    v=v$(node -p "require('./package.json').version") && git tag "$v" && git push origin "$v"
    ```
-3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and publishes a GitHub Release with `drawer-organizer_any.py` attached and that version's `CHANGELOG.md` section as its notes. A separate job then downloads that release and uploads the same file to the plugin hub (Orca Cloud), logging `HTTP 201` with the version and its security level. Only that job, which installs nothing, can request the OIDC token the hub accepts.
+3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and creates a **draft** GitHub Release with `drawer-organizer_any.py` attached and that version's `CHANGELOG.md` section as its notes.
+4. Open the draft under **Releases**, check it, and click **Publish release**. Publishing runs the **Publish to the Plugin Hub** workflow (`publish-orcacloud.yml`), which downloads the release's plugin file and uploads it to the plugin hub (Orca Cloud) with the release notes as its changelog, logging `HTTP 201` with the version and its security level. The release has to be published by a person: a release that the Release workflow published itself, with `GITHUB_TOKEN`, would not start another workflow.
 
-The hub upload uses [Orca Cloud's GitHub publishing](https://cloud.orcaslicer.com/wiki/#publish-from-github): the job proves its identity with a GitHub OIDC token, so there is no secret. It needs a one-time setup by the plugin's owner:
+The hub upload uses [Orca Cloud's GitHub publishing](https://cloud.orcaslicer.com/wiki/#publish-from-github): the workflow proves its identity with a GitHub OIDC token from a `release: published` run, so there is no secret. It installs nothing, so that token never reaches npm. It needs a one-time setup by the plugin's owner:
 
 1. In Orca Cloud, open **Plugins › Shared**, click the plugin, then **Edit plugin › GitHub publishing**. Connect `filaraujo/orca-plugin-drawer-organizer` and copy the **Release workflow URL**.
 2. In the repo's **Settings › Secrets and variables › Actions › Variables**, set `ORCACLOUD_PUBLISH_URL` to that URL.
 
-Without the variable the workflow skips the upload with a notice, and the file goes to the hub by hand. The tag must be higher than the hub's current version; re-running a release that already published fails without side effects.
+Without the variable the workflow skips the upload with a notice, and the file goes to the hub by hand. The tag must be higher than the hub's current version; re-running a publish that already went through fails without side effects.
+
+To retry a hub upload:
+
+- If the **Publish to the Plugin Hub** run failed, open it under **Actions** and click **Re-run jobs**; it re-runs on the same release event.
+- If there is no run for the release (for example `v0.6.2`, published before this workflow existed), turn the release back into a draft and publish it again; the tag and the attached file stay, and publishing fires a new `release: published` event:
+  ```sh
+  gh release edit v0.6.2 --draft=true && gh release edit v0.6.2 --draft=false
+  ```
+  Or on GitHub: open the draft under **Releases**, after the first command, and click **Publish release**.
 
 The hub listing's icon is `assets/icon-512.png` (512×512 PNG), set in the hub's **Edit plugin**.
 

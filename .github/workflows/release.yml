@@ -1,8 +1,9 @@
 name: Release
 
-# Push a tag vX.Y.Z on main, matching package.json's version, to publish a GitHub
-# Release with the installable plugin file and that version's CHANGELOG notes,
-# then publish the same file to the OrcaSlicer Plugin Hub (Orca Cloud).
+# Push a tag vX.Y.Z on main, matching package.json's version, to make a draft
+# GitHub Release with the installable plugin file and that version's CHANGELOG
+# notes. The owner publishes the draft, which runs publish-orcacloud.yml: a
+# release made with GITHUB_TOKEN would not trigger it.
 on:
   push:
     tags: ["v*.*.*"]
@@ -12,7 +13,7 @@ permissions:
 
 jobs:
   release:
-    name: Build and publish
+    name: Build and draft
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -48,59 +49,8 @@ jobs:
           PYTHON: python
       - name: Release notes from CHANGELOG.md
         run: node scripts/release-notes.mjs "$VERSION" > notes.md
-      - name: Publish
+      - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/drawer-organizer/*.py --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" dist/drawer-organizer/*.py --draft --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
 
-  # Own job so the OIDC publish right never reaches npm ci, the tests or the build.
-  # Not a release:published workflow: releases made with GITHUB_TOKEN don't
-  # trigger other workflows. https://cloud.orcaslicer.com/wiki/#publish-from-github
-  hub:
-    name: Publish to the Plugin Hub
-    needs: release
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      # OIDC token for Orca Cloud's trusted publishing; no secret is involved.
-      id-token: write
-    steps:
-      - name: Download the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir plugin --pattern '*.py'
-          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
-      - name: Publish
-        env:
-          PUBLISH_URL: ${{ vars.ORCACLOUD_PUBLISH_URL }}
-        run: |
-          set -euo pipefail
-          if [ -z "$PUBLISH_URL" ]; then
-            echo "::notice::ORCACLOUD_PUBLISH_URL is not set; skipped the Plugin Hub upload"; exit 0
-          fi
-          version="${GITHUB_REF_NAME#v}"
-          oidc_token="$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=orcacloud" | jq -r '.value // empty')"
-          if [ -z "$oidc_token" ]; then
-            echo "::error::no OIDC token; does the job have id-token: write?"; exit 1
-          fi
-          echo "::add-mask::$oidc_token"
-          # 4,000 bytes, not characters; a character cut in half is dropped.
-          python3 -c 'import sys; sys.stdout.write(open("notes.md", "rb").read()[:4000].decode("utf-8", "ignore"))' > changelog.txt
-          metadata="$(jq -cn --arg version "$version" --rawfile notes changelog.txt \
-            '{version: $version} + (if $notes == "" then {} else {changelog: $notes} end)')"
-          # --form-string: a ;type= or leading @ in the notes stays literal.
-          args=(--form-string "metadata=$metadata")
-          for file in plugin/*.py; do
-            args+=(-F "files=@$file")
-          done
-          status="$(curl -sS -o response.json -w '%{http_code}' \
-            -H "Authorization: Bearer $oidc_token" "${args[@]}" "$PUBLISH_URL")"
-          if [ "$status" != "201" ]; then
-            echo "::error::Plugin Hub publish failed with HTTP $status"
-            jq -c '.error // "no error field"' response.json >&2 || true
-            exit 1
-          fi
-          # The response holds check results meant only for the owner; the log is public.
-          jq -c --arg status "$status" '{status: $status, version, level: .security.level}' response.json
