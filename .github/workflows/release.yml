@@ -1,13 +1,16 @@
 name: Release
 
 # Push a tag vX.Y.Z on main, matching package.json's version, to publish a GitHub
-# Release with the installable plugin file and that version's CHANGELOG notes.
+# Release with the installable plugin file and that version's CHANGELOG notes,
+# then publish the same file to the OrcaSlicer Plugin Hub (Orca Cloud).
 on:
   push:
     tags: ["v*.*.*"]
 
 permissions:
   contents: write
+  # OIDC token for Orca Cloud's trusted publishing; no secret is involved.
+  id-token: write
 
 jobs:
   release:
@@ -49,3 +52,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/drawer-organizer/*.py --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+      # Same job, not a release:published workflow: releases made with GITHUB_TOKEN
+      # don't trigger other workflows. https://cloud.orcaslicer.com/wiki/#publish-from-github
+      - name: Publish to the Plugin Hub
+        env:
+          PUBLISH_URL: ${{ vars.ORCACLOUD_PUBLISH_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PUBLISH_URL" ]; then
+            echo "::notice::ORCACLOUD_PUBLISH_URL is not set; skipped the Plugin Hub upload"; exit 0
+          fi
+          oidc_token="$(curl -sS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=orcacloud" | jq -r .value)"
+          echo "::add-mask::$oidc_token"
+          metadata="$(jq -cn --arg version "$VERSION" --rawfile notes notes.md \
+            '{version: $version} + (($notes | .[:4000]) as $c | if $c == "" then {} else {changelog: $c} end)')"
+          args=(-F "metadata=$metadata")
+          for file in dist/drawer-organizer/*.py; do
+            args+=(-F "files=@$file")
+          done
+          status="$(curl -sS -o response.json -w '%{http_code}' \
+            -H "Authorization: Bearer $oidc_token" "${args[@]}" "$PUBLISH_URL")"
+          if [ "$status" != "201" ]; then
+            echo "::error::Plugin Hub publish failed with HTTP $status"
+            jq -c '.error // "no error field"' response.json >&2 || true
+            exit 1
+          fi
+          # The response holds check results meant only for the owner; the log is public.
+          jq -c --arg status "$status" '{status: $status, version, level: .security.level}' response.json

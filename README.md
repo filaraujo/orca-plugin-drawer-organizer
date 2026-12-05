@@ -113,7 +113,14 @@ Use `install-plugin` **or** an install from the hub or from file, not both: each
    ```sh
    v=v$(node -p "require('./package.json').version") && git tag "$v" && git push origin "$v"
    ```
-3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and publishes a GitHub Release with `drawer-organizer_any.py` attached and that version's `CHANGELOG.md` section as its notes. Then upload the same file to the hub by hand.
+3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and publishes a GitHub Release with `drawer-organizer_any.py` attached and that version's `CHANGELOG.md` section as its notes. It then uploads the same file to the plugin hub (Orca Cloud) and logs `HTTP 201` with the version and its security level.
+
+The hub upload uses [Orca Cloud's GitHub publishing](https://cloud.orcaslicer.com/wiki/#publish-from-github): the job proves its identity with a GitHub OIDC token, so there is no secret. It needs a one-time setup by the plugin's owner:
+
+1. In Orca Cloud, open **Plugins › Shared**, click the plugin, then **Edit plugin › GitHub publishing**. Connect `filaraujo/orca-plugin-drawer-organizer` and copy the **Release workflow URL**.
+2. In the repo's **Settings › Secrets and variables › Actions › Variables**, set `ORCACLOUD_PUBLISH_URL` to that URL.
+
+Without the variable the workflow skips the upload with a notice, and the file goes to the hub by hand. The tag must be higher than the hub's current version; re-running a release that already published fails without side effects.
 
 CI also builds the plugin on every PR and push and uploads it as the `drawer-organizer` workflow artifact.
 
