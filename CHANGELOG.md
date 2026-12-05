@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.6.4
+
+### Bug Fixes
+
+- **editor:** hovering columns or rows previews that split on the plan (#101)
+
 ## 0.6.3
 
 ### Continuous Integration

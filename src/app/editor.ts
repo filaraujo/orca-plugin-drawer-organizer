@@ -37,7 +37,7 @@ import { exportFiles, safeFileName } from "./exportfiles.js";
 import { mm } from "./format.js";
 import type { Selection } from "./plan.js";
 import { mmAfter, properties, times } from "./properties.js";
-import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, type SplitPlan, type SplitSpec } from "./split.js";
+import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
 import { barItems, type BarItem, type Dim } from "./tilebar.js";
@@ -104,6 +104,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   /** The split preview shows only while the mouse or focus is in the inspector; over the plan, the ghost tracks. */
   const inInspector = { mouse: false, focus: false };
   let split: SplitUi = { axis: "x", mode: "equal", n: "2", mm: "50", fromEnd: false, ratio: "1:1" };
+  /** The split type (Columns or Rows) under the mouse: the plan previews it instead of the picked one. */
+  let hoverAxis: Axis | null = null;
   /** A position typed out of range: kept, with its message, while that divider stays selected. */
   let posError: { id: string; raw: string; text: string } | null = null;
   let renaming = false;
@@ -402,14 +404,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function splitPreview(d: Design, raw: Map<string, Rect>) {
     if (!(inInspector.mouse || inInspector.focus) || tab !== "sel" || selection?.kind !== "cell") return null;
     const c = raw.get(selection.id);
-    if (!c) return null;
-    const p = planSplit(split.axis === "x" ? c.w : c.d, d.wall, splitSpec());
-    if (p.error || !p.positions.length) return null;
-    const len = split.axis === "x" ? c.w : c.d;
-    const free = len - p.positions.length * d.wall;
-    const start = split.axis === "x" ? c.x : c.y;
-    const centres = p.positions.map((at, k) => start + ("mm" in at ? at.mm : at.ratio * free) + k * d.wall + d.wall / 2);
-    return { cell: c, axis: split.axis, centres };
+    return c ? previewSplit(c, d.wall, hoverAxis ?? split.axis, splitSpec()) : null;
   }
 
   function renderPlan() {
@@ -629,6 +624,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       waiting = { rebuildDesign: rebuildDesign || !!waiting?.rebuildDesign };
       return;
     }
+    // The hovered segment goes with the old panel: a removed button never gets its pointerleave.
+    hoverAxis = null;
     tabs.replaceChildren(
       seg(
         [
@@ -820,6 +817,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
             ],
             split.axis,
             (v) => ((split.axis = v as Axis), rerender()),
+            (v) => {
+              if (hoverAxis === v) return;
+              hoverAxis = v as Axis | null;
+              renderPlan();
+            },
           ),
         ),
         ctlRow(
