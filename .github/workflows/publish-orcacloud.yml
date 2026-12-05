@@ -1,0 +1,66 @@
+name: Publish to the Plugin Hub
+
+# Publishing a GitHub Release (the Release workflow leaves a draft) uploads its
+# plugin file to the OrcaSlicer Plugin Hub (Orca Cloud). Orca Cloud accepts the
+# OIDC token of a release:published workflow; a tag-push job got a 401 (#94).
+# https://cloud.orcaslicer.com/wiki/#publish-from-github
+on:
+  release:
+    types: [published]
+
+# OIDC token for Orca Cloud's trusted publishing; no secret is involved.
+# Nothing here installs packages, so the right never reaches npm.
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Publish to the Plugin Hub
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::release tag $TAG is not vX.Y.Z"; exit 1
+          fi
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir plugin --pattern '*.py'
+          jq -r '.release.body // ""' "$GITHUB_EVENT_PATH" > notes.md
+      - name: Publish
+        env:
+          PUBLISH_URL: ${{ vars.ORCACLOUD_PUBLISH_URL }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PUBLISH_URL" ]; then
+            echo "::notice::ORCACLOUD_PUBLISH_URL is not set; skipped the Plugin Hub upload"; exit 0
+          fi
+          version="${TAG#v}"
+          oidc_token="$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=orcacloud" | jq -r '.value // empty')"
+          if [ -z "$oidc_token" ]; then
+            echo "::error::no OIDC token; does the job have id-token: write?"; exit 1
+          fi
+          echo "::add-mask::$oidc_token"
+          # 4,000 bytes, not characters; a character cut in half is dropped.
+          python3 -c 'import sys; sys.stdout.write(open("notes.md", "rb").read()[:4000].decode("utf-8", "ignore"))' > changelog.txt
+          metadata="$(jq -cn --arg version "$version" --rawfile notes changelog.txt \
+            '{version: $version} + (if $notes == "" then {} else {changelog: $notes} end)')"
+          # --form-string: a ;type= or leading @ in the notes stays literal.
+          args=(--form-string "metadata=$metadata")
+          for file in plugin/*.py; do
+            args+=(-F "files=@$file")
+          done
+          status="$(curl -sS -o response.json -w '%{http_code}' \
+            -H "Authorization: Bearer $oidc_token" "${args[@]}" "$PUBLISH_URL")"
+          if [ "$status" != "201" ]; then
+            echo "::error::Plugin Hub publish failed with HTTP $status"
+            jq -c '.error // "no error field"' response.json >&2 || true
+            exit 1
+          fi
+          # The response holds check results meant only for the owner; the log is public.
+          jq -c --arg status "$status" '{status: $status, version, level: .security.level}' response.json
