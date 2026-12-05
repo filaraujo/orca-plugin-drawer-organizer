@@ -113,7 +113,7 @@ Use `install-plugin` **or** an install from the hub or from file, not both: each
    ```sh
    v=v$(node -p "require('./package.json').version") && git tag "$v" && git push origin "$v"
    ```
-3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and publishes a GitHub Release with `drawer-organizer_any.py` attached and that version's `CHANGELOG.md` section as its notes. It then uploads the same file to the plugin hub (Orca Cloud) and logs `HTTP 201` with the version and its security level.
+3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and publishes a GitHub Release with `drawer-organizer_any.py` attached and that version's `CHANGELOG.md` section as its notes. A separate job then downloads that release and uploads the same file to the plugin hub (Orca Cloud), logging `HTTP 201` with the version and its security level. Only that job, which installs nothing, can request the OIDC token the hub accepts.
 
 The hub upload uses [Orca Cloud's GitHub publishing](https://cloud.orcaslicer.com/wiki/#publish-from-github): the job proves its identity with a GitHub OIDC token, so there is no secret. It needs a one-time setup by the plugin's owner:
 
