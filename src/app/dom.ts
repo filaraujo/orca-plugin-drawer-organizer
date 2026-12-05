@@ -136,15 +136,30 @@ export function dimField(opts: {
   return { el, input };
 }
 
-/** A picture segmented control (a picture over a one-word name per segment); `onPick` gets the picked value. */
-export function pictureSeg<T extends string>(options: { value: T; label: string; picture: Element }[], current: T, onPick: (v: T) => void) {
+/**
+ * A picture segmented control (a picture over a one-word name per segment); `onPick` gets the picked value,
+ * `onHover` the segment the mouse is over, and null when it leaves.
+ */
+export function pictureSeg<T extends string>(
+  options: { value: T; label: string; picture: Element }[],
+  current: T,
+  onPick: (v: T) => void,
+  onHover?: (v: T | null) => void,
+) {
   return h(
     "div",
     { class: "pseg", role: "group" },
     options.map((o) =>
       h(
         "button",
-        { type: "button", class: o.value === current ? "on" : "", "aria-pressed": String(o.value === current), onClick: () => onPick(o.value) },
+        {
+          type: "button",
+          class: o.value === current ? "on" : "",
+          "aria-pressed": String(o.value === current),
+          onClick: () => onPick(o.value),
+          onPointerenter: onHover && (() => onHover(o.value)),
+          onPointerleave: onHover && (() => onHover(null)),
+        },
         o.picture,
         h("span", {}, o.label),
       ),

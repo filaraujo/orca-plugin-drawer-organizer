@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planSplit } from "../src/app/split.js";
+import { planSplit, splitPreview } from "../src/app/split.js";
 
 // A 100 mm compartment, 1.6 mm dividers.
 const L = 100;
@@ -65,5 +65,29 @@ describe("planSplit", () => {
     for (const text of ["abc", "1:0", "3", "-1:2"]) {
       expect(planSplit(L, T, { mode: "ratio", text }).error).toBe("Use numbers above 0.");
     }
+  });
+});
+
+describe("splitPreview", () => {
+  // A 100 × 50 compartment at (10, 20).
+  const cell = { x: 10, y: 20, w: 100, d: 50 };
+
+  it("columns: divider centrelines across the width", () => {
+    const p = splitPreview(cell, T, "x", { mode: "equal", n: 2 });
+    expect(p?.axis).toBe("x");
+    expect(p?.centres).toEqual([60]);
+  });
+
+  it("rows: divider centrelines across the depth, for the same spec (#101)", () => {
+    const p = splitPreview(cell, T, "y", { mode: "equal", n: 2 });
+    expect(p?.axis).toBe("y");
+    expect(p?.centres).toEqual([45]);
+    expect(p?.cell).toEqual(cell);
+  });
+
+  it("a spec that fits one way but not the other previews only that way", () => {
+    // A 60 mm first part fits in 100 mm, not in 50.
+    expect(splitPreview(cell, T, "x", { mode: "mm", mm: 60 })?.centres).toEqual([70.8]);
+    expect(splitPreview(cell, T, "y", { mode: "mm", mm: 60 })).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 // Smoke test of the web build (dist/web/index.html, `npm run build:web`)
 // in headless Chrome, with no test dependencies: a copy of the page gets a script
-// that drives it (cancel Open, start from an example, wait for autosave, export,
-// open the guide from the editor and come back) and writes
+// that drives it (cancel Open, start from an example, wait for autosave, preview
+// a split by hovering Columns and Rows, export, open the guide from the editor and come back) and writes
 // what happened into the page, read back over the DevTools protocol. It runs
 // twice: as on the web (browser storage), and as in OrcaSlicer, with a fake
 // window.orca answering like the Python shim (plugin storage). If it never
@@ -76,6 +76,30 @@ function drive() {
     await until(() => index().length > 0);
     out.saved = index().length;
     out.inBrowser = browserIndex().length;
+    // Select the largest compartment; with the mouse in the inspector, hovering Columns
+    // or Rows previews that split on the plan, whichever is picked (#101).
+    const cells = [...document.querySelectorAll("rect.cmp")];
+    const area = (e) => e.width.baseVal.value * e.height.baseVal.value;
+    cells.reduce((a, b) => (area(b) > area(a) ? b : a)).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await until(() => document.querySelector(".selp .pseg"));
+    document.querySelector(".inspector").dispatchEvent(new MouseEvent("mouseenter"));
+    const lines = () => [...document.querySelectorAll('line[stroke-dasharray="6 4"]')];
+    const way = () => {
+      const l = lines()[0];
+      if (!l) return "none";
+      return l.getAttribute("x1") === l.getAttribute("x2") ? "columns" : l.getAttribute("y1") === l.getAttribute("y2") ? "rows" : "slanted";
+    };
+    const segBtn = (name) => [...document.querySelectorAll(".selp .pseg button")].find((b) => b.textContent.includes(name));
+    out.preview = [way()];
+    segBtn("Rows").dispatchEvent(new PointerEvent("pointerenter"));
+    out.preview.push(way());
+    segBtn("Rows").dispatchEvent(new PointerEvent("pointerleave"));
+    out.preview.push(way());
+    segBtn("Rows").click();
+    out.preview.push(way());
+    segBtn("Columns").dispatchEvent(new PointerEvent("pointerenter"));
+    out.preview.push(way());
+    document.querySelector(".inspector").dispatchEvent(new MouseEvent("mouseleave"));
     await until(() => document.querySelector(".fexport"));
     document.querySelector(".fexport").click();
     await until(() => document.querySelector(".xp-go:not(:disabled)"));
@@ -156,6 +180,7 @@ for (const mode of ["web", "plugin"]) {
     !r.openCancelled && "a cancelled Open never finished",
     !r.editor && "the editor did not open",
     !r.saved && "the design was not saved",
+    r.preview?.join() !== "columns,rows,columns,rows,columns" && `the split preview, hovering Rows then Columns, showed ${JSON.stringify(r.preview)}`,
     mode === "plugin" && r.inBrowser && "the design was saved in the browser, not the plugin",
     r.guide?.join() !== "Your first insert,Settings" && `the guide showed ${JSON.stringify(r.guide)}`,
     !r.guideBack && "the guide's Back did not return to the design",

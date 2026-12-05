@@ -1,5 +1,5 @@
 // The inspector's compartment split: equal parts, at mm, or by ratio.
-import { equalParts, type Position } from "../core/index.js";
+import { equalParts, type Axis, type Position, type Rect } from "../core/index.js";
 import { MIN_PART_MM } from "./placement.js";
 
 /** The equal-split count box takes 2 to 12. */
@@ -58,4 +58,15 @@ export function planSplit(length: number, wall: number, spec: SplitSpec): SplitP
   if (f === undefined) return { positions: [], parts: [], error: "Use numbers above 0." };
   const parts = [f * free, (1 - f) * free];
   return { positions: [{ ratio: f }], parts, error: tooSmall(parts) ? `Parts would be under ${MIN_PART_MM} mm.` : undefined };
+}
+
+/** Where a split of compartment `cell` along `axis` would put its dividers: their centrelines, mm; null when it can't split. */
+export function splitPreview(cell: Rect, wall: number, axis: Axis, spec: SplitSpec): { cell: Rect; axis: Axis; centres: number[] } | null {
+  const len = axis === "x" ? cell.w : cell.d;
+  const p = planSplit(len, wall, spec);
+  if (p.error || !p.positions.length) return null;
+  const free = len - p.positions.length * wall;
+  const start = axis === "x" ? cell.x : cell.y;
+  const centres = p.positions.map((at, k) => start + ("mm" in at ? at.mm : at.ratio * free) + k * wall + wall / 2);
+  return { cell, axis, centres };
 }
