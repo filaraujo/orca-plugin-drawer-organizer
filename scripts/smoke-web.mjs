@@ -1,6 +1,6 @@
 // Smoke test of the web build (dist/web/index.html, `npm run build:web`)
 // in headless Chrome, with no test dependencies: a copy of the page gets a script
-// that drives it (cancel Open, start from an example, check the plan, its
+// that drives it (check Home's header shows the version, cancel Open, start from an example, check the plan, its
 // legend, the Home thumbnails and the export mini plan colour compartments and
 // not tiles, wait for autosave, preview a split by hovering
 // Columns and Rows, export, open the guide from the editor and come back) and writes
@@ -124,6 +124,7 @@ function drive() {
   (async () => {
     await until(() => document.querySelector(".ex-card"));
     out.home = true;
+    out.version = document.querySelector(".home-head .ver")?.textContent;
     // Home thumbnails: each compartment one colour on every tile it spans, neighbours apart (#100, #105).
     out.thumbs = [...document.querySelectorAll(".ex-card svg")].map((svg) => compartments(svg, svg.querySelectorAll("[data-cell]"), "data-cell", 8, 2, svg.querySelectorAll("[data-tile]")));
     // Open, then the picker closes with no file and no `cancel` event (older Safari):
@@ -299,12 +300,14 @@ function colourProblems(where, d, spanning = 0, count = 2) {
   ];
 }
 const page = readFileSync(join(root, "dist/web/index.html"), "utf8");
+const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 if (!page.includes("</body>") || !page.includes("<body>")) throw new Error("dist/web/index.html has no <body>…</body>");
 
 for (const mode of ["web", "plugin"]) {
   const r = await run(mode === "plugin" ? page.replace("<body>", () => `<body><script>(${fakePlugin})();</script>`) : page);
   const fails = [
     !r.home && "Home did not render",
+    r.version !== `v${version}` && `Home's header showed version ${JSON.stringify(r.version)}, expected v${version} (#113)`,
     !r.openInput && "Open did not put a file input in the page",
     !r.openCancelled && "a cancelled Open never finished",
     !r.editor && "the editor did not open",

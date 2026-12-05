@@ -88,7 +88,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   window.addEventListener("scroll", () => view === "guide" && !root.hidden && markSection(body), { passive: true });
   const nav = h("nav");
   const body = h("div", { class: "home-body" });
-  root.append(h("header", { class: "home-head" }, h("span", { class: "app" }, "Drawer Organizer"), nav), body);
+  root.append(h("header", { class: "home-head" }, h("span", { class: "app" }, "Drawer Organizer"), nav, h("span", { class: "ver" }, `v${APP_VERSION}`)), body);
 
   // ---- new design card ---------------------------------------------------------- //
 
