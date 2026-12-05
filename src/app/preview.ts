@@ -1,5 +1,6 @@
 // The 3D layer: tile STLs (Z up) placed where they sit in the drawer, coloured
-// like the plan (unlit, one flat colour per face: tinted floors, dark tops,
+// like the plan (unlit, one flat colour per face: each floor in its
+// compartment's colour, the same on every tile it spans (#100), dark tops,
 // greyed sides; the selection in teal), each id lying on its tile's floor,
 // seen through the view's shared orthographic camera on a transparent canvas
 // (the plan layer shows beneath). Exploded tiles slide by their offsets. It
@@ -9,7 +10,8 @@ import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Rect } from "../core/index.js";
 import { basis, type Camera } from "./camera.js";
-import { INK, faceColors, faceKinds, selectedFloor, tileParts, type FaceTile, type FloorProfile } from "./modelface.js";
+import type { ColoredCell } from "./cellcolors.js";
+import { FACE, FACE_COLORS, INK, faceKinds, floorCells, selectedFloor, tileParts, type FaceTile, type FloorProfile } from "./modelface.js";
 import { TILE_ID_INSET } from "./plan.js";
 
 /** Faces meeting at less than this are one curved surface (coloured by their mean normal), degrees. */
@@ -26,8 +28,6 @@ const ID_LIFT = 0.1;
 export interface PreviewTile extends FaceTile {
   id: string;
   stl: Uint8Array;
-  /** Its plan tint. */
-  tint: string;
 }
 
 /** The floor the tiles were built with. */
@@ -36,6 +36,8 @@ export type PreviewShape = FloorProfile;
 /** What the plan has selected, in the drawer, mm. */
 export interface PreviewSelection {
   cell: Rect | null;
+  /** The selected compartment's id (its colour). */
+  cellId?: string | null;
   divider: Rect | null;
 }
 
@@ -81,9 +83,10 @@ function idPlane(text: string, fontFamily: string, anisotropy: number) {
 interface TileMesh {
   tile: PreviewTile;
   mesh: THREE.Mesh;
-  /** Linear colours by FACE slot. */
-  palette: THREE.Color[];
 }
+
+/** Linear colours by FACE slot, the same on every tile (floors take their compartment's). */
+const PALETTE = FACE_COLORS.map((c) => new THREE.Color(c));
 
 function dispose(o: THREE.Object3D) {
   o.traverse((x) => {
@@ -118,6 +121,9 @@ export function createPreview(host: HTMLElement) {
   let offsets = new Map<string, [number, number]>();
   let meshes: TileMesh[] = [];
   let shape = NO_SHAPE;
+  /** The compartments, as laid out, with their colours; and those colours, linear. */
+  let cells: ColoredCell[] = [];
+  let cellPalette: THREE.Color[] = [];
   let selection: PreviewSelection = { cell: null, divider: null };
   /** The camera's px per mm. */
   let k = 1;
@@ -133,13 +139,15 @@ export function createPreview(host: HTMLElement) {
 
   /** Colour every face of every tile, the selected divider in teal. */
   function colour() {
-    for (const { tile, mesh, palette } of meshes) {
+    for (const { tile, mesh } of meshes) {
       const g = mesh.geometry;
-      const kinds = faceKinds(g.getAttribute("position").array, g.getAttribute("normal").array, tile, shape, selection.divider);
+      const position = g.getAttribute("position").array;
+      const kinds = faceKinds(position, g.getAttribute("normal").array, tile, shape, selection.divider);
+      const floors = floorCells(position, kinds, tile, cells);
       const attr = g.getAttribute("color") as THREE.BufferAttribute;
       const out = attr.array as Float32Array;
       for (let t = 0; t < kinds.length; t++) {
-        const c = palette[kinds[t]];
+        const c = kinds[t] === FACE.floor && floors[t] >= 0 ? cellPalette[floors[t]] : PALETTE[kinds[t]];
         for (let i = t * 9; i < t * 9 + 9; i += 3) {
           out[i] = c.r;
           out[i + 1] = c.g;
@@ -157,10 +165,13 @@ export function createPreview(host: HTMLElement) {
       dispose(m.obj);
     }
     marked = [];
-    if (selection.cell) {
-      for (const part of tileParts(selection.cell, meshes.map((m) => m.tile))) {
-        const tint = meshes.find((m) => m.tile.id === part.id)!.tile.tint;
-        const plane = new THREE.Mesh(new THREE.PlaneGeometry(part.w, part.d), new THREE.MeshBasicMaterial({ color: selectedFloor(tint) }));
+    const sel = selection.cell;
+    if (sel) {
+      // One wash across every tile the compartment spans, from its own colour.
+      const cell = cells.find((c) => c.id === selection.cellId);
+      const color = selectedFloor(cell?.color.tint ?? FACE_COLORS[FACE.floor]);
+      for (const part of tileParts(sel, meshes.map((m) => m.tile))) {
+        const plane = new THREE.Mesh(new THREE.PlaneGeometry(part.w, part.d), new THREE.MeshBasicMaterial({ color }));
         plane.renderOrder = 1;
         marked.push({ id: part.id, obj: plane, at: new THREE.Vector3(part.x + part.w / 2, part.y + part.d / 2, shape.floor + CELL_LIFT) });
         marks.add(plane);
@@ -169,9 +180,11 @@ export function createPreview(host: HTMLElement) {
     place();
   }
 
-  /** Show these tiles, each id on its floor when there are several. */
-  function update(tiles: PreviewTile[], next: PreviewShape) {
+  /** Show these tiles, each id on its floor when there are several; each floor in its compartment's colour. */
+  function update(tiles: PreviewTile[], next: PreviewShape, nextCells: ColoredCell[] = []) {
     shape = next;
+    cells = nextCells;
+    cellPalette = cells.map((c) => new THREE.Color(c.color.tint));
     for (const c of content.children.slice()) {
       content.remove(c);
       dispose(c);
@@ -184,7 +197,7 @@ export function createPreview(host: HTMLElement) {
       const geometry = toCreasedNormals(loader.parse(buf), THREE.MathUtils.degToRad(CREASE_DEG));
       geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(geometry.getAttribute("position").count * 3), 3));
       const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true }));
-      meshes.push({ tile, mesh, palette: faceColors(tile.tint).map((c) => new THREE.Color(c)) });
+      meshes.push({ tile, mesh });
       // Printed tiles may be turned 90°; put them back where they sit in the drawer.
       const f = tile.footprint;
       if (tile.rotated) mesh.rotation.z = -Math.PI / 2;

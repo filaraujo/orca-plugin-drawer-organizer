@@ -2,6 +2,7 @@
 // button by the reset button that lists them in a popover.
 import type { Rect } from "../core/index.js";
 import { h, icon, s } from "./dom.js";
+import { CELL_PALETTE } from "./cellcolors.js";
 
 /** A kind of mark on the plan, in legend order. */
 export type MarkKind = "seam" | "forced" | "notch" | "height" | "shrunk";
@@ -40,8 +41,12 @@ const NAMES: Record<MarkKind, string> = {
   shrunk: "Shrunk size",
 };
 
-/** The seam swatches' tiles: one colour, as the plan draws a compartment across tiles (#100). */
-const TILE_FILL = "#E6EAEE";
+
+/** The seam swatches' two tiles: compartment colours, as the plan has them on either side. */
+export const SWATCH_COLORS: Partial<Record<MarkKind, [string, string]>> = {
+  seam: [CELL_PALETTE[0].tint, CELL_PALETTE[1].tint],
+  forced: [CELL_PALETTE[0].tint, CELL_PALETTE[0].tint],
+};
 
 /** A 26 × 16 swatch drawn like the plan; `k` parts take the ink (teal on a hovered row). */
 function swatch(kind: MarkKind): Element {
@@ -49,7 +54,10 @@ function swatch(kind: MarkKind): Element {
   if (kind === "shrunk") return h("i", { class: "lg-sw lg-shrunk" }, "72");
   const svg = s("svg", { class: "lg-sw", width: 26, height: 16, viewBox: "0 0 26 16", "aria-hidden": "true" });
   const rect = (x: number, y: number, w: number, hh: number, fill: string | null) => s("rect", { x, y, width: w, height: hh, ...(fill ? { fill } : { class: "k" }) });
-  const tiles = [rect(0, 0, 11.5, 16, TILE_FILL), rect(14.5, 0, 11.5, 16, TILE_FILL)];
+  // Coloured as the plan draws compartments (#100): a tile seam runs along a divider, between two
+  // compartments in two colours; a floor seam cuts through one compartment, one colour on both tiles.
+  const [a, b] = SWATCH_COLORS[kind] ?? ["#fff", "#fff"];
+  const tiles = [rect(0, 0, 11.5, 16, a), rect(14.5, 0, 11.5, 16, b)];
   if (kind === "seam") svg.append(...tiles, rect(8.5, 0, 3, 16, null), rect(14.5, 0, 3, 16, null));
   if (kind === "forced") svg.append(...tiles, rect(9.5, 0, 7, 3, null), rect(9.5, 13, 7, 3, null));
   if (kind === "notch") svg.append(rect(0, 6.5, 7, 3, null), rect(7, 6.5, 12, 3, "#C3C9D0"), rect(19, 6.5, 7, 3, null));

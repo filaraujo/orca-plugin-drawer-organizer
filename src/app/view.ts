@@ -13,6 +13,7 @@ import { EXPLODE_MM, explodeLayout, type Exploded } from "./pieces.js";
 import { DRAWER_SELECTOR, STRIP_GAP, STRIP_PX, createPlan, type PlanEvents } from "./plan.js";
 import { NO_SHAPE, createPreview, type PreviewSelection, type PreviewShape, type PreviewTile } from "./preview.js";
 import { createViewState } from "./viewstate.js";
+import type { ColoredCell } from "./cellcolors.js";
 import { wheelZoom } from "./zoom.js";
 
 export interface ViewModel {
@@ -22,6 +23,8 @@ export interface ViewModel {
   /** Floor and scoop, as the tiles were built. */
   shape: PreviewShape;
   tiles: PreviewTile[];
+  /** The compartments as laid out, with their colours: each floor takes its compartment's. */
+  cells: ColoredCell[];
 }
 
 /** The view zooms out at least this much while the tiles are apart (more if they would not fit). */
@@ -307,7 +310,7 @@ export function createView(host: HTMLElement, events: PlanEvents) {
     setModel(next: ViewModel) {
       model = next;
       exploded = null;
-      preview.update(next.tiles, next.shape);
+      preview.update(next.tiles, next.shape, next.cells);
       update();
     },
     /** The plan's selection, shown on the model too. */

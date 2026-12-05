@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FACE, faceColors, faceKinds, selectedFloor, tileParts } from "../src/app/modelface.js";
+import { FACE, FACE_COLORS, faceKinds, floorCells, selectedFloor, tileParts } from "../src/app/modelface.js";
 
 /** One triangle's corners and the normal at each (flat). */
 const tri = (a: number[], b: number[], c: number[], n: number[]) => ({ p: [...a, ...b, ...c], n: [...n, ...n, ...n] });
@@ -82,14 +82,15 @@ describe("faceKinds", () => {
   });
 });
 
-describe("faceColors", () => {
-  it("gives the tint, the plan's ink, two greyed sides and the teal set", () => {
-    const c = faceColors("#E8F1FF");
-    expect(c[FACE.floor]).toBe("#e8f1ff");
+describe("FACE_COLORS", () => {
+  it("one set for every tile, no tile tint: white for unclaimed floor, ink, two greyed sides and the teal set (#100)", () => {
+    const c = FACE_COLORS;
+    expect(c).toHaveLength(Object.keys(FACE).length);
+    expect(c[FACE.floor]).toBe("#ffffff");
     expect(c[FACE.top]).toBe("#2a3038");
     // 26% and 42% of the way to #7D8794.
-    expect(c[FACE.sideY]).toBe("#ccd5e3");
-    expect(c[FACE.sideX]).toBe("#bbc4d2");
+    expect(c[FACE.sideY]).toBe("#dde0e3");
+    expect(c[FACE.sideX]).toBe("#c8cdd2");
     expect([c[FACE.selTop], c[FACE.selY], c[FACE.selX]]).toEqual(["#0b7a70", "#7fc1b9", "#4fa59b"]);
   });
 });
@@ -109,7 +110,28 @@ describe("tileParts", () => {
 });
 
 describe("selectedFloor", () => {
-  it("is the tint under 22% teal", () => {
+  it("is the compartment's colour under 22% teal", () => {
     expect(selectedFloor("#E8F1FF")).toBe("#b7d7e0");
+    expect(selectedFloor("#ffffff")).toBe("#c9e2e0");
+  });
+});
+
+describe("floorCells: each floor triangle's compartment (#100)", () => {
+  // Two compartments side by side (x 0–99, 101–200), the first one spanning both tiles (cut at x 50).
+  const cells = [
+    { x: 0, y: 0, w: 99, d: 80 },
+    { x: 101, y: 0, w: 99, d: 80 },
+  ];
+  const left = { rotated: false, footprint: { x: 0, y: 0, w: 50, d: 80 } };
+  const right = { rotated: false, footprint: { x: 50, y: 0, w: 150, d: 80 } };
+  const floorAt = (x: number) => tri([x, 10, 1.2], [x + 5, 10, 1.2], [x, 20, 1.2], [0, 0, 1]);
+
+  it("one compartment's floor on both tiles it spans: the same compartment; walls: none", () => {
+    const a = mesh(floorAt(10));
+    const b = mesh(floorAt(20), floorAt(70), tri([0, 0, 40], [1, 0, 40], [0, 1, 40], [0, 0, 1]));
+    const on = (m: ReturnType<typeof mesh>, t: typeof left) => [...floorCells(m.position, faceKinds(m.position, m.normal, t, profile), t, cells)];
+    // Tile-local x 20 on the right tile is drawer x 70: the first compartment, as on the left tile.
+    expect(on(a, left)).toEqual([0]);
+    expect(on(b, right)).toEqual([0, 1, -1]);
   });
 });

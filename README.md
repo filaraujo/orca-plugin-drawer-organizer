@@ -6,6 +6,8 @@ Design cabinet drawer inserts inside OrcaSlicer, split them into tiles that fit 
 
 **Try it in your browser:** <https://drawer-organizer.exact-fit.workers.dev/>. It's the same app, no OrcaSlicer needed. Designs and settings stay in that browser, and an export downloads a zip.
 
+**[Glossary](GLOSSARY.md)**: compartment, tile and seam, as the code and issues use them.
+
 **[User guide](docs/guide/README.md)**: install, your first insert, every setting with pictures, printing tips, how it works, FAQ. The app has it too, in Home's **Guide** tab.
 
 ## Requirements

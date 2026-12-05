@@ -42,6 +42,7 @@ import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
 import { barItems, type BarItem, type Dim } from "./tilebar.js";
 import { assemblyMap, tileColors } from "./tiles.js";
+import { coloredCells, compartmentColors } from "./cellcolors.js";
 import { createView } from "./view.js";
 
 export interface EditorDeps {
@@ -158,7 +159,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         size: insertSize(candidate),
         tileGap: candidate.tileGap,
         shape: { floor: built.floor, scoop: built.scoop },
-        tiles: r.tiles.map((t, i) => ({ ...t, tint: tileColors(i).tint })),
+        tiles: r.tiles,
+        cells: coloredCells(layoutOf(candidate).compartments, candidate.wall),
       });
       const ids = new Set([...r.layout.compartments, ...r.layout.dividers].map((x) => x.id));
       if (selection && !ids.has(selection.id)) selection = null;
@@ -418,6 +420,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       wall: d.wall,
       compartments: r.layout.compartments,
       raw,
+      colors: compartmentColors([...raw].map(([id, c]) => ({ ...c, id })), d.wall),
       dividers: r.layout.dividers,
       forcedSeams: r.seams.filter((s) => s.kind === "forced"),
       tiles: showTiles ? r.tiles.map((t, i) => ({ id: t.id, ...t.footprint, color: tileColors(i), fits: t.fits })) : [],
@@ -426,7 +429,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       preview: splitPreview(d, raw),
     });
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
-    view.setSelection({ cell: find("cell", r.layout.compartments), divider: find("divider", r.layout.dividers) });
+    const cell = find("cell", r.layout.compartments);
+    view.setSelection({ cell, cellId: cell?.id ?? null, divider: find("divider", r.layout.dividers) });
   }
 
   // ---- tiles bar ------------------------------------------------------------------------ //

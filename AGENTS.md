@@ -6,6 +6,7 @@ Layout, scripts and the Orca platform notes are in `README.md`.
 
 - Make code changes in a git worktree on a new branch, never in the main checkout.
 - A UI issue links a locked artboard: build from the artboard, the issue prose is a summary of it.
+- Terms (compartment, tile, seam) are defined in `GLOSSARY.md`; use them as defined.
 
 ## Commits & PRs
 

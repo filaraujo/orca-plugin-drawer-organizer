@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { planMarks } from "../src/app/legend.js";
+import { CELL_PALETTE } from "../src/app/cellcolors.js";
+import { SWATCH_COLORS, planMarks } from "../src/app/legend.js";
+
+describe("seam swatches: compartment colours, as the plan draws them (#100)", () => {
+  it("a tile seam lies between two compartments: two colours; a floor seam cuts one: one colour on both tiles", () => {
+    const [a, b] = SWATCH_COLORS.seam!;
+    expect(a).not.toBe(b);
+    expect(SWATCH_COLORS.forced).toEqual([CELL_PALETTE[0].tint, CELL_PALETTE[0].tint]);
+  });
+});
 
 // planMarks: which legend rows a design gets.
 const cell = (id: string, x: number, y: number, w: number, d: number) => ({ id, x, y, w, d });

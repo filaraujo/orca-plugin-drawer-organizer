@@ -1,8 +1,10 @@
-// Tile colours (plan and 3D tints, cards) and the assembly map.
+// Tile colours (the Tiles tab's cards and dots, a hovered tile's outline) and the
+// assembly map. Never a fill where compartments are drawn (plan, 3D view, thumbnails,
+// export mini plan): there each compartment has its own colour (cellcolors.ts, #100).
 import type { Tile } from "../core/index.js";
 
 export interface TileColor {
-  /** Light tint for the plan. */
+  /** Light tint for the tile's card. */
   tint: string;
   /** Swatch / highlight. */
   dot: string;

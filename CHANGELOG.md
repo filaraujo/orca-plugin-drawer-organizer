@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.6.7
+
+### Bug Fixes
+
+- each compartment in its own color on every tile it spans (#105)
+
 ## 0.6.6
 
 ### Bug Fixes
