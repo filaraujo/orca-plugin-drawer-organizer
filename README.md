@@ -122,6 +122,8 @@ The hub upload uses [Orca Cloud's GitHub publishing](https://cloud.orcaslicer.co
 
 Without the variable the workflow skips the upload with a notice, and the file goes to the hub by hand. The tag must be higher than the hub's current version; re-running a release that already published fails without side effects.
 
+The hub listing's icon is `assets/icon-512.png` (512×512 PNG), set in the hub's **Edit plugin**.
+
 CI also builds the plugin on every PR and push and uploads it as the `drawer-organizer` workflow artifact.
 
 ## License
