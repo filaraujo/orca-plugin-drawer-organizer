@@ -115,6 +115,8 @@ Use `install-plugin` **or** an install from the hub or from file, not both: each
    ```
 3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and publishes a GitHub Release with `drawer-organizer_any.py` attached and that version's `CHANGELOG.md` section as its notes. Then upload the same file to the hub by hand.
 
+The hub listing's icon is `assets/icon-512.png` (512×512 PNG; `assets/icon.svg` is its source), set in the hub's **Edit plugin**.
+
 CI also builds the plugin on every PR and push and uploads it as the `drawer-organizer` workflow artifact.
 
 ## License
