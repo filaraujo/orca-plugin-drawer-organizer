@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Bug Fixes
 
-- **editor:** hovering columns or rows previews that split on the plan (#101)
+- **editor:** hovering columns or rows previews that split (#101)
 
 ## 0.6.3
 
