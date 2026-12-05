@@ -2,6 +2,7 @@
 // one flat colour, picked by which way it faces (in the drawer) and how high
 // it sits; the selected divider's triangles take the teal set.
 import type { Rect } from "../core/index.js";
+import { cellAt } from "./cellcolors.js";
 
 /** A triangle's colour slot. */
 export const FACE = { floor: 0, top: 1, sideY: 2, sideX: 3, selTop: 4, selY: 5, selX: 6 } as const;
@@ -71,7 +72,9 @@ export function faceKinds(position: ArrayLike<number>, normal: ArrayLike<number>
 
 /** Wall and divider tops (and the plan's walls, dividers and tile ids). */
 export const INK = "#2A3038";
-/** Sides are the tint mixed this far toward GREY: front and back, left and right. */
+/** Walls and dividers are neutral (they belong to the compartments on both sides); a floor nothing claims is white. */
+const BASE = "#ffffff";
+/** Sides are white mixed this far toward GREY: front and back, left and right. */
 const GREY = "#7D8794";
 const SIDE_Y = 0.26;
 const SIDE_X = 0.42;
@@ -89,13 +92,32 @@ const mix = (a: string, b: string, t: number) => {
 };
 const lowerHex = (c: string) => mix(c, c, 0);
 
-/** Each slot's colour (sRGB hex, by FACE index) for a tile of this plan tint. */
-export function faceColors(tint: string): string[] {
-  return [lowerHex(tint), lowerHex(INK), mix(tint, GREY, SIDE_Y), mix(tint, GREY, SIDE_X), ...TEAL_SET.map(lowerHex)];
-}
+/**
+ * Each slot's colour (sRGB hex, by FACE index), the same on every tile. A floor
+ * takes its compartment's colour instead (`floorCells`); FACE.floor here is for
+ * floor no compartment holds.
+ */
+export const FACE_COLORS: readonly string[] = [BASE, lowerHex(INK), mix(BASE, GREY, SIDE_Y), mix(BASE, GREY, SIDE_X), ...TEAL_SET.map(lowerHex)];
 
-/** The selected compartment's floor on a tile of this tint (the plan's teal wash, flattened). */
-export const selectedFloor = (tint: string) => mix(tint, TEAL, CELL_ALPHA);
+/** The selected compartment's floor, on every tile it crosses: its colour under the plan's teal wash, flattened. */
+export const selectedFloor = (tint: string) => mix(lowerHex(tint), TEAL, CELL_ALPHA);
+
+/**
+ * For each triangle of a tile's mesh, the index in `cells` of the compartment
+ * whose floor it is (where its centre sits in the drawer), or -1 when it isn't
+ * floor (`kinds` from faceKinds). A compartment spanning tiles is found on each.
+ */
+export function floorCells(position: ArrayLike<number>, kinds: ArrayLike<number>, tile: FaceTile, cells: readonly Rect[]): Int32Array {
+  const out = new Int32Array(kinds.length).fill(-1);
+  for (let t = 0; t < kinds.length; t++) {
+    if (kinds[t] !== FACE.floor) continue;
+    const i = t * 9;
+    const [x, y] = toDrawer(tile, (position[i] + position[i + 3] + position[i + 6]) / 3, (position[i + 1] + position[i + 4] + position[i + 7]) / 3);
+    const c = cellAt(cells, x, y);
+    out[t] = c ? cells.indexOf(c) : -1;
+  }
+  return out;
+}
 
 /** The parts of a drawer rectangle on each tile it crosses (its floor there), mm. */
 export function tileParts(r: Rect, tiles: { id: string; footprint: Rect }[]): (Rect & { id: string })[] {

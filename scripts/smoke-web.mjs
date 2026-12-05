@@ -1,7 +1,8 @@
 // Smoke test of the web build (dist/web/index.html, `npm run build:web`)
 // in headless Chrome, with no test dependencies: a copy of the page gets a script
-// that drives it (cancel Open, start from an example, check the plan colours
-// compartments and not tiles, wait for autosave, preview a split by hovering
+// that drives it (cancel Open, start from an example, check the plan, its
+// legend, the Home thumbnails and the export mini plan colour compartments and
+// not tiles, wait for autosave, preview a split by hovering
 // Columns and Rows, export, open the guide from the editor and come back) and writes
 // what happened into the page, read back over the DevTools protocol. It runs
 // twice: as on the web (browser storage), and as in OrcaSlicer, with a fake
@@ -58,11 +59,73 @@ function drive() {
       };
       tick();
     });
+  // What a drawing paints at a screen point: its filled shapes there, from the top (shapes
+  // painted later are on top) down to the first opaque one, blended (a selection's wash over
+  // its compartment), as "rgb(r, g, b)"; with the topmost shape. Transparent hit areas skipped.
+  const painted = (svg, x, y) => {
+    const layers = [];
+    for (const e of [...svg.querySelectorAll("path, rect, circle, ellipse, polygon")].reverse()) {
+      const cs = getComputedStyle(e);
+      if (cs.fill === "none" || cs.fill === "transparent" || cs.display === "none" || cs.visibility === "hidden") continue;
+      const [r, g, b, a = 1] = cs.fill.match(/[\d.]+/g).map(Number);
+      const alpha = a * +cs.fillOpacity * +cs.opacity;
+      if (alpha === 0) continue;
+      if (!e.isPointInFill(new DOMPoint(x, y).matrixTransform(e.getScreenCTM().inverse()))) continue;
+      layers.push({ rgb: [r, g, b], alpha, e });
+      if (alpha >= 1) break;
+    }
+    if (!layers.length) return null;
+    const rgb = layers.reduceRight((under, l) => l.rgb.map((v, i) => v * l.alpha + under[i] * (1 - l.alpha)), [255, 255, 255]);
+    return { fill: `rgb(${rgb.map((v) => Math.round(v)).join(", ")})`, e: layers[0].e };
+  };
+  // The colours a drawing's ground is painted in: sampled every `step` px over `areas`, keeping
+  // only shapes at least `min` px each way (no walls, dividers, notches or ids).
+  const groundColors = (svg, areas, min = 20, step = 6) => {
+    const seen = new Set();
+    for (const a of areas) {
+      const r = a.getBoundingClientRect();
+      for (let y = r.top + step / 2; y < r.bottom; y += step) {
+        for (let x = r.left + step / 2; x < r.right; x += step) {
+          const hit = painted(svg, x, y);
+          if (!hit) continue;
+          const b = hit.e.getBoundingClientRect();
+          if (b.width >= min && b.height >= min) seen.add(hit.fill);
+        }
+      }
+    }
+    return [...seen];
+  };
+  // Compartments as a drawing paints them, from their parts (one per tile spanned, `attr` = the
+  // compartment's id): per compartment the colours painted over its parts, how many parts, and the
+  // pairs of compartments facing each other across one divider or seam (parts within `near` px).
+  const compartments = (svg, parts, attr, near, min, tiles) => {
+    const by = new Map();
+    for (const e of parts) by.set(e.getAttribute(attr), [...(by.get(e.getAttribute(attr)) ?? []), e]);
+    // The tiles a compartment's parts overlap (more than 4 px each way).
+    const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4;
+    const spans = (els) => [...tiles].filter((t) => els.some((e) => overlap(e.getBoundingClientRect(), t.getBoundingClientRect()))).length;
+    const cells = Object.fromEntries([...by].map(([id, els]) => [id, { colors: groundColors(svg, els, min, Math.min(6, min)), parts: spans(els) }]));
+    const faces = (a, b) => {
+      const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      const gx = Math.max(b.left - a.right, a.left - b.right);
+      const gy = Math.max(b.top - a.bottom, a.top - b.bottom);
+      return (oy > 4 && gx >= 0 && gx <= near) || (ox > 4 && gy >= 0 && gy <= near);
+    };
+    const ids = [...by.keys()];
+    const pairs = [];
+    for (let i = 0; i < ids.length; i++)
+      for (let j = i + 1; j < ids.length; j++)
+        if (by.get(ids[i]).some((a) => by.get(ids[j]).some((b) => faces(a.getBoundingClientRect(), b.getBoundingClientRect())))) pairs.push([ids[i], ids[j]]);
+    return { cells, pairs };
+  };
   const browserIndex = () => JSON.parse(localStorage.getItem("drawer-organizer/designs") ?? "[]");
   const index = () => (window.__plugin ? [...window.__plugin.designs.keys()] : browserIndex());
   (async () => {
     await until(() => document.querySelector(".ex-card"));
     out.home = true;
+    // Home thumbnails: each compartment one colour on every tile it spans, neighbours apart (#100, #105).
+    out.thumbs = [...document.querySelectorAll(".ex-card svg")].map((svg) => compartments(svg, svg.querySelectorAll("[data-cell]"), "data-cell", 8, 2, svg.querySelectorAll("[data-tile]")));
     // Open, then the picker closes with no file and no `cancel` event (older Safari):
     // the input is in the page, and the window getting focus back ends the pick.
     document.querySelector(".btn.open").click();
@@ -71,6 +134,34 @@ function drive() {
     window.dispatchEvent(new Event("focus"));
     await until(() => !document.querySelector('input[type="file"]'), 5000);
     out.openCancelled = true;
+    // A drawer bigger than the bed, from New design: one compartment over four tiles, in one colour
+    // on all of them. Split into columns, and selected: two compartments over two tiles each, each
+    // one colour (the selected one's wash on both its tiles), the two apart (#100).
+    const typeIn = (label, v) => {
+      const i = document.querySelector(`.card.new input[aria-label="${label}"]`);
+      i.value = v;
+      i.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    for (const [label, v] of [["Drawer width", "400"], ["Drawer depth", "400"], ["Drawer height", "50"], ["Bed width", "256"], ["Bed depth", "256"]]) typeIn(label, v);
+    await until(() => !document.querySelector(".card.new .create").disabled);
+    document.querySelector(".card.new .create").click();
+    await until(() => !document.getElementById("editor").hidden && document.querySelectorAll(".plan .tile-id").length === 4);
+    const planCells = () => {
+      const svg = document.querySelector("svg.plan");
+      return compartments(svg, svg.querySelectorAll("rect.cmp"), "data-cell", 16, 20, svg.querySelectorAll("[data-drawer]"));
+    };
+    out.bigOne = planCells();
+    document.querySelector("rect.cmp").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await until(() => document.querySelector(".selp .pseg"));
+    [...document.querySelectorAll(".selp .pseg button")].find((b) => b.textContent.includes("Columns")).click();
+    document.querySelector(".selp .spl").click();
+    await until(() => new Set([...document.querySelectorAll("svg.plan rect.cmp")].map((e) => e.getAttribute("data-cell"))).size === 2);
+    document.querySelector('svg.plan rect.cmp[data-cell="c1"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await until(() => document.querySelector("svg.plan rect.cmp.selected"));
+    out.bigTwo = planCells();
+    // Back Home once it has saved (Home's cards stay in the page while the editor is open).
+    document.querySelector('[aria-label="Designs"]').click();
+    await until(() => document.getElementById("editor").hidden);
     document.querySelector(".ex-card").click();
     await until(() => !document.getElementById("editor").hidden);
     out.editor = true;
@@ -78,8 +169,17 @@ function drive() {
     await until(() => document.querySelectorAll(".plan .tile-id").length > 1);
     out.planTiles = document.querySelectorAll(".plan .tile-id").length;
     out.tileTints = document.querySelectorAll(".plan .tint").length;
-    out.groundFills = [...new Set([...document.querySelectorAll(".plan [data-drawer]")].map((e) => e.getAttribute("fill")))];
-    await until(() => index().length > 0);
+    // What the plan paints over each compartment, whatever draws it: one colour on every tile it
+    // spans, not white, and a different one from each neighbour (#100).
+    const plan = document.querySelector("svg.plan");
+    out.plan = compartments(plan, plan.querySelectorAll("rect.cmp"), "data-cell", 16, 20, plan.querySelectorAll("[data-drawer]"));
+    // The legend's tile seam lies between two compartments: two colours.
+    document.querySelector(".lv-legend").click();
+    await until(() => document.querySelector('.lg-row[data-mark="seam"]'));
+    out.legendFills = [...new Set([...document.querySelectorAll('.lg-row[data-mark="seam"] rect:not(.k)')].map((e) => getComputedStyle(e).fill))];
+    document.querySelector(".lv-legend").click();
+    // Both designs saved: the new drawer and the example.
+    await until(() => index().length > 1);
     out.saved = index().length;
     out.inBrowser = browserIndex().length;
     // Select the largest compartment; with the mouse in the inspector, hovering Columns
@@ -109,6 +209,11 @@ function drive() {
     await until(() => document.querySelector(".fexport"));
     document.querySelector(".fexport").click();
     await until(() => document.querySelector(".xp-go:not(:disabled)"));
+    // The export mini plan: each compartment one colour on every tile it spans, neighbours apart (#100).
+    // The open popover's (a design opened earlier may have left its own, hidden).
+    const xp = [...document.querySelectorAll(".xp-plan")].find((e) => e.getClientRects().length);
+    out.miniTiles = xp?.querySelectorAll(".xp-tile").length;
+    out.mini = xp && compartments(xp, xp.querySelectorAll(".xp-tile [data-cell]"), "data-cell", 12, 20, xp.querySelectorAll(".xp-tile"));
     document.querySelector(".xp-go").click();
     await until(() => downloads.length > 0);
     await until(() => document.querySelector(".toast.ok"));
@@ -175,6 +280,24 @@ function fakePlugin() {
   };
 }
 
+const WHITE = "rgb(255, 255, 255)";
+/**
+ * What's wrong with compartments as a drawing painted them (#100): each must be one colour,
+ * not white, on every tile it spans, and differ from every neighbour; there must be some
+ * neighbours, and `spanning` compartments over more than one tile.
+ */
+function colourProblems(where, d, spanning = 0, count = 2) {
+  if (!d) return [`${where}: not checked`];
+  const cells = Object.entries(d.cells);
+  const one = (c) => (c.colors.length === 1 ? c.colors[0] : null);
+  return [
+    cells.length < count && `${where} showed ${cells.length} compartments, expected ${count === 1 ? "one" : "several"}`,
+    ...cells.map(([id, c]) => (!one(c) || one(c) === WHITE) && `${where} painted compartment ${id} (${c.parts} tiles) in ${JSON.stringify(c.colors)}, expected one colour`),
+    count > 1 && !d.pairs.length && `${where} had no neighbouring compartments`,
+    ...d.pairs.map(([a, b]) => one(d.cells[a]) && one(d.cells[a]) === one(d.cells[b]) && `${where} painted neighbours ${a} and ${b} the same ${one(d.cells[a])}`),
+    cells.filter(([, c]) => c.parts > 1).length < spanning && `${where} had ${cells.filter(([, c]) => c.parts > 1).length} compartments spanning tiles, expected ${spanning}`,
+  ];
+}
 const page = readFileSync(join(root, "dist/web/index.html"), "utf8");
 if (!page.includes("</body>") || !page.includes("<body>")) throw new Error("dist/web/index.html has no <body>…</body>");
 
@@ -188,7 +311,15 @@ for (const mode of ["web", "plugin"]) {
     !r.saved && "the design was not saved",
     r.preview?.join() !== "columns,rows,columns,rows,columns" && `the split preview, hovering Rows then Columns, showed ${JSON.stringify(r.preview)}`,
     !(r.planTiles > 1) && `the example showed ${r.planTiles} tiles on the plan, expected several`,
-    (r.tileTints || r.groundFills?.length !== 1) && `the plan tinted tiles (${r.tileTints} tints, ground ${JSON.stringify(r.groundFills)}), expected one colour per compartment`,
+    r.tileTints && `the plan drew ${r.tileTints} tile tints, expected none`,
+    ...colourProblems("the plan", r.plan),
+    r.legendFills?.length !== 2 && `the legend's tile seam showed tiles in ${JSON.stringify(r.legendFills)}, expected two compartment colours`,
+    ...(r.thumbs?.length ? r.thumbs.flatMap((t, i) => colourProblems(`Home's example thumbnail ${i + 1}`, t)) : ["Home showed no example thumbnails"]),
+    ...colourProblems("the new 400 × 400 drawer", r.bigOne, 1, 1),
+    r.bigOne?.cells.c1?.parts !== 4 && `the new 400 × 400 drawer's one compartment spanned ${r.bigOne?.cells.c1?.parts} tiles, expected 4`,
+    ...colourProblems("the 400 × 400 drawer in two columns, one selected", r.bigTwo, 2, 2),
+    !(r.miniTiles > 1) && `the export mini plan showed ${r.miniTiles} tiles, expected several`,
+    ...colourProblems("the export mini plan", r.mini),
     mode === "plugin" && r.inBrowser && "the design was saved in the browser, not the plugin",
     r.guide?.join() !== "Your first insert,Settings" && `the guide showed ${JSON.stringify(r.guide)}`,
     !r.guideBack && "the guide's Back did not return to the design",

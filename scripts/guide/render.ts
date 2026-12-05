@@ -10,6 +10,8 @@ export interface Part {
   stl: Uint8Array;
   /** Fill colour, #rrggbb. */
   color: string;
+  /** Per triangle, in the STL's order: overrides `color` (each floor in its compartment's colour). */
+  colors?: string[];
   /** Moves the mesh before drawing, mm. */
   offset?: V3;
   /** Turns the mesh -90° about Z first (undoes a tile turned to fit the bed), with its unturned depth. */
@@ -78,7 +80,7 @@ export function render(parts: Part[], view: View): Uint8Array {
 
   const tris = parts.flatMap((p) => {
     const c = hex(p.color);
-    return triangles(p).map((t) => ({ t, c }));
+    return triangles(p).map((t, i) => ({ t, c: p.colors?.[i] ? hex(p.colors[i]) : c }));
   });
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const { t } of tris)

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, splitCell, type Design } from "../src/core/index.js";
 import { allOrNone, exportSummary, MINI_PLAN, miniPlan, toggleTile } from "../src/app/exportpop.js";
-import { tileColors } from "../src/app/tiles.js";
+import { CELL_PALETTE } from "../src/app/cellcolors.js";
 import { plainDesign } from "./fixtures.js";
 
 beforeAll(async () => {
@@ -60,17 +60,35 @@ describe("miniPlan: the drawer with each tile as its own piece", () => {
   // Drawer 400 × 200 on a 256 bed: a seam splits it into two tiles side by side.
   const wide = (): Design => plainDesign("t", { w: 400, d: 200, h: 30 }, { w: 256, d: 256 });
 
-  it("one piece per tile, in tile order with its tint, 4 px apart, about 260 px wide", () => {
+  it("one piece per tile, in tile order, 4 px apart, about 260 px wide", () => {
     const d = wide();
     const r = generate(d);
     const m = miniPlan(d, r);
     expect(m.tiles.map((t) => t.id)).toEqual(r.tiles.map((t) => t.id));
-    expect(m.tiles.map((t) => t.tint)).toEqual([tileColors(0).tint, tileColors(1).tint]);
     const [a, b] = [...m.tiles].sort((p, q) => p.x - q.x);
     // Outlines straddle the piece edge.
     expect(b.x - (a.x + a.w) - MINI_PLAN.stroke).toBeCloseTo(4, 1);
     expect(m.w).toBeLessThanOrEqual(MINI_PLAN.w);
     expect(m.w).toBeGreaterThan(250);
+  });
+
+  it("one compartment across four tiles: its one colour on each, no tint per tile (#100)", () => {
+    const d = plainDesign("t", { w: 400, d: 400, h: 30 }, { w: 256, d: 256 });
+    const m = miniPlan(d, generate(d));
+    expect(m.tiles).toHaveLength(4);
+    for (const t of m.tiles) expect(t.cells.map((c) => c.id)).toEqual(["c1"]);
+    expect(new Set(m.tiles.flatMap((t) => t.cells.map((c) => c.fill)))).toEqual(new Set([CELL_PALETTE[0].tint]));
+  });
+
+  it("neighbouring compartments differ, each one colour on every tile it spans", () => {
+    const d = plainDesign("t", { w: 400, d: 400, h: 30 }, { w: 256, d: 256 });
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 200 }]);
+    const parts = miniPlan(d, generate(d)).tiles.flatMap((t) => t.cells);
+    const by = (id: string) => [...new Set(parts.filter((c) => c.id === id).map((c) => c.fill))];
+    expect(parts.filter((c) => c.id === "c1").length).toBeGreaterThan(1);
+    expect(by("c1")).toHaveLength(1);
+    expect(by("c2")).toHaveLength(1);
+    expect(by("c1")[0]).not.toBe(by("c2")[0]);
   });
 
   it("a divider is drawn on the tile it sits in only, in that piece's own coordinates", () => {

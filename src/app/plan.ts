@@ -7,7 +7,8 @@
 // - drag a divider to move it; click one to select it
 // - every tile its own piece: a white gap along each seam, each tile walled
 //   all round except along a forced floor seam (ticks mark its ends); tile
-//   ids, no tile tints (one colour per compartment, #100), grey finger notches, bare "H40" custom heights, ruler
+//   ids; each compartment in its own colour, the same on every tile it spans
+//   (no tile tints, #100), grey finger notches, bare "H40" custom heights, ruler
 //   strips on the front and left edges
 // - exploded, the pieces slide apart and everything on a tile moves with it
 // - read-only unless the view is at rest at Top (`editable`)
@@ -16,6 +17,7 @@ import type { Axis, Compartment, GeneratedDivider, Rect } from "../core/index.js
 import { capture, s } from "./dom.js";
 import { mm } from "./format.js";
 import { isShrunk, planMarks, type MarkKind } from "./legend.js";
+import type { CellColor } from "./cellcolors.js";
 import { INK, TEAL } from "./modelface.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
 import { edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
@@ -32,6 +34,8 @@ export interface PlanInput {
   compartments: Compartment[];
   /** Compartments as laid out, before seams shrink them (hit areas, placement). */
   raw: Map<string, Rect>;
+  /** Each compartment's colour, by id (cellcolors.ts). */
+  colors: Map<string, CellColor>;
   dividers: GeneratedDivider[];
   forcedSeams: ForcedSeam[];
   /** Tiles to label and outline; empty for a single tile that fits. */
@@ -193,8 +197,17 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       out.push(s("path", { d: roundRect(X(g.x0 + t.dx), Y(g.y1 + t.dy), (g.x1 - g.x0) * k, (g.y1 - g.y0) * k, radii(t, r)), fill: "#fff", "data-drawer": "" }));
     }
 
-    // Tile ids; outlines (hovered, too large) go on top of the walls later. No tile tints: a
-    // compartment is one colour across the tiles it spans, so tiles don't read as columns (#100).
+    // Compartments in their colours, each one colour across the tiles it spans, so tiles
+    // don't read as compartments (#100); the gap and the walls are drawn over them.
+    for (const [id, c] of input.raw) {
+      const fill = input.colors.get(id)?.tint;
+      if (!fill) continue;
+      for (const p of ex.pieces(c)) {
+        out.push(s("rect", { x: X(p.x + p.dx), y: Y(p.y + p.d + p.dy), width: p.w * k, height: p.d * k, fill, class: "nohit", "data-cell-fill": id }));
+      }
+    }
+
+    // Tile ids; outlines (hovered, too large) go on top of the walls later.
     const outlines: SVGElement[] = [];
     for (const t of input.tiles) {
       const p = pieces.find((x) => x.t.id === t.id);

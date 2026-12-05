@@ -44,21 +44,23 @@ export const MINI_PLAN: ThumbBox = { w: 260, h: 300, gap: 4, stroke: 2 };
 /**
  * The drawer with each tile as its own piece (front at the bottom): size (px, walls
  * included); per tile its wall's centreline box (x, y from the drawing's top-left
- * corner) and its divider lines in that box's own coordinates.
+ * corner), its compartments' parts in their colours (one colour per compartment,
+ * the same on every tile it spans, #100) and its divider lines, both in that box's
+ * own coordinates.
  */
 export function miniPlan(d: Design, r: GenerateResult, box: ThumbBox = MINI_PLAN) {
   const input = planInput(d, r);
-  const { w, h, pad, tiles, bars } = planShapes(input, box);
+  const { w, h, pad, tiles, cells, bars } = planShapes(input, box);
   return {
     w,
     h,
     tiles: tiles.map((t, i) => ({
       id: input.tiles[i].id,
-      tint: input.tiles[i].tint,
       x: t.l + pad,
       y: t.t + pad,
       w: t.r - t.l,
       h: t.b - t.t,
+      cells: cells.filter((c) => c.tile === i).map((c) => ({ id: c.id, fill: c.fill, x: c.x - t.l, y: c.y - t.t, w: c.w, h: c.h })),
       lines: bars.filter((b) => b.tile === i).map((b) => ({ x1: b.x1 - t.l, y1: b.y1 - t.t, x2: b.x2 - t.l, y2: b.y2 - t.t })),
     })),
   };
@@ -91,7 +93,9 @@ export function miniPlanView(m: ReturnType<typeof miniPlan>, picked: Set<string>
         s(
           "svg",
           { width: W, height: H, viewBox: `${-p} ${-p} ${W} ${H}`, "aria-hidden": "true" },
-          s("rect", { x: 0, y: 0, width: Math.max(t.w, 0), height: Math.max(t.h, 0), rx: 2, fill: on ? t.tint : OFF.fill, stroke: ink, "stroke-width": MINI_PLAN.stroke }),
+          s("rect", { x: 0, y: 0, width: Math.max(t.w, 0), height: Math.max(t.h, 0), rx: 2, fill: on ? "#fff" : OFF.fill, stroke: ink, "stroke-width": MINI_PLAN.stroke }),
+          // Picked: each compartment in its colour; left out: all grey.
+          on ? t.cells.map((c) => s("rect", { x: c.x, y: c.y, width: c.w, height: c.h, fill: c.fill, "data-cell": c.id })) : [],
           t.lines.map((l) => s("line", { ...l, stroke: ink, "stroke-width": 1.5 })),
           // Check badge, 16 px, top-left; id bottom-right.
           on

@@ -8,16 +8,19 @@ import { inflateSync } from "node:zlib";
 import { join } from "node:path";
 import { TEMPLATES } from "../../src/app/templates.js";
 import { summarize } from "../../src/app/thumb.js";
-import { tileColors } from "../../src/app/tiles.js";
+import { coloredCells, type ColoredCell } from "../../src/app/cellcolors.js";
+import { FACE, faceKinds, floorCells } from "../../src/app/modelface.js";
 import {
   DEFAULTS,
   equalParts,
   generate,
   initGeometry,
+  layoutOf,
   loadDesign,
   newDesign,
   splitCell,
   type Design,
+  type Rect,
 } from "../../src/core/index.js";
 import { DIAGRAMS } from "./diagrams.js";
 import { render, type View } from "./render.js";
@@ -55,12 +58,39 @@ const write = (name: string, data: string | Uint8Array) => {
 };
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-/** The design's tiles in place; `explode` pulls them apart on their seams, mm. */
+/** Walls and dividers in the renders: neutral, they belong to the compartments on both sides. */
+const WALL = "#DCE0E5";
+
+/** Each triangle's colour: a floor in its compartment's colour (the same on every tile it spans, #100), the rest WALL. */
+function triangleColors(stl: Uint8Array, tile: { rotated: boolean; footprint: Rect }, d: Design, cells: ColoredCell[]): string[] {
+  const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+  const n = view.getUint32(80, true);
+  const position = new Float32Array(n * 9);
+  const normal = new Float32Array(n * 9);
+  for (let i = 0; i < n; i++) {
+    const at = 84 + i * 50;
+    const v = [3, 4, 5, 6, 7, 8, 9, 10, 11].map((k) => view.getFloat32(at + k * 4, true));
+    // The facet's normal, from its corners (flat: one per corner).
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = v;
+    const [ux, uy, uz, wx, wy, wz] = [bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az];
+    const nv = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx];
+    const len = Math.hypot(...nv) || 1;
+    for (let c = 0; c < 3; c++) normal.set(nv.map((x) => x / len), i * 9 + c * 3);
+    position.set(v, i * 9);
+  }
+  const kinds = faceKinds(position, normal, tile, { floor: d.floor, scoop: d.scoop });
+  const owners = floorCells(position, kinds, tile, cells);
+  return [...kinds].map((k, i) => (k === FACE.floor && owners[i] >= 0 ? cells[owners[i]].color.solid : WALL));
+}
+
+/** The design's tiles in place, each floor in its compartment's colour; `explode` pulls them apart on their seams, mm. */
 function model(d: Design, explode = 0, view: View = { width: 960, height: 560 }) {
   const r = generate(d);
-  const parts = r.tiles.map((t, i) => ({
+  const cells = coloredCells(layoutOf(d).compartments, d.wall);
+  const parts = r.tiles.map((t) => ({
     stl: t.stl,
-    color: tileColors(i).solid,
+    color: WALL,
+    colors: triangleColors(t.stl, t, d, cells),
     offset: [t.footprint.x + t.col * explode, t.footprint.y + t.row * explode, 0] as [number, number, number],
     unrotate: t.rotated ? t.footprint.d : undefined,
   }));

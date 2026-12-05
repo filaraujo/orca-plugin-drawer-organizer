@@ -1,10 +1,11 @@
 // Design summaries for Home: size, tile count, problems and a thumbnail in the
-// editor plan's look (front at the bottom): each tile in its tint, pulled
-// apart on its seams and outlined; dark bars for dividers that are not seams;
+// editor plan's look (front at the bottom): each tile pulled apart on its seams
+// and outlined; each compartment in its own colour, the same on every tile it
+// spans (no tile tints, #100, #105); dark bars for dividers that are not seams;
 // grey finger notches, on white. No text, no orange.
 import { generate, insertSize, layoutOf, type Axis, type Design, type EffectiveNotch, type GenerateResult, type Rect } from "../core/index.js";
 import { explodeLayout } from "./pieces.js";
-import { tileColors } from "./tiles.js";
+import { coloredCells, type ColoredCell } from "./cellcolors.js";
 
 /** Where a thumbnail goes: the box it fits (px), the white gap on seams and the outline / divider weight (px). */
 export interface ThumbBox {
@@ -21,8 +22,6 @@ export const ROW_THUMB: ThumbBox = { w: 78, h: 46, gap: 2, stroke: 1.5 };
 
 const INK = "#2A3038";
 const NOTCH = "#C3C9D0";
-/** A design that doesn't generate: its layout on one neutral tile. */
-const NEUTRAL = "#EEF0F3";
 
 export interface DesignSummary {
   drawer: Design["drawer"];
@@ -38,7 +37,9 @@ export interface DesignSummary {
 export interface ThumbInput {
   size: { w: number; d: number };
   tileGap: number;
-  tiles: (Rect & { id: string; tint: string })[];
+  tiles: (Rect & { id: string })[];
+  /** The compartments as laid out, with their colours. */
+  cells: ColoredCell[];
   dividers: { axis: Axis; x: number; y: number; w: number; d: number; seam: boolean; notch: EffectiveNotch | null }[];
 }
 
@@ -51,13 +52,15 @@ export interface PlanShapes {
   /** Half the outline: the drawing's origin is this far inside its top-left corner. */
   pad: number;
   tiles: { l: number; r: number; t: number; b: number }[];
+  /** Each compartment's part on each tile it spans (`tile` = index), inside that tile's outline, in its compartment's colour. */
+  cells: { tile: number; id: string; fill: string; x: number; y: number; w: number; h: number }[];
   /** Dark bars for dividers that are not seams, one per tile crossed (`tile` = index), kept off the seam gaps. */
   bars: { tile: number; x1: number; y1: number; x2: number; y2: number }[];
   notches: { x: number; y: number; w: number; h: number }[];
 }
 
 /** Lay the plan out in `box` (front at the bottom): tiles pulled apart on their seams by `box.gap`. */
-export function planShapes({ size, tileGap, tiles, dividers }: ThumbInput, box: ThumbBox): PlanShapes {
+export function planShapes({ size, tileGap, tiles, cells, dividers }: ThumbInput, box: ThumbBox): PlanShapes {
   const { gap, stroke } = box;
   const p = stroke / 2;
   const k = Math.min((box.w - 2 * p) / Math.max(size.w, 1), (box.h - 2 * p) / Math.max(size.d, 1));
@@ -73,6 +76,18 @@ export function planShapes({ size, tileGap, tiles, dividers }: ThumbInput, box: 
     t: Y(g.y1) + (o.back ? 0 : cut),
     b: Y(g.y0) - (o.front ? 0 : cut),
   }));
+  // Compartments: their part on each tile, inside its outline; one colour across tiles.
+  const parts: PlanShapes["cells"] = [];
+  ex.tiles.forEach(({ region: g }, tile) => {
+    const t = drawn[tile];
+    for (const c of cells) {
+      const l = Math.max(X(Math.max(c.x, g.x0)), t.l + p);
+      const r = Math.min(X(Math.min(c.x + c.w, g.x1)), t.r - p);
+      const top = Math.max(Y(Math.min(c.y + c.d, g.y1)), t.t + p);
+      const b = Math.min(Y(Math.max(c.y, g.y0)), t.b - p);
+      if (r - l > 0.01 && b - top > 0.01) parts.push({ tile, id: c.id, fill: c.color.tint, x: l, y: top, w: r - l, h: b - top });
+    }
+  });
   const bars: PlanShapes["bars"] = [];
   const notches: PlanShapes["notches"] = [];
   for (const v of dividers) {
@@ -98,17 +113,18 @@ export function planShapes({ size, tileGap, tiles, dividers }: ThumbInput, box: 
       notches.push({ x, y, w, h });
     }
   }
-  return { w: size.w * k + 2 * p, h: size.d * k + 2 * p, pad: p, tiles: drawn, bars, notches };
+  return { w: size.w * k + 2 * p, h: size.d * k + 2 * p, pad: p, tiles: drawn, cells: parts, bars, notches };
 }
 
 /** SVG markup of the plan, fitted to `box`. */
 function thumbSvg(input: ThumbInput, box: ThumbBox): string {
   const { stroke } = box;
-  const { w: W, h: H, pad: p, tiles: drawn, bars, notches } = planShapes(input, box);
-  const parts: string[] = input.tiles.map((t, i) => {
+  const { w: W, h: H, pad: p, tiles: drawn, cells, bars, notches } = planShapes(input, box);
+  const parts: string[] = input.tiles.map((_, i) => {
     const b = drawn[i];
-    return `<rect data-tile="" x="${n(b.l)}" y="${n(b.t)}" width="${n(Math.max(b.r - b.l, 0))}" height="${n(Math.max(b.b - b.t, 0))}" rx="${n(stroke)}" fill="${t.tint}" stroke="${INK}" stroke-width="${stroke}"/>`;
+    return `<rect data-tile="" x="${n(b.l)}" y="${n(b.t)}" width="${n(Math.max(b.r - b.l, 0))}" height="${n(Math.max(b.b - b.t, 0))}" rx="${n(stroke)}" fill="#fff" stroke="${INK}" stroke-width="${stroke}"/>`;
   });
+  for (const c of cells) parts.push(`<rect data-cell="${c.id}" data-on="${c.tile}" x="${n(c.x)}" y="${n(c.y)}" width="${n(c.w)}" height="${n(c.h)}" fill="${c.fill}"/>`);
   for (const l of bars) parts.push(`<line data-div="" x1="${n(l.x1)}" y1="${n(l.y1)}" x2="${n(l.x2)}" y2="${n(l.y2)}" stroke="${INK}" stroke-width="${stroke}"/>`);
   for (const r of notches) parts.push(`<rect data-notch="" x="${n(r.x)}" y="${n(r.y)}" width="${n(r.w)}" height="${n(r.h)}" fill="${NOTCH}"/>`);
   return (
@@ -120,12 +136,13 @@ function thumbSvg(input: ThumbInput, box: ThumbBox): string {
   );
 }
 
-/** The plan input for a generated design: its tiles in their tints and its dividers. */
+/** The plan input for a generated design: its tiles, its compartments in their colours and its dividers. */
 export function planInput(d: Design, r: GenerateResult): ThumbInput {
   return {
     size: insertSize(d),
     tileGap: d.tileGap,
-    tiles: r.tiles.map((t, i) => ({ id: t.id, ...t.footprint, tint: tileColors(i).tint })),
+    tiles: r.tiles.map((t) => ({ id: t.id, ...t.footprint })),
+    cells: coloredCells(layoutOf(d).compartments, d.wall),
     dividers: r.layout.dividers.map((v) => ({ ...v, notch: v.effectiveNotch })),
   };
 }
@@ -140,8 +157,9 @@ export function summarize(d: Design, box: ThumbBox): DesignSummary {
     let thumb = "";
     try {
       const size = insertSize(d);
-      const dividers = layoutOf(d).dividers.map((v) => ({ ...v, seam: false, notch: null }));
-      thumb = thumbSvg({ size, tileGap: 0, tiles: [{ id: "", x: 0, y: 0, w: size.w, d: size.d, tint: NEUTRAL }], dividers }, box);
+      const layout = layoutOf(d);
+      const dividers = layout.dividers.map((v) => ({ ...v, seam: false, notch: null }));
+      thumb = thumbSvg({ size, tileGap: 0, tiles: [{ id: "", x: 0, y: 0, w: size.w, d: size.d }], cells: coloredCells(layout.compartments, d.wall), dividers }, box);
     } catch {
       // unreadable layout: no thumbnail
     }

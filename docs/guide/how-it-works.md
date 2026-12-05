@@ -4,7 +4,7 @@
 
 The drawer minus clearance gives the insert. Walls and dividers are built as one solid with [manifold](https://github.com/elalish/manifold), cut into tiles that fit the bed, and exported as STLs in one zip. It all runs on your computer; nothing is uploaded.
 
-![The tiles of a 420 × 300 mm drawer on a 256 mm bed, pulled apart](img/tiles-exploded.png)
+![The tiles of a 420 × 300 mm drawer on a 256 mm bed, pulled apart; each compartment keeps its colour on both tiles it spans](img/tiles-exploded.png)
 
 ## Where the tiles are cut
 
@@ -15,7 +15,9 @@ Cuts run straight across, in one of two places:
 
 The plugin honours **Split** dividers first, then picks the fewest floor cuts, then the fewest tiles, avoiding slivers. **Joined** dividers are never cut.
 
-![The same drawer from above: tiles in their colours, seams as white gaps](img/tiles-plan.svg)
+![The same drawer from above: each compartment in its own colour across its tiles, seams as white gaps](img/tiles-plan.svg)
+
+Colours mark compartments, not tiles. Each compartment has its own colour, different from its neighbours, and keeps it on every tile it spans. A compartment cut by a floor seam shows one colour on both sides of the gap. The tile ids (r1c1…) and the **Tiles** tab show the tiles.
 
 ## What the plugin is made of
 
