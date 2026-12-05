@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.6.3
+
+### Continuous Integration
+
+- plugin hub publish from a release: published workflow (#94)
+
 ## 0.6.2
 
 ### Bug Fixes

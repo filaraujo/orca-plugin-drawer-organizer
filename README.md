@@ -123,14 +123,9 @@ The hub upload uses [Orca Cloud's GitHub publishing](https://cloud.orcaslicer.co
 
 Without the variable the workflow skips the upload with a notice, and the file goes to the hub by hand. The tag must be higher than the hub's current version; re-running a publish that already went through fails without side effects.
 
-To retry a hub upload:
+To retry a hub upload, open the failed **Publish to the Plugin Hub** run under **Actions** and click **Re-run jobs**; it re-runs on the same release event. Turning a release back into a draft and publishing it again also fires `release: published`, but GitHub runs the workflow file from the release's tagged commit, so this only works for tags that already contain `publish-orcacloud.yml` (v0.6.3 on). Releases before that, such as v0.6.2, never reach the hub this way: release a new version instead.
 
-- If the **Publish to the Plugin Hub** run failed, open it under **Actions** and click **Re-run jobs**; it re-runs on the same release event.
-- If there is no run for the release (for example `v0.6.2`, published before this workflow existed), turn the release back into a draft and publish it again; the tag and the attached file stay, and publishing fires a new `release: published` event:
-  ```sh
-  gh release edit v0.6.2 --draft=true && gh release edit v0.6.2 --draft=false
-  ```
-  Or on GitHub: open the draft under **Releases**, after the first command, and click **Publish release**.
+The first release through this workflow is v0.6.3. The earlier hub job in `release.yml` got HTTP 401 on a tag push; moving to `release: published`, Orca Cloud's documented setup, is the likely fix but unproven until the v0.6.3 run. If it still gets a 401, check that the repo connected under **GitHub publishing** is exactly `filaraujo/orca-plugin-drawer-organizer` (the cause Orca Cloud's docs give) and that `ORCACLOUD_PUBLISH_URL` is set; otherwise ask Orca Cloud which token claims they check.
 
 The hub listing's icon is `assets/icon-512.png` (512×512 PNG), set in the hub's **Edit plugin**.
 
