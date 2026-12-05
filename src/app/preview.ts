@@ -1,7 +1,8 @@
 // The 3D layer: tile STLs (Z up) placed where they sit in the drawer, coloured
 // like the plan (unlit, one flat colour per face: each floor in its
-// compartment's colour, the same on every tile it spans (#100), dark tops,
-// greyed sides; the selection in teal), each id lying on its tile's floor,
+// compartment's colour, the same on every tile it spans (#100), each wall face
+// in the colour of the compartment it looks into, greyed (#111), dark tops;
+// the selection in teal), each id lying on its tile's floor,
 // seen through the view's shared orthographic camera on a transparent canvas
 // (the plan layer shows beneath). Exploded tiles slide by their offsets. It
 // renders only when asked.
@@ -11,7 +12,7 @@ import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.j
 import type { Rect } from "../core/index.js";
 import { basis, type Camera } from "./camera.js";
 import type { ColoredCell } from "./cellcolors.js";
-import { FACE, FACE_COLORS, INK, faceKinds, floorCells, selectedFloor, tileParts, type FaceTile, type FloorProfile } from "./modelface.js";
+import { FACE, FACE_COLORS, INK, faceColors, selectedFloor, tileParts, type FaceTile, type FloorProfile } from "./modelface.js";
 import { TILE_ID_INSET } from "./plan.js";
 
 /** Faces meeting at less than this are one curved surface (coloured by their mean normal), degrees. */
@@ -85,8 +86,13 @@ interface TileMesh {
   mesh: THREE.Mesh;
 }
 
-/** Linear colours by FACE slot, the same on every tile (floors take their compartment's). */
-const PALETTE = FACE_COLORS.map((c) => new THREE.Color(c));
+/** sRGB hex as a linear colour, each parsed once. */
+const linearColors = new Map<string, THREE.Color>();
+function rgbOf(hex: string) {
+  let c = linearColors.get(hex);
+  if (!c) linearColors.set(hex, (c = new THREE.Color(hex)));
+  return c;
+}
 
 function dispose(o: THREE.Object3D) {
   o.traverse((x) => {
@@ -121,9 +127,8 @@ export function createPreview(host: HTMLElement) {
   let offsets = new Map<string, [number, number]>();
   let meshes: TileMesh[] = [];
   let shape = NO_SHAPE;
-  /** The compartments, as laid out, with their colours; and those colours, linear. */
+  /** The compartments, as laid out, with their colours. */
   let cells: ColoredCell[] = [];
-  let cellPalette: THREE.Color[] = [];
   let selection: PreviewSelection = { cell: null, divider: null };
   /** The camera's px per mm. */
   let k = 1;
@@ -137,17 +142,21 @@ export function createPreview(host: HTMLElement) {
     }
   }
 
-  /** Colour every face of every tile, the selected divider in teal. */
+  /** Colour every face of every tile, the selected divider in teal, the selected compartment's walls washed. */
   function colour() {
+    const cell = selection.cell ? cells.findIndex((c) => c.id === selection.cellId) : -1;
+    const tinted = cells.map((c) => ({ x: c.x, y: c.y, w: c.w, d: c.d, tint: c.color.tint }));
     for (const { tile, mesh } of meshes) {
       const g = mesh.geometry;
-      const position = g.getAttribute("position").array;
-      const kinds = faceKinds(position, g.getAttribute("normal").array, tile, shape, selection.divider);
-      const floors = floorCells(position, kinds, tile, cells);
+      const { palette, index } = faceColors(g.getAttribute("position").array, g.getAttribute("normal").array, tile, shape, tinted, {
+        divider: selection.divider,
+        cell,
+      });
+      const linear = palette.map(rgbOf);
       const attr = g.getAttribute("color") as THREE.BufferAttribute;
       const out = attr.array as Float32Array;
-      for (let t = 0; t < kinds.length; t++) {
-        const c = kinds[t] === FACE.floor && floors[t] >= 0 ? cellPalette[floors[t]] : PALETTE[kinds[t]];
+      for (let t = 0; t < index.length; t++) {
+        const c = linear[index[t]];
         for (let i = t * 9; i < t * 9 + 9; i += 3) {
           out[i] = c.r;
           out[i + 1] = c.g;
@@ -184,7 +193,6 @@ export function createPreview(host: HTMLElement) {
   function update(tiles: PreviewTile[], next: PreviewShape, nextCells: ColoredCell[] = []) {
     shape = next;
     cells = nextCells;
-    cellPalette = cells.map((c) => new THREE.Color(c.color.tint));
     for (const c of content.children.slice()) {
       content.remove(c);
       dispose(c);
@@ -249,7 +257,7 @@ export function createPreview(host: HTMLElement) {
       const dividerChanged = !sameRect(next.divider, selection.divider);
       const cellChanged = !sameRect(next.cell, selection.cell);
       selection = next;
-      if (dividerChanged) colour();
+      if (dividerChanged || cellChanged) colour();
       if (cellChanged) mark();
       return dividerChanged || cellChanged;
     },

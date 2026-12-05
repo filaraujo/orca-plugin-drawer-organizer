@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FACE, FACE_COLORS, faceKinds, floorCells, selectedFloor, tileParts } from "../src/app/modelface.js";
+import { FACE, FACE_COLORS, faceKinds, floorCells, selectedFloor, tileParts, wallCells } from "../src/app/modelface.js";
 
 /** One triangle's corners and the normal at each (flat). */
 const tri = (a: number[], b: number[], c: number[], n: number[]) => ({ p: [...a, ...b, ...c], n: [...n, ...n, ...n] });
@@ -133,5 +133,39 @@ describe("floorCells: each floor triangle's compartment (#100)", () => {
     // Tile-local x 20 on the right tile is drawer x 70: the first compartment, as on the left tile.
     expect(on(a, left)).toEqual([0]);
     expect(on(b, right)).toEqual([0, 1, -1]);
+  });
+});
+
+describe("wallCells: the compartment a wall face looks into (#111)", () => {
+  // Two compartments (drawer x 0–99, 101–200) either side of a divider at x 99–101.
+  const cells = [
+    { x: 0, y: 0, w: 99, d: 80 },
+    { x: 101, y: 0, w: 99, d: 80 },
+  ];
+  const side = (at: number[], n: number[]) => tri(at, at, at, n);
+
+  it("each side of a divider gets its own compartment; outer faces and undersides none", () => {
+    const flat = { rotated: false, footprint: { x: 0, y: 0, w: 200, d: 80 } };
+    const m = mesh(
+      side([99, 40, 20], [-1, 0, 0]), // divider, left face
+      side([101, 40, 20], [1, 0, 0]), // divider, right face
+      side([0, 40, 20], [-1, 0, 0]), // left wall, outer face
+      side([50, 0, 20], [0, 1, 0]), // front wall, inner face
+      side([50, 40, 0], [0, 0, -1]), // underside
+    );
+    const kinds = faceKinds(m.position, m.normal, flat, profile);
+    expect([...wallCells(m.position, m.normal, kinds, flat, cells)]).toEqual([0, 1, -1, 0, -1]);
+  });
+
+  it("on a tile printed turned 90°, by where its faces look in the drawer", () => {
+    // Drawer x 0–200 is mesh y; drawer y = 80 − mesh x.
+    const turned = { rotated: true, footprint: { x: 0, y: 0, w: 200, d: 80 } };
+    const m = mesh(
+      side([40, 99, 20], [0, -1, 0]), // divider's face looking to drawer −x
+      side([40, 101, 20], [0, 1, 0]), // and to +x
+      side([80, 50, 20], [-1, 0, 0]), // front wall (drawer y 0), looking back into the drawer
+    );
+    const kinds = faceKinds(m.position, m.normal, turned, profile);
+    expect([...wallCells(m.position, m.normal, kinds, turned, cells)]).toEqual([0, 1, 0]);
   });
 });

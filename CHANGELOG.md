@@ -2,11 +2,17 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.6.9
+
+### Bug Fixes
+
+- **home:** version number at the right end of the Home header (#113)
+
 ## 0.6.8
 
 ### Bug Fixes
 
-- **home:** version number under the Drawer Organizer header (#113)
+- **3d:** wall faces take the colour of the compartment they face (#111)
 
 ## 0.6.7
 
