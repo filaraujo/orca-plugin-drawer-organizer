@@ -16,18 +16,19 @@ export interface CellColor {
 
 // Clearly stronger than the tile palette (tiles.ts) and none of its colours, so a
 // tile never reads as a compartment (#112); no greys. Next to each other in the
-// list (c1, c2…) the hues are far apart.
+// list (c1, c2…) the hues are far apart, and compartment N sits far from tile N
+// (c1 green, tile 1 blue).
 export const CELL_PALETTE: readonly CellColor[] = [
-  { tint: "#C9E0F7", solid: "#8DB8E2" }, // blue
   { tint: "#C9F7D1", solid: "#8DE29B" }, // green
+  { tint: "#F7C9D5", solid: "#E28DA2" }, // pink
+  { tint: "#C9E0F7", solid: "#8DB8E2" }, // blue
   { tint: "#F7E0C9", solid: "#E2B88D" }, // orange
   { tint: "#E4C9F7", solid: "#BF8DE2" }, // purple
-  { tint: "#C9F7F7", solid: "#8DE2E2" }, // cyan
-  { tint: "#F7C9D5", solid: "#E28DA2" }, // pink
   { tint: "#F5F0B0", solid: "#D9D25A" }, // yellow
-  { tint: "#C9C9F7", solid: "#8D8DE2" }, // indigo
-  { tint: "#DDF7C9", solid: "#B0E28D" }, // lime
+  { tint: "#C9F7F7", solid: "#8DE2E2" }, // cyan
   { tint: "#F7C9C9", solid: "#E28D8D" }, // red
+  { tint: "#DDF7C9", solid: "#B0E28D" }, // lime
+  { tint: "#C9C9F7", solid: "#8D8DE2" }, // indigo
 ];
 
 const hex = (h: number, s: number, l: number) => {
@@ -42,11 +43,11 @@ const hex = (h: number, s: number, l: number) => {
   return `#${f(0)}${f(8)}${f(4)}`;
 };
 
-/** Slot `s`'s colour: the palette's, then (only when a compartment's neighbours hold all of those) more hues, golden-angle apart. */
+/** Slot `s`'s colour: the palette's, then (only when a compartment's neighbours hold all of those) more hues, golden-angle apart, stronger than the palette so none passes for one of its colours. */
 export function slotColor(s: number): CellColor {
   if (s < CELL_PALETTE.length) return CELL_PALETTE[s];
   const h = (17 + (s - CELL_PALETTE.length) * 137.508) % 360;
-  return { tint: hex(h, 0.8, 0.9), solid: hex(h, 0.65, 0.76) };
+  return { tint: hex(h, 1, 0.78), solid: hex(h, 0.85, 0.55) };
 }
 
 const EPS = 0.01;

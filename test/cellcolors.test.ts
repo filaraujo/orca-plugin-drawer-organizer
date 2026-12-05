@@ -28,6 +28,22 @@ describe("compartment palette (#112)", () => {
       }
   });
 
+  it("compartment N and tile N are far apart (c1 is not blue like tile 1)", () => {
+    CELL_PALETTE.forEach((c, k) => {
+      const t = tileColors(k);
+      expect(dist(c.tint, t.tint), `c${k + 1} ${c.tint} vs tile ${k + 1} ${t.tint}`).toBeGreaterThanOrEqual(40);
+      expect(dist(c.solid, t.solid), `c${k + 1} ${c.solid} vs tile ${k + 1} ${t.solid}`).toBeGreaterThanOrEqual(40);
+    });
+  });
+
+  it("the extra colours past the palette sit clearly apart from the palette's", () => {
+    for (const x of slots.slice(CELL_PALETTE.length))
+      for (const c of CELL_PALETTE) {
+        expect(dist(x.tint, c.tint), `${x.tint} vs ${c.tint}`).toBeGreaterThanOrEqual(30);
+        expect(dist(x.solid, c.solid), `${x.solid} vs ${c.solid}`).toBeGreaterThanOrEqual(30);
+      }
+  });
+
   it("no colour reads as grey", () => {
     for (const c of slots) {
       expect(chroma(c.tint), c.tint).toBeGreaterThanOrEqual(40);
