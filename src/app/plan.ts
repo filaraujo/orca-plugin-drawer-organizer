@@ -7,7 +7,7 @@
 // - drag a divider to move it; click one to select it
 // - every tile its own piece: a white gap along each seam, each tile walled
 //   all round except along a forced floor seam (ticks mark its ends); tile
-//   tints and ids, grey finger notches, bare "H40" custom heights, ruler
+//   ids, no tile tints (one colour per compartment, #100), grey finger notches, bare "H40" custom heights, ruler
 //   strips on the front and left edges
 // - exploded, the pieces slide apart and everything on a tile moves with it
 // - read-only unless the view is at rest at Top (`editable`)
@@ -34,7 +34,7 @@ export interface PlanInput {
   raw: Map<string, Rect>;
   dividers: GeneratedDivider[];
   forcedSeams: ForcedSeam[];
-  /** Tiles to tint; empty for a single tile that fits. */
+  /** Tiles to label and outline; empty for a single tile that fits. */
   tiles: { id: string; x: number; y: number; w: number; d: number; color: TileColor; fits: boolean }[];
   selection: Selection;
   hiTile: string | null;
@@ -193,13 +193,13 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       out.push(s("path", { d: roundRect(X(g.x0 + t.dx), Y(g.y1 + t.dy), (g.x1 - g.x0) * k, (g.y1 - g.y0) * k, radii(t, r)), fill: "#fff", "data-drawer": "" }));
     }
 
-    // Tile tints and ids; outlines (hovered, too large) go on top of the walls later.
+    // Tile ids; outlines (hovered, too large) go on top of the walls later. No tile tints: a
+    // compartment is one colour across the tiles it spans, so tiles don't read as columns (#100).
     const outlines: SVGElement[] = [];
     for (const t of input.tiles) {
       const p = pieces.find((x) => x.t.id === t.id);
       if (!p) continue;
       const b = p.drawn;
-      out.push(s("path", { d: roundRect(b.l, b.t, b.r - b.l, b.b - b.t, radii(p.t, r)), fill: t.color.tint, class: "tint" }));
       out.push(s("text", { x: b.r - TILE_ID_INSET, y: b.b - TILE_ID_INSET, "text-anchor": "end", class: "tile-id" }, t.id));
       const edge = !t.fits ? ORANGE : input.hiTile === t.id ? t.color.dot : null;
       if (edge) {

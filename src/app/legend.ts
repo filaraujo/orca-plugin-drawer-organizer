@@ -2,14 +2,13 @@
 // button by the reset button that lists them in a popover.
 import type { Rect } from "../core/index.js";
 import { h, icon, s } from "./dom.js";
-import { tileColors } from "./tiles.js";
 
 /** A kind of mark on the plan, in legend order. */
 export type MarkKind = "seam" | "forced" | "notch" | "height" | "shrunk";
 
 /** What the plan draws: enough of its input to tell which marks show. */
 export interface MarkInput {
-  /** Tiles tinted on the plan (none for a single tile that fits). */
+  /** Tiles labelled on the plan (none for a single tile that fits). */
   tiles: unknown[];
   forcedSeams: unknown[];
   dividers: { effectiveNotch?: unknown; height?: number }[];
@@ -41,8 +40,8 @@ const NAMES: Record<MarkKind, string> = {
   shrunk: "Shrunk size",
 };
 
-/** Two tile tints for the seam swatches (the plan's first two). */
-const TINTS = [tileColors(0).tint, tileColors(1).tint];
+/** The seam swatches' tiles: one colour, as the plan draws a compartment across tiles (#100). */
+const TILE_FILL = "#E6EAEE";
 
 /** A 26 × 16 swatch drawn like the plan; `k` parts take the ink (teal on a hovered row). */
 function swatch(kind: MarkKind): Element {
@@ -50,7 +49,7 @@ function swatch(kind: MarkKind): Element {
   if (kind === "shrunk") return h("i", { class: "lg-sw lg-shrunk" }, "72");
   const svg = s("svg", { class: "lg-sw", width: 26, height: 16, viewBox: "0 0 26 16", "aria-hidden": "true" });
   const rect = (x: number, y: number, w: number, hh: number, fill: string | null) => s("rect", { x, y, width: w, height: hh, ...(fill ? { fill } : { class: "k" }) });
-  const tiles = [rect(0, 0, 11.5, 16, TINTS[0]), rect(14.5, 0, 11.5, 16, TINTS[1])];
+  const tiles = [rect(0, 0, 11.5, 16, TILE_FILL), rect(14.5, 0, 11.5, 16, TILE_FILL)];
   if (kind === "seam") svg.append(...tiles, rect(8.5, 0, 3, 16, null), rect(14.5, 0, 3, 16, null));
   if (kind === "forced") svg.append(...tiles, rect(9.5, 0, 7, 3, null), rect(9.5, 13, 7, 3, null));
   if (kind === "notch") svg.append(rect(0, 6.5, 7, 3, null), rect(7, 6.5, 12, 3, "#C3C9D0"), rect(19, 6.5, 7, 3, null));
