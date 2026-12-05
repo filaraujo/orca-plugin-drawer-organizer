@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { TEMPLATES } from "../../src/app/templates.js";
 import { summarize } from "../../src/app/thumb.js";
 import { coloredCells, type ColoredCell } from "../../src/app/cellcolors.js";
-import { FACE, faceKinds, floorCells } from "../../src/app/modelface.js";
+import { FACE, faceKinds, floorCells, wallCells, wallFace } from "../../src/app/modelface.js";
 import {
   DEFAULTS,
   equalParts,
@@ -58,10 +58,14 @@ const write = (name: string, data: string | Uint8Array) => {
 };
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-/** Walls and dividers in the renders: neutral, they belong to the compartments on both sides. */
+/** Wall and divider tops, outer faces and cut faces in the renders: neutral, a top belongs to the compartments on both sides. */
 const WALL = "#DCE0E5";
 
-/** Each triangle's colour: a floor in its compartment's colour (the same on every tile it spans, #100), the rest WALL. */
+/**
+ * Each triangle's colour: a floor in its compartment's colour (the same on every
+ * tile it spans, #100), a wall face in the colour of the compartment it looks
+ * into, greyed as the app's 3D view does (#111), the rest WALL.
+ */
 function triangleColors(stl: Uint8Array, tile: { rotated: boolean; footprint: Rect }, d: Design, cells: ColoredCell[]): string[] {
   const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
   const n = view.getUint32(80, true);
@@ -80,10 +84,13 @@ function triangleColors(stl: Uint8Array, tile: { rotated: boolean; footprint: Re
   }
   const kinds = faceKinds(position, normal, tile, { floor: d.floor, scoop: d.scoop });
   const owners = floorCells(position, kinds, tile, cells);
-  return [...kinds].map((k, i) => (k === FACE.floor && owners[i] >= 0 ? cells[owners[i]].color.solid : WALL));
+  const walls = wallCells(position, normal, kinds, tile, cells);
+  return [...kinds].map((k, i) =>
+    k === FACE.floor && owners[i] >= 0 ? cells[owners[i]].color.solid : walls[i] >= 0 ? wallFace(cells[walls[i]].color.solid, k) : WALL,
+  );
 }
 
-/** The design's tiles in place, each floor in its compartment's colour; `explode` pulls them apart on their seams, mm. */
+/** The design's tiles in place, each compartment's floor and wall faces in its colour; `explode` pulls them apart on their seams, mm. */
 function model(d: Design, explode = 0, view: View = { width: 960, height: 560 }) {
   const r = generate(d);
   const cells = coloredCells(layoutOf(d).compartments, d.wall);

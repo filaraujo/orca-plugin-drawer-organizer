@@ -17,7 +17,7 @@ The plugin honours **Split** dividers first, then picks the fewest floor cuts, t
 
 ![The same drawer from above: each compartment in its own colour across its tiles, seams as white gaps](img/tiles-plan.svg)
 
-Colours mark compartments, not tiles. Each compartment has its own colour, different from its neighbours, and keeps it on every tile it spans. A compartment cut by a floor seam shows one colour on both sides of the gap. The tile ids (r1c1…) and the **Tiles** tab show the tiles.
+Colours mark compartments, not tiles. Each compartment has its own colour, different from its neighbours, and keeps it on every tile it spans. In 3D the walls facing into a compartment take its colour too; wall tops and outside faces stay neutral. A compartment cut by a floor seam shows one colour on both sides of the gap. Tiles have their own colours only where tiles are shown: the **Tiles** tab, the outline of a tile you hover on the plan, and the **Assembly map**. Elsewhere you see tiles by their ids (r1c1…) and the gaps between them.
 
 ## What the plugin is made of
 
