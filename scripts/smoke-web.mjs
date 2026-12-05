@@ -1,7 +1,8 @@
 // Smoke test of the web build (dist/web/index.html, `npm run build:web`)
 // in headless Chrome, with no test dependencies: a copy of the page gets a script
-// that drives it (cancel Open, start from an example, wait for autosave, preview
-// a split by hovering Columns and Rows, export, open the guide from the editor and come back) and writes
+// that drives it (cancel Open, start from an example, check the plan colours
+// compartments and not tiles, wait for autosave, preview a split by hovering
+// Columns and Rows, export, open the guide from the editor and come back) and writes
 // what happened into the page, read back over the DevTools protocol. It runs
 // twice: as on the web (browser storage), and as in OrcaSlicer, with a fake
 // window.orca answering like the Python shim (plugin storage). If it never
@@ -73,6 +74,11 @@ function drive() {
     document.querySelector(".ex-card").click();
     await until(() => !document.getElementById("editor").hidden);
     out.editor = true;
+    // One colour per compartment: the example's tiles are labelled, not tinted (#100).
+    await until(() => document.querySelectorAll(".plan .tile-id").length > 1);
+    out.planTiles = document.querySelectorAll(".plan .tile-id").length;
+    out.tileTints = document.querySelectorAll(".plan .tint").length;
+    out.groundFills = [...new Set([...document.querySelectorAll(".plan [data-drawer]")].map((e) => e.getAttribute("fill")))];
     await until(() => index().length > 0);
     out.saved = index().length;
     out.inBrowser = browserIndex().length;
@@ -181,6 +187,8 @@ for (const mode of ["web", "plugin"]) {
     !r.editor && "the editor did not open",
     !r.saved && "the design was not saved",
     r.preview?.join() !== "columns,rows,columns,rows,columns" && `the split preview, hovering Rows then Columns, showed ${JSON.stringify(r.preview)}`,
+    !(r.planTiles > 1) && `the example showed ${r.planTiles} tiles on the plan, expected several`,
+    (r.tileTints || r.groundFills?.length !== 1) && `the plan tinted tiles (${r.tileTints} tints, ground ${JSON.stringify(r.groundFills)}), expected one colour per compartment`,
     mode === "plugin" && r.inBrowser && "the design was saved in the browser, not the plugin",
     r.guide?.join() !== "Your first insert,Settings" && `the guide showed ${JSON.stringify(r.guide)}`,
     !r.guideBack && "the guide's Back did not return to the design",
