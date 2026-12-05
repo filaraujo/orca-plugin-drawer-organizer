@@ -1,9 +1,10 @@
 name: Release
 
-# Push a tag vX.Y.Z on main, matching package.json's version, to make a draft
+# Push a tag vX.Y.Z on main, matching package.json's version, to publish a
 # GitHub Release with the installable plugin file and that version's CHANGELOG
-# notes. The owner publishes the draft, which runs publish-orcacloud.yml: a
-# release made with GITHUB_TOKEN would not trigger it.
+# notes, then upload it to the Plugin Hub with publish-orcacloud.yml. A release
+# made with GITHUB_TOKEN does not fire that workflow's release: published
+# trigger, so the hub upload runs once, from here.
 on:
   push:
     tags: ["v*.*.*"]
@@ -13,7 +14,7 @@ permissions:
 
 jobs:
   release:
-    name: Build and draft
+    name: Build and release
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -49,8 +50,19 @@ jobs:
           PYTHON: python
       - name: Release notes from CHANGELOG.md
         run: node scripts/release-notes.mjs "$VERSION" > notes.md
-      - name: Draft the release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/drawer-organizer/*.py --draft --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" dist/drawer-organizer/*.py --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
 
+  hub:
+    name: Plugin Hub
+    needs: release
+    # id-token: write only here, for Orca Cloud's OIDC check; this job runs
+    # no npm, so the right never reaches a package script.
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/publish-orcacloud.yml
+    with:
+      tag: ${{ github.ref_name }}

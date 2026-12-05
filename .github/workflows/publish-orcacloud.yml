@@ -1,10 +1,19 @@
 name: Publish to the Plugin Hub
 
-# Publishing a GitHub Release (the Release workflow leaves a draft) uploads its
-# plugin file to the OrcaSlicer Plugin Hub (Orca Cloud). Orca Cloud accepts the
-# OIDC token of a release:published workflow; a tag-push job got a 401 (#94).
+# Uploads a GitHub Release's plugin file to the OrcaSlicer Plugin Hub (Orca
+# Cloud). The Release workflow calls it after publishing the release on a tag
+# push. release: published is a manual fallback: publishing a release by hand
+# runs it; the Release workflow's own release (GITHUB_TOKEN) does not, so the
+# upload never runs twice. A 401 means the repo connected in Orca Cloud's
+# GitHub publishing is not exactly filaraujo/orca-plugin-drawer-organizer.
 # https://cloud.orcaslicer.com/wiki/#publish-from-github
 on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag, vX.Y.Z
+        required: true
+        type: string
   release:
     types: [published]
 
@@ -22,18 +31,19 @@ jobs:
       - name: Download the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
         run: |
           set -euo pipefail
           if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::release tag $TAG is not vX.Y.Z"; exit 1
           fi
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir plugin --pattern '*.py'
-          jq -r '.release.body // ""' "$GITHUB_EVENT_PATH" > notes.md
+          # From the release, not the event: a workflow_call run sees the caller's push event.
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""' > notes.md
       - name: Publish
         env:
           PUBLISH_URL: ${{ vars.ORCACLOUD_PUBLISH_URL }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
         run: |
           set -euo pipefail
           if [ -z "$PUBLISH_URL" ]; then
