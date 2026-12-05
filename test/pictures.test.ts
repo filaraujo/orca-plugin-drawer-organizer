@@ -52,4 +52,14 @@ describe("split and seam pictures (#108)", () => {
     expect(sin(run(a), [b[0][0] - a[0][0], b[0][1] - a[0][1]])).toBeLessThan(0.02);
     expect(b[0][0]).toBeGreaterThan(a[1][0]);
   });
+
+  it("divider height pictures share the tray drawing: Custom's divider stands lower than Full's", () => {
+    expect(dividerRuns("dividerFull")).toBe("front to back");
+    expect(dividerRuns("dividerCustom")).toBe("front to back");
+    // Same tile, same fit: the divider's foot is in the same place, its top (points 2, 3) lower on screen.
+    const [full] = parts("dividerFull", "divider");
+    const [custom] = parts("dividerCustom", "divider");
+    expect(custom.slice(0, 2)).toEqual(full.slice(0, 2));
+    for (const i of [2, 3]) expect(custom[i][1]).toBeGreaterThan(full[i][1] + 2);
+  });
 });

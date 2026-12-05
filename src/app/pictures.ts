@@ -1,4 +1,6 @@
-// Small isometric pictures (drawn on a 48 × 36 grid) for Settings rows and picture pickers.
+// Small pictures (drawn on a 48 × 36 grid) for Settings rows and picture pickers.
+// Trays and tiles are drawn through the 3D view's camera, front wall toward the
+// viewer (see TRAY_CAM); wall and divider close-ups are isometric details.
 // Outlines use currentColor, so a picker's selected segment turns them teal.
 import type { JunctionStyle } from "../core/index.js";
 import { project, type Vec3 } from "./camera.js";
@@ -9,16 +11,6 @@ const P = (points: string, fill: string, stroke = "currentColor", width = 1) =>
 const L = (points: string) => `<polyline points="${points}" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>`;
 /** A shading facet: filled and stroked in its own colour, no outline. */
 const F = (points: string, fill: string) => P(points, fill, fill, 0.6);
-
-/** Open tile with one divider; `dividerTop` is the y of the divider's top edge at its back and front ends. */
-const tile = (dividerTop: [number, number]) =>
-  P("19.4,11.6 43.4,25.5 28.6,34.0 4.6,20.1", "#EEF0F2") +
-  P("19.4,13.3 6.1,21.0 6.1,11.4 19.4,3.7", "#D5DAE0") +
-  P("19.4,13.3 41.9,26.3 41.9,16.7 19.4,3.7", "#E1E5E9") +
-  P(`29.9,19.4 16.6,27.1 16.6,${dividerTop[1]} 29.9,${dividerTop[0]}`, "#C3C9D1", "currentColor", 1.2) +
-  P("19.4,2.0 43.4,15.9 28.6,24.4 4.6,10.5 19.4,2.0 19.4,3.7 7.6,10.5 28.6,22.7 40.4,15.9 19.4,3.7", "none") +
-  P("43.4,25.5 28.6,34.0 28.6,24.4 43.4,15.9", "#B7BEC7") +
-  P("4.6,20.1 28.6,34.0 28.6,24.4 4.6,10.5", "#CDD2D8");
 
 /** A rim seen from above: outer outline less inner outline, `d` as an evenodd path. */
 const rim = (d: string) => `<path d="${d}" fill="#F3F5F8" fill-rule="evenodd" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>`;
@@ -31,29 +23,41 @@ const rim = (d: string) => `<path d="${d}" fill="#F3F5F8" fill-rule="evenodd" st
  * right (a row split) lies along the front wall.
  */
 const TRAY_CAM = { yaw: -20, pitch: 38, k: 1, centre: [0, 0, 0] as Vec3, screen: [0, 0] as [number, number] };
-const TW = 36, TD = 24, TH = 8, TT = 2;
+const TW = 36, TD = 24, TT = 2;
+/** A tile's walls stand taller than a tray's, so a lowered divider shows. */
+const TILE_H = 12;
 
 type Face = { pts: Vec3[]; fill: string; part?: string; width?: number; dashed?: boolean; rim?: Vec3[] };
 
-/** One tray from x0 to x1, with a divider plate (its face toward the viewer) across `divider` ("x": front to back, "y": left to right). */
-function trayFaces(x0: number, x1: number, divider?: "x" | "y", dashed = false): Face[] {
+interface TrayOpts {
+  /** Divider plate across the tray (its face toward the viewer): "x" front to back, "y" left to right. */
+  divider?: "x" | "y";
+  /** Dashed divider outline, for a maybe-seam. */
+  dashed?: boolean;
+  /** Wall height and divider height, mm. */
+  h?: number;
+  dh?: number;
+}
+
+/** One open tray from x0 to x1, its faces far to near. */
+function trayFaces(x0: number, x1: number, { divider, dashed = false, h = 8, dh = h }: TrayOpts = {}): Face[] {
   const [a, b, f, k] = [x0 + TT, x1 - TT, TT, TD - TT];
   const plate = (pts: Vec3[]): Face => ({ pts, fill: "#C3C9D1", part: "divider", width: 1.2, dashed });
   const mx = (x0 + x1) / 2, my = TD / 2;
   const div =
     divider === "x"
-      ? [plate([[mx, f, 0], [mx, k, 0], [mx, k, TH], [mx, f, TH]])]
+      ? [plate([[mx, f, 0], [mx, k, 0], [mx, k, dh], [mx, f, dh]])]
       : divider === "y"
-        ? [plate([[a, my, 0], [b, my, 0], [b, my, TH], [a, my, TH]])]
+        ? [plate([[a, my, 0], [b, my, 0], [b, my, dh], [a, my, dh]])]
         : [];
   return [
     { pts: [[a, f, 0], [b, f, 0], [b, k, 0], [a, k, 0]], fill: "#EEF0F2" },
-    { pts: [[a, k, 0], [b, k, 0], [b, k, TH], [a, k, TH]], fill: "#E1E5E9" },
-    { pts: [[a, f, 0], [a, k, 0], [a, k, TH], [a, f, TH]], fill: "#D5DAE0" },
+    { pts: [[a, k, 0], [b, k, 0], [b, k, h], [a, k, h]], fill: "#E1E5E9" },
+    { pts: [[a, f, 0], [a, k, 0], [a, k, h], [a, f, h]], fill: "#D5DAE0" },
     ...div,
-    { pts: [[x0, 0, TH], [x1, 0, TH], [x1, TD, TH], [x0, TD, TH]], rim: [[a, f, TH], [a, k, TH], [b, k, TH], [b, f, TH]], fill: "#F3F5F8" },
-    { pts: [[x0, 0, 0], [x1, 0, 0], [x1, 0, TH], [x0, 0, TH]], fill: "#CDD2D8", part: "front" },
-    { pts: [[x1, 0, 0], [x1, TD, 0], [x1, TD, TH], [x1, 0, TH]], fill: "#B7BEC7", part: "side" },
+    { pts: [[x0, 0, h], [x1, 0, h], [x1, TD, h], [x0, TD, h]], rim: [[a, f, h], [a, k, h], [b, k, h], [b, f, h]], fill: "#F3F5F8" },
+    { pts: [[x0, 0, 0], [x1, 0, 0], [x1, 0, h], [x0, 0, h]], fill: "#CDD2D8", part: "front" },
+    { pts: [[x1, 0, 0], [x1, TD, 0], [x1, TD, h], [x1, 0, h]], fill: "#B7BEC7", part: "side" },
   ];
 }
 
@@ -77,7 +81,10 @@ function drawFaces(faces: Face[]): string {
 }
 
 /** Shallow open tray holding one divider plate, `dashed` for a maybe-seam. */
-const tray = (divider: "x" | "y", dashed = false) => drawFaces(trayFaces(0, TW, divider, dashed));
+const tray = (divider: "x" | "y", dashed = false) => drawFaces(trayFaces(0, TW, { divider, dashed }));
+
+/** Open tile with one front-to-back divider `dh` mm tall. */
+const tile = (dh: number) => drawFaces(trayFaces(0, TW, { divider: "x", h: TILE_H, dh }));
 
 /** Two half trays pulled apart at a front-to-back seam, left half behind. */
 const trayPair = drawFaces([...trayFaces(0, TW / 2 - 1.5), ...trayFaces(TW / 2 + 1.5, TW)]);
@@ -178,9 +185,9 @@ const PICTURES = {
   seamSplit: trayPair,
   seamJoined: tray("x"),
   /** Full-height divider. */
-  dividerFull: tile([9.8, 17.5]),
+  dividerFull: tile(TILE_H),
   /** Lower, custom-height divider. */
-  dividerCustom: tile([14.6, 22.3]),
+  dividerCustom: tile(TILE_H * 0.55),
   /** Sharp wall-floor join. */
   floorNone:
     P("7.4,24.9 23.2,34.0 23.2,31.3 7.4,22.1", "#cbcdd0", "currentColor", 0.8) +
