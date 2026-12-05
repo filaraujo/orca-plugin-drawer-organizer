@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Bug Fixes
 
-- guide renders colour wall faces by compartment, as the 3D view does (#118)
+- guide renders colour wall faces by compartment, like 3D (#118)
 
 ## 0.6.10
 
