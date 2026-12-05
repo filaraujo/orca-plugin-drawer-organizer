@@ -14,16 +14,41 @@ export interface CellColor {
   solid: string;
 }
 
+// Clearly stronger than the tile palette (tiles.ts) and none of its colours, so a
+// tile never reads as a compartment (#112); no greys. Next to each other in the
+// list (c1, c2…) the hues are far apart, and compartment N sits far from tile N
+// (c1 green, tile 1 blue).
 export const CELL_PALETTE: readonly CellColor[] = [
-  { tint: "#E8F1FF", solid: "#9CC0F2" },
-  { tint: "#E6F4EC", solid: "#9DD3B5" },
-  { tint: "#FFF1E2", solid: "#F6C48F" },
-  { tint: "#F2ECFB", solid: "#C7B3EA" },
-  { tint: "#E3F4F2", solid: "#9ED8D0" },
-  { tint: "#FCEBF1", solid: "#F2B3C8" },
-  { tint: "#FBF5DD", solid: "#E8D58A" },
-  { tint: "#EEF0F3", solid: "#C3C9D1" },
+  { tint: "#C9F7D1", solid: "#8DE29B" }, // green
+  { tint: "#F7C9D5", solid: "#E28DA2" }, // pink
+  { tint: "#C9E0F7", solid: "#8DB8E2" }, // blue
+  { tint: "#F7E0C9", solid: "#E2B88D" }, // orange
+  { tint: "#E4C9F7", solid: "#BF8DE2" }, // purple
+  { tint: "#F5F0B0", solid: "#D9D25A" }, // yellow
+  { tint: "#C9F7F7", solid: "#8DE2E2" }, // cyan
+  { tint: "#F7C9C9", solid: "#E28D8D" }, // red
+  { tint: "#DDF7C9", solid: "#B0E28D" }, // lime
+  { tint: "#C9C9F7", solid: "#8D8DE2" }, // indigo
 ];
+
+const hex = (h: number, s: number, l: number) => {
+  const a = s * Math.min(l, 1 - l);
+  const f = (n: number) => {
+    const k = (n + h / 30) % 12;
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))))
+      .toString(16)
+      .padStart(2, "0")
+      .toUpperCase();
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+};
+
+/** Slot `s`'s colour: the palette's, then (only when a compartment's neighbours hold all of those) more hues, golden-angle apart, stronger than the palette so none passes for one of its colours. */
+export function slotColor(s: number): CellColor {
+  if (s < CELL_PALETTE.length) return CELL_PALETTE[s];
+  const h = (17 + (s - CELL_PALETTE.length) * 137.508) % 360;
+  return { tint: hex(h, 1, 0.78), solid: hex(h, 0.85, 0.55) };
+}
 
 const EPS = 0.01;
 /** Two compartments this close (mm, beyond one divider) still face each other across it. */
@@ -47,29 +72,26 @@ const idNumber = (id: string) => {
 /**
  * Each compartment's colour (by id), from its compartments as laid out: each
  * starts at the palette slot of its id's number (c1 the first, c2 the second…),
- * so colours stay put as the layout changes, and moves on to the next slot no
- * neighbour coloured first has. Lower ids are coloured first.
+ * so colours stay put as the layout changes (splits and merges), and moves on to
+ * the next slot no neighbour coloured first has. Lower ids are coloured first.
+ * Neighbours never share a colour: with every palette slot held by a neighbour,
+ * a compartment takes one of the extra colours past the palette.
  */
 export function compartmentColors(cells: readonly (Rect & { id: string })[], wall: number): Map<string, CellColor> {
   const n = CELL_PALETTE.length;
   const order = cells
     .map((c, i) => ({ c, i, num: idNumber(c.id) }))
-    .sort((a, b) => (a.num || Infinity) - (b.num || Infinity) || a.i - b.i);
+    .sort((a, b) => (Number.isFinite(a.num) ? a.num : Infinity) - (Number.isFinite(b.num) ? b.num : Infinity) || a.i - b.i);
   const slot = new Map<string, number>();
   for (const { c, i, num } of order) {
     const taken = new Set(cells.filter((o) => o !== c && slot.has(o.id) && areNeighbours(c, o, wall)).map((o) => slot.get(o.id)!));
-    const start = (Number.isFinite(num) ? num - 1 : i) % n;
-    let pick = start;
-    for (let k = 0; k < n; k++) {
-      const s = (start + k) % n;
-      if (!taken.has(s)) {
-        pick = s;
-        break;
-      }
-    }
+    const start = (((Number.isFinite(num) ? num - 1 : i) % n) + n) % n;
+    let pick = -1;
+    for (let k = 0; k < n && pick < 0; k++) if (!taken.has((start + k) % n)) pick = (start + k) % n;
+    for (let s = n; pick < 0; s++) if (!taken.has(s)) pick = s;
     slot.set(c.id, pick);
   }
-  return new Map([...slot].map(([id, s]) => [id, CELL_PALETTE[s]]));
+  return new Map([...slot].map(([id, s]) => [id, slotColor(s)]));
 }
 
 /** The compartment at a drawer point (mm): the one holding it, else the nearest; null when there are none. */

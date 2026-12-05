@@ -1,11 +1,61 @@
 import { describe, expect, it } from "vitest";
-import { equalParts, layoutOf, splitCell, type Design } from "../src/core/index.js";
-import { CELL_PALETTE, areNeighbours, cellAt, compartmentColors } from "../src/app/cellcolors.js";
+import { canRemoveDivider, equalParts, layoutOf, removeDivider, splitCell, type Design } from "../src/core/index.js";
+import { CELL_PALETTE, areNeighbours, cellAt, compartmentColors, slotColor } from "../src/app/cellcolors.js";
+import { tileColors } from "../src/app/tiles.js";
 import { plainDesign } from "./fixtures.js";
 
 // Compartments (fully enclosed spaces) get colours; tiles never do (#100, #105).
 const design = (): Design => plainDesign("t", { w: 300, d: 200, h: 30 }, { w: 256, d: 256 });
 const colors = (d: Design) => compartmentColors(layoutOf(d).compartments, d.wall);
+
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const dist = (a: string, b: string) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
+const chroma = (hex: string) => Math.max(...rgb(hex)) - Math.min(...rgb(hex));
+const slots = Array.from({ length: 40 }, (_, s) => slotColor(s));
+const tileSet = Array.from({ length: 8 }, (_, i) => tileColors(i));
+
+describe("compartment palette (#112)", () => {
+  it("shares no colour with the tile palette, and the same role sits clearly apart", () => {
+    const tileHexes = new Set(tileSet.flatMap((t) => [t.tint, t.dot, t.solid]));
+    for (const c of slots) {
+      expect(tileHexes.has(c.tint), c.tint).toBe(false);
+      expect(tileHexes.has(c.solid), c.solid).toBe(false);
+    }
+    for (const c of CELL_PALETTE)
+      for (const t of tileSet) {
+        expect(dist(c.tint, t.tint), `${c.tint} vs ${t.tint}`).toBeGreaterThanOrEqual(20);
+        expect(dist(c.solid, t.solid), `${c.solid} vs ${t.solid}`).toBeGreaterThanOrEqual(20);
+      }
+  });
+
+  it("compartment N and tile N are far apart (c1 is not blue like tile 1)", () => {
+    CELL_PALETTE.forEach((c, k) => {
+      const t = tileColors(k);
+      expect(dist(c.tint, t.tint), `c${k + 1} ${c.tint} vs tile ${k + 1} ${t.tint}`).toBeGreaterThanOrEqual(40);
+      expect(dist(c.solid, t.solid), `c${k + 1} ${c.solid} vs tile ${k + 1} ${t.solid}`).toBeGreaterThanOrEqual(40);
+    });
+  });
+
+  it("the extra colours past the palette sit clearly apart from the palette's", () => {
+    for (const x of slots.slice(CELL_PALETTE.length))
+      for (const c of CELL_PALETTE) {
+        expect(dist(x.tint, c.tint), `${x.tint} vs ${c.tint}`).toBeGreaterThanOrEqual(30);
+        expect(dist(x.solid, c.solid), `${x.solid} vs ${c.solid}`).toBeGreaterThanOrEqual(30);
+      }
+  });
+
+  it("no colour reads as grey", () => {
+    for (const c of slots) {
+      expect(chroma(c.tint), c.tint).toBeGreaterThanOrEqual(40);
+      expect(chroma(c.solid), c.solid).toBeGreaterThanOrEqual(40);
+    }
+  });
+
+  it("every slot is its own colour", () => {
+    expect(new Set(slots.map((c) => c.tint)).size).toBe(slots.length);
+    expect(new Set(slots.map((c) => c.solid)).size).toBe(slots.length);
+  });
+});
 
 describe("areNeighbours", () => {
   const a = { x: 0, y: 0, w: 100, d: 100 };
@@ -45,6 +95,34 @@ describe("compartmentColors", () => {
     expect(after.get("c2")).toBe(before.get("c2"));
     expect(after.get("c3")).not.toBe(after.get("c2"));
     expect(after.get("c3")).not.toBe(after.get("c1"));
+  });
+});
+
+describe("compartmentColors, many neighbours (#112)", () => {
+  it("a compartment facing more compartments than the palette has colours still matches none of them", () => {
+    const n = CELL_PALETTE.length + 3;
+    const left = Array.from({ length: n }, (_, k) => ({ id: `c${k + 1}`, x: 0, y: k * 11.6, w: 50, d: 10 }));
+    const right = { id: `c${n + 1}`, x: 51.6, y: 0, w: 50, d: n * 11.6 };
+    const cells = [...left, right];
+    const c = compartmentColors(cells, 1.6);
+    for (const l of left) expect(c.get(right.id), l.id).not.toBe(c.get(l.id));
+    for (let k = 1; k < n; k++) expect(c.get(left[k].id)).not.toBe(c.get(left[k - 1].id));
+  });
+});
+
+describe("compartmentColors through merges (#112)", () => {
+  it("in a 4 × 3 grid, removing any divider keeps every remaining compartment's colour", () => {
+    const d: Design = plainDesign("t", { w: 500, d: 400, h: 30 }, { w: 256, d: 256 });
+    d.layout = splitCell(d.layout, "c1", "x", equalParts(4));
+    for (const id of layoutOf(d).compartments.map((c) => c.id)) d.layout = splitCell(d.layout, id, "y", equalParts(3));
+    const before = colors(d);
+    expect(before.size).toBe(12);
+    const removable = layoutOf(d).dividers.filter((v) => canRemoveDivider(d.layout, v.id));
+    expect(removable.length).toBeGreaterThan(0);
+    for (const v of removable) {
+      const after = colors({ ...d, layout: removeDivider(d.layout, v.id) });
+      for (const [id, color] of after) expect(color, `${v.id}: ${id}`).toBe(before.get(id));
+    }
   });
 });
 
