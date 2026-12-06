@@ -12,7 +12,7 @@ import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.j
 import type { Rect } from "../core/index.js";
 import { basis, type Camera } from "./camera.js";
 import type { ColoredCell } from "./cellcolors.js";
-import { FACE, FACE_COLORS, INK, faceColors, selectedFloor, tileParts, type FaceTile, type FloorProfile } from "./modelface.js";
+import { FACE, FACE_COLORS, INK, faceColors, selectedFloor, splitAtCells, tileParts, type FaceTile, type FloorProfile } from "./modelface.js";
 import { TILE_ID_INSET } from "./plan.js";
 
 /** Faces meeting at less than this are one curved surface (coloured by their mean normal), degrees. */
@@ -202,7 +202,13 @@ export function createPreview(host: HTMLElement) {
     for (const tile of tiles) {
       const buf = tile.stl.buffer.slice(tile.stl.byteOffset, tile.stl.byteOffset + tile.stl.byteLength) as ArrayBuffer;
       // Curved surfaces (rounded junctions, corners, the scoop) share their normals, so they colour as one.
-      const geometry = toCreasedNormals(loader.parse(buf), THREE.MathUtils.degToRad(CREASE_DEG));
+      const creased = toCreasedNormals(loader.parse(buf), THREE.MathUtils.degToRad(CREASE_DEG));
+      // Cut on the dividers' lines, so a wall face above a lower divider splits between its compartments.
+      const split = splitAtCells(creased.getAttribute("position").array, creased.getAttribute("normal").array, tile, nextCells);
+      creased.dispose();
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(split.position, 3));
+      geometry.setAttribute("normal", new THREE.BufferAttribute(split.normal, 3));
       geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(geometry.getAttribute("position").count * 3), 3));
       const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true }));
       meshes.push({ tile, mesh });
