@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { TEMPLATES } from "../../src/app/templates.js";
 import { summarize } from "../../src/app/thumb.js";
 import { coloredCells, type ColoredCell } from "../../src/app/cellcolors.js";
-import { FACE, faceKinds, floorCells } from "../../src/app/modelface.js";
+import { FACE, faceKinds, floorCells, splitAtCells, wallCells } from "../../src/app/modelface.js";
 import {
   DEFAULTS,
   equalParts,
@@ -58,15 +58,20 @@ const write = (name: string, data: string | Uint8Array) => {
 };
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-/** Walls and dividers in the renders: neutral, they belong to the compartments on both sides. */
+/** Wall and divider tops, outer faces and cut faces in the renders: neutral, a top belongs to the compartments on both sides. */
 const WALL = "#DCE0E5";
 
-/** Each triangle's colour: a floor in its compartment's colour (the same on every tile it spans, #100), the rest WALL. */
-function triangleColors(stl: Uint8Array, tile: { rotated: boolean; footprint: Rect }, d: Design, cells: ColoredCell[]): string[] {
+/**
+ * Each triangle's colour: a floor in its compartment's colour (the same on every
+ * tile it spans, #100), a wall face in the colour of the compartment it looks
+ * into (#111), the rest WALL. Not greyed as the app's unlit view does
+ * (wallFace): the renderer lights faces, and greying too turns walls muddy.
+ */
+function triangleColors(stl: Uint8Array, tile: { rotated: boolean; footprint: Rect }, d: Design, cells: ColoredCell[]): { stl: Uint8Array; colors: string[] } {
   const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
   const n = view.getUint32(80, true);
-  const position = new Float32Array(n * 9);
-  const normal = new Float32Array(n * 9);
+  let position: Float32Array = new Float32Array(n * 9);
+  let normal: Float32Array = new Float32Array(n * 9);
   for (let i = 0; i < n; i++) {
     const at = 84 + i * 50;
     const v = [3, 4, 5, 6, 7, 8, 9, 10, 11].map((k) => view.getFloat32(at + k * 4, true));
@@ -78,19 +83,34 @@ function triangleColors(stl: Uint8Array, tile: { rotated: boolean; footprint: Re
     for (let c = 0; c < 3; c++) normal.set(nv.map((x) => x / len), i * 9 + c * 3);
     position.set(v, i * 9);
   }
+  // Cut on the dividers' lines first, so a wall face above a lower divider splits between its compartments.
+  ({ position, normal } = splitAtCells(position, normal, tile, cells));
   const kinds = faceKinds(position, normal, tile, { floor: d.floor, scoop: d.scoop });
   const owners = floorCells(position, kinds, tile, cells);
-  return [...kinds].map((k, i) => (k === FACE.floor && owners[i] >= 0 ? cells[owners[i]].color.solid : WALL));
+  const walls = wallCells(position, normal, kinds, tile, cells);
+  const colors = [...kinds].map((k, i) =>
+    k === FACE.floor && owners[i] >= 0 ? cells[owners[i]].color.solid : walls[i] >= 0 ? cells[walls[i]].color.solid : WALL,
+  );
+  return { stl: toStl(position), colors };
 }
 
-/** The design's tiles in place, each floor in its compartment's colour; `explode` pulls them apart on their seams, mm. */
+/** A non-indexed mesh (9 floats per triangle) as binary STL; the renderer finds normals from the corners. */
+function toStl(position: Float32Array): Uint8Array {
+  const n = position.length / 9;
+  const out = new Uint8Array(84 + n * 50);
+  const view = new DataView(out.buffer);
+  view.setUint32(80, n, true);
+  for (let t = 0; t < n; t++) for (let k = 0; k < 9; k++) view.setFloat32(84 + t * 50 + 12 + k * 4, position[t * 9 + k], true);
+  return out;
+}
+
+/** The design's tiles in place, each compartment's floor and wall faces in its colour; `explode` pulls them apart on their seams, mm. */
 function model(d: Design, explode = 0, view: View = { width: 960, height: 560 }) {
   const r = generate(d);
   const cells = coloredCells(layoutOf(d).compartments, d.wall);
   const parts = r.tiles.map((t) => ({
-    stl: t.stl,
+    ...triangleColors(t.stl, t, d, cells),
     color: WALL,
-    colors: triangleColors(t.stl, t, d, cells),
     offset: [t.footprint.x + t.col * explode, t.footprint.y + t.row * explode, 0] as [number, number, number],
     unrotate: t.rotated ? t.footprint.d : undefined,
   }));

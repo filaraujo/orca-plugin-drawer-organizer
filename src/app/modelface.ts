@@ -156,8 +156,126 @@ export function wallCells(position: ArrayLike<number>, normal: ArrayLike<number>
     const x = cx + (nx / flat) * PROBE;
     const y = cy + (ny / flat) * PROBE;
     out[t] = cells.findIndex((c) => x >= c.x - HOLD_TOL && x <= c.x + c.w + HOLD_TOL && y >= c.y - HOLD_TOL && y <= c.y + c.d + HOLD_TOL);
+    if (out[t] < 0) out[t] = overDivider(cells, x, y, Math.abs(nx) >= Math.abs(ny) ? 0 : 1);
   }
   return out;
+}
+
+/** A cut lands this far inside a triangle's corners or it is skipped, mm. */
+const CUT_TOL = 0.01;
+
+/**
+ * Where dividers run in the drawer: the centre line between neighbouring
+ * compartments, as [axis (0 a drawer x, 1 a drawer y), value], mm.
+ */
+function dividerLines(cells: readonly Rect[]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const a of cells) {
+    let x = Infinity;
+    let y = Infinity;
+    for (const b of cells) {
+      if (b.x >= a.x + a.w - HOLD_TOL && overlap(a.y, a.d, b.y, b.d)) x = Math.min(x, b.x);
+      if (b.y >= a.y + a.d - HOLD_TOL && overlap(a.x, a.w, b.x, b.w)) y = Math.min(y, b.y);
+    }
+    if (x < Infinity) out.push([0, (a.x + a.w + x) / 2]);
+    if (y < Infinity) out.push([1, (a.y + a.d + y) / 2]);
+  }
+  return out;
+}
+const overlap = (a: number, al: number, b: number, bl: number) => Math.min(a + al, b + bl) - Math.max(a, b) > HOLD_TOL;
+
+/**
+ * A tile's mesh (non-indexed, 9 floats per triangle) with each side triangle cut
+ * on the centre line of every divider, so no triangle spans two compartments.
+ * Where a divider is lower than the wall it meets, the wall face above it runs
+ * on into both compartments and is drawn with long triangles reaching across;
+ * cut, each side takes the colour of the compartment in front of it, as if the
+ * divider went on up the wall (wallCells). Normals are interpolated at cuts.
+ */
+export function splitAtCells(position: ArrayLike<number>, normal: ArrayLike<number>, tile: FaceTile, cells: readonly Rect[]): { position: Float32Array; normal: Float32Array } {
+  const f = tile.footprint;
+  // Compartment edges as lines in the mesh: [axis (0 x, 1 y), value].
+  const lines: [number, number][] = [];
+  const seen = new Set<string>();
+  const line = (axis: number, v: number) => {
+    const key = `${axis}:${v.toFixed(4)}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      lines.push([axis, v]);
+    }
+  };
+  for (const [axis, v] of dividerLines(cells)) {
+    // A drawer x line is the mesh's x, or its y on a turned tile; a drawer y line the reverse.
+    const inside = axis === 0 ? v > f.x && v < f.x + f.w : v > f.y && v < f.y + f.d;
+    if (!inside) continue;
+    if (axis === 0) tile.rotated ? line(1, v - f.x) : line(0, v - f.x);
+    else tile.rotated ? line(0, f.y + f.d - v) : line(1, v - f.y);
+  }
+  const pos: number[] = [];
+  const nor: number[] = [];
+  type Vert = number[]; // x y z nx ny nz
+  const lerp = (a: Vert, b: Vert, t: number) => a.map((v, k) => v + (b[k] - v) * t);
+  const n = Math.floor(position.length / 9);
+  for (let t = 0; t < n; t++) {
+    const i = t * 9;
+    const tri: Vert[] = [0, 3, 6].map((k) => [position[i + k], position[i + k + 1], position[i + k + 2], normal[i + k], normal[i + k + 1], normal[i + k + 2]]);
+    const nz = Math.abs(normal[i + 2] + normal[i + 5] + normal[i + 8]);
+    const flat = Math.hypot(normal[i] + normal[i + 3] + normal[i + 6], normal[i + 1] + normal[i + 4] + normal[i + 7]);
+    let pieces: Vert[][] = [tri];
+    // Only side faces: floors and tops already stop at walls.
+    if (flat > nz)
+      for (const [axis, v] of lines) {
+        const next: Vert[][] = [];
+        for (const p of pieces) {
+          const d = p.map((q) => q[axis] - v);
+          if (d.every((x) => x > -CUT_TOL) || d.every((x) => x < CUT_TOL)) {
+            next.push(p);
+            continue;
+          }
+          // One corner alone on its side of the line: a triangle there, a quad (two triangles) on the other.
+          const lone = [0, 1, 2].find((k) => Math.sign(d[k]) !== Math.sign(d[(k + 1) % 3]) && Math.sign(d[k]) !== Math.sign(d[(k + 2) % 3]));
+          if (lone === undefined) {
+            next.push(p);
+            continue;
+          }
+          const a = p[lone];
+          const b = p[(lone + 1) % 3];
+          const c = p[(lone + 2) % 3];
+          const ab = lerp(a, b, d[lone] / (d[lone] - d[(lone + 1) % 3]));
+          const ac = lerp(a, c, d[lone] / (d[lone] - d[(lone + 2) % 3]));
+          next.push([a, ab, ac], [ab, b, c], [ab, c, ac]);
+        }
+        pieces = next;
+      }
+    for (const p of pieces)
+      for (const q of p) {
+        pos.push(q[0], q[1], q[2]);
+        nor.push(q[3], q[4], q[5]);
+      }
+  }
+  return { position: new Float32Array(pos), normal: new Float32Array(nor) };
+}
+
+/**
+ * A wall face's probe that lands over a lower divider (`across` the axis the
+ * face looks along): the compartment nearest it along the wall, when there is
+ * one on each side of it, else -1 (outer faces look out of the drawer).
+ */
+function overDivider(cells: readonly Rect[], x: number, y: number, across: number): number {
+  let before = -1;
+  let after = -1;
+  let db = Infinity;
+  let da = Infinity;
+  cells.forEach((c, k) => {
+    // In front of the face along the axis it looks along; then beside the probe along the wall.
+    const [lo, len, at, s0, sl] = across === 0 ? [c.x, c.w, x, c.y, c.d] : [c.y, c.d, y, c.x, c.w];
+    const along = across === 0 ? y : x;
+    if (at < lo - HOLD_TOL || at > lo + len + HOLD_TOL) return;
+    if (along <= s0 && s0 - along < da) [da, after] = [s0 - along, k];
+    if (along >= s0 + sl && along - s0 - sl < db) [db, before] = [along - s0 - sl, k];
+  });
+  if (before < 0 || after < 0) return -1;
+  return db <= da ? before : after;
 }
 
 /** The parts of a drawer rectangle on each tile it crosses (its floor there), mm. */

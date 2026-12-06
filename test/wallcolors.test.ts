@@ -2,8 +2,8 @@
 // real generated tray: a divider shows each side's compartment, outer walls
 // their compartment on the inside only, tops stay neutral.
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, newDesign, splitCell, type Design } from "../src/core/index.js";
-import { FACE, FACE_COLORS, faceColors, faceKinds, wallCells, wallFace, type TintedCell } from "../src/app/modelface.js";
+import { generate, initGeometry, newDesign, setDividerHeight, splitCell, type Design } from "../src/core/index.js";
+import { FACE, FACE_COLORS, faceColors, faceKinds, splitAtCells, wallCells, wallFace, type TintedCell } from "../src/app/modelface.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -104,5 +104,57 @@ describe("wallFace", () => {
     expect(wallFace("#ffffff", FACE.sideX)).toBe(FACE_COLORS[FACE.sideX]);
     expect(wallFace("#E8F1FF", FACE.sideY)).not.toBe(FACE_COLORS[FACE.sideY]);
     expect(wallFace("#E8F1FF", FACE.sideY, true)).not.toBe(wallFace("#E8F1FF", FACE.sideY));
+  });
+});
+
+describe("a wall face above a lower divider (#118)", () => {
+  /** A two-compartment tray, the divider `low` mm high (the walls are 50), its mesh cut on the dividers' lines. */
+  function lowTray(low?: number) {
+    const d = newDesign("walls", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
+    d.junction = { style: "none", size: 2 };
+    d.layout = splitCell(d.layout, "c1", "x", [{ ratio: 0.5 }]);
+    if (low !== undefined) d.layout = setDividerHeight(d.layout, "d1", low);
+    const r = generate(d);
+    const tile = r.tiles[0];
+    const cells = r.layout.compartments.map((c, i) => ({ x: c.x, y: c.y, w: c.w, d: c.d, tint: TINTS[i] }));
+    const mesh = readMesh(tile.stl);
+    const { position, normal } = splitAtCells(mesh.position, mesh.normal, tile, cells);
+    const kinds = faceKinds(position, normal, tile, { floor: d.floor, scoop: d.scoop });
+    const walls = wallCells(position, normal, kinds, tile, cells);
+    const divMid = cells[0].x + cells[0].w + d.wall / 2;
+    return { d, tile, cells, position, normal, kinds, walls, divMid };
+  }
+
+  it.each([undefined, 20])("splits the back and front walls' inner faces at the divider (divider %s mm)", (low) => {
+    const { tile, cells, position, kinds, walls, divMid } = lowTray(low);
+    const [left, right] = cells;
+    let above = 0;
+    for (let t = 0; t < kinds.length; t++) {
+      if (kinds[t] !== FACE.sideY) continue;
+      const i = t * 9;
+      const y = (position[i + 1] + position[i + 4] + position[i + 7]) / 3 + tile.footprint.y;
+      // Only the inner faces of the front and back walls.
+      if (Math.abs(y - left.y) > 0.01 && Math.abs(y - (left.y + left.d)) > 0.01) continue;
+      const xs = [0, 3, 6].map((k) => position[i + k] + tile.footprint.x);
+      // No triangle reaches across the divider's line, and each side takes the compartment in front of it.
+      expect(Math.min(...xs) < divMid - 0.01 && Math.max(...xs) > divMid + 0.01).toBe(false);
+      const x = (xs[0] + xs[1] + xs[2]) / 3;
+      expect(walls[t]).toBe(x < divMid ? 0 : 1);
+      if (x > right.x - 0.01 - (right.x - left.x - left.w) && x < right.x + 0.01) above++;
+    }
+    // With a lower divider the wall face runs on above it, and that strip is split too.
+    if (low !== undefined) expect(above).toBeGreaterThan(0);
+  });
+
+  it("never gives a divider's face the compartment on its other side", () => {
+    const { position, normal, kinds, walls, tile, divMid } = lowTray(20);
+    for (let t = 0; t < kinds.length; t++) {
+      if (kinds[t] !== FACE.sideX || walls[t] < 0) continue;
+      const i = t * 9;
+      const x = (position[i] + position[i + 3] + position[i + 6]) / 3 + tile.footprint.x;
+      if (Math.abs(x - divMid) > 2) continue;
+      // Its normal points into the compartment it shows: left faces left, right faces right.
+      expect(walls[t]).toBe(normal[i] < 0 ? 0 : 1);
+    }
   });
 });
