@@ -2,7 +2,7 @@
 // in headless Chrome, with no test dependencies: a copy of the page gets a script
 // that drives it (check Home's header shows the version, cancel Open, start from an example, check the plan, its
 // legend, the Home thumbnails and the export mini plan colour compartments and
-// not tiles, wait for autosave, preview a split by hovering
+// not tiles, the strip lists compartments, wait for autosave, preview a split by hovering
 // Columns and Rows, export, open the guide from the editor and come back) and writes
 // what happened into the page, read back over the DevTools protocol. It runs
 // twice: as on the web (browser storage), and as in OrcaSlicer, with a fake
@@ -160,6 +160,14 @@ function drive() {
     document.querySelector('svg.plan rect.cmp[data-cell="c1"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await until(() => document.querySelector("svg.plan rect.cmp.selected"));
     out.bigTwo = planCells();
+    // The strip: one card per compartment, named by grid position, never one per tile; both
+    // columns are deeper than the bed (red). The one selected on the plan is on, its popover
+    // open; a click on the other card selects that one (#117).
+    const strip = () => [...document.querySelectorAll(".tilesbar .titem")].map((e) => `${e.querySelector(".ti-id")?.textContent}${e.classList.contains("problem") ? "!" : ""}${e.classList.contains("on") ? "*" : ""}`);
+    out.strip = [strip().join(" "), document.querySelector(".tpop b")?.textContent];
+    document.querySelectorAll(".tilesbar .titem .ti-main")[1].click();
+    await until(() => document.querySelector('svg.plan rect.cmp.selected[data-cell="c2"]'));
+    out.strip.push(strip().join(" "), document.querySelector(".tpop b")?.textContent, document.querySelectorAll(".tpop .btn.fix").length);
     // Back Home once it has saved (Home's cards stay in the page while the editor is open).
     document.querySelector('[aria-label="Designs"]').click();
     await until(() => document.getElementById("editor").hidden);
@@ -321,6 +329,8 @@ for (const mode of ["web", "plugin"]) {
     ...colourProblems("the new 400 × 400 drawer", r.bigOne, 1, 1),
     r.bigOne?.cells.c1?.parts !== 4 && `the new 400 × 400 drawer's one compartment spanned ${r.bigOne?.cells.c1?.parts} tiles, expected 4`,
     ...colourProblems("the 400 × 400 drawer in two columns, one selected", r.bigTwo, 2, 2),
+    JSON.stringify(r.strip) !== JSON.stringify(["r1c1!* r1c2!", "r1c1", "r1c1! r1c2!*", "r1c2", 1]) &&
+      `the strip of the 400 × 400 drawer in two columns showed ${JSON.stringify(r.strip)}, expected two red compartment cards, picked by plan and card (#117)`,
     !(r.miniTiles > 1) && `the export mini plan showed ${r.miniTiles} tiles, expected several`,
     ...colourProblems("the export mini plan", r.mini),
     mode === "plugin" && r.inBrowser && "the design was saved in the browser, not the plugin",

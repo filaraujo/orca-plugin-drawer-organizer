@@ -16,14 +16,13 @@ const tileSet = Array.from({ length: 8 }, (_, i) => tileColors(i));
 
 describe("compartment palette (#112)", () => {
   it("shares no colour with the tile palette, and the same role sits clearly apart", () => {
-    const tileHexes = new Set(tileSet.flatMap((t) => [t.tint, t.dot, t.solid]));
+    const tileHexes = new Set(tileSet.flatMap((t) => [t.dot, t.solid]));
     for (const c of slots) {
       expect(tileHexes.has(c.tint), c.tint).toBe(false);
       expect(tileHexes.has(c.solid), c.solid).toBe(false);
     }
     for (const c of CELL_PALETTE)
       for (const t of tileSet) {
-        expect(dist(c.tint, t.tint), `${c.tint} vs ${t.tint}`).toBeGreaterThanOrEqual(20);
         expect(dist(c.solid, t.solid), `${c.solid} vs ${t.solid}`).toBeGreaterThanOrEqual(20);
       }
   });
@@ -31,7 +30,6 @@ describe("compartment palette (#112)", () => {
   it("compartment N and tile N are far apart (c1 is not blue like tile 1)", () => {
     CELL_PALETTE.forEach((c, k) => {
       const t = tileColors(k);
-      expect(dist(c.tint, t.tint), `c${k + 1} ${c.tint} vs tile ${k + 1} ${t.tint}`).toBeGreaterThanOrEqual(40);
       expect(dist(c.solid, t.solid), `c${k + 1} ${c.solid} vs tile ${k + 1} ${t.solid}`).toBeGreaterThanOrEqual(40);
     });
   });

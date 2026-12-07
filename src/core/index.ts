@@ -397,12 +397,24 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     // One warning per compartment and axis, listing its forced lines (a line
     // split into segments by other seams counts once).
     const forced = new Map<string, { compartmentId: string; axis: "x" | "y"; positions: Set<number> }>();
+    // A line through several oversized compartments' floors (one seam across a
+    // row of them) counts for each of them, not only the one it was planned for
+    // (#117). A small compartment it also crosses isn't larger than the bed.
+    const crossed = (cut: Cut) =>
+      compartments.filter((c) => {
+        const [a0, a1, b0, b1] = cut.axis === "x" ? [c.x, c.x + c.w, c.y, c.y + c.d] : [c.y, c.y + c.d, c.x, c.x + c.w];
+        const big = a1 - a0 + 2 * wall > (cut.axis === "x" ? usable.w : usable.d);
+        return big && cut.position > a0 + 1e-6 && cut.position < a1 - 1e-6 && Math.min(b1, cut.span[1]) - Math.max(b0, cut.span[0]) > 1e-6;
+      });
     for (const c of cuts) {
       if (c.kind !== "forced" || !c.compartmentId) continue;
-      const key = `${c.compartmentId}:${c.axis}`;
-      const entry = forced.get(key) ?? { compartmentId: c.compartmentId, axis: c.axis, positions: new Set() };
-      entry.positions.add(c.position);
-      forced.set(key, entry);
+      const ids = new Set([c.compartmentId, ...crossed(c).map((x) => x.id)]);
+      for (const compartmentId of ids) {
+        const key = `${compartmentId}:${c.axis}`;
+        const entry = forced.get(key) ?? { compartmentId, axis: c.axis, positions: new Set() };
+        entry.positions.add(c.position);
+        forced.set(key, entry);
+      }
     }
     for (const { compartmentId, axis, positions } of forced.values()) {
       const all = [...positions].sort((a, b) => a - b);

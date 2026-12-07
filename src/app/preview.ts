@@ -2,7 +2,7 @@
 // like the plan (unlit, one flat colour per face: each floor in its
 // compartment's colour, the same on every tile it spans (#100), each wall face
 // in the colour of the compartment it looks into, greyed (#111), dark tops;
-// the selection in teal), each id lying on its tile's floor,
+// the selected compartment's floor in its strong colour), each id lying on its tile's floor,
 // seen through the view's shared orthographic camera on a transparent canvas
 // (the plan layer shows beneath). Exploded tiles slide by their offsets. It
 // renders only when asked.
@@ -176,9 +176,9 @@ export function createPreview(host: HTMLElement) {
     marked = [];
     const sel = selection.cell;
     if (sel) {
-      // One wash across every tile the compartment spans, from its own colour.
+      // One floor across every tile the compartment spans, in its strong colour (#117).
       const cell = cells.find((c) => c.id === selection.cellId);
-      const color = selectedFloor(cell?.color.tint ?? FACE_COLORS[FACE.floor]);
+      const color = cell ? cell.color.solid : selectedFloor(FACE_COLORS[FACE.floor]);
       for (const part of tileParts(sel, meshes.map((m) => m.tile))) {
         const plane = new THREE.Mesh(new THREE.PlaneGeometry(part.w, part.d), new THREE.MeshBasicMaterial({ color }));
         plane.renderOrder = 1;

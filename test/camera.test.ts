@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gapFromDrag, labelOpacity, modelOpacity, planMatrix, planOrigin, project, viewCentreZ, type Camera } from "../src/app/camera.js";
+import { gapFromDrag, labelOpacity, modelOpacity, planMatrix, planOrigin, project, unproject, viewCentreZ, type Camera } from "../src/app/camera.js";
 
 const cam = (over: Partial<Camera> = {}): Camera => ({ yaw: 0, pitch: 90, k: 2, centre: [100, 50, 0], screen: [400, 300], ...over });
 const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 3));
@@ -19,6 +19,20 @@ describe("project", () => {
 
   it("yaw turns the drawer about Z: at +90° the right side faces the back", () => {
     close(project(cam({ yaw: 90 }), [110, 50, 0]), [400, 280]);
+  });
+});
+
+describe("unproject", () => {
+  it("undoes project on a plane, at Top and tilted and turned", () => {
+    for (const c of [cam(), cam({ pitch: 38 }), cam({ pitch: 25, yaw: 40 })]) {
+      for (const p of [[110, 70, 1.2], [0, 0, 1.2], [180, 20, 1.2]] as [number, number, number][]) {
+        close(unproject(c, project(c, p), p[2])!, p);
+      }
+    }
+  });
+
+  it("none edge-on", () => {
+    expect(unproject(cam({ pitch: 0 }), [400, 300], 0)).toBeNull();
   });
 });
 

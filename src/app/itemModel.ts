@@ -112,3 +112,6 @@ export function itemModel(spec: ModelSpec, box: { w: number; h: number }): strin
   }
   return `<svg width="${n(v.width)}" height="${n(v.height)}" viewBox="0 0 ${n(v.width)} ${n(v.height)}" aria-hidden="true">${g}</svg>`;
 }
+
+/** A compartment's card: floor in its strong colour, sides its tint greyed. */
+export const compartmentModelColors = (color: { tint: string; solid: string }): ModelColors => ({ ...tileModelColors(color.tint), floor: color.solid });

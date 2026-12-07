@@ -22,7 +22,6 @@ import { INK, TEAL } from "./modelface.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
 import { edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
 import { SEAM_GAP_PX, forcedTicks, tilePiece, type Box, type ForcedSeam } from "./tileshape.js";
-import type { TileColor } from "./tiles.js";
 
 export type Selection = { kind: "cell" | "divider"; id: string } | null;
 
@@ -38,10 +37,9 @@ export interface PlanInput {
   colors: Map<string, CellColor>;
   dividers: GeneratedDivider[];
   forcedSeams: ForcedSeam[];
-  /** Tiles to label and outline; empty for a single tile that fits. */
-  tiles: { id: string; x: number; y: number; w: number; d: number; color: TileColor; fits: boolean }[];
+  /** Tiles to label (and outline when too large); empty for a single tile that fits. */
+  tiles: { id: string; x: number; y: number; w: number; d: number; fits: boolean }[];
   selection: Selection;
-  hiTile: string | null;
   /** Dashed split preview: divider centrelines across a compartment. */
   preview: { cell: Rect; axis: Axis; centres: number[] } | null;
 }
@@ -207,17 +205,16 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       }
     }
 
-    // Tile ids; outlines (hovered, too large) go on top of the walls later.
+    // Tile ids; outlines (too large) go on top of the walls later.
     const outlines: SVGElement[] = [];
     for (const t of input.tiles) {
       const p = pieces.find((x) => x.t.id === t.id);
       if (!p) continue;
       const b = p.drawn;
       out.push(s("text", { x: b.r - TILE_ID_INSET, y: b.b - TILE_ID_INSET, "text-anchor": "end", class: "tile-id" }, t.id));
-      const edge = !t.fits ? ORANGE : input.hiTile === t.id ? t.color.dot : null;
-      if (edge) {
+      if (!t.fits) {
         const o = box({ l: b.l + 1.5, t: b.t + 1.5, r: b.r - 1.5, b: b.b - 1.5 });
-        outlines.push(s("rect", { ...o, fill: "none", stroke: edge, "stroke-width": 3, class: "nohit" }));
+        outlines.push(s("rect", { ...o, fill: "none", stroke: ORANGE, "stroke-width": 3, class: "nohit" }));
       }
     }
 

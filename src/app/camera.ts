@@ -39,6 +39,17 @@ export function project(cam: Camera, p: Vec3): [number, number] {
   return [cam.screen[0] + dot(rel, right) * cam.k, cam.screen[1] - dot(rel, up) * cam.k];
 }
 
+/** The world point at height `z` under a screen point (`project` undone on that plane); null when the view is edge-on to it. */
+export function unproject(cam: Camera, at: [number, number], z: number): Vec3 | null {
+  const { right, up, back } = basis(cam);
+  if (Math.abs(back[2]) < 1e-6) return null;
+  const a = (at[0] - cam.screen[0]) / cam.k;
+  const b = -(at[1] - cam.screen[1]) / cam.k;
+  const base = [0, 1, 2].map((i) => cam.centre[i] + right[i] * a + up[i] * b);
+  const t = (z - base[2]) / back[2];
+  return [base[0] + back[0] * t, base[1] + back[1] * t, z];
+}
+
 /**
  * Where the plan SVG draws: at Top, plan px are screen px, the insert's
  * front-left corner at (ox, oy), so X = ox + x·k and Y = oy − y·k.

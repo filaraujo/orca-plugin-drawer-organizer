@@ -16,11 +16,11 @@
 
 ## Problems in a design
 
-Problems appear in the tiles bar. **Fix** applies a known fix; Ctrl+Z undoes it.
+Problems turn a card red in the strip under the plan; click it to read them. **Fix** applies a known fix; Ctrl+Z undoes it.
 
-**"Wider / Deeper / Larger than the bed"** (tile): nothing can split it. Add a divider across it, set crossing dividers to **Auto**, or use a bigger bed.
+**"Wider / Deeper / Larger than the bed"** (a tile, shown on each compartment on it): nothing can split it. Add a divider across it, set crossing dividers to **Auto**, or use a bigger bed.
 
-**"… floor cut at … mm"** (compartment): the tile edge there has no wall. **Fix** adds a divider.
+**"… floor cut at … mm"** (compartment): the tile edge there has no wall. **Fix** adds a divider, so the compartment becomes two.
 
 **"Can't carry a seam"** (divider): a **Split** divider must cross a whole tile. **Fix** sets it to **Auto**.
 
