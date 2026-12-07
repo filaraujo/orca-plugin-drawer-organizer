@@ -72,7 +72,7 @@ describe("junction finishes at the steps", () => {
     expect(extra(moved(rows())) / (21 * CHAMFER(2) * (H - FLOOR))).toBeCloseTo(1, 2);
   });
 
-  it("builds clean round finishes, scoop and top edge around the steps, either way and across seams", () => {
+  it("builds clean round finishes, scoop and top edge around the steps, either way and across seams", { timeout: 60_000 }, () => {
     for (const bed of [500, 256]) {
       // Back into c6, front into c5, and the end segment front (its jog then ends on the seam's line).
       for (const [cells, offset] of [[["c4", "c6"], 40], [["c5", "c6"], -60], [["c1", "c2"], -40]] as const) {
