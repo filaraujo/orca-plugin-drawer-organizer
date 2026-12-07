@@ -13,7 +13,7 @@ import {
   type Rect,
 } from "../src/core/index.js";
 import { computeLayout } from "../src/core/layout.js";
-import { rectsOf } from "../src/core/segments.js";
+import { rectsOf, tilesExactly, type WallSegment } from "../src/core/segments.js";
 import { plainDesign } from "./fixtures.js";
 
 // A 400 × 300 inner region with 2 mm walls, laid out like the #146 prototype:
@@ -156,12 +156,14 @@ describe("wall segments: validation", () => {
   });
 
   it("reports a move that leaves less than 5 mm on either side", () => {
+    // The jog also trims d5 (behind) to 4 mm.
     expect(lay(setSegmentOffset(rows(), "d1", ["c4", "c6"], 144)).problems).toEqual([
+      "divider d5 is cut to 4 mm by moved segments of divider d1 (needs 5 mm)",
       "divider d1 segment c4|c6 leaves 4 mm in c6 (needs 5 mm)",
     ]);
-    expect(lay(setSegmentOffset(rows(), "d1", ["c4", "c6"], -146)).problems).toEqual([
+    expect(lay(setSegmentOffset(rows(), "d1", ["c4", "c6"], -146)).problems).toContain(
       "divider d1 segment c4|c6 leaves 4 mm in c4 (needs 5 mm)",
-    ]);
+    );
     expect(lay(setSegmentOffset(rows(), "d1", ["c4", "c6"], 200)).problems).toContain(
       "divider d1 segment c4|c6 leaves 0 mm in c6 (needs 5 mm)",
     );
@@ -266,5 +268,145 @@ describe("rectsOf", () => {
     expect(rectsOf([r(0, 0, 10, 10), r(10, 0, 10, 10)], [])).toEqual([r(0, 0, 20, 10)]);
     expect(rectsOf([r(0, 0, 10, 10)], [r(0, 0, 5, 5)])).toEqual([r(5, 0, 5, 5), r(0, 5, 10, 5)]);
     expect(rectsOf([r(0, 0, 10, 10)], [r(0, 0, 10, 10)])).toEqual([]);
+  });
+});
+
+describe("wall segments: review cases (#154)", () => {
+  const problemsOf = (l: LayoutNode) => lay(l).problems;
+  const fills = (l: LayoutNode) => {
+    const out = lay(l);
+    return tilesExactly(REGION, [...out.compartments.flatMap((c) => c.parts ?? [c]), ...out.dividers.flatMap((v) => v.pieces ?? [v])]);
+  };
+  const find = (l: LayoutNode, id: string, cells: string) => lay(l).segments.find((s) => s.dividerId === id && s.cells.join("|") === cells)!;
+
+  it("refuses jogs from both ends that would cut a wall away", () => {
+    // Rows at y 100 and 200 (d1, d2); the middle row split at x 198 (d3).
+    let l: LayoutNode = { kind: "cell", id: "c1" };
+    l = splitCell(l, "c1", "y", [{ mm: 100 }, { mm: 198 }]);
+    l = splitCell(l, "c2", "x", [{ mm: 198 }]);
+    // d1's c1|c2 pushes d3's front end back; d2's segment in front of it pulls d3's back end forward.
+    // d3 runs y 102..200: d1's c1|c2 may push its front end back until 5 mm are left.
+    expect(find(l, "d1", "c1|c2").range!.max).toBeCloseTo(200 - 5 - 100 - 2);
+    l = setSegmentOffset(l, "d1", ["c1", "c2"], 60);
+    // With d3 now starting at y 162, d2's segment may come forward until 5 mm of d3 is left.
+    expect(find(l, "d2", "c2|c3").range!.min).toBeCloseTo(162 + 5 - 200);
+    const both = setSegmentOffset(l, "d2", ["c2", "c3"], -60);
+    expect(problemsOf(both)).toContain("divider d3 is cut to 0 mm by moved segments of divider d2 (needs 5 mm)");
+    expect(problemsOf(setSegmentOffset(l, "d2", ["c2", "c3"], -33))).toEqual([]);
+    expect(fills(setSegmentOffset(l, "d2", ["c2", "c3"], -33))).toBe(true);
+  });
+
+  it("keeps a jog inside the end segment of the wall it trims", () => {
+    // c1 cut front/back: d2 (between c1/c7 and c3) has segments c1|c3 and c7|c3.
+    const l = splitCell(rows(), "c1", "y", [{ mm: 30 }]);
+    expect(lay(l).segments.filter((s) => s.dividerId === "d2").map((s) => [s.cells.join("|"), s.from, s.to])).toEqual([
+      ["c1|c3", 0, 30],
+      ["c7|c3", 32, 150],
+    ]);
+    // d1's c3|c2 may come forward until 5 mm of d2's end segment is left (32 + 5).
+    expect(find(l, "d1", "c3|c2").range!.min).toBeCloseTo(37 - 150);
+    expect(problemsOf(setSegmentOffset(l, "d1", ["c3", "c2"], -130))).toContain(
+      "divider d2 is cut to 0 mm by moved segments of divider d1 (needs 5 mm)",
+    );
+    expect(problemsOf(setSegmentOffset(l, "d1", ["c3", "c2"], -113))).toEqual([]);
+    expect(fills(setSegmentOffset(l, "d1", ["c3", "c2"], -113))).toBe(true);
+  });
+
+  it("locks segments where walls meet a divider from both sides out of line", () => {
+    for (const mm of [197, 199, 200]) {
+      let l: LayoutNode = { kind: "cell", id: "c1" };
+      l = splitCell(l, "c1", "y", [{ mm: 150 }]);
+      l = splitCell(l, "c1", "x", [{ mm: 108 }, { mm: 196 }, { mm: 282 }]);
+      l = splitCell(l, "c2", "x", [{ mm }]);
+      const s = lay(l).segments.find((x) => x.dividerId === "d1" && x.cells[1] === "c6")!;
+      expect(s.lockedBy).toEqual(["d3", "d5"]);
+      expect(s.range).toBeNull();
+      const moved = setSegmentOffset(l, "d1", s.cells, 20);
+      expect(problemsOf(moved)).toContain("divider d1 has a moved segment where walls d3 and d5 meet it out of line");
+    }
+    // In line, they don't lock.
+    expect(find(rows(), "d1", "c4|c6").range).not.toBeNull();
+  });
+});
+
+describe("wall segments: compartments and walls fill the region exactly", () => {
+  // Deterministic PRNG (mulberry32).
+  const rng = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+
+  it("over randomized layouts, for moves inside segmentRange", () => {
+    const random = rng(148);
+    let checked = 0;
+    for (let n = 0; n < 400; n++) {
+      let l: LayoutNode = { kind: "cell", id: "c1" };
+      for (let k = 0, splits = 2 + Math.floor(random() * 5); k < splits; k++) {
+        const cells = lay(l).compartments;
+        const c = cells[Math.floor(random() * cells.length)];
+        const axis = random() < 0.5 ? "x" : "y";
+        const parts = 1 + Math.floor(random() * 3);
+        const free = (axis === "x" ? c.w : c.d) - parts * T;
+        if (free < 20 * (parts + 1)) continue;
+        // Whole and half mm, sometimes nearly in line with a wall elsewhere.
+        const at = [...Array(parts)].map((_, i) => Math.round(((free * (i + 1)) / (parts + 1) + (random() - 0.5) * 8) * 2) / 2);
+        l = splitCell(l, c.id, axis, at.map((mm) => ({ mm })));
+      }
+      expect(lay(l).problems).toEqual([]);
+      for (let m = 0; m < 6; m++) {
+        const movable = lay(l).segments.filter((s): s is WallSegment & { range: { min: number; max: number } } => !!s.range);
+        if (!movable.length) break;
+        const s = movable[Math.floor(random() * movable.length)];
+        const offset = Math.round((s.range.min + random() * (s.range.max - s.range.min)) * 100) / 100;
+        if (offset < s.range.min || offset > s.range.max) continue;
+        l = setSegmentOffset(l, s.dividerId, s.cells, offset);
+        const out = lay(l);
+        const context = JSON.stringify(l);
+        expect(out.problems, context).toEqual([]);
+        expect(tilesExactly(REGION, [...out.compartments.flatMap((c) => c.parts ?? [c]), ...out.dividers.flatMap((v) => v.pieces ?? [v])]), context).toBe(true);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(1000);
+  });
+});
+
+describe("wall segments: keys and generate", () => {
+  it("ignores reversed and stale keys, and brings a stale one back when the walls face again", () => {
+    expect(lay(setSegmentOffset(rows(), "d1", ["c6", "c4"], 30)).segments.every((s) => s.offset === 0)).toBe(true);
+    // Squeeze c4 (between d3 and d4) in front of c2 only: c4|c6 no longer exists.
+    let l = setSegmentOffset(rows(), "d1", ["c4", "c6"], 20);
+    l = moveDivider(moveDivider(l, "d3", { mm: 150 }), "d4", { mm: 190 });
+    expect(lay(l).segments.find((s) => s.cells.join("|") === "c4|c6")).toBeUndefined();
+    expect(lay(l).problems).toEqual([]);
+    l = moveDivider(moveDivider(l, "d4", { mm: 282 }), "d3", { mm: 196 });
+    expect(lay(l).segments.find((s) => s.cells.join("|") === "c4|c6")!.offset).toBe(20);
+  });
+
+  it("moves several segments of one divider on an x split", () => {
+    let l: LayoutNode = { kind: "cell", id: "c1" };
+    l = splitCell(l, "c1", "x", [{ mm: 199 }]); // d1 at x 199..201
+    l = splitCell(l, "c1", "y", [{ mm: 98 }, { mm: 198 }]); // left column: c1 | c3 | c4
+    l = setSegmentOffset(l, "d1", ["c1", "c2"], 30);
+    l = setSegmentOffset(l, "d1", ["c4", "c2"], -40);
+    const out = lay(l);
+    expect(out.problems).toEqual([]);
+    expect(box(out.compartments.find((c) => c.id === "c1")!)).toEqual([0, 0, 229, 98]);
+    expect(out.compartments.find((c) => c.id === "c2")!.parts!.length).toBeGreaterThan(1);
+    expect(tilesExactly(REGION, [...out.compartments.flatMap((c) => c.parts ?? [c]), ...out.dividers.flatMap((v) => v.pieces ?? [v])])).toBe(true);
+  });
+
+  it("refuses to generate a design with moved segments until they can be built (#149)", async () => {
+    const { initGeometry, generate } = await import("../src/core/index.js");
+    await initGeometry();
+    const d = plainDesign("s", { w: 404, d: 307, h: 50 }, { w: 256, d: 256 });
+    d.wall = 2;
+    d.clearance = { x: 0, y: 1.5, z: 2 };
+    d.layout = rows();
+    expect(() => generate(d)).not.toThrow();
+    d.layout = setSegmentOffset(rows(), "d1", ["c4", "c6"], 20);
+    expect(() => generate(d)).toThrow(/divider d1 has moved segments, which can't be built yet/);
   });
 });

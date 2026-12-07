@@ -12,7 +12,7 @@ A **design** is everything needed to rebuild an **insert**: drawer and **bed** s
 - The **insert** is the drawer minus clearance on each side and at the top (D5); the inner region is the insert inset by one wall (D6). Both are computed in `src/core/design.ts`, though Home recomputes the insert size for its estimate (X4).
 - The core (`validateDesign` in `src/core/design.ts`) is the only judge of whether a design can be built. It reports every **problem** at once, but checks the layout and dividers only once the settings are clean (D7–D11).
 - Two values are clamped rather than rejected: a divider height above the rim (H1) and the junction size (G7, 0.45 × the compartment's shorter side). Everything else out of range is a problem.
-- Some limits live only in the UI and the core does not hold them: the 5 mm minimum part and the new-design minimums (40 / 10 / 50 mm) (X7). A loaded file, a drag or a typed value can go below them and still generate.
+- Some limits live only in the UI and the core does not hold them: the 5 mm minimum part and the new-design minimums (40 / 10 / 50 mm) (X7). A loaded file, a drag or a typed value can go below them and still generate. The one exception is a moved wall segment (#148): the core refuses one that leaves under 5 mm in a compartment beside it or of a wall its jog trims, because nothing else checks that geometry (`src/core/segments.ts`). Old files carry no moved segments, so they are unaffected.
 - Problem strings start with the setting's JSON path, usually followed by its value (`wall 3 mm …`, `divider d2 …`; some carry no value, e.g. `drawer.w must be a number`, `layout: duplicate id …`); the UI parses them back to place each one on its field or strip item (D12, X14).
 
 ## Consequences

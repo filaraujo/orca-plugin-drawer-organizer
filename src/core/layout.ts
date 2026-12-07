@@ -194,7 +194,7 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
   };
 
   walk(root, region);
-  if (!out.problems.length) applySegments(out, sides, t);
+  if (!out.problems.length) applySegments(out, sides, t, region);
   return out;
 }
 
