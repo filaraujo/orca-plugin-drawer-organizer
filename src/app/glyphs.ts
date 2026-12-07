@@ -2,13 +2,11 @@
 // before each segment's label, on a 64 × 44 grid. Top view for layout choices
 // (Split, Junction, Seam), side section for heights and finishes (Top edge,
 // Floor, Divider height). Compartments keep their colour, only what the option
-// changes is drawn in accent, and a segment not picked is grey.
+// changes is drawn in currentColor: the picker's CSS makes it --accent in the
+// picked segment and grey in the others.
 import { CELL_PALETTE } from "./cellcolors.js";
 import { s } from "./dom.js";
 
-export const ACCENT = "#0B7A70";
-/** What the option changes, in a segment not picked. */
-export const GREY = "#6B7380";
 /** Walls and dividers that stay the same in every option. */
 const INK = "#2A3038";
 /** A wall's body in a side section. */
@@ -16,8 +14,8 @@ const BODY = "#C3CAD2";
 /** The two compartments either side of a divider, in their plan colours. */
 const [LEFT, RIGHT] = [CELL_PALETTE[1].tint, CELL_PALETTE[2].tint];
 
-/** The colour of what the option changes. */
-const c = (on: boolean) => (on ? ACCENT : GREY);
+/** What the option changes: --accent when picked, grey when not, from `.pseg button svg` in index.html. */
+const CHANGE = "currentColor";
 /** A compartment's fill: its colour when picked, white when not. */
 const fill = (color: string, on: boolean) => (on ? color : "#fff");
 
@@ -27,7 +25,7 @@ function split(axis: "x" | "y", on: boolean): string {
   let out = `<rect x="${pad}" y="${pad}" width="${w}" height="${h}" fill="${fill(LEFT, on)}" stroke="${INK}" stroke-width="3"/>`;
   for (const t of [1 / 3, 2 / 3]) {
     const [x1, y1, x2, y2] = axis === "x" ? [pad + w * t, pad, pad + w * t, pad + h] : [pad, pad + h * t, pad + w, pad + h * t];
-    out += `<line x1="${+x1.toFixed(2)}" y1="${+y1.toFixed(2)}" x2="${+x2.toFixed(2)}" y2="${+y2.toFixed(2)}" stroke="${c(on)}" stroke-width="3.5"/>`;
+    out += `<line x1="${+x1.toFixed(2)}" y1="${+y1.toFixed(2)}" x2="${+x2.toFixed(2)}" y2="${+y2.toFixed(2)}" stroke="${CHANGE}" stroke-width="3.5"/>`;
   }
   return out;
 }
@@ -38,9 +36,9 @@ function junction(style: "none" | "chamfer" | "round", on: boolean): string {
   let out =
     `<rect x="2" y="4" width="60" height="9" fill="${INK}"/><rect x="28" y="13" width="8" height="29" fill="${INK}"/>` +
     `<rect x="2" y="13" width="26" height="29" fill="${fill(LEFT, on)}"/><rect x="36" y="13" width="26" height="29" fill="${fill(RIGHT, on)}"/>`;
-  if (style === "chamfer") out += `<path d="M28 13H${28 - r}L28 ${13 + r}Z M36 13H${36 + r}L36 ${13 + r}Z" fill="${c(on)}"/>`;
-  if (style === "round") out += `<path d="M28 13H${28 - r}A${r} ${r} 0 0 0 28 ${13 + r}Z M36 13H${36 + r}A${r} ${r} 0 0 1 36 ${13 + r}Z" fill="${c(on)}"/>`;
-  if (style === "none") out += `<path d="M${28 - r} 13.8H27.2V${13 + r}M${36 + r} 13.8H36.8V${13 + r}" fill="none" stroke="${c(on)}" stroke-width="1.6"/>`;
+  if (style === "chamfer") out += `<path d="M28 13H${28 - r}L28 ${13 + r}Z M36 13H${36 + r}L36 ${13 + r}Z" fill="${CHANGE}"/>`;
+  if (style === "round") out += `<path d="M28 13H${28 - r}A${r} ${r} 0 0 0 28 ${13 + r}Z M36 13H${36 + r}A${r} ${r} 0 0 1 36 ${13 + r}Z" fill="${CHANGE}"/>`;
+  if (style === "none") out += `<path d="M${28 - r} 13.8H27.2V${13 + r}M${36 + r} 13.8H36.8V${13 + r}" fill="none" stroke="${CHANGE}" stroke-width="1.6"/>`;
   return out;
 }
 
@@ -56,34 +54,37 @@ function edge(style: "none" | "chamfer" | "round", on: boolean): string {
   const side = style === "none" ? y0 : y0 + k;
   return (
     `<path d="M${x0} 42V${side}${top.replace(/^M[^A-Z]*/, "")}V42Z" fill="${BODY}"/>` +
-    `<path d="${top}" fill="none" stroke="${c(on)}" stroke-width="3.5" stroke-linecap="round"/>` +
+    `<path d="${top}" fill="none" stroke="${CHANGE}" stroke-width="3.5" stroke-linecap="round"/>` +
     `<path d="M${x0} ${side}V42M${x1} ${side}V42" stroke="${INK}" stroke-width="1.5"/>`
   );
 }
 
-/** Top view of the compartments either side of a divider; the divider shows the seam: A, dashed cut or solid. */
+/**
+ * Top view of the compartments either side of a divider; the divider shows the seam: A, dashed cut or solid.
+ * Joined compartments share one colour (#123), so Joined draws both in the left one's.
+ */
 function seam(mode: "auto" | "on" | "off", on: boolean): string {
   let out =
     `<rect x="4" y="6" width="26" height="32" fill="${fill(LEFT, on)}" stroke="${INK}" stroke-width="1.5"/>` +
-    `<rect x="34" y="6" width="26" height="32" fill="${fill(RIGHT, on)}" stroke="${INK}" stroke-width="1.5"/>`;
-  if (mode === "on") out += `<line x1="32" y1="2" x2="32" y2="42" stroke="${c(on)}" stroke-width="2.5" stroke-dasharray="3 2"/>`;
-  else if (mode === "off") out += `<rect x="29" y="6" width="6" height="32" fill="${c(on)}"/>`;
+    `<rect x="34" y="6" width="26" height="32" fill="${fill(mode === "off" ? LEFT : RIGHT, on)}" stroke="${INK}" stroke-width="1.5"/>`;
+  if (mode === "on") out += `<line x1="32" y1="2" x2="32" y2="42" stroke="${CHANGE}" stroke-width="2.5" stroke-dasharray="3 2"/>`;
+  else if (mode === "off") out += `<rect x="29" y="6" width="6" height="32" fill="${CHANGE}"/>`;
   else
     out +=
-      `<rect x="29" y="6" width="6" height="32" fill="${c(on)}" opacity=".45"/>` +
-      `<text x="32" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="${c(on)}">A</text>`;
+      `<rect x="29" y="6" width="6" height="32" fill="${CHANGE}" opacity=".45"/>` +
+      `<text x="32" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="${CHANGE}">A</text>`;
   return out;
 }
 
 /** Side section of a compartment; the scoop (or the plain floor) is the only accent. */
 const floor = (scoop: boolean, on: boolean) =>
   `<path d="M6 6V38H58V6" fill="none" stroke="${INK}" stroke-width="2.5"/>` +
-  (scoop ? `<path d="M7 37V23Q7 37 21 37Z M57 37V23Q57 37 43 37Z" fill="${c(on)}"/>` : `<path d="M7 37H57" stroke="${c(on)}" stroke-width="2"/>`);
+  (scoop ? `<path d="M7 37V23Q7 37 21 37Z M57 37V23Q57 37 43 37Z" fill="${CHANGE}"/>` : `<path d="M7 37H57" stroke="${CHANGE}" stroke-width="2"/>`);
 
 /** Side section of a compartment with the divider, full height or lower, in accent. */
 const dividerHeight = (custom: boolean, on: boolean) =>
   `<path d="M6 6V38H58V6" fill="none" stroke="${INK}" stroke-width="2.5"/>` +
-  `<rect x="29" y="${custom ? 20 : 6}" width="6" height="${custom ? 18 : 32}" fill="${c(on)}"/>`;
+  `<rect x="29" y="${custom ? 20 : 6}" width="6" height="${custom ? 18 : 32}" fill="${CHANGE}"/>`;
 
 const GLYPHS = {
   cols: (on: boolean) => split("x", on),
