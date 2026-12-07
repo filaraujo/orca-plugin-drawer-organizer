@@ -51,8 +51,30 @@ export interface ModelDivider {
   axis: "x" | "y";
 }
 
+/**
+ * `outline`: the tray's footprint as rectangles in its own mm (outer walls
+ * included) when it isn't the whole w × d box: a printed piece stepped by a
+ * notch (#152). The tray's walls follow it, and no other piece's shows.
+ */
+/** A rectangle in a model's own mm. */
+export interface ModelRect {
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+}
+
+/** The grid a set of rectangles makes on [xs] × [ys], each cell in or out. */
+function cellsOf(rects: readonly ModelRect[], extra: number[] = []) {
+  const uniq = (vs: number[]) => [...new Set(vs.map((v) => +v.toFixed(4)))].sort((a, b) => a - b);
+  const xs = uniq([...rects.flatMap((r) => [r.x, r.x + r.w]), ...extra]);
+  const ys = uniq([...rects.flatMap((r) => [r.y, r.y + r.d]), ...extra]);
+  const covers = (x0: number, y0: number, x1: number, y1: number) => rects.some((r) => x0 >= r.x - 1e-6 && x1 <= r.x + r.w + 1e-6 && y0 >= r.y - 1e-6 && y1 <= r.y + r.d + 1e-6);
+  return { xs, ys, covers };
+}
+
 export type ModelSpec =
-  | { kind: "tray"; w: number; d: number; h: number; colors: ModelColors; dividers: ModelDivider[] }
+  | { kind: "tray"; w: number; d: number; h: number; colors: ModelColors; dividers: ModelDivider[]; outline?: ModelRect[] }
   | { kind: "plate"; length: number; h: number; colors: ModelColors };
 
 /** A tile's colours: floor in its tint, sides the tint greyed. */
@@ -84,15 +106,39 @@ export function itemModel(spec: ModelSpec, box: { w: number; h: number }): strin
     poly([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], top);
 
   const { w, d, h } = size;
-  let g = block(0, 0, w, d, 0, h);
+  const outline: ModelRect[] = spec.kind === "tray" && spec.outline?.length ? spec.outline : [{ x: 0, y: 0, w, d }];
+  /** Back left first, so nearer faces cover farther ones. */
+  const order = <T extends { x: number; y: number; w: number; d: number }>(rs: T[]) => rs.sort((a, b) => a.x + a.w / 2 + (d - a.y - a.d / 2) - (b.x + b.w / 2 + (d - b.y - b.d / 2)));
+  // The tray's body: each grid cell of its footprint, only the faces nothing of it stands against.
+  const body = cellsOf(outline);
+  const inBody = (i: number, j: number) => i >= 0 && j >= 0 && i + 1 < body.xs.length && j + 1 < body.ys.length && body.covers(body.xs[i], body.ys[j], body.xs[i + 1], body.ys[j + 1]);
+  const bodyCells: (ModelRect & { i: number; j: number })[] = [];
+  body.xs.slice(1).forEach((_, i) => body.ys.slice(1).forEach((_, j) => inBody(i, j) && bodyCells.push({ i, j, x: body.xs[i], y: body.ys[j], w: body.xs[i + 1] - body.xs[i], d: body.ys[j + 1] - body.ys[j] })));
+  let g = "";
+  for (const c of order(bodyCells)) {
+    const [x0, y0, x1, y1] = [c.x, c.y, c.x + c.w, c.y + c.d];
+    if (!inBody(c.i + 1, c.j)) g += poly([[x1, y0, 0], [x1, y1, 0], [x1, y1, h], [x1, y0, h]], right);
+    if (!inBody(c.i, c.j - 1)) g += poly([[x0, y0, 0], [x1, y0, 0], [x1, y0, h], [x0, y0, h]], side);
+    g += poly([[x0, y0, h], [x1, y0, h], [x1, y1, h], [x0, y1, h]], top);
+  }
   if (spec.kind === "tray") {
     const t = Math.min(Math.max(Math.min(w, d) * 0.07, 6), Math.min(w, d) / 4);
     const f = h * 0.12;
-    const [ix0, iy0, ix1, iy1] = [t, t, w - t, d - t];
-    let inner =
-      poly([[ix0, iy0, f], [ix1, iy0, f], [ix1, iy1, f], [ix0, iy1, f]], floor) +
-      poly([[ix0, iy1, f], [ix1, iy1, f], [ix1, iy1, h], [ix0, iy1, h]], side) +
-      poly([[ix0, iy0, f], [ix0, iy1, f], [ix0, iy1, h], [ix0, iy0, h]], right);
+    // The hollow: the footprint t in from its edges, cell by cell.
+    const coords = outline.flatMap((r) => [r.x, r.x + r.w, r.y, r.y + r.d]);
+    const grid = cellsOf(outline, coords.flatMap((v) => [v + t, v - t]));
+    const hollow = (i: number, j: number) =>
+      i >= 0 && j >= 0 && i + 1 < grid.xs.length && j + 1 < grid.ys.length && grid.covers(grid.xs[i] - t, grid.ys[j] - t, grid.xs[i + 1] + t, grid.ys[j + 1] + t);
+    const cells: (ModelRect & { i: number; j: number })[] = [];
+    grid.xs.slice(1).forEach((_, i) => grid.ys.slice(1).forEach((_, j) => hollow(i, j) && cells.push({ i, j, x: grid.xs[i], y: grid.ys[j], w: grid.xs[i + 1] - grid.xs[i], d: grid.ys[j + 1] - grid.ys[j] })));
+    let inner = "";
+    for (const c of cells) inner += poly([[c.x, c.y, f], [c.x + c.w, c.y, f], [c.x + c.w, c.y + c.d, f], [c.x, c.y + c.d, f]], floor);
+    // Inside walls seen from the front right: the back ones and the left ones.
+    for (const c of cells) {
+      const [x0, y0, x1, y1] = [c.x, c.y, c.x + c.w, c.y + c.d];
+      if (!hollow(c.i, c.j + 1)) inner += poly([[x0, y1, f], [x1, y1, f], [x1, y1, h], [x0, y1, h]], side);
+      if (!hollow(c.i - 1, c.j)) inner += poly([[x0, y0, f], [x0, y1, f], [x0, y1, h], [x0, y0, h]], right);
+    }
     const q = Math.max(w, d) * 0.018; // half the drawn thickness, so a divider reads at this size
     const plates = spec.dividers
       .map((dv) => {
@@ -100,15 +146,17 @@ export function itemModel(spec: ModelSpec, box: { w: number; h: number }): strin
         const cy = dv.y + dv.d / 2;
         const r =
           dv.axis === "x"
-            ? [Math.max(cx - Math.max(q, dv.w / 2), ix0), Math.max(dv.y, iy0), Math.min(cx + Math.max(q, dv.w / 2), ix1), Math.min(dv.y + dv.d, iy1)]
-            : [Math.max(dv.x, ix0), Math.max(cy - Math.max(q, dv.d / 2), iy0), Math.min(dv.x + dv.w, ix1), Math.min(cy + Math.max(q, dv.d / 2), iy1)];
+            ? [Math.max(cx - Math.max(q, dv.w / 2), t), Math.max(dv.y, t), Math.min(cx + Math.max(q, dv.w / 2), w - t), Math.min(dv.y + dv.d, d - t)]
+            : [Math.max(dv.x, t), Math.max(cy - Math.max(q, dv.d / 2), t), Math.min(dv.x + dv.w, w - t), Math.min(cy + Math.max(q, dv.d / 2), d - t)];
         return { r, z: Math.min(Math.max(dv.h, f), h), depth: cx + (d - cy) };
       })
       .filter(({ r }) => r[2] > r[0] && r[3] > r[1])
       .sort((a, b) => a.depth - b.depth); // back left first
     for (const { r, z } of plates) inner += block(r[0], r[1], r[2], r[3], f, z);
+    // Seen only through the hollow's top.
     const id = `im${++clipIds}`;
-    g += `<clipPath id="${id}"><polygon points="${pts([[ix0, iy0, h], [ix1, iy0, h], [ix1, iy1, h], [ix0, iy1, h]])}"/></clipPath><g clip-path="url(#${id})">${inner}</g>`;
+    const clip = cells.map((c) => `<polygon points="${pts([[c.x, c.y, h], [c.x + c.w, c.y, h], [c.x + c.w, c.y + c.d, h], [c.x, c.y + c.d, h]])}"/>`).join("");
+    g += `<clipPath id="${id}">${clip}</clipPath><g clip-path="url(#${id})">${inner}</g>`;
   }
   return `<svg width="${n(v.width)}" height="${n(v.height)}" viewBox="0 0 ${n(v.width)} ${n(v.height)}" aria-hidden="true">${g}</svg>`;
 }

@@ -24,7 +24,7 @@ import { INK, TEAL } from "./modelface.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
 import { edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
 import { narrowHint, pressWall, selectedSegment, type WallPick } from "./wallpick.js";
-import { floorRects, mainPart, notchAxes, onFloor, outlineEdges, sizeTexts, wallPieces } from "./floorshape.js";
+import { fillGaps, floorRects, mainPart, notchAxes, onFloor, notchCentre, outlineEdges, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
 import { SEAM_GAP_PX, forcedTicks, roundRect, tilePiece, wallOutlines, type Box, type ForcedSeam } from "./tileshape.js";
 
 /**
@@ -40,6 +40,8 @@ export interface PlanInput {
   size: { w: number; d: number };
   cornerRadius: number;
   wall: number;
+  /** Gap between tiles at a seam, mm: how wide the walls inside a printed piece get (#152). */
+  tileGap: number;
   /** Inner sizes after seams (labels). */
   compartments: Compartment[];
   /** Compartments as laid out, before seams shrink them (hit areas, placement); a notched one's floor is its `parts` (#151). */
@@ -185,15 +187,27 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   const hiLayer = s("g", { class: "nohit hi" });
   /** Teal copies of each kind's marks, from the last draw. */
   let hiMarks = noMarks();
-  /** The printed piece hovered in the strip (its compartments' outer faces, mm), outlined dashed on its walls. */
-  let hover: Rect | null = null;
+  /** The printed piece hovered in the strip (its compartments' outer faces, mm), outlined dashed on its walls; a notched one by its region (#152). */
+  let hover: (Rect & { region?: readonly Rect[] }) | null = null;
   const hoverLayer = s("g", { class: "nohit" });
   /** A drawer rectangle's outlines on the walls round it, one per tile, from the last draw. */
   let outlinesOf: ((rect: Rect) => string[]) | null = null;
   const paintHover = () =>
     hoverLayer.replaceChildren(
-      ...(hover && outlinesOf ? outlinesOf(hover) : []).map((d) =>
-        s("path", { d, fill: "none", stroke: TEAL, "stroke-width": DIV_PX, "stroke-dasharray": "7 5", class: "hover-outline" }),
+      ...(hover?.region && input && frame
+        ? regionOutline(hover.region, { "stroke-dasharray": "7 5", class: "hover-outline" })
+        : (hover && outlinesOf ? outlinesOf(hover) : []).map((d) =>
+            s("path", { d, fill: "none", stroke: TEAL, "stroke-width": DIV_PX, "stroke-dasharray": "7 5", class: "hover-outline" }),
+          )),
+    );
+  /**
+   * A notched compartment's or piece's outline on the walls round it (#152), step by
+   * step: its floor's region (the walls inside a piece filled), teal lines per tile.
+   */
+  const regionOutline = (region: readonly Rect[], attrs: Record<string, string>) =>
+    outlineEdges(region, input!.wall / 2 - OUTLINE_IN).flatMap((e) =>
+      lineParts(e.vertical, e.at, e.a, e.b).map((q) =>
+        s("line", { ...lineAt(e.vertical, e.at, q.a, q.b, q.dx, q.dy), stroke: TEAL, "stroke-width": DIV_PX, "stroke-linecap": "square", ...attrs }),
       ),
     );
 
@@ -415,15 +429,26 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       const c = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
       const [a, b] = vertical ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
       const withLine = (p: { a: number; b: number; dx: number; dy: number }) => ({ ...p, l: lineAt(vertical, c, p.a, p.b, p.dx, p.dy) });
-      const parts = lineParts(vertical, c, a, b).map(withLine);
+      /**
+       * Where the wall stands on its line, along it: all of it, or on a stepped seam
+       * divider (#152) its segments left in line (the seam's doubled walls), never
+       * where a segment moved off and the seam runs through a floor.
+       */
+      const spans: [number, number][] =
+        v.seam && v.pieces?.length
+          ? wallPieces(v)
+              .filter(({ axis, rect }) => axis === v.axis && Math.abs((vertical ? rect.x + rect.w / 2 : rect.y + rect.d / 2) - c) < 1e-6)
+              .map(({ rect }) => across(rect, vertical))
+          : [[a, b]];
+      const parts = spans.flatMap(([p, q]) => lineParts(vertical, c, p, q)).map(withLine);
       /** A stepped wall (#151): its segment bands and the jogs between them, each a line on its centre. */
       const stepped = !v.seam && v.pieces?.length ? steppedLines(v.pieces, vertical, input!.wall) : undefined;
       /** A stepped seam divider (#152): its moved segments and jogs stand off the seam, single walls drawn like any other. */
       const offSeam = v.seam && v.pieces?.length ? steppedLines(v.pieces, vertical, input!.wall, c).filter((p) => p.off) : [];
       /** A seam divider's parts on one side of the seam, each on its tile's wall there. */
       const wallParts = (side: -1 | 1) =>
-        ex
-          .pieces(vertical ? { x: side < 0 ? c - 0.01 : c, y: a, w: 0.01, d: b - a } : { x: a, y: side < 0 ? c - 0.01 : c, w: b - a, d: 0.01 })
+        spans
+          .flatMap(([p, q]) => ex.pieces(vertical ? { x: side < 0 ? c - 0.01 : c, y: p, w: 0.01, d: q - p } : { x: p, y: side < 0 ? c - 0.01 : c, w: q - p, d: 0.01 }))
           .map((p) => withLine(vertical ? { a: p.y, b: p.y + p.d, dx: p.dx, dy: p.dy } : { a: p.x, b: p.x + p.w, dx: p.dx, dy: p.dy }))
           .map((p) => ({ ...p, l: nudge(p.l, vertical, wallPx(vertical, side)) }));
       const press = (e: PointerEvent) => {
@@ -442,7 +467,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         events.dragStart(v, held);
       };
       for (const { l } of offSeam) out.push(s("line", { ...l, stroke: sel && !seg ? TEAL : INK, "stroke-width": DIV_PX }));
-      for (const { l } of stepped ?? parts) {
+      for (const { l } of stepped ?? [...parts, ...offSeam]) {
         if (!v.seam) out.push(s("line", { ...l, stroke: sel && !seg ? TEAL : INK, "stroke-width": DIV_PX }));
         const hit = s("line", { ...l, class: `dv-hit ${v.axis}`, "data-div": v.id });
         hit.addEventListener("pointerdown", press);
@@ -462,7 +487,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       }
       if (seg) {
         // One segment: the wall pale teal so it still reads as one, the segment solid teal over a halo.
-        for (const { l } of v.seam && split ? [...wallParts(-1), ...wallParts(1)] : (stepped ?? parts)) overlays.push(s("line", { ...l, stroke: RUN_PALE, "stroke-width": SEG_PX, class: "nohit seg-run" }));
+        for (const { l } of v.seam ? [...(split ? [...wallParts(-1), ...wallParts(1)] : parts), ...offSeam] : (stepped ?? parts)) overlays.push(s("line", { ...l, stroke: RUN_PALE, "stroke-width": SEG_PX, class: "nohit seg-run" }));
         for (const l of segmentLines(seg)) {
           overlays.push(
             s("line", { ...l, stroke: SEG_HALO, "stroke-width": SEG_HALO_PX, class: "nohit" }),
@@ -476,8 +501,11 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           if (v.seam) for (const { l } of ps) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit" }));
           handles(ps);
         }
+        // A stepped seam divider's pieces off the seam (#152), teal too.
+        for (const { l } of offSeam) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit" }));
       }
-      const mid = (a + b) / 2;
+      /** Its middle as built: a stepped wall's notch sits there (#152), as the generator cuts it. */
+      const mid = notchCentre(v);
       /** Across the wall at a point along it: its line, or on a stepped wall the segment there. */
       const lineAtAlong = (along: number) => {
         const piece = wallPieces(v).find(({ axis, rect }) => axis === v.axis && across(rect, vertical)[0] <= along && along <= across(rect, vertical)[1]);
@@ -540,13 +568,9 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       const cells = ids.map((id) => input!.raw.get(id)).filter((c): c is NonNullable<typeof c> => !!c);
       const shown = ids.map((id) => input!.compartments.find((c) => c.id === id)).filter((c): c is Compartment => !!c);
       if (shown.some((c) => c.parts)) {
-        // Notched (#152): the outline of its floor, on the walls round it, step by step.
-        const floor = shown.flatMap((c) => floorRects(c));
-        for (const e of outlineEdges(floor, input.wall / 2 - OUTLINE_IN)) {
-          for (const q of lineParts(e.vertical, e.at, e.a, e.b)) {
-            out.push(s("line", { ...lineAt(e.vertical, e.at, q.a, q.b, q.dx, q.dy), stroke: TEAL, "stroke-width": DIV_PX, "stroke-linecap": "square", class: "nohit sel-outline" }));
-          }
-        }
+        // Notched (#152): the outline of its floor, the walls inside a piece filled, so only its outer walls show.
+        const region = fillGaps(shown.flatMap((c) => floorRects(c)), pieceGap(input.wall, input.tileGap));
+        out.push(...regionOutline(region, { class: "nohit sel-outline" }));
       } else if (cells.length) {
         const x0 = Math.min(...cells.map((c) => c.x));
         const y0 = Math.min(...cells.map((c) => c.y));
@@ -801,7 +825,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       onMarks(planMarks(next));
     },
     /** Outline the printed piece hovered in the strip on its walls (null: none). Drawing only. */
-    setHover(rect: Rect | null) {
+    setHover(rect: (Rect & { region?: readonly Rect[] }) | null) {
       hover = rect;
       paintHover();
     },

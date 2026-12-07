@@ -34,7 +34,7 @@ export interface CellHighlight {
   /** A notched compartment (#152) with its floor's parts: outlined step by step. */
   selected: { rect: Floor; name: string } | null;
   /** `rect` on the floors; `raw` (its compartments' faces on the dividers) on the plan's walls. */
-  hover: { rect: Rect; raw: Rect } | null;
+  hover: { rect: Floor; raw: Rect & { region?: readonly Rect[] } } | null;
 }
 
 /** The view zooms out at least this much while the tiles are apart (more if they would not fit). */

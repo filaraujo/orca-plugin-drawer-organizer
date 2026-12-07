@@ -2,11 +2,11 @@
 // compartment no longer a rectangle. Its colour, the strip's cards, the 3D
 // view's colours and the tiles' letters follow its floor's parts, never its box.
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, layoutOf, setSegmentOffset, splitCell, type Design } from "../src/core/index.js";
+import { generate, initGeometry, layoutOf, setNotch, setSegmentOffset, splitCell, type Design } from "../src/core/index.js";
 import { areNeighbours, cellAt, joinedGroups, pieceColors } from "../src/app/cellcolors.js";
-import { extentRange, notchAxes, outlineEdges, sizeTexts, wallPieces } from "../src/app/floorshape.js";
+import { extentRange, fillGaps, notchAxes, outlineEdges, sizeTexts, wallPieces } from "../src/app/floorshape.js";
 import { FACE, floorCells, wallCells } from "../src/app/modelface.js";
-import { planInput } from "../src/app/thumb.js";
+import { EXAMPLE_THUMB, planInput, planShapes } from "../src/app/thumb.js";
 import { barItems, printedPieces, tileNames } from "../src/app/tilebar.js";
 import { plainDesign } from "./fixtures.js";
 
@@ -153,5 +153,71 @@ describe("3D colours of a notched compartment", () => {
     const kinds = [FACE.sideX, FACE.sideX, FACE.sideY, FACE.sideY];
     const ids = [...wallCells(position, normal, kinds, tile, cells())].map((i) => cells()[i].id);
     expect(ids).toEqual(["c4", "c6", "c6", "c4"]);
+  });
+});
+
+// Scout's repro (#161 review): front row c1 | c3 | c4 | c5, back row one c2;
+// c3's back wall moved 40 mm into c2. At bed 256 the seam d3 (x 200) parts
+// piece A (c1, c2, c3: an L, c2 runs behind piece B) from piece B (c4, c5).
+function lShaped(bed = 256): Design {
+  const d = plainDesign("t", { w: 406, d: 307, h: 50 }, { w: bed, d: bed });
+  d.wall = 2;
+  let l = splitCell(d.layout, "c1", "y", [{ mm: 150 }]);
+  l = splitCell(l, "c1", "x", [{ mm: 108 }, { mm: 196 }, { mm: 282 }]);
+  d.layout = setSegmentOffset(l, "d1", ["c3", "c2"], 40);
+  return d;
+}
+
+describe("a piece stepped by a notch (Scout's repro)", () => {
+  it("builds the strip card's tray from the piece's own outline and walls, none of another piece's", () => {
+    const d = lShaped();
+    const r = generate(d);
+    const a = barItems(d, r, []).find((i) => i.kind === "piece" && i.name === "A");
+    expect(a?.kind === "piece" && a.ids).toEqual(["c1", "c2", "c3"]);
+    const model = a!.model!;
+    if (model.kind !== "tray") throw new Error("a tray");
+    // Its walls: d2 at x 110, d1's pieces between c1|c3 and c2, and the jog at x 200 (c3's part | c2). Not d4 (x 288, piece B) or the seam d3.
+    expect(model.dividers).toHaveLength(5);
+    expect(model.dividers.filter((v) => v.axis === "x")).toHaveLength(3);
+    expect(model.dividers.some((v) => v.x > 250)).toBe(false);
+    // The tray's outline steps where piece B sits: nothing of it in front right.
+    expect(model.outline?.some((o) => o.x + o.w > 300 && o.y < 100)).toBe(false);
+    expect(model.outline?.some((o) => o.x + o.w > 300 && o.y + o.d > 250)).toBe(true);
+  });
+
+  it("outlines a piece with a notched compartment by its outer walls only", () => {
+    // One tile: one piece of all five compartments, a plain rectangle round them.
+    const d = lShaped(500);
+    const [piece] = printedPieces(d, generate(d));
+    expect(piece.ids).toHaveLength(5);
+    expect(outlineEdges(piece.region!, 0)).toHaveLength(4);
+    // At bed 256 piece A is an L: six edges.
+    const l = lShaped();
+    const a = printedPieces(l, generate(l))[0];
+    expect(outlineEdges(a.region!, 0)).toHaveLength(6);
+  });
+
+  it("measures a piece's depth over its own floor, its walls filled, a step under 5 mm included", () => {
+    // A step of 5 mm next to a 2 mm wall still reads as a range.
+    const floor = [
+      { x: 0, y: 0, w: 50, d: 100 },
+      { x: 52, y: 0, w: 50, d: 105 },
+    ];
+    expect(sizeTexts(floor, new Set(["y"]), 4.21)).toEqual(["102", "100–105"]);
+    // A C: the mouth isn't counted.
+    const c = fillGaps([
+      { x: 0, y: 0, w: 100, d: 10 },
+      { x: 0, y: 10, w: 10, d: 30 },
+      { x: 0, y: 40, w: 100, d: 10 },
+    ]);
+    expect(extentRange(c, "y")).toEqual([20, 50]);
+  });
+
+  it("keeps the finger notch on a stepped wall in the thumbnails", () => {
+    for (const offset of [0, 40]) {
+      const d = lShaped(500);
+      d.layout = setNotch(setSegmentOffset(d.layout, "d1", ["c3", "c2"], offset), "d1", {});
+      expect(planShapes(planInput(d, generate(d)), EXAMPLE_THUMB).notches).toHaveLength(1);
+    }
   });
 });

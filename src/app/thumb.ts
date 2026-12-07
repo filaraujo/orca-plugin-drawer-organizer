@@ -6,7 +6,7 @@
 import { generate, insertSize, type Axis, type Design, type EffectiveNotch, type GenerateResult, type Rect } from "../core/index.js";
 import { explodeLayout } from "./pieces.js";
 import { pieceColoredCells, type ColoredCell } from "./cellcolors.js";
-import { floorRects, wallPieces } from "./floorshape.js";
+import { floorRects, notchCentre, wallPieces } from "./floorshape.js";
 
 /** Where a thumbnail goes: the box it fits (px), the white gap on seams and the outline / divider weight (px). */
 export interface ThumbBox {
@@ -43,7 +43,8 @@ export interface ThumbInput {
   tiles: (Rect & { id: string })[];
   /** The compartments as laid out, with their colours. */
   cells: ColoredCell[];
-  dividers: { axis: Axis; x: number; y: number; w: number; d: number; seam: boolean; notch: EffectiveNotch | null }[];
+  /** `notchAt`: where along it the notch is centred, mm, when not its middle (a stepped wall's piece, #152). */
+  dividers: { axis: Axis; x: number; y: number; w: number; d: number; seam: boolean; notch: EffectiveNotch | null; notchAt?: number }[];
 }
 
 const n = (v: number) => +v.toFixed(2);
@@ -107,7 +108,7 @@ export function planShapes({ size, tileGap, tiles, cells, dividers }: ThumbInput
       const [x1, y1, x2, y2] = vertical ? [c, from, c, to] : [from, c, to, c];
       bars.push({ tile, x1, y1, x2, y2 });
     });
-    const m = (a + b) / 2;
+    const m = v.notchAt === undefined ? (a + b) / 2 : vertical ? Y(v.notchAt) : X(v.notchAt);
     // On a tile only: never in a seam gap.
     const onTile = drawn.some((t) => (vertical ? c >= t.l && c <= t.r && m >= t.t && m <= t.b : c >= t.t && c <= t.b && m >= t.l && m <= t.r));
     if (v.notch && onTile) {
@@ -146,13 +147,20 @@ export function planInput(d: Design, r: GenerateResult): ThumbInput {
     tileGap: d.tileGap,
     tiles: r.tiles.map((t) => ({ id: t.id, ...t.footprint })),
     cells: pieceColoredCells(d, r),
-    // A stepped wall (#149) piece by piece; on a seam divider only its pieces off the seam's line. No notch on one (too small to place there).
+    // A stepped wall (#149) piece by piece; on a seam divider only its pieces off the seam's line.
+    // Its notch stays centred on the wall's middle, on the segment there, as the generator cuts it.
     dividers: r.layout.dividers.flatMap((v): ThumbInput["dividers"] => {
       if (!v.pieces?.length) return [{ ...v, notch: v.effectiveNotch }];
-      const line = v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
-      return wallPieces(v).map(({ axis, rect }) => {
+      const vertical = v.axis === "x";
+      const line = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
+      const mid = notchCentre(v);
+      const along = (r: Rect): [number, number] => (vertical ? [r.y, r.y + r.d] : [r.x, r.x + r.w]);
+      const pieces = wallPieces(v);
+      const holder = pieces.find(({ axis, rect }) => axis === v.axis && along(rect)[0] <= mid && mid <= along(rect)[1]);
+      return pieces.map(({ axis, rect }) => {
         const onLine = axis === v.axis && Math.abs((axis === "x" ? rect.x + rect.w / 2 : rect.y + rect.d / 2) - line) < 1e-6;
-        return { axis, ...rect, seam: v.seam && onLine, notch: null };
+        const notched = v.effectiveNotch && holder?.rect === rect;
+        return { axis, ...rect, seam: v.seam && onLine, notch: notched ? v.effectiveNotch : null, ...(notched ? { notchAt: mid } : {}) };
       });
     }),
   };
