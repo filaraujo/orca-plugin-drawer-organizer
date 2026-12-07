@@ -1,6 +1,6 @@
 # Wall segments: a stretch of a wall moves on its own
 
-Status: accepted, records the code at 0.16.0 and #152. Issues: #146 (#148, #149, #150, #151, #152, #156, #162). Prototype variant B.
+Status: accepted, records the code at 0.17.0. Issues: #146 (#148, #149, #150, #151, #152, #156, #162). Prototype variant B.
 
 ## Context
 
