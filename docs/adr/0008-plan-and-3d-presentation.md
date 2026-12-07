@@ -17,4 +17,4 @@ One view serves editing (a flat plan) and checking (a 3D model that can be explo
 
 ## Consequences
 
-- Today a design that doesn't generate reports `warnings: 0`, so Home shows no badge for the most broken designs (V10, `src/app/thumb.ts`). Owner decision (#130): such a design shows a problem badge on Home. Not implemented yet.
+- Today a design that doesn't generate reports `warnings: 0`, so Home shows no badge for the most broken designs (V10, `src/app/thumb.ts`). Owner decision (#130): such a design shows a problem badge on Home, and the badge label changes from "N problems" to "N warnings" ([ADR 0010](0010-home-and-onboarding.md)). Not implemented yet.

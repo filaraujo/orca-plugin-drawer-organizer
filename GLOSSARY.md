@@ -63,7 +63,7 @@ _Avoid_: fillet alone
 
 **Warning**: something wrong with a generated design (`oversizeCompartment`, `tileTooLarge`, `seamNotPossible`); it never blocks export. **Fix** on a strip card applies the suggested edit.
 
-**Problem badge**: the count on a Home design card's thumbnail. Today it counts the design's **warnings**, though the UI labels them "problems"; a design that does not generate shows no badge. Planned (#130): such a design shows a badge too.
+**Problem badge**: the count on a Home design card's thumbnail. Today it counts the design's **warnings**, though the UI labels them "problems"; a design that does not generate shows no badge. Planned (#130), not implemented yet: such a design shows a badge too, and the badge label changes from "N problems" to "N warnings".
 
 **Example**: a ready-made design on Home (cutlery tray, junk drawer…) that opens as a new, unsaved design with its own settings.
 _Avoid_: template (code-only name)
