@@ -281,6 +281,12 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     for (const [id, c] of input.raw) {
       const fill = input.colors.get(id)?.tint;
       if (!fill) continue;
+      if (c.parts) {
+        // A notched one (#151) as one path, so no seam shows between its parts.
+        const d = floorPieces(c).map((p) => `M${X(p.x + p.dx)} ${Y(p.y + p.d + p.dy)}h${p.w * k}v${p.d * k}h${-p.w * k}z`).join("");
+        out.push(s("path", { d, fill, class: "nohit", "data-cell-fill": id }));
+        continue;
+      }
       for (const p of floorPieces(c)) {
         out.push(s("rect", { x: X(p.x + p.dx), y: Y(p.y + p.d + p.dy), width: p.w * k, height: p.d * k, fill, class: "nohit", "data-cell-fill": id }));
       }

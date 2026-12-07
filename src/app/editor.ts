@@ -148,7 +148,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     },
     dragStart(divider, segment) {
       cancelAnimationFrame(frame);
-      if (design) dragStart = { layout: design.layout, divider, segment };
+      if (!design) return;
+      dragStart = { layout: design.layout, divider, segment };
+      // A rejected size or position typed earlier is stale once the wall moves.
+      posError = sizeError = null;
     },
     drag: (delta, done) => dragTo(delta, done),
     place(cellId, axis, u) {
@@ -1207,7 +1210,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       { class: "selp" },
       panelHead("Wall segment", vertical ? "Front to back" : "Left to right", [`${mm(seg.to - seg.from)} mm of ${mm(vertical ? v.d : v.w)} mm`], [clearBtn()]),
       wallScope(v),
-      section("Position", null, ctlRow(pos.el, lineUp), posErr, locked && h("p", { class: "lock" }, icon("lock", 14), h("span", {}, locked))),
+      section("Position", null, ctlRow(pos.el), posErr, lineUp && ctlRow(lineUp), locked && h("p", { class: "lock" }, icon("lock", 14), h("span", {}, locked))),
       section("Size", null, sideSizes(seg).map(sizeRow)),
     );
   }
