@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Bug Fixes
 
-- **editor:** strip thumbnails share the printed-piece colours of plan and 3D (#125)
+- **editor:** strip uses the printed-piece colours of plan and 3D (#125)
 
 ## 0.7.1
 
