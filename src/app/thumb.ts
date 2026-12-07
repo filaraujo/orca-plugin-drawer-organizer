@@ -6,6 +6,7 @@
 import { generate, insertSize, type Axis, type Design, type EffectiveNotch, type GenerateResult, type Rect } from "../core/index.js";
 import { explodeLayout } from "./pieces.js";
 import { pieceColoredCells, type ColoredCell } from "./cellcolors.js";
+import { floorRects, wallPieces } from "./floorshape.js";
 
 /** Where a thumbnail goes: the box it fits (px), the white gap on seams and the outline / divider weight (px). */
 export interface ThumbBox {
@@ -82,7 +83,7 @@ export function planShapes({ size, tileGap, tiles, cells, dividers }: ThumbInput
   const parts: PlanShapes["cells"] = [];
   ex.tiles.forEach(({ region: g }, tile) => {
     const t = drawn[tile];
-    for (const c of cells) {
+    for (const c of cells.flatMap((cell) => floorRects(cell).map((r) => ({ ...r, id: cell.id, color: cell.color })))) {
       const l = Math.max(X(Math.max(c.x, g.x0)), t.l + p);
       const r = Math.min(X(Math.min(c.x + c.w, g.x1)), t.r - p);
       const top = Math.max(Y(Math.min(c.y + c.d, g.y1)), t.t + p);
@@ -145,7 +146,15 @@ export function planInput(d: Design, r: GenerateResult): ThumbInput {
     tileGap: d.tileGap,
     tiles: r.tiles.map((t) => ({ id: t.id, ...t.footprint })),
     cells: pieceColoredCells(d, r),
-    dividers: r.layout.dividers.map((v) => ({ ...v, notch: v.effectiveNotch })),
+    // A stepped wall (#149) piece by piece; on a seam divider only its pieces off the seam's line. No notch on one (too small to place there).
+    dividers: r.layout.dividers.flatMap((v): ThumbInput["dividers"] => {
+      if (!v.pieces?.length) return [{ ...v, notch: v.effectiveNotch }];
+      const line = v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
+      return wallPieces(v).map(({ axis, rect }) => {
+        const onLine = axis === v.axis && Math.abs((axis === "x" ? rect.x + rect.w / 2 : rect.y + rect.d / 2) - line) < 1e-6;
+        return { axis, ...rect, seam: v.seam && onLine, notch: null };
+      });
+    }),
   };
 }
 

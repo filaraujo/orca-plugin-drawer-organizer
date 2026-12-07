@@ -24,6 +24,7 @@ import { INK, TEAL } from "./modelface.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
 import { edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
 import { narrowHint, pressWall, selectedSegment, type WallPick } from "./wallpick.js";
+import { floorRects, mainPart, notchAxes, onFloor, outlineEdges, sizeTexts, wallPieces } from "./floorshape.js";
 import { SEAM_GAP_PX, forcedTicks, roundRect, tilePiece, wallOutlines, type Box, type ForcedSeam } from "./tileshape.js";
 
 /**
@@ -119,6 +120,8 @@ const SEG_HINT = "rgba(11,122,112,.55)";
 /** The band inside the selected compartment along a wall its Size row moves: px wide, at most this share of the compartment. */
 const BAND_PX = 18;
 const BAND_MAX = 0.4;
+/** A notched compartment's selection outline: this far inside its walls' centre, mm, so a line on a seam stays on its own tile. */
+const OUTLINE_IN = 0.02;
 /** Selected divider's end handles, px. */
 const HANDLE_PX = 8;
 /** A divider drag starts once the pointer has moved this far, px. */
@@ -126,6 +129,15 @@ const DRAG_PX = 3;
 /** Ruler strips (plan front and left edges; the model's height in 3D): gap from the edge and thickness, px. */
 export const STRIP_GAP = 10;
 export const STRIP_PX = 22;
+
+/** The part of `r` inside `f`: none, or one rectangle. */
+const clip = (r: Rect, f: Rect): Rect[] => {
+  const x0 = Math.max(r.x, f.x);
+  const y0 = Math.max(r.y, f.y);
+  const x1 = Math.min(r.x + r.w, f.x + f.w);
+  const y1 = Math.min(r.y + r.d, f.y + f.d);
+  return x1 > x0 && y1 > y0 ? [{ x: x0, y: y0, w: x1 - x0, d: y1 - y0 }] : [];
+};
 
 /** Elements that are the drawer: dragging on them edits, never orbits. */
 export const DRAWER_SELECTOR = "[data-cell], [data-div], [data-drawer]";
@@ -213,7 +225,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
    * part with its tile; a jog moves with the tile under its middle. `a`, `b`: a
    * line's extent along the wall, mm.
    */
-  const steppedLines = (pieces: readonly Rect[], vertical: boolean, t: number) => {
+  const steppedLines = (pieces: readonly Rect[], vertical: boolean, t: number, line?: number) => {
     const runs = pieces.map((r) => {
       const across: [number, number] = vertical ? [r.x, r.x + r.w] : [r.y, r.y + r.d];
       const along: [number, number] = vertical ? [r.y, r.y + r.d] : [r.x, r.x + r.w];
@@ -223,11 +235,12 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       const mid = (p.along[0] + p.along[1]) / 2;
       if (p.jog) {
         const [dx, dy] = frame!.exploded.offsetAt(p.r.x + p.r.w / 2, p.r.y + p.r.d / 2);
-        return [{ a: mid, b: mid, l: lineAt(!vertical, mid, p.across[0] + t / 2, p.across[1] - t / 2, dx, dy) }];
+        return [{ a: mid, b: mid, off: true, l: lineAt(!vertical, mid, p.across[0] + t / 2, p.across[1] - t / 2, dx, dy) }];
       }
       const midOf = (q: (typeof runs)[number] | undefined) => (q?.jog ? (q.along[0] + q.along[1]) / 2 : undefined);
       const at = (p.across[0] + p.across[1]) / 2;
-      return lineParts(vertical, at, midOf(runs[i - 1]) ?? p.along[0], midOf(runs[i + 1]) ?? p.along[1]).map((q) => ({ a: q.a, b: q.b, l: lineAt(vertical, at, q.a, q.b, q.dx, q.dy) }));
+      const off = line !== undefined && Math.abs(at - line) > 1e-6;
+      return lineParts(vertical, at, midOf(runs[i - 1]) ?? p.along[0], midOf(runs[i + 1]) ?? p.along[1]).map((q) => ({ a: q.a, b: q.b, off, l: lineAt(vertical, at, q.a, q.b, q.dx, q.dy) }));
     });
   };
   /** A wall segment's centreline, one line per tile it crosses. */
@@ -326,7 +339,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           m.axis === "x"
             ? { ...bandCell, x: m.side ? bandCell.x + bandCell.w - t : bandCell.x, w: t }
             : { ...bandCell, y: m.side ? bandCell.y + bandCell.d - t : bandCell.y, d: t };
-        for (const p of ex.pieces(band)) {
+        // On a notched compartment's floor only (#152), never across a neighbour's part inside its box.
+        for (const p of floorRects(bandCell).flatMap((f) => clip(band, f)).flatMap((r) => ex.pieces(r))) {
           out.push(s("rect", { x: X(p.x + p.dx), y: Y(p.y + p.d + p.dy), width: p.w * k, height: p.d * k, fill: TEAL, opacity: 0.25, class: "nohit moving-band" }));
         }
       }
@@ -404,6 +418,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       const parts = lineParts(vertical, c, a, b).map(withLine);
       /** A stepped wall (#151): its segment bands and the jogs between them, each a line on its centre. */
       const stepped = !v.seam && v.pieces?.length ? steppedLines(v.pieces, vertical, input!.wall) : undefined;
+      /** A stepped seam divider (#152): its moved segments and jogs stand off the seam, single walls drawn like any other. */
+      const offSeam = v.seam && v.pieces?.length ? steppedLines(v.pieces, vertical, input!.wall, c).filter((p) => p.off) : [];
       /** A seam divider's parts on one side of the seam, each on its tile's wall there. */
       const wallParts = (side: -1 | 1) =>
         ex
@@ -425,6 +441,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         drag = { start: vertical ? e.clientX : e.clientY, axis: v.axis, moved: false };
         events.dragStart(v, held);
       };
+      for (const { l } of offSeam) out.push(s("line", { ...l, stroke: sel && !seg ? TEAL : INK, "stroke-width": DIV_PX }));
       for (const { l } of stepped ?? parts) {
         if (!v.seam) out.push(s("line", { ...l, stroke: sel && !seg ? TEAL : INK, "stroke-width": DIV_PX }));
         const hit = s("line", { ...l, class: `dv-hit ${v.axis}`, "data-div": v.id });
@@ -461,11 +478,17 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         }
       }
       const mid = (a + b) / 2;
+      /** Across the wall at a point along it: its line, or on a stepped wall the segment there. */
+      const lineAtAlong = (along: number) => {
+        const piece = wallPieces(v).find(({ axis, rect }) => axis === v.axis && across(rect, vertical)[0] <= along && along <= across(rect, vertical)[1]);
+        return piece ? (vertical ? piece.rect.x + piece.rect.w / 2 : piece.rect.y + piece.rect.d / 2) : c;
+      };
       /** Plan px of a drawer point, through the tile holding it. */
       const at = (along: number, side = 0) => {
-        const [x, y] = vertical ? [c + side * 0.005, along] : [along, c + side * 0.005];
+        const cc = lineAtAlong(along);
+        const [x, y] = vertical ? [cc + side * 0.005, along] : [along, cc + side * 0.005];
         const [dx, dy] = ex.offsetAt(x, y);
-        return vertical ? { x: X(c + dx), y: Y(along + dy) } : { x: X(along + dx), y: Y(c + dy) };
+        return vertical ? { x: X(cc + dx), y: Y(along + dy) } : { x: X(along + dx), y: Y(cc + dy) };
       };
       if (v.effectiveNotch) {
         // The notch section of the wall, light grey; a seam divider's on both tiles' walls.
@@ -514,8 +537,17 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     outlinesOf = (rect) => wallOutlines(rect, pieces.map((p) => p.t), walls, X, Y, { radius: r, stroke: DIV_PX });
     if (input.selection?.kind === "cell") {
       const ids = input.selection.piece ?? [input.selection.id];
-      const cells = ids.map((id) => input!.raw.get(id)).filter((c): c is Rect => !!c);
-      if (cells.length) {
+      const cells = ids.map((id) => input!.raw.get(id)).filter((c): c is NonNullable<typeof c> => !!c);
+      const shown = ids.map((id) => input!.compartments.find((c) => c.id === id)).filter((c): c is Compartment => !!c);
+      if (shown.some((c) => c.parts)) {
+        // Notched (#152): the outline of its floor, on the walls round it, step by step.
+        const floor = shown.flatMap((c) => floorRects(c));
+        for (const e of outlineEdges(floor, input.wall / 2 - OUTLINE_IN)) {
+          for (const q of lineParts(e.vertical, e.at, e.a, e.b)) {
+            out.push(s("line", { ...lineAt(e.vertical, e.at, q.a, q.b, q.dx, q.dy), stroke: TEAL, "stroke-width": DIV_PX, "stroke-linecap": "square", class: "nohit sel-outline" }));
+          }
+        }
+      } else if (cells.length) {
         const x0 = Math.min(...cells.map((c) => c.x));
         const y0 = Math.min(...cells.map((c) => c.y));
         const rect = { x: x0, y: y0, w: Math.max(...cells.map((c) => c.x + c.w)) - x0, d: Math.max(...cells.map((c) => c.y + c.d)) - y0 };
@@ -533,11 +565,14 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     for (const c of input.compartments) {
       const raw = input.raw.get(c.id);
       const sel = cellSelected(input.selection, c.id);
-      const text = `${mm(c.w)} × ${mm(c.d)}`;
-      const [dx, dy] = ex.offsetAt(c.x + c.w / 2, c.y + c.d / 2);
-      const cx = X(c.x + c.w / 2 + dx);
-      const cy = Y(c.y + c.d / 2 + dy);
-      const fits = c.w * k > text.length * 6.6 + 8 && c.d * k > 18;
+      // A notched compartment (#152): a range along the axis a moved segment notches, in its largest part.
+      const [tw, td] = sizeTexts(floorRects(c), notchAxes(input.segments, c.id));
+      const text = `${tw} × ${td}`;
+      const m = mainPart(c);
+      const [dx, dy] = ex.offsetAt(m.x + m.w / 2, m.y + m.d / 2);
+      const cx = X(m.x + m.w / 2 + dx);
+      const cy = Y(m.y + m.d / 2 + dy);
+      const fits = m.w * k > text.length * 6.6 + 8 && m.d * k > 18;
       const shrunk = isShrunk(c, raw);
       const g = s("g", { class: `lbl${fits || sel ? "" : " small"}${sel ? " sel" : ""}`, "data-cell": c.id });
       g.append(s("text", { x: cx, y: cy }, text));
@@ -596,7 +631,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     const p = lastPointer;
     if (input && sel?.kind === "cell" && p && editable() && !overDivider) {
       const c = input.raw.get(sel.id);
-      if (c && p.x >= c.x && p.x <= c.x + c.w && p.y >= c.y && p.y <= c.y + c.d) {
+      if (c && onFloor(c, p.x, p.y)) {
         const zone = edgeZone(c, p);
         if (zone) {
           const axis: Axis = shift ? (zone.axis === "x" ? "y" : "x") : zone.axis;

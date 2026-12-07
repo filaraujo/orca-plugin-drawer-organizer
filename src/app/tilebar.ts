@@ -7,6 +7,7 @@
 // the layout it leads to. Core warnings carry no text of their own (#131).
 import { addDividerAtSeam, insertSize, layoutOf, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
 import { joinedGroups, pieceColors, type CellColor } from "./cellcolors.js";
+import { floorRects, notchAxes, sizeTexts, wallPieces } from "./floorshape.js";
 import { mm } from "./format.js";
 import { compartmentModelColors, problemModelColors, type ModelSpec } from "./itemModel.js";
 
@@ -48,7 +49,7 @@ export type BarItem =
   | (Base & { kind: "divider"; id: string; dims: Dim[] })
   | (Base & { kind: "setting"; label: string; value: string });
 
-const dim = (v: number, big = false): Dim => ({ text: mm(v), big });
+const dim = (v: number | string, big = false): Dim => ({ text: typeof v === "string" ? v : mm(v), big });
 const usableBed = (d: Design) => ({ w: d.bed.w - 2 * d.bedMargin, d: d.bed.d - 2 * d.bedMargin });
 
 /** A tile no seam brings onto the bed; fixed by restoring the auto seam on its seam-off dividers. */
@@ -124,6 +125,10 @@ export interface Piece {
   raw: Rect;
   /** Its compartments' extent after seams. */
   rect: Rect;
+  /** Its floor after seams: every compartment's rectangle, or a notched one's parts (#152). */
+  floor: Rect[];
+  /** Its width and depth as the strip shows them: a range along an axis a moved segment notches ("110–150", #152). */
+  size: [string, string];
 }
 
 /**
@@ -133,12 +138,17 @@ export interface Piece {
  * its left edge among the pieces in that row, and lettered A, B, C… in that order (#122).
  */
 export function printedPieces(design: Design, result: GenerateResult): Piece[] {
-  const raw = layoutOf(design).compartments;
+  const laid = layoutOf(design);
+  const raw = laid.compartments;
   const rawById = new Map(raw.map((c) => [c.id, c]));
   const cut = new Map(result.layout.compartments.map((c) => [c.id, c]));
   const groups = joinedGroups(raw, design.wall, result.tiles.map((t) => t.footprint)).map((ids) => {
     const sorted = [...ids].sort((a, b) => idNum(a) - idNum(b) || a.localeCompare(b));
-    return { ids: sorted, raw: bbox(sorted.map((id) => rawById.get(id)!)), rect: bbox(sorted.map((id) => cut.get(id) ?? rawById.get(id)!)) };
+    const floor = sorted.flatMap((id) => floorRects(cut.get(id) ?? rawById.get(id)!));
+    const notched = new Set(sorted.flatMap((id) => [...notchAxes(laid.segments, id)]));
+    // Across several compartments, the bands of the walls between them (doubled at a seam) are no line of the piece's own.
+    const size = sizeTexts(floor, notched, 2 * design.wall + design.tileGap + 0.01);
+    return { ids: sorted, raw: bbox(sorted.map((id) => rawById.get(id)!)), rect: bbox(floor), floor, size };
   });
   const key = (v: number) => Math.round(v * 10);
   const rows = [...new Set(groups.map((g) => key(g.raw.y)))].sort((a, b) => a - b);
@@ -149,7 +159,7 @@ export function printedPieces(design: Design, result: GenerateResult): Piece[] {
       return { g, row: rows.indexOf(key(g.raw.y)), col: cols.indexOf(key(g.raw.x)) };
     })
     .sort((a, b) => a.row - b.row || a.col - b.col)
-    .map(({ g }, i) => ({ id: g.ids[0], ids: g.ids, name: pieceLetter(i), raw: g.raw, rect: g.rect }));
+    .map(({ g }, i) => ({ id: g.ids[0], ids: g.ids, name: pieceLetter(i), raw: g.raw, rect: g.rect, floor: g.floor, size: g.size }));
 }
 
 /**
@@ -164,7 +174,7 @@ export function tileNames(design: Design, result: GenerateResult): Map<string, s
   const count = new Map<string, number>();
   return new Map(
     result.tiles.map((t) => {
-      const on = cells.find((c) => overlaps(c, t.footprint));
+      const on = cells.find((c) => floorRects(c).some((r) => overlaps(r, t.footprint)));
       const letter = (on && pieceOf(pieces, on.id)?.name) ?? "X";
       const n = (count.get(letter) ?? 0) + 1;
       count.set(letter, n);
@@ -211,7 +221,7 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
         name: p.name,
         color: colors.get(p.id)!,
         height: h,
-        dims: [dim(p.rect.w), dim(p.rect.d)],
+        dims: [dim(p.size[0]), dim(p.size[1])],
         problems: [],
       },
     ]),
@@ -228,7 +238,7 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
       const t = result.tiles.find((x) => x.id === w.tileId);
       if (!t) continue;
       const p = tileTooLarge(design, result, t);
-      const on = new Set(cells.filter((c) => overlaps(t.footprint, c)).map((c) => itemOf(c.id)));
+      const on = new Set(cells.filter((c) => floorRects(c).some((r) => overlaps(t.footprint, r))).map((c) => itemOf(c.id)));
       for (const item of on) item?.problems.push(p);
     } else if (w.kind === "seamNotPossible") {
       const v = result.layout.dividers.find((x) => x.id === w.dividerId);
@@ -247,9 +257,12 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
     const bad = item.problems.length > 0;
     // The piece with its outer walls, its inner walls in piece-local mm.
     const o = { x: p.rect.x - wall, y: p.rect.y - wall };
-    const inner = result.layout.dividers
-      .filter((v) => inside(v, p.rect))
-      .map((v) => ({ x: v.x - o.x, y: v.y - o.y, w: v.w, d: v.d, h: v.effectiveHeight, axis: v.axis }));
+    // A stepped wall (#149) piece by piece.
+    const inner = result.layout.dividers.flatMap((v) =>
+      wallPieces(v)
+        .filter(({ rect }) => inside(rect, p.rect))
+        .map(({ rect: r, axis }) => ({ x: r.x - o.x, y: r.y - o.y, w: r.w, d: r.d, h: v.effectiveHeight, axis })),
+    );
     item.model = {
       kind: "tray",
       w: p.rect.w + 2 * wall,

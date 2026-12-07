@@ -15,6 +15,7 @@ import { NO_SHAPE, createPreview, type PreviewSelection, type PreviewShape, type
 import { createViewState } from "./viewstate.js";
 import type { Rect } from "../core/index.js";
 import type { ColoredCell } from "./cellcolors.js";
+import { mainPart, onFloor, outlineEdges, type Floor } from "./floorshape.js";
 import { wheelZoom } from "./zoom.js";
 
 export interface ViewModel {
@@ -30,7 +31,8 @@ export interface ViewModel {
 
 /** Compartments marked on the model's floors (#117): the selected one (with its name) and the one hovered in the strip. */
 export interface CellHighlight {
-  selected: { rect: Rect; name: string } | null;
+  /** A notched compartment (#152) with its floor's parts: outlined step by step. */
+  selected: { rect: Floor; name: string } | null;
   /** `rect` on the floors; `raw` (its compartments' faces on the dividers) on the plan's walls. */
   hover: { rect: Rect; raw: Rect } | null;
 }
@@ -187,7 +189,21 @@ export function createView(host: HTMLElement, events: ViewEvents) {
   function highlightMarks(ex: Exploded, nameOpacity: number): SVGElement[] {
     const z = model!.shape.floor;
     const out: SVGElement[] = [];
-    const outline = (r: Rect, cls: string) => {
+    const outline = (r: Floor, cls: string) => {
+      if (r.parts) {
+        // Notched (#152): its floor's outline, edge by edge, on every tile it crosses.
+        for (const e of outlineEdges(r.parts, 0)) {
+          const line: Rect = e.vertical ? { x: e.at - 0.005, y: e.a, w: 0.01, d: e.b - e.a } : { x: e.a, y: e.at - 0.005, w: e.b - e.a, d: 0.01 };
+          for (const p of ex.pieces(line)) {
+            const ends: Vec3[] = e.vertical
+              ? [[e.at + p.dx, p.y + p.dy, z], [e.at + p.dx, p.y + p.d + p.dy, z]]
+              : [[p.x + p.dx, e.at + p.dy, z], [p.x + p.w + p.dx, e.at + p.dy, z]];
+            const [a, b] = ends.map((c) => project(cam!, c));
+            out.push(s("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: cls, "stroke-linecap": "square" }));
+          }
+        }
+        return;
+      }
       for (const p of ex.pieces(r)) {
         const corners: Vec3[] = [
           [p.x + p.dx, p.y + p.dy, z],
@@ -207,10 +223,10 @@ export function createView(host: HTMLElement, events: ViewEvents) {
       for (const e of out.slice(from)) e.setAttribute("opacity", String(nameOpacity));
     }
     if (selected && nameOpacity) {
-      const r = selected.rect;
       const from = out.length;
-      outline(r, "hi-sel");
+      outline(selected.rect, "hi-sel");
       for (const e of out.slice(from)) e.setAttribute("opacity", String(nameOpacity));
+      const r = mainPart(selected.rect);
       const [dx, dy] = ex.offsetAt(r.x + r.w / 2, r.y + r.d / 2);
       const [cx, cy] = project(cam!, [r.x + r.w / 2 + dx, r.y + r.d / 2 + dy, z]);
       const w = selected.name.length * 8 + 14;
@@ -302,7 +318,7 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     const r = host.getBoundingClientRect();
     const p = unproject(cam, [e.clientX - r.left, e.clientY - r.top], model.shape.floor);
     const at = p && explodedNow().unshift(p[0], p[1]);
-    const cell = at && model.cells.find((c) => at.x >= c.x && at.x <= c.x + c.w && at.y >= c.y && at.y <= c.y + c.d);
+    const cell = at && model.cells.find((c) => onFloor(c, at.x, at.y));
     events.pickCell(cell ? cell.id : null);
   });
   host.addEventListener("pointercancel", endOrbit);

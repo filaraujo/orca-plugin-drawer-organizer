@@ -48,6 +48,13 @@ import { itemModel } from "./itemModel.js";
 import { barItems, pieceOf, printedPieces, withTileNames, type BarItem, type BarProblem, type Dim } from "./tilebar.js";
 import { assemblyMap, tileColors } from "./tiles.js";
 import { pieceColoredCells, pieceColors } from "./cellcolors.js";
+import { floorRects, mainPart, notchAxes, sizeTexts, type Floor } from "./floorshape.js";
+
+/** The middle of a compartment's largest floor part: inside it even when notched (#152). */
+const mainCentre = (c: Floor): [number, number] => {
+  const m = mainPart(c);
+  return [m.x + m.w / 2, m.y + m.d / 2];
+};
 import { createView } from "./view.js";
 import { wallPicture, type WallState } from "./wallpicture.js";
 import { keepSegment, segmentMemory, segmentsOf, selectedSegment } from "./wallpick.js";
@@ -887,7 +894,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const errLine = (text = "") => h("p", { class: "errt", hidden: !text }, text);
   const showErr = (el: HTMLElement, text: string) => ((el.textContent = text), (el.hidden = !text));
 
-  function compartmentPanel(c: Rect & { id: string }, raw: Rect): HTMLElement {
+  function compartmentPanel(c: Floor & { id: string }, raw: Rect): HTMLElement {
     const d = design!;
     const len = () => (split.axis === "x" ? raw.w : raw.d);
     const err = errLine();
@@ -974,7 +981,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const panelEl = h(
       "div",
       { class: "selp" },
-      panelHead("Compartment", [`${mm(c.w)} × ${mm(c.d)}`, h("small", {}, "mm")], [tileTag(c.x + c.w / 2, c.y + c.d / 2)], [clearBtn()]),
+      panelHead("Compartment", [sizeTexts(floorRects(c), notchAxes(layoutOf(good!.design).segments, c.id)).join(" × "), h("small", {}, "mm")], [tileTag(...mainCentre(c))], [clearBtn()]),
       sizeSection(c.id, raw),
       section(
         "Split",
