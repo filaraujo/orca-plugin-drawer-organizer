@@ -142,6 +142,18 @@ describe("top edge finish", () => {
     volume(d);
   });
 
+  it("leaves a tile with no divider on it whole", () => {
+    // One divider near the left edge; the forced seams' tiles to its right hold only floor
+    // and outer walls, so nothing ends at the divider height there.
+    const d = plainDesign("t", { w: 406, d: 307, h: 50 }, { w: 180, d: 180 });
+    d.dividerDrop = 5;
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 30 }]);
+    d.topEdge = { style: "round", size: 0.8 };
+    const tiles = generate(d).tiles.map((t) => readStl(t.stl));
+    expect(tiles.length).toBeGreaterThan(2);
+    expect(tiles.map((s) => s.triangles > 0 && s.closed)).toEqual(tiles.map(() => true));
+  });
+
   it("none takes nothing off", () => {
     const d = tray();
     const plain = volume(d);
