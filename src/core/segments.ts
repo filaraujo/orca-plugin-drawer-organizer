@@ -14,6 +14,8 @@
 // segment stays in line where the wall meets a divider (moving it would slide
 // the wall's end along that divider; move the whole wall instead), and so do
 // the segments beside walls that meet a divider from both sides out of line.
+// A segment shorter than MIN_SEGMENT_LENGTH stays in line too: moved, it would
+// open a slot that narrow in the compartment it leaves.
 //
 // Everything here works on a laid-out tree (`computeLayout`) and fills in its
 // `segments`, compartment `parts` and divider `pieces`.
@@ -21,6 +23,13 @@ import type { Axis, Compartment, ComputedLayout, DividerBox, Rect, SegmentOffset
 
 /** Room a moved segment must leave on each side, mm: the same 5 mm the editor keeps between dividers. */
 export const MIN_SEGMENT_ROOM = 5;
+
+/**
+ * Shortest segment that can move, mm. A moved segment opens a pocket as wide as
+ * it is long in the compartment it moves away from, so the same 5 mm minimum
+ * part applies to its length as MIN_SEGMENT_ROOM does to its depth.
+ */
+export const MIN_SEGMENT_LENGTH = MIN_SEGMENT_ROOM;
 
 const EPS = 1e-6;
 
@@ -46,13 +55,15 @@ export interface WallSegment {
   /**
    * Walls that keep this segment where it is: the divider its wall's end meets,
    * when it is that end's segment, or two walls meeting it from both sides out
-   * of line (less than a wall apart). While any is listed, the segment can't move.
+   * of line (less than a wall apart), or the walls meeting it at either end
+   * when it is shorter than MIN_SEGMENT_LENGTH. While any is listed, the
+   * segment can't move.
    */
   lockedBy: string[];
   /**
    * Offsets it may take (mm), others staying put: MIN_SEGMENT_ROOM in the
    * compartments either side and in the end segment of any wall its jogs trim.
-   * null when locked, or when there's no such offset.
+   * null when locked or shorter than MIN_SEGMENT_LENGTH, or when there's no such offset.
    */
   range: { min: number; max: number } | null;
 }
@@ -104,6 +115,9 @@ interface Seg {
   lockedBy: Set<string>;
 }
 
+/** Whether a segment is too short to move: under MIN_SEGMENT_LENGTH between the compartments it divides. */
+const isShort = (s: Seg) => s.to - s.from < MIN_SEGMENT_LENGTH - EPS;
+
 interface Junction {
   from: number;
   to: number;
@@ -151,7 +165,8 @@ interface Div {
 /**
  * Cut every divider into segments, apply the stored offsets, and reshape the
  * compartments and walls they touch. Adds problems for offsets that leave
- * less than MIN_SEGMENT_ROOM on a side, or that move two walls at one corner.
+ * less than MIN_SEGMENT_ROOM on a side, that move two walls at one corner, or
+ * that move a segment shorter than MIN_SEGMENT_LENGTH.
  */
 export function applySegments(out: ComputedLayout, sides: Map<string, DividerSides>, t: number, region: Rect): void {
   const cellById = new Map(out.compartments.map((c) => [c.id, c]));
@@ -221,6 +236,29 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
       }
     }
   }
+  // A segment too short to move: locked by the walls meeting it at either end.
+  // Nor may a segment beside it step away on the side of a compartment they
+  // share: that compartment would keep a slot as narrow as the short one.
+  for (const d of divs) {
+    for (const s of d.segs) {
+      const len = s.to - s.from;
+      if (!isShort(s)) continue;
+      for (const m of meets) if (m.d === d && (m.j.before === s || m.j.after === s)) s.lockedBy.add(m.w.box.id);
+      if (s.offset !== 0) {
+        report(`divider ${d.box.id} segment ${segmentKey([s.lo, s.hi])} is ${+len.toFixed(2)} mm long, too short to move (needs ${MIN_SEGMENT_LENGTH} mm)`);
+      }
+      for (const j of d.junctions) {
+        const n = j.before === s ? j.after : j.after === s ? j.before : undefined;
+        if (!n) continue;
+        const cell = n.lo === s.lo && n.offset < s.offset - EPS ? s.lo : n.hi === s.hi && n.offset > s.offset + EPS ? s.hi : undefined;
+        if (cell) {
+          report(
+            `divider ${d.box.id} segment ${segmentKey([n.lo, n.hi])} leaves ${cell} a ${+len.toFixed(2)} mm slot at segment ${segmentKey([s.lo, s.hi])} (needs ${MIN_SEGMENT_LENGTH} mm)`,
+          );
+        }
+      }
+    }
+  }
   for (const { d, j, w, lowSide } of meets) {
     const wSeg = lowSide ? w.segs[w.segs.length - 1] : w.segs[0];
     // A wall's end segment stays in line where it meets a divider: moving it
@@ -272,6 +310,11 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
       return c;
     }
     if (!isConnected(parts)) out.problems.push(`compartment ${c.id} is split in two by moved wall segments`);
+    // Moves of different walls can still pinch it into a slot (a compartment already narrower may stay so).
+    const slot = narrowestSlot(parts);
+    if (slot < Math.min(MIN_SEGMENT_LENGTH, c.w, c.d) - EPS) {
+      out.problems.push(`compartment ${c.id} is left a ${+slot.toFixed(2)} mm slot by moved wall segments (needs ${MIN_SEGMENT_LENGTH} mm)`);
+    }
     const bbox = boundsOf(parts);
     const shaped: Compartment = { id: c.id, ...bbox };
     if (parts.length > 1) shaped.parts = parts;
@@ -345,6 +388,13 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
         if (r.lo !== undefined) min = Math.max(min, Math.min(j.before.offset, j.after.offset) - r.lo + MIN_SEGMENT_ROOM);
         if (r.hi !== undefined) max = Math.min(max, Math.max(j.before.offset, j.after.offset) + r.hi - MIN_SEGMENT_ROOM);
       }
+      // A short segment beside it, sharing a compartment: don't step away from it there.
+      for (const j of [d.junctions[k - 1], d.junctions[k]]) {
+        const o = j && (j.before === s ? j.after : j.before);
+        if (!o || !isShort(o)) continue;
+        if (o.lo === s.lo) min = Math.max(min, o.offset);
+        if (o.hi === s.hi) max = Math.min(max, o.offset);
+      }
       // Where it is now always counts as in range (a compartment may already be under 5 mm).
       min = Math.min(min, s.offset);
       max = Math.max(max, s.offset);
@@ -358,7 +408,7 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
         rect,
         room,
         lockedBy: [...s.lockedBy].sort(),
-        range: s.lockedBy.size ? null : { min, max },
+        range: s.lockedBy.size || isShort(s) || min > max + EPS ? null : { min, max },
       });
       if (s.offset !== 0) {
         room.forEach((r, i) => {
@@ -404,6 +454,34 @@ export function isConnected(parts: Rect[]): boolean {
     });
   }
   return seen.size === parts.length;
+}
+
+/**
+ * A shape's narrowest slot, mm: over the grid of its rectangles' edges, each
+ * cell's run across the shape in x and in y, the shorter of the two, at its least.
+ */
+export function narrowestSlot(parts: Rect[]): number {
+  const xs = [...new Set(parts.flatMap((r) => [r.x, r.x + r.w]))].sort((p, q) => p - q);
+  const ys = [...new Set(parts.flatMap((r) => [r.y, r.y + r.d]))].sort((p, q) => p - q);
+  const inside = (x: number, y: number) => parts.some((r) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.d);
+  // The run of filled cells through cell k along `cuts`.
+  const run = (cuts: number[], k: number, filled: (mid: number) => boolean) => {
+    let lo = k;
+    let hi = k + 1;
+    while (lo > 0 && filled((cuts[lo - 1] + cuts[lo]) / 2)) lo--;
+    while (hi + 1 < cuts.length && filled((cuts[hi] + cuts[hi + 1]) / 2)) hi++;
+    return cuts[hi] - cuts[lo];
+  };
+  let min = Infinity;
+  for (let i = 0; i + 1 < xs.length; i++) {
+    for (let k = 0; k + 1 < ys.length; k++) {
+      const xm = (xs[i] + xs[i + 1]) / 2;
+      const ym = (ys[k] + ys[k + 1]) / 2;
+      if (xs[i + 1] - xs[i] <= EPS || ys[k + 1] - ys[k] <= EPS || !inside(xm, ym)) continue;
+      min = Math.min(min, run(xs, i, (x) => inside(x, ym)), run(ys, k, (y) => inside(xm, y)));
+    }
+  }
+  return min;
 }
 
 /** Two compartments whose floors share a stretch of edge (no wall between them), or null. */

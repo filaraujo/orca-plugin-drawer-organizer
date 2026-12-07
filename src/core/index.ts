@@ -52,7 +52,7 @@ export {
   type SeamMode,
   type SegmentOffset,
 } from "./layout.js";
-export { MIN_SEGMENT_ROOM, segmentKey, segmentRange, type WallSegment } from "./segments.js";
+export { MIN_SEGMENT_LENGTH, MIN_SEGMENT_ROOM, segmentKey, segmentRange, type WallSegment } from "./segments.js";
 
 export interface Tile {
   id: string;

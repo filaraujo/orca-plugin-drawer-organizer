@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.13.1
+
+### Bug Fixes
+
+- **generator:** segments under 5 mm can't move or leave a slot (#156)
+
 ## 0.13.0
 
 ### Features

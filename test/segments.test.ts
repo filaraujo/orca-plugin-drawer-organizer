@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MIN_SEGMENT_LENGTH,
   clearSegmentOffsets,
   loadDesign,
   moveDivider,
@@ -13,7 +14,7 @@ import {
   type Rect,
 } from "../src/core/index.js";
 import { computeLayout } from "../src/core/layout.js";
-import { isConnected, rectsOf, tilesExactly, touchingCompartments, type WallSegment } from "../src/core/segments.js";
+import { isConnected, narrowestSlot, rectsOf, tilesExactly, touchingCompartments, type WallSegment } from "../src/core/segments.js";
 import { plainDesign } from "./fixtures.js";
 
 // A 400 × 300 inner region with 2 mm walls, laid out like the #146 prototype:
@@ -159,6 +160,7 @@ describe("wall segments: validation", () => {
     // The jog also trims d5 (behind) to 4 mm.
     expect(lay(setSegmentOffset(rows(), "d1", ["c4", "c6"], 144)).problems).toEqual([
       "divider d5 is cut to 4 mm by moved segments of divider d1 (needs 5 mm)",
+      "compartment c6 is left a 4 mm slot by moved wall segments (needs 5 mm)",
       "divider d1 leaves 4 mm in c6 where a wall meets it (needs 5 mm)",
       "divider d1 segment c4|c6 leaves 4 mm in c6 (needs 5 mm)",
     ]);
@@ -357,6 +359,30 @@ describe("wall segments: review cases (#154)", () => {
     // In line, they don't lock.
     expect(find(rows(), "d1", "c4|c6").range).not.toBeNull();
   });
+
+  it("locks a segment shorter than MIN_SEGMENT_LENGTH, so it can't open a slot that narrow (#156)", () => {
+    // Walls meeting d1 from both sides 2.5 mm apart, more than a wall: c1|c4 is 0.5 mm long.
+    let l: LayoutNode = { kind: "cell", id: "c1" };
+    l = splitCell(l, "c1", "y", [{ mm: 130 }]);
+    l = splitCell(l, "c1", "x", [{ mm: 100 }]);
+    l = splitCell(l, "c2", "x", [{ mm: 97.5 }]);
+    const s = find(l, "d1", "c1|c4");
+    expect([s.from, s.to]).toEqual([99.5, 100]);
+    expect(s.lockedBy).toEqual(["d2", "d3"]);
+    expect(s.range).toBeNull();
+    // Moved anyway (a stored offset): refused, where it used to leave c1 a 0.5 × 163 mm slot.
+    expect(problemsOf(setSegmentOffset(l, "d1", ["c1", "c4"], 163))).toContain(
+      `divider d1 segment c1|c4 is 0.5 mm long, too short to move (needs ${MIN_SEGMENT_LENGTH} mm)`,
+    );
+    // Its neighbours still move, but not away from it on the side of a compartment
+    // they share: c1|c2 not forward (c1 runs past d3), c3|c4 not back (c4 runs past d2).
+    expect(find(l, "d1", "c1|c2").range).toEqual({ min: 0, max: 168 - 5 });
+    expect(find(l, "d1", "c3|c4").range).toEqual({ min: -(130 - 5), max: 0 });
+    expect(problemsOf(setSegmentOffset(l, "d1", ["c1", "c2"], -20))).toContain(
+      "divider d1 segment c1|c2 leaves c1 a 0.5 mm slot at segment c1|c4 (needs 5 mm)",
+    );
+    expect(problemsOf(setSegmentOffset(l, "d1", ["c1", "c2"], 20))).toEqual([]);
+  });
 });
 
 describe("wall segments: compartments and walls fill the region exactly", () => {
@@ -371,14 +397,18 @@ describe("wall segments: compartments and walls fill the region exactly", () => 
   it("over randomized layouts, for moves inside segmentRange", () => {
     const random = rng(148);
     const pick = <T>(xs: T[]) => xs[Math.floor(random() * xs.length)];
-    const stats = { layouts: 0, moves: 0, endpoints: 0, refused: 0, broken: 0, touching: 0, split: 0, splitRefused: 0, badRange: 0 };
+    const stats = { layouts: 0, moves: 0, endpoints: 0, refused: 0, broken: 0, touching: 0, split: 0, splitRefused: 0, badRange: 0, slot: 0, slotRefused: 0 };
     const failures: string[] = [];
     const check = (l: LayoutNode, what: string) => {
       const out = lay(l);
       const context = `${what}: ${JSON.stringify(l)}`;
-      // A move that would split a compartment into pockets is refused (not kept out of range): fine.
+      // A move that would split a compartment into pockets, or pinch one into a slot, is refused (not kept out of range): fine.
       if (out.problems.length && out.problems.every((p) => p.endsWith("is split in two by moved wall segments"))) {
         stats.splitRefused++;
+        return null;
+      }
+      if (out.problems.length && out.problems.every((p) => /is left a .* mm slot by moved wall segments/.test(p))) {
+        stats.slotRefused++;
         return null;
       }
       if (out.problems.length) (stats.refused++, failures.push(`${context} ${out.problems}`));
@@ -387,6 +417,11 @@ describe("wall segments: compartments and walls fill the region exactly", () => 
       if (touchingCompartments(out.compartments)) (stats.touching++, failures.push(`touching ${context}`));
       // Every compartment of an accepted layout is one connected region.
       if (out.compartments.some((c) => c.parts && !isConnected(c.parts))) (stats.split++, failures.push(`split ${context}`));
+      // No compartment of an accepted layout has a slot narrower than MIN_SEGMENT_LENGTH.
+      for (const c of out.compartments) {
+        const w = narrowestSlot(c.parts ?? [c]);
+        if (w < MIN_SEGMENT_LENGTH - 1e-6) (stats.slot++, failures.push(`slot ${c.id} ${w} mm ${context}`));
+      }
       for (const s of out.segments) {
         if (s.range && !(s.range.min <= s.offset + 1e-9 && s.offset <= s.range.max + 1e-9)) {
           stats.badRange++;
@@ -434,7 +469,7 @@ describe("wall segments: compartments and walls fill the region exactly", () => 
       }
     }
     expect(failures.slice(0, 3)).toEqual([]);
-    expect(stats).toMatchObject({ refused: 0, broken: 0, touching: 0, split: 0, badRange: 0 });
+    expect(stats).toMatchObject({ refused: 0, broken: 0, touching: 0, split: 0, badRange: 0, slot: 0 });
     expect(stats.layouts).toBeGreaterThan(2500);
     expect(stats.moves).toBeGreaterThan(5000);
     console.log("segment fuzz", stats);
