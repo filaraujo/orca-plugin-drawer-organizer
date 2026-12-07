@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MIN_SEGMENT_LENGTH,
   clearSegmentOffsets,
+  layoutOf,
   loadDesign,
   moveDivider,
   removeDivider,
@@ -13,6 +14,7 @@ import {
   type LayoutNode,
   type Rect,
 } from "../src/core/index.js";
+import { TEMPLATES } from "../src/app/templates.js";
 import { computeLayout } from "../src/core/layout.js";
 import { isConnected, narrowestSlot, rectsOf, tilesExactly, touchingCompartments, type WallSegment } from "../src/core/segments.js";
 import { plainDesign } from "./fixtures.js";
@@ -382,6 +384,18 @@ describe("wall segments: review cases (#154)", () => {
       "divider d1 segment c1|c2 leaves c1 a 0.5 mm slot at segment c1|c4 (needs 5 mm)",
     );
     expect(problemsOf(setSegmentOffset(l, "d1", ["c1", "c2"], 20))).toEqual([]);
+  });
+
+  it("measures room past a rounding sliver where a compartment ends with the segment (#162)", () => {
+    // Cutlery tray: c7 ends at 376.39999… and c6 at 376.40000…, so the room
+    // across c7|c6 read 0 over that sliver and every move in its range failed.
+    const d = loadDesign(TEMPLATES.find((t) => t.name === "Cutlery tray")!.text);
+    const s = layoutOf(d).segments.find((x) => x.dividerId === "d1" && x.cells.join("|") === "c7|c6")!;
+    expect(s.room.map((r) => +r.toFixed(3))).toEqual([80, 212.2]);
+    expect(s.range).toEqual({ min: -75, max: 207.2 });
+    for (const offset of [-75, 10, 103.6, 207.2]) {
+      expect(layoutOf({ ...d, layout: setSegmentOffset(d.layout, "d1", ["c7", "c6"], offset) }).problems).toEqual([]);
+    }
   });
 });
 
