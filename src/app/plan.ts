@@ -23,7 +23,7 @@ import type { CellColor } from "./cellcolors.js";
 import { INK, TEAL } from "./modelface.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
 import { edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
-import { narrowHint, pressWall, runSide, selectedRun, selectedSegment, type PieceOf, type WallPick } from "./wallpick.js";
+import { narrowHint, pressWall, runSide, sidePressed, selectedRun, selectedSegment, type PieceOf, type WallPick } from "./wallpick.js";
 import { fillGaps, floorRects, mainPart, notchAxes, onFloor, notchCentre, outlineEdges, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
 import { SEAM_GAP_PX, forcedTicks, roundRect, tilePiece, wallOutlines, type Box, type ForcedSeam } from "./tileshape.js";
 
@@ -468,7 +468,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         const along = alongOf(e, v.axis);
         // A seam divider: the side pressed picks the printed piece whose wall it selects (#167).
         const pt = toMm(e);
-        const seam = v.seam && pt ? { side: ((vertical ? pt.x : pt.y) < c ? 0 : 1) as 0 | 1, pieceOf } : undefined;
+        const seam = v.seam && pt && along !== null ? { side: sidePressed(input!.segments, v.id, along, vertical ? pt.x : pt.y, c), pieceOf } : undefined;
         const p = along === null ? { now: { kind: "divider" as const, id: v.id } } : pressWall(input!.selection, input!.segments, v.id, along, seam);
         onClick = p.onClick;
         paintHint(undefined);

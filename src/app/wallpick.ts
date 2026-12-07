@@ -52,12 +52,26 @@ export function segmentAt(segments: readonly WallSegment[], dividerId: string, a
   return best;
 }
 
-/** The segments of a divider bordering a printed piece, in order along it. */
-export const pieceRun = (segments: readonly WallSegment[], dividerId: string, piece: readonly string[]) =>
-  segmentsOf(segments, dividerId).filter((s) => piece.includes(s.cells[0]) || piece.includes(s.cells[1]));
+/** The side of a divider a compartment borders it on (0 low: left / front), if it does. */
+const sideOf = (segments: readonly WallSegment[], dividerId: string, cellId: string): 0 | 1 | undefined => {
+  const s = segmentsOf(segments, dividerId).find((x) => x.cells.includes(cellId));
+  return s ? (s.cells[0] === cellId ? 0 : 1) : undefined;
+};
 
-/** A piece wall's anchor: the piece's compartment on the first segment of its run. */
-const anchorOf = (run: readonly WallSegment[], piece: readonly string[]) => run[0].cells.find((c) => piece.includes(c))!;
+/**
+ * The segments of a divider whose compartment on `side` is in a printed piece,
+ * in order along it. Only that side counts: a piece wall moved off its seam can
+ * join the compartments across it into one piece, and stays that side's wall.
+ */
+export const pieceRun = (segments: readonly WallSegment[], dividerId: string, piece: readonly string[], side: 0 | 1) =>
+  segmentsOf(segments, dividerId).filter((s) => piece.includes(s.cells[side]));
+
+/** The run of the piece wall anchored on `cellId`, with its side; empty when that compartment doesn't border the divider. */
+function runOf(segments: readonly WallSegment[], dividerId: string, cellId: string, pieceOf: PieceOf) {
+  const side = sideOf(segments, dividerId, cellId);
+  if (side === undefined) return { side: 0 as const, run: [] };
+  return { side, run: pieceRun(segments, dividerId, pieceOf(cellId) ?? [cellId], side) };
+}
 
 /**
  * The wall of the printed piece holding `cellId` on seam divider `dividerId`
@@ -65,16 +79,15 @@ const anchorOf = (run: readonly WallSegment[], piece: readonly string[]) => run[
  */
 export function pieceWall(segments: readonly WallSegment[], dividerId: string, cellId: string, pieceOf: PieceOf): WallPick {
   const full: WallPick = { kind: "divider", id: dividerId };
-  const piece = pieceOf(cellId) ?? [cellId];
-  const run = pieceRun(segments, dividerId, piece);
+  const { side, run } = runOf(segments, dividerId, cellId, pieceOf);
   if (!run.length || run.length === segmentsOf(segments, dividerId).length) return full;
-  return { ...full, wallOf: anchorOf(run, piece) };
+  return { ...full, wallOf: run[0].cells[side] };
 }
 
 /** The segments of the selected piece wall, if a piece's wall is selected. */
 export function selectedRun(sel: Current, segments: readonly WallSegment[], pieceOf: PieceOf): WallSegment[] | undefined {
   if (sel?.kind !== "divider" || !sel.wallOf) return undefined;
-  const run = pieceRun(segments, sel.id, pieceOf(sel.wallOf) ?? [sel.wallOf]);
+  const { run } = runOf(segments, sel.id, sel.wallOf, pieceOf);
   return run.length ? run : undefined;
 }
 
@@ -96,6 +109,17 @@ export function keepPieceWall<T extends Current>(sel: T, segments: readonly Wall
   const { wallOf, ...full } = sel;
   const now = pieceWall(segments, sel.id, wallOf, pieceOf);
   return (now.wallOf ? { ...full, wallOf: now.wallOf } : full) as T;
+}
+
+/**
+ * The side of seam divider `dividerId` pressed at `along`, `across` (0 low:
+ * left / front): against where its wall stands there, off the seam's line
+ * (`line`) where a moved segment stands.
+ */
+export function sidePressed(segments: readonly WallSegment[], dividerId: string, along: number, across: number, line: number): 0 | 1 {
+  const s = segmentAt(segments, dividerId, along);
+  const at = s ? (s.axis === "x" ? s.rect.x + s.rect.w / 2 : s.rect.y + s.rect.d / 2) : line;
+  return across < at ? 0 : 1;
 }
 
 /**

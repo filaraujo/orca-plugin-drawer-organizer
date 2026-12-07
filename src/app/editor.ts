@@ -174,11 +174,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       if (!design) return;
       if (Array.isArray(segment)) {
         // A piece wall (#167): how far its segments may go together, probed on the layout as it is.
+        // One held in place doesn't drag at all (as a locked segment): never the whole divider.
         const run = segment as readonly WallSegment[];
-        const base = design;
-        const reach = Math.max(base.drawer.w, base.drawer.d);
-        const range = runRange((delta) => layoutOf({ ...base, layout: moveRun(base.layout, run, delta) }).problems.length === 0, reach);
-        dragStart = { layout: design.layout, divider, run: range ? { segments: run, range } : undefined };
+        const range = pieceWallRange(design, run);
+        dragStart = range ? { layout: design.layout, divider, run: { segments: run, range } } : null;
       } else dragStart = { layout: design.layout, divider, segment: segment as WallSegment | undefined };
       // A rejected size or position typed earlier is stale once the wall moves.
       posError = sizeError = null;
@@ -224,6 +223,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       if (selection && !ids.has(selection.id)) selection = null;
       selection = keepSegment(selection, layoutOf(candidate).segments);
       selection = keepPieceWall(selection, layoutOf(candidate).segments, pieceIds);
+      // A divider that became a seam never holds a segment (#167): its full wall.
+      if (selection?.kind === "divider" && selection.segment && r.layout.dividers.some((v) => v.id === selection!.id && v.seam)) selection = { kind: "divider", id: selection.id };
       if (exp.picked) exp.picked = new Set(r.tiles.filter((t) => exp.picked!.has(t.id)).map((t) => t.id));
     } catch (e) {
       if (!force) return false;
@@ -297,6 +298,17 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function segmentDragged(from: LayoutNode, v: GeneratedDivider, seg: WallSegment, deltaMm: number) {
     const offset = dragOffset(seg, deltaMm);
     return offset === null || offset === seg.offset ? from : setSegmentOffset(from, v.id, seg.cells, offset);
+  }
+  /** The last piece wall range probed, by layout and run: the panel and each drag ask again for the same one. */
+  let rangeMemo: { layout: LayoutNode; key: string; range: ReturnType<typeof runRange> } | null = null;
+  /** How far a piece wall may move (#167), probed on the layout (about 36 passes, so remembered for that layout). */
+  function pieceWallRange(base: Design, run: readonly WallSegment[]) {
+    const key = run.map((x) => `${x.dividerId}:${x.cells.join("|")}`).join(",");
+    if (rangeMemo?.layout === base.layout && rangeMemo.key === key) return rangeMemo.range;
+    const reach = Math.max(base.drawer.w, base.drawer.d);
+    const range = runRange((delta) => layoutOf({ ...base, layout: moveRun(base.layout, run, delta) }).problems.length === 0, reach);
+    rangeMemo = { layout: base.layout, key, range };
+    return range;
   }
   /** A piece wall dragged `deltaMm` (#167): all its segments by one move, snapped to 0.5 mm and held in its range. */
   function runDragged(from: LayoutNode, run: NonNullable<NonNullable<typeof dragStart>["run"]>, deltaMm: number) {
@@ -1231,9 +1243,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function pieceWallPanel(v: GeneratedDivider, run: readonly WallSegment[], wallOf: string): HTMLElement {
     const vertical = v.axis === "x";
     const key = `${v.id}:wall:${wallOf}`;
-    const base = good!.design;
-    const reach = Math.max(base.drawer.w, base.drawer.d);
-    const range = runRange((delta) => layoutOf({ ...base, layout: moveRun(base.layout, run, delta) }).problems.length === 0, reach);
+    const range = pieceWallRange(good!.design, run);
     const at = v.u + run[0].offset;
     const locked = range ? null : "Held where other walls meet it. Move the full wall instead.";
     const refusal = (layout: LayoutNode) => {
