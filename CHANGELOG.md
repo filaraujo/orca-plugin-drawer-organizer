@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Bug Fixes
 
-- **export:** design names with non-ASCII letters export on both hosts (#129)
+- **export:** non-ASCII design names export on both hosts (#129)
 
 ## 0.7.2
 
