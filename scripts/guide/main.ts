@@ -107,7 +107,7 @@ function toStl(position: Float32Array): Uint8Array {
 /** The design's tiles in place, each compartment's floor and wall faces in its colour; `explode` pulls them apart on their seams, mm. */
 function model(d: Design, explode = 0, view: View = { width: 960, height: 560 }) {
   const r = generate(d);
-  const cells = coloredCells(layoutOf(d).compartments, d.wall);
+  const cells = coloredCells(layoutOf(d).compartments, d.wall, r.tiles.map((t) => t.footprint));
   const parts = r.tiles.map((t) => ({
     ...triangleColors(t.stl, t, d, cells),
     color: WALL,
