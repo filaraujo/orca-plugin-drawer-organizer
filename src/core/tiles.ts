@@ -68,6 +68,8 @@ interface Plan {
 }
 
 const EPS = 1e-6;
+/** The narrowest tile a forced seam may leave beside a piece edge, mm. */
+const MIN_STRIP = 10;
 // Forced seam lines come from grids of arbitrary length, so they are tidied; a divider
 // seam stays exactly on the divider, or its tile edges miss the walls built there.
 const clean = (v: number) => Math.round(v * 1e6) / 1e6;
@@ -100,13 +102,44 @@ export function planTiles(
   );
   const centre = (v: DividerBox) => (v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2);
   // A divider can carry a seam through a piece only if it spans the piece's
-  // whole inside (its ends meet the walls or seams on both sides).
+  // whole inside (its ends meet the walls or seams on both sides). A stepped
+  // one (#149) can too, as long as every moved segment inside the piece stands
+  // clear of the cut, as a parallel divider must of a forced seam: the seam
+  // doubles the wall where it is still on its line, runs through the floor
+  // where a segment moved off it, and crosses the jogs like any crossing wall.
   const spans = (v: DividerBox, p: Piece) => {
     const c = centre(v);
+    const [b0, b1] = v.axis === "x" ? [p.y0 + wall, p.y1 - wall] : [p.x0 + wall, p.x1 - wall];
+    // Off the line by this much, for each segment band of v inside the piece.
+    const offs = (v.pieces ?? []).flatMap((r) => {
+      const [r0, r1, s0, s1] = v.axis === "x" ? [r.x, r.x + r.w, r.y, r.y + r.d] : [r.y, r.y + r.d, r.x, r.x + r.w];
+      return s1 <= b0 + EPS || s0 >= b1 - EPS || r1 - r0 > wall + EPS ? [] : [Math.abs((r0 + r1) / 2 - c)];
+    });
+    // Some of the wall still stands on the line (a divider moved its whole length has
+    // left it: no seam there), and the rest stands clear of it.
+    if (v.pieces && (!offs.some((o) => o < EPS) || offs.some((o) => o >= EPS && o < wall + gap - EPS))) return false;
     if (v.axis === "x") {
       return c > p.x0 + EPS && c < p.x1 - EPS && v.y <= p.y0 + wall + EPS && v.y + v.d >= p.y1 - wall - EPS;
     }
     return c > p.y0 + EPS && c < p.y1 - EPS && v.x <= p.x0 + wall + EPS && v.x + v.w >= p.x1 - wall - EPS;
+  };
+  /**
+   * A wall a forced seam on `axis` at `position` would run into, inside piece
+   * `p`: the centre of the wall-thick rect it would run along. That's a divider
+   * band (or moved segment of it) on `axis`, or a jog of a divider on the other
+   * axis: a seam along it would leave a fin. A wall the seam runs across never clashes.
+   */
+  const clashAt = (axis: Axis, position: number, p: Piece) => {
+    const [a0, a1, b0, b1] = axis === "x" ? [p.x0, p.x1, p.y0, p.y1] : [p.y0, p.y1, p.x0, p.x1];
+    for (const v of layout.dividers) {
+      for (const r of v.pieces ?? [v]) {
+        const [r0, r1, s0, s1] = axis === "x" ? [r.x, r.x + r.w, r.y, r.y + r.d] : [r.y, r.y + r.d, r.x, r.x + r.w];
+        if (r1 - r0 > wall + EPS) continue;
+        const c = (r0 + r1) / 2;
+        if (c > a0 + EPS && c < a1 - EPS && s0 < b1 - EPS && s1 > b0 + EPS && Math.abs(c - position) < wall + gap) return c;
+      }
+    }
+    return undefined;
   };
   // A divider lies inside a piece (not on its edge) when its centreline is inside and it overlaps the piece.
   const inside = (v: DividerBox, p: Piece) => {
@@ -169,18 +202,15 @@ export function planTiles(
         for (const [start, dir] of tries) {
           let position = clean(start);
           for (let guard = 0; guard < 8; guard++) {
-            const clash = layout.dividers.find(
-              (v) => v.axis === axis && inside(v, p) && Math.abs(centre(v) - position) < wall + gap,
-            );
-            if (!clash) break;
-            position = clean(centre(clash) + dir * (wall + gap + 0.05));
+            const clash = clashAt(axis, position, p);
+            if (clash === undefined) break;
+            position = clean(clash + dir * (wall + gap + 0.05));
           }
           // Through this compartment's floor, inside this piece, clear of dividers.
           if (position <= Math.max(lo, c0) + EPS || position >= Math.min(hi, c1) - EPS) continue;
-          const clash = layout.dividers.some(
-            (v) => v.axis === axis && inside(v, p) && Math.abs(centre(v) - position) < wall + gap,
-          );
-          if (clash || seen.has(axis + position)) continue;
+          // Moved off a wall, it may land beside the piece's edge: no strip tiles.
+          if (position - p0 < MIN_STRIP || p1 - position < MIN_STRIP) continue;
+          if (clashAt(axis, position, p) !== undefined || seen.has(axis + position)) continue;
           seen.add(axis + position);
           out.push({
             dividerId: null,

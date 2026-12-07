@@ -515,15 +515,13 @@ describe("wall segments: keys and generate", () => {
     expect(tilesExactly(REGION, [...out.compartments.flatMap((c) => c.parts ?? [c]), ...out.dividers.flatMap((v) => v.pieces ?? [v])])).toBe(true);
   });
 
-  it("refuses to generate a design with moved segments until they can be built (#149)", async () => {
+  it("generates a design with moved segments (#149; stepped.test checks the geometry)", async () => {
     const { initGeometry, generate } = await import("../src/core/index.js");
     await initGeometry();
     const d = plainDesign("s", { w: 404, d: 307, h: 50 }, { w: 256, d: 256 });
     d.wall = 2;
     d.clearance = { x: 0, y: 1.5, z: 2 };
-    d.layout = rows();
-    expect(() => generate(d)).not.toThrow();
     d.layout = setSegmentOffset(rows(), "d1", ["c4", "c6"], 20);
-    expect(() => generate(d)).toThrow(/divider d1 has moved segments, which can't be built yet/);
+    expect(generate(d).tiles.length).toBeGreaterThan(0);
   });
 });

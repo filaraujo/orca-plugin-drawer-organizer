@@ -2,6 +2,16 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.14.0
+
+### Features
+
+- **generator:** build stepped walls and tile across notches (#149)
+
+### Bug Fixes
+
+- **generator:** a top edge finish no longer exports an empty STL for a tile with no divider on it (main did in 263 of 1040 cases)
+
 ## 0.13.2
 
 ### Bug Fixes
