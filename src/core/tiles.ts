@@ -68,7 +68,7 @@ interface Plan {
 }
 
 const EPS = 1e-6;
-/** The narrowest tile a forced seam may leave beside a piece edge, mm. */
+/** The narrowest tile a forced seam may leave beside a piece edge (the outline or another seam), mm. */
 const MIN_STRIP = 10;
 // Forced seam lines come from grids of arbitrary length, so they are tidied; a divider
 // seam stays exactly on the divider, or its tile edges miss the walls built there.
@@ -208,8 +208,11 @@ export function planTiles(
           }
           // Through this compartment's floor, inside this piece, clear of dividers.
           if (position <= Math.max(lo, c0) + EPS || position >= Math.min(hi, c1) - EPS) continue;
-          // Moved off a wall, it may land beside the piece's edge: no strip tiles.
-          if (position - p0 < MIN_STRIP || p1 - position < MIN_STRIP) continue;
+          // Moved off a wall, it may land beside the piece's edge: no strip tiles. That edge
+          // may be another seam (a forced one just across a jog, say): the tiles between
+          // lose half a gap at each seam, so it's their printed size that counts.
+          const lost = (edge: number) => gap / 2 + (edge > EPS && edge < end - EPS ? gap / 2 : 0);
+          if (position - p0 - lost(p0) < MIN_STRIP - EPS || p1 - position - lost(p1) < MIN_STRIP - EPS) continue;
           if (clashAt(axis, position, p) !== undefined || seen.has(axis + position)) continue;
           seen.add(axis + position);
           out.push({
