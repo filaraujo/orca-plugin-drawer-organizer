@@ -12,6 +12,7 @@ import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.j
 import type { Rect } from "../core/index.js";
 import { basis, type Camera } from "./camera.js";
 import type { ColoredCell } from "./cellcolors.js";
+import { floorRects, type Floor } from "./floorshape.js";
 import { FACE, FACE_COLORS, INK, faceColors, selectedFloor, splitAtCells, tileParts, type FaceTile, type FloorProfile } from "./modelface.js";
 import { TILE_ID_INSET } from "./plan.js";
 
@@ -36,13 +37,20 @@ export type PreviewShape = FloorProfile;
 
 /** What the plan has selected, in the drawer, mm. */
 export interface PreviewSelection {
-  cell: Rect | null;
+  /** A notched compartment (#152) with its floor's parts: its wash follows them. */
+  cell: Floor | null;
   /** The selected compartment's id (its colour). */
   cellId?: string | null;
-  divider: Rect | null;
+  /** A stepped wall (#149) with its pieces: teal piece by piece. */
+  divider: Wall | null;
   /** The dividers the selected compartment's Size rows move (#134): teal like a selected divider. */
-  moving?: readonly Rect[];
+  moving?: readonly Wall[];
 }
+
+/** A divider as the selection takes it: its box, and a stepped one's pieces. */
+type Wall = Rect & { pieces?: readonly Rect[] };
+/** A wall's footprint: its pieces, or its box. */
+const footprint = (v: Wall): readonly Rect[] => v.pieces ?? [v];
 
 /** Nothing shown. */
 export const NO_SHAPE: PreviewShape = { floor: 0, scoop: 0 };
@@ -147,11 +155,11 @@ export function createPreview(host: HTMLElement) {
   /** Colour every face of every tile, the selected divider in teal, the selected compartment's walls washed. */
   function colour() {
     const cell = selection.cell ? cells.findIndex((c) => c.id === selection.cellId) : -1;
-    const tinted = cells.map((c) => ({ x: c.x, y: c.y, w: c.w, d: c.d, tint: c.color.tint }));
+    const tinted = cells.map((c) => ({ x: c.x, y: c.y, w: c.w, d: c.d, ...(c.parts ? { parts: c.parts } : {}), tint: c.color.tint }));
     for (const { tile, mesh } of meshes) {
       const g = mesh.geometry;
       const { palette, index } = faceColors(g.getAttribute("position").array, g.getAttribute("normal").array, tile, shape, tinted, {
-        divider: [...(selection.divider ? [selection.divider] : []), ...(selection.moving ?? [])],
+        divider: [...(selection.divider ? [selection.divider] : []), ...(selection.moving ?? [])].flatMap(footprint),
         cell,
       });
       const linear = palette.map(rgbOf);
@@ -181,7 +189,7 @@ export function createPreview(host: HTMLElement) {
       // One floor across every tile the compartment spans, in its strong colour (#117).
       const cell = cells.find((c) => c.id === selection.cellId);
       const color = cell ? cell.color.solid : selectedFloor(FACE_COLORS[FACE.floor]);
-      for (const part of tileParts(sel, meshes.map((m) => m.tile))) {
+      for (const part of floorRects(sel).flatMap((r) => tileParts(r, meshes.map((m) => m.tile)))) {
         const plane = new THREE.Mesh(new THREE.PlaneGeometry(part.w, part.d), new THREE.MeshBasicMaterial({ color }));
         plane.renderOrder = 1;
         marked.push({ id: part.id, obj: plane, at: new THREE.Vector3(part.x + part.w / 2, part.y + part.d / 2, shape.floor + CELL_LIFT) });

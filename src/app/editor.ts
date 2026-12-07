@@ -45,9 +45,16 @@ import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSp
 import { glyph } from "./glyphs.js";
 import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
-import { barItems, pieceOf, printedPieces, withTileNames, type BarItem, type BarProblem, type Dim } from "./tilebar.js";
+import { barItems, pieceOf, printedPieces, withTileNames, type BarItem, type BarProblem, type Dim, type Piece } from "./tilebar.js";
 import { assemblyMap, tileColors } from "./tiles.js";
 import { pieceColoredCells, pieceColors } from "./cellcolors.js";
+import { floorRects, mainPart, notchAxes, sizeTexts, type Floor } from "./floorshape.js";
+
+/** The middle of a compartment's largest floor part: inside it even when notched (#152). */
+const mainCentre = (c: Floor): [number, number] => {
+  const m = mainPart(c);
+  return [m.x + m.w / 2, m.y + m.d / 2];
+};
 import { createView } from "./view.js";
 import { wallPicture, type WallState } from "./wallpicture.js";
 import { keepSegment, segmentMemory, segmentsOf, selectedSegment } from "./wallpick.js";
@@ -481,6 +488,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       size: insertSize(d),
       cornerRadius: d.cornerRadius,
       wall: d.wall,
+      tileGap: d.tileGap,
       compartments: r.layout.compartments,
       raw,
       colors: pieceColors(d, r),
@@ -601,6 +609,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     setTimeout(() => (justPicked = false));
   }
 
+  /** A piece's floor as the outlines take it: a notched piece's region as parts (#152), else its box. */
+  const regionOf = (p: Piece) => (p.region ? { ...p.rect, parts: p.region } : p.rect);
+
   /** Outline the selected compartment (or piece) and the piece hovered in the strip on the floors, named as in the strip. */
   function renderHighlight() {
     if (!good) return;
@@ -611,8 +622,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const of = cell && pieceOf(all, cell.id);
     const hover = hoverPiece ? all.find((p) => p.id === hoverPiece) : undefined;
     view.setHighlight({
-      selected: cell && of ? { rect: sel?.kind === "cell" && sel.piece ? of.rect : cell, name: of.name } : null,
-      hover: hover && hover !== of ? { rect: hover.rect, raw: hover.raw } : null,
+      // A notched piece (#152) by its region, never its bounding box.
+      selected: cell && of ? { rect: sel?.kind === "cell" && sel.piece ? regionOf(of) : cell, name: of.name } : null,
+      hover: hover && hover !== of ? { rect: regionOf(hover), raw: hover.region ? { ...hover.raw, region: hover.region } : hover.raw } : null,
     });
   }
 
@@ -887,7 +899,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const errLine = (text = "") => h("p", { class: "errt", hidden: !text }, text);
   const showErr = (el: HTMLElement, text: string) => ((el.textContent = text), (el.hidden = !text));
 
-  function compartmentPanel(c: Rect & { id: string }, raw: Rect): HTMLElement {
+  function compartmentPanel(c: Floor & { id: string }, raw: Rect): HTMLElement {
     const d = design!;
     const len = () => (split.axis === "x" ? raw.w : raw.d);
     const err = errLine();
@@ -974,7 +986,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const panelEl = h(
       "div",
       { class: "selp" },
-      panelHead("Compartment", [`${mm(c.w)} × ${mm(c.d)}`, h("small", {}, "mm")], [tileTag(c.x + c.w / 2, c.y + c.d / 2)], [clearBtn()]),
+      panelHead("Compartment", [sizeTexts(floorRects(c), notchAxes(layoutOf(good!.design).segments, c.id)).join(" × "), h("small", {}, "mm")], [tileTag(...mainCentre(c))], [clearBtn()]),
       sizeSection(c.id, raw),
       section(
         "Split",

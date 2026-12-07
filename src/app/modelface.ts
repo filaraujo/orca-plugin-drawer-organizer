@@ -4,6 +4,7 @@
 // wall faces looking into a compartment take its colour (#100, #111).
 import type { Rect } from "../core/index.js";
 import { cellAt } from "./cellcolors.js";
+import { floorRects, onFloor, type Floor } from "./floorshape.js";
 
 /** A triangle's colour slot. */
 export const FACE = { floor: 0, top: 1, sideY: 2, sideX: 3, selTop: 4, selY: 5, selX: 6 } as const;
@@ -123,7 +124,7 @@ export const wallFace = (tint: string, kind: number, selected = false) =>
  * whose floor it is (where its centre sits in the drawer), or -1 when it isn't
  * floor (`kinds` from faceKinds). A compartment spanning tiles is found on each.
  */
-export function floorCells(position: ArrayLike<number>, kinds: ArrayLike<number>, tile: FaceTile, cells: readonly Rect[]): Int32Array {
+export function floorCells(position: ArrayLike<number>, kinds: ArrayLike<number>, tile: FaceTile, cells: readonly Floor[]): Int32Array {
   const out = new Int32Array(kinds.length).fill(-1);
   for (let t = 0; t < kinds.length; t++) {
     if (kinds[t] !== FACE.floor) continue;
@@ -146,7 +147,7 @@ const HOLD_TOL = 0.05;
  * divider, outer faces and a seam's cut faces (`kinds` from faceKinds). A
  * divider shared by two compartments gets each one on its own side.
  */
-export function wallCells(position: ArrayLike<number>, normal: ArrayLike<number>, kinds: ArrayLike<number>, tile: FaceTile, cells: readonly Rect[]): Int32Array {
+export function wallCells(position: ArrayLike<number>, normal: ArrayLike<number>, kinds: ArrayLike<number>, tile: FaceTile, cells: readonly Floor[]): Int32Array {
   const out = new Int32Array(kinds.length).fill(-1);
   for (let t = 0; t < kinds.length; t++) {
     if (kinds[t] !== FACE.sideX && kinds[t] !== FACE.sideY) continue;
@@ -162,7 +163,7 @@ export function wallCells(position: ArrayLike<number>, normal: ArrayLike<number>
     const [cx, cy] = toDrawer(tile, (position[i] + position[i + 3] + position[i + 6]) / 3, (position[i + 1] + position[i + 4] + position[i + 7]) / 3);
     const x = cx + (nx / flat) * PROBE;
     const y = cy + (ny / flat) * PROBE;
-    out[t] = cells.findIndex((c) => x >= c.x - HOLD_TOL && x <= c.x + c.w + HOLD_TOL && y >= c.y - HOLD_TOL && y <= c.y + c.d + HOLD_TOL);
+    out[t] = cells.findIndex((c) => onFloor(c, x, y, HOLD_TOL));
     if (out[t] < 0) out[t] = overDivider(cells, x, y, Math.abs(nx) >= Math.abs(ny) ? 0 : 1);
   }
   return out;
@@ -171,16 +172,23 @@ export function wallCells(position: ArrayLike<number>, normal: ArrayLike<number>
 /** A cut lands this far inside a triangle's corners or it is skipped, mm. */
 const CUT_TOL = 0.01;
 
+/** Every compartment's floor rectangles, each with its compartment's index: a notched one's parts (#152). */
+const floorsOf = (cells: readonly Floor[]) => cells.flatMap((c, i) => floorRects(c).map((r) => ({ ...r, i })));
+
 /**
  * Where dividers run in the drawer: the centre line between neighbouring
- * compartments, as [axis (0 a drawer x, 1 a drawer y), value], mm.
+ * compartments, as [axis (0 a drawer x, 1 a drawer y), value], mm. A notched
+ * compartment's parts count each (a stepped wall's segments and jogs), never
+ * against each other.
  */
-function dividerLines(cells: readonly Rect[]): [number, number][] {
+function dividerLines(cells: readonly Floor[]): [number, number][] {
   const out: [number, number][] = [];
-  for (const a of cells) {
+  const floors = floorsOf(cells);
+  for (const a of floors) {
     let x = Infinity;
     let y = Infinity;
-    for (const b of cells) {
+    for (const b of floors) {
+      if (b.i === a.i) continue;
       if (b.x >= a.x + a.w - HOLD_TOL && overlap(a.y, a.d, b.y, b.d)) x = Math.min(x, b.x);
       if (b.y >= a.y + a.d - HOLD_TOL && overlap(a.x, a.w, b.x, b.w)) y = Math.min(y, b.y);
     }
@@ -199,7 +207,7 @@ const overlap = (a: number, al: number, b: number, bl: number) => Math.min(a + a
  * cut, each side takes the colour of the compartment in front of it, as if the
  * divider went on up the wall (wallCells). Normals are interpolated at cuts.
  */
-export function splitAtCells(position: ArrayLike<number>, normal: ArrayLike<number>, tile: FaceTile, cells: readonly Rect[]): { position: Float32Array; normal: Float32Array } {
+export function splitAtCells(position: ArrayLike<number>, normal: ArrayLike<number>, tile: FaceTile, cells: readonly Floor[]): { position: Float32Array; normal: Float32Array } {
   const f = tile.footprint;
   // Compartment edges as lines in the mesh: [axis (0 x, 1 y), value].
   const lines: [number, number][] = [];
@@ -268,12 +276,13 @@ export function splitAtCells(position: ArrayLike<number>, normal: ArrayLike<numb
  * face looks along): the compartment nearest it along the wall, when there is
  * one on each side of it, else -1 (outer faces look out of the drawer).
  */
-function overDivider(cells: readonly Rect[], x: number, y: number, across: number): number {
+function overDivider(cells: readonly Floor[], x: number, y: number, across: number): number {
   let before = -1;
   let after = -1;
   let db = Infinity;
   let da = Infinity;
-  cells.forEach((c, k) => {
+  floorsOf(cells).forEach((c) => {
+    const k = c.i;
     // In front of the face along the axis it looks along; then beside the probe along the wall.
     const [lo, len, at, s0, sl] = across === 0 ? [c.x, c.w, x, c.y, c.d] : [c.y, c.d, y, c.x, c.w];
     const along = across === 0 ? y : x;
@@ -299,7 +308,7 @@ export function tileParts(r: Rect, tiles: { id: string; footprint: Rect }[]): (R
 }
 
 /** A compartment as faceColors takes it: where it lies in the drawer and its colour. */
-export type TintedCell = Rect & { tint: string };
+export type TintedCell = Floor & { tint: string };
 
 /**
  * The colour of each triangle of a tile's mesh, as an index into `palette`
