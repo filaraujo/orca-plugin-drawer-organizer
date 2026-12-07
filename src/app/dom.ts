@@ -58,6 +58,7 @@ const ICONS: Record<string, string> = {
   chevron: '<path d="M6 9l6 6 6-6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   bin: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
   legend: '<rect x="3" y="5" width="5" height="5" rx="1"/><path d="M12 7.5h9"/><rect x="3" y="14" width="5" height="5" rx="1"/><path d="M12 16.5h9"/>',
   grid: '<rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M12 3.5v17"/><path d="M3.5 12h17"/>',

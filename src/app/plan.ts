@@ -4,7 +4,9 @@
 //   divider runs away from that wall (snaps to the centre and to dividers
 //   within 4 mm, Shift flips it, orange when a part would be under 5 mm); a
 //   click places it. In its middle, faint bands and stubs hint at the walls
-// - drag a divider to move it; click one to select it
+// - drag a divider to move it; click one to select it, again to narrow to a
+//   segment, which drags on its own (#151) unless it is held in line
+// - a moved segment steps its wall and notches the compartment it moves into
 // - every tile its own piece: a white gap along each seam, each tile walled
 //   all round except along a forced floor seam (ticks mark its ends); tile
 //   ids; compartments in their colours (one per printed piece, #123), the same on every tile one spans
@@ -39,8 +41,8 @@ export interface PlanInput {
   wall: number;
   /** Inner sizes after seams (labels). */
   compartments: Compartment[];
-  /** Compartments as laid out, before seams shrink them (hit areas, placement). */
-  raw: Map<string, Rect>;
+  /** Compartments as laid out, before seams shrink them (hit areas, placement); a notched one's floor is its `parts` (#151). */
+  raw: Map<string, Rect & { parts?: Rect[] }>;
   /** Each compartment's colour, by id (cellcolors.ts). */
   colors: Map<string, CellColor>;
   dividers: GeneratedDivider[];
@@ -77,9 +79,9 @@ export interface PlanFrame {
 
 export interface PlanEvents {
   select(sel: Selection): void;
-  /** A divider drag begins; `drag` calls follow until `done`. */
-  dragStart(divider: GeneratedDivider): void;
-  /** Divider moved `deltaMm` along its axis since the drag started. */
+  /** A divider drag begins, or with `segment` a drag of that segment alone (#151); `drag` calls follow until `done`. */
+  dragStart(divider: GeneratedDivider, segment?: WallSegment): void;
+  /** Divider (or segment) moved `deltaMm` along its axis since the drag started. */
   drag(deltaMm: number, done: boolean): void;
   /** Place a divider: `u` is the first part's inner length (mm). */
   place(cellId: string, axis: Axis, u: number): void;
@@ -203,6 +205,29 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   const lineAt = (vertical: boolean, at: number, a: number, b: number, dx: number, dy: number) =>
     vertical ? { x1: X(at + dx), x2: X(at + dx), y1: Y(a + dy), y2: Y(b + dy) } : { x1: X(a + dx), x2: X(b + dx), y1: Y(at + dy), y2: Y(at + dy) };
 
+  /**
+   * A stepped wall (#151), its pieces `t` thick, as lines on their centres: a
+   * segment band runs along the wall, a jog (wider than the wall) across it at
+   * its middle, and the bands reach into the jogs beside them so the line is
+   * unbroken. Each line moves with the tile under its middle when apart. `a`,
+   * `b`: a line's extent along the wall, mm.
+   */
+  const steppedLines = (pieces: readonly Rect[], vertical: boolean, t: number) => {
+    const runs = pieces.map((r) => {
+      const across: [number, number] = vertical ? [r.x, r.x + r.w] : [r.y, r.y + r.d];
+      const along: [number, number] = vertical ? [r.y, r.y + r.d] : [r.x, r.x + r.w];
+      return { r, across, along, jog: across[1] - across[0] > t + 1e-6 };
+    });
+    return runs.map((p, i) => {
+      const [dx, dy] = frame!.exploded.offsetAt(p.r.x + p.r.w / 2, p.r.y + p.r.d / 2);
+      const mid = (p.along[0] + p.along[1]) / 2;
+      if (p.jog) return { a: mid, b: mid, l: lineAt(!vertical, mid, p.across[0] + t / 2, p.across[1] - t / 2, dx, dy) };
+      const midOf = (q: (typeof runs)[number] | undefined) => q && q.jog && (q.along[0] + q.along[1]) / 2;
+      const a = midOf(runs[i - 1]) || p.along[0];
+      const b = midOf(runs[i + 1]) || p.along[1];
+      return { a, b, l: lineAt(vertical, (p.across[0] + p.across[1]) / 2, a, b, dx, dy) };
+    });
+  };
   /** A wall segment's centreline, one line per tile it crosses. */
   const segmentLines = (seg: WallSegment) => {
     const vertical = seg.axis === "x";
@@ -241,6 +266,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     const whole = { id: "", region: { x0: 0, y0: 0, x1: w, y1: d }, outer: { left: true, right: true, front: true, back: true }, dx: 0, dy: 0 };
     // Every tile its own piece, assembled or apart: pulled in by half the seam gap on each cut edge.
     const pieces = (ex.tiles.length ? ex.tiles : [whole]).map((t) => ({ t, ...tilePiece(t, input!.forcedSeams, X, Y, { radius: r, stroke: DIV_PX }) }));
+    /** A compartment's floor, notched or not, cut per tile. */
+    const floorPieces = (c: Rect & { parts?: Rect[] }) => (c.parts ?? [c]).flatMap((r) => ex.pieces(r));
     const box = (b: Box) => ({ x: b.l, y: b.t, width: Math.max(b.r - b.l, 0), height: Math.max(b.b - b.t, 0) });
 
     // Ground: each tile's share of the drawer (the gap is drawn over it)
@@ -254,7 +281,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     for (const [id, c] of input.raw) {
       const fill = input.colors.get(id)?.tint;
       if (!fill) continue;
-      for (const p of ex.pieces(c)) {
+      for (const p of floorPieces(c)) {
         out.push(s("rect", { x: X(p.x + p.dx), y: Y(p.y + p.d + p.dy), width: p.w * k, height: p.d * k, fill, class: "nohit", "data-cell-fill": id }));
       }
     }
@@ -275,7 +302,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       for (const id of input.resize.resized) {
         const c = input.raw.get(id);
         if (!c) continue;
-        for (const p of ex.pieces(c)) {
+        for (const p of floorPieces(c)) {
           out.push(s("rect", { x: X(p.x + p.dx), y: Y(p.y + p.d + p.dy), width: p.w * k, height: p.d * k, fill: "url(#rz-hatch)", class: "nohit resized" }));
         }
       }
@@ -313,7 +340,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     // Compartments: hit areas (they run on under the gap: it blocks nothing)
     for (const [id, c] of input.raw) {
       const sel = cellSelected(input.selection, id);
-      for (const p of ex.pieces(c)) {
+      for (const p of floorPieces(c)) {
         out.push(
           s("rect", {
             class: `cmp${sel ? " selected" : ""}`,
@@ -344,6 +371,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     const overlays: SVGElement[] = [];
     const heightTags: SVGElement[] = [];
     const hits: SVGElement[] = [];
+    const segHits: SVGElement[] = [];
     /** From a seam's centreline to the centre of the wall on `side` of it (−1: left / front), px. */
     const wallPx = (vertical: boolean, side: -1 | 1) => (vertical ? side : -side) * (SEAM_GAP_PX / 2 + DIV_PX / 2);
     const nudge = <L extends { x1: number; x2: number; y1: number; y2: number }>(l: L, vertical: boolean, px: number): L =>
@@ -366,38 +394,50 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       const [a, b] = vertical ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
       const withLine = (p: { a: number; b: number; dx: number; dy: number }) => ({ ...p, l: lineAt(vertical, c, p.a, p.b, p.dx, p.dy) });
       const parts = lineParts(vertical, c, a, b).map(withLine);
+      /** A stepped wall (#151): its segment bands and the jogs between them, each a line on its centre. */
+      const stepped = !v.seam && v.pieces?.length ? steppedLines(v.pieces, vertical, input!.wall) : undefined;
       /** A seam divider's parts on one side of the seam, each on its tile's wall there. */
       const wallParts = (side: -1 | 1) =>
         ex
           .pieces(vertical ? { x: side < 0 ? c - 0.01 : c, y: a, w: 0.01, d: b - a } : { x: a, y: side < 0 ? c - 0.01 : c, w: b - a, d: 0.01 })
           .map((p) => withLine(vertical ? { a: p.y, b: p.y + p.d, dx: p.dx, dy: p.dy } : { a: p.x, b: p.x + p.w, dx: p.dx, dy: p.dy }))
           .map((p) => ({ ...p, l: nudge(p.l, vertical, wallPx(vertical, side)) }));
-      for (const { l } of parts) {
+      const press = (e: PointerEvent) => {
+        if (e.button !== 0 || !editable()) return;
+        e.stopPropagation();
+        capture(svg, e.pointerId);
+        const along = alongOf(e, v.axis);
+        const p = along === null ? { now: { kind: "divider" as const, id: v.id } } : pressWall(input!.selection, input!.segments, v.id, along);
+        onClick = p.onClick;
+        paintHint(undefined);
+        // The segment held, if one is selected: it moves alone (#151), unless it can't move at all.
+        const held = p.now.segment ? input!.segments.find((x) => x.dividerId === v.id && segmentKey(x.cells) === p.now.segment) : undefined;
+        events.select(p.now);
+        if (p.now.segment && !held?.range) return;
+        drag = { start: vertical ? e.clientX : e.clientY, axis: v.axis, moved: false };
+        events.dragStart(v, held);
+      };
+      for (const { l } of stepped ?? parts) {
         if (!v.seam) out.push(s("line", { ...l, stroke: sel && !seg ? TEAL : INK, "stroke-width": DIV_PX }));
         const hit = s("line", { ...l, class: `dv-hit ${v.axis}`, "data-div": v.id });
-        hit.addEventListener("pointerdown", (e) => {
-          if (e.button !== 0 || !editable()) return;
-          e.stopPropagation();
-          capture(svg, e.pointerId);
-          const along = alongOf(e, v.axis);
-          const press = along === null ? { now: { kind: "divider" as const, id: v.id } } : pressWall(input!.selection, input!.segments, v.id, along);
-          onClick = press.onClick;
-          paintHint(undefined);
-          events.select(press.now);
-          // A selected segment holds still: moving one on its own is #151, not a drag of its whole divider.
-          if (press.now.segment) return;
-          drag = { start: vertical ? e.clientX : e.clientY, axis: v.axis, moved: false };
-          events.dragStart(v);
-        });
+        hit.addEventListener("pointerdown", press);
         hits.push(hit);
+      }
+      if (seg) {
+        // The selected segment's own grip, over the wall's: a segment that can't move says so (#151).
+        for (const l of segmentLines(seg)) {
+          const hit = s("line", { ...l, class: `dv-hit seg-hit ${v.axis}${seg.range ? "" : " locked"}`, "data-div": v.id });
+          hit.addEventListener("pointerdown", press);
+          segHits.push(hit);
+        }
       }
       // A wall the selected compartment's Size row moves (#134): teal, its band drawn with the compartments.
       if (input.resize?.moving.some((m) => m.id === v.id)) {
-        for (const { l } of parts) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit moving" }));
+        for (const { l } of stepped ?? parts) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit moving" }));
       }
       if (seg) {
         // One segment: the wall pale teal so it still reads as one, the segment solid teal over a halo.
-        for (const { l } of v.seam && split ? [...wallParts(-1), ...wallParts(1)] : parts) overlays.push(s("line", { ...l, stroke: RUN_PALE, "stroke-width": SEG_PX, class: "nohit seg-run" }));
+        for (const { l } of v.seam && split ? [...wallParts(-1), ...wallParts(1)] : (stepped ?? parts)) overlays.push(s("line", { ...l, stroke: RUN_PALE, "stroke-width": SEG_PX, class: "nohit seg-run" }));
         for (const l of segmentLines(seg)) {
           overlays.push(
             s("line", { ...l, stroke: SEG_HALO, "stroke-width": SEG_HALO_PX, class: "nohit" }),
@@ -406,7 +446,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         }
       } else if (sel) {
         // Teal, with square handles on its two ends. A seam divider: along the gap's centre; apart, on each tile's wall.
-        const lines = !v.seam ? [parts] : split ? [wallParts(-1), wallParts(1)] : [parts];
+        const lines = !v.seam ? [stepped ?? parts] : split ? [wallParts(-1), wallParts(1)] : [parts];
         for (const ps of lines) {
           if (v.seam) for (const { l } of ps) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit" }));
           handles(ps);
@@ -478,7 +518,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     paintHover();
     hint = null;
     hintLayer.replaceChildren();
-    out.push(...outlines, ...overlays, hintLayer, ...heightTags, ...hits);
+    out.push(...outlines, ...overlays, hintLayer, ...heightTags, ...hits, ...segHits);
 
     // Compartment sizes
     labelEls.clear();
