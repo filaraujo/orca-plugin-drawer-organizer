@@ -10,8 +10,10 @@
 // stays where it is and grows a *jog* joining the two segments' positions. The
 // walls meeting a junction are trimmed or extended to meet that jog.
 //
-// One rule keeps corners simple: where two walls meet, only one of them may
-// have a moved segment there (see `WallSegment.lockedBy`).
+// Two rules keep corners simple (see `WallSegment.lockedBy`): a wall's end
+// segment stays in line where the wall meets a divider (moving it would slide
+// the wall's end along that divider; move the whole wall instead), and so do
+// the segments beside walls that meet a divider from both sides out of line.
 //
 // Everything here works on a laid-out tree (`computeLayout`) and fills in its
 // `segments`, compartment `parts` and divider `pieces`.
@@ -42,9 +44,9 @@ export interface WallSegment {
    */
   room: [number, number];
   /**
-   * Walls that keep this segment where it is: one meeting its ends with a moved
-   * segment there, or two meeting it from both sides out of line (less than a
-   * wall apart). While any is listed, the segment can't move.
+   * Walls that keep this segment where it is: the divider its wall's end meets,
+   * when it is that end's segment, or two walls meeting it from both sides out
+   * of line (less than a wall apart). While any is listed, the segment can't move.
    */
   lockedBy: string[];
   /**
@@ -125,6 +127,13 @@ interface Meet {
 function anchorOf(w: Div, atEnd: boolean): number {
   if (w.segs.length > 1) return atEnd ? w.segs[w.segs.length - 1].from : w.segs[0].to;
   return atEnd ? w.start : w.end;
+}
+
+/** Whether the anchor of a wall's end has moved toward that end: the other end trimmed by another jog. */
+function anchorPushed(w: Div, atEnd: boolean): boolean {
+  if (w.segs.length > 1) return false;
+  const [b0, b1] = w.f.b(w.box);
+  return atEnd ? w.start > b0 + EPS : w.end < b1 - EPS;
 }
 
 interface Div {
@@ -214,18 +223,19 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
   }
   for (const { d, j, w, lowSide } of meets) {
     const wSeg = lowSide ? w.segs[w.segs.length - 1] : w.segs[0];
-    const moved = j.before.offset !== 0 || j.after.offset !== 0;
-    // The corner rule: only one of two walls may move a segment where they meet.
-    if (wSeg.offset !== 0) [j.before, j.after].forEach((s) => s.lockedBy.add(w.box.id));
-    if (moved) wSeg.lockedBy.add(d.box.id);
-    if (moved && wSeg.offset !== 0) report(`dividers ${[d.box.id, w.box.id].sort().join(" and ")} both have a moved segment where they meet`);
+    // A wall's end segment stays in line where it meets a divider: moving it
+    // would slide the wall's end along that divider and change the divider's
+    // own segments. Moving the whole wall (moveDivider) does that soundly.
+    wSeg.lockedBy.add(d.box.id);
+    if (wSeg.offset !== 0) report(`divider ${w.box.id} segment ${segmentKey([wSeg.lo, wSeg.hi])} can't move where it meets divider ${d.box.id}`);
   }
   // A trimmed wall end stays inside the wall's end segment, MIN_SEGMENT_ROOM short of its other end.
   for (const m of meets) {
     const { w, lowSide } = m;
     const left = lowSide ? w.end - anchorOf(w, true) : anchorOf(w, false) - w.start;
     const [wb0, wb1] = w.f.b(w.box);
-    const trimmed = lowSide ? w.end < wb1 - EPS : w.start > wb0 + EPS;
+    // A wall too short to begin with may stay so while nothing shortens it.
+    const trimmed = (lowSide ? w.end < wb1 - EPS : w.start > wb0 + EPS) || anchorPushed(w, lowSide);
     if (trimmed && left < MIN_SEGMENT_ROOM - EPS) {
       report(`divider ${w.box.id} is cut to ${+Math.max(left, 0).toFixed(2)} mm by moved segments of divider ${m.d.box.id} (needs ${MIN_SEGMENT_ROOM} mm)`);
     }
@@ -270,6 +280,27 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
   // 4. Walls: each divider as its segments and jogs, and each segment's room.
   const shapeOf = new Map(out.compartments.map((c) => [c.id, c.parts ?? [c]]));
   out.segments = [];
+  // A compartment running past a junction keeps MIN_SEGMENT_ROOM there too,
+  // its edge following the jog's near end: room over each junction.
+  const junctionRoom = new Map<Junction, { lo?: number; hi?: number }>();
+  for (const d of divs) {
+    for (const j of d.junctions) {
+      const lo = Math.min(j.before.offset, j.after.offset);
+      const hi = Math.max(j.before.offset, j.after.offset);
+      const room: { lo?: number; hi?: number } = {};
+      if (j.before.lo === j.after.lo) room.lo = reach(shapeOf.get(j.before.lo) ?? [], d.f, j.from, j.to, d.at + lo, -1);
+      if (j.before.hi === j.after.hi) room.hi = reach(shapeOf.get(j.before.hi) ?? [], d.f, j.from, j.to, d.at + hi + t, 1);
+      junctionRoom.set(j, room);
+      for (const [cell, r, moved] of [
+        [j.before.lo, room.lo, lo !== 0],
+        [j.before.hi, room.hi, hi !== 0],
+      ] as const) {
+        if (r !== undefined && moved && r < MIN_SEGMENT_ROOM - EPS) {
+          out.problems.push(`divider ${d.box.id} leaves ${+Math.max(r, 0).toFixed(2)} mm in ${cell} where a wall meets it (needs ${MIN_SEGMENT_ROOM} mm)`);
+        }
+      }
+    }
+  }
   out.dividers = out.dividers.map((box) => {
     const d = divs.find((x) => x.box === box);
     if (!d) return box;
@@ -298,9 +329,24 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
       let max = s.offset + (room[1] - MIN_SEGMENT_ROOM);
       for (const m of meets) {
         if (m.d !== d || (m.j.before !== s && m.j.after !== s)) continue;
-        if (m.lowSide) min = Math.max(min, Math.min(0, anchorOf(m.w, true) + MIN_SEGMENT_ROOM - d.at));
-        else max = Math.min(max, Math.max(0, anchorOf(m.w, false) - MIN_SEGMENT_ROOM - d.at - t));
+        // The met wall keeps MIN_SEGMENT_ROOM; one already shorter may stay as it was (offset 0 or beyond).
+        if (m.lowSide) {
+          const bound = anchorOf(m.w, true) + MIN_SEGMENT_ROOM - d.at;
+          min = Math.max(min, anchorPushed(m.w, true) ? bound : Math.min(0, bound));
+        } else {
+          const bound = anchorOf(m.w, false) - MIN_SEGMENT_ROOM - d.at - t;
+          max = Math.min(max, anchorPushed(m.w, false) ? bound : Math.max(0, bound));
+        }
       }
+      for (const j of [d.junctions[k - 1], d.junctions[k]]) {
+        const r = j && junctionRoom.get(j);
+        if (!r) continue;
+        if (r.lo !== undefined) min = Math.max(min, Math.min(j.before.offset, j.after.offset) - r.lo + MIN_SEGMENT_ROOM);
+        if (r.hi !== undefined) max = Math.min(max, Math.max(j.before.offset, j.after.offset) + r.hi - MIN_SEGMENT_ROOM);
+      }
+      // Where it is now always counts as in range (a compartment may already be under 5 mm).
+      min = Math.min(min, s.offset);
+      max = Math.max(max, s.offset);
       out.segments.push({
         dividerId: box.id,
         axis: box.axis,
@@ -311,7 +357,7 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
         rect,
         room,
         lockedBy: [...s.lockedBy].sort(),
-        range: s.lockedBy.size || min > max ? null : { min, max },
+        range: s.lockedBy.size ? null : { min, max },
       });
       if (s.offset !== 0) {
         room.forEach((r, i) => {
@@ -329,13 +375,32 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
   });
 
   // Whatever the rules above miss: compartments and walls must still fill the
-  // region exactly, with nothing overlapping.
-  if (divs.some((d) => d.segs.some((x) => x.offset !== 0)) && !tilesExactly(region, [
-    ...out.compartments.flatMap((c) => c.parts ?? [c]),
-    ...out.dividers.flatMap((v) => v.pieces ?? [v]),
-  ])) {
-    out.problems.push("layout: moved wall segments overlap or leave a gap");
+  // region exactly, with nothing overlapping and a wall between any two compartments.
+  if (divs.some((d) => d.segs.some((x) => x.offset !== 0))) {
+    if (!tilesExactly(region, [...out.compartments.flatMap((c) => c.parts ?? [c]), ...out.dividers.flatMap((v) => v.pieces ?? [v])])) {
+      out.problems.push("layout: moved wall segments overlap or leave a gap");
+    }
+    const touching = touchingCompartments(out.compartments);
+    if (touching) out.problems.push(`layout: compartments ${touching.join(" and ")} touch with no wall between them`);
   }
+}
+
+/** Two compartments whose floors share a stretch of edge (no wall between them), or null. */
+export function touchingCompartments(compartments: Compartment[]): [string, string] | null {
+  const tol = 1e-4;
+  const parts = compartments.flatMap((c) => (c.parts ?? [c]).map((r) => ({ id: c.id, r })));
+  for (let i = 0; i < parts.length; i++) {
+    for (let k = i + 1; k < parts.length; k++) {
+      const { id: a, r: p } = parts[i];
+      const { id: b, r: q } = parts[k];
+      if (a === b) continue;
+      const ow = Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x);
+      const od = Math.min(p.y + p.d, q.y + q.d) - Math.max(p.y, q.y);
+      // Touching (or overlapping) along a stretch, not just at a corner.
+      if ((ow > tol && od > -tol) || (od > tol && ow > -tol)) return [a, b];
+    }
+  }
+  return null;
 }
 
 /**
