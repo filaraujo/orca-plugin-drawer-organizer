@@ -7,7 +7,7 @@
 // - drag a divider to move it; click one to select it
 // - every tile its own piece: a white gap along each seam, each tile walled
 //   all round except along a forced floor seam (ticks mark its ends); tile
-//   ids; each compartment in its own colour, the same on every tile it spans
+//   ids; compartments in their colours (one per printed piece, #123), the same on every tile one spans
 //   (no tile tints, #100), grey finger notches, bare "H40" custom heights, ruler
 //   strips on the front and left edges
 // - exploded, the pieces slide apart and everything on a tile moves with it

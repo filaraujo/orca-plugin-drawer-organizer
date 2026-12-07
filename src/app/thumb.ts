@@ -1,6 +1,6 @@
 // Design summaries for Home: size, tile count, problems and a thumbnail in the
 // editor plan's look (front at the bottom): each tile pulled apart on its seams
-// and outlined; each compartment in its own colour, the same on every tile it
+// and outlined; compartments in their colours (one per printed piece), the same on every tile it
 // spans (no tile tints, #100, #105); dark bars for dividers that are not seams;
 // grey finger notches, on white. No text, no orange.
 import { generate, insertSize, layoutOf, type Axis, type Design, type EffectiveNotch, type GenerateResult, type Rect } from "../core/index.js";
@@ -142,7 +142,7 @@ export function planInput(d: Design, r: GenerateResult): ThumbInput {
     size: insertSize(d),
     tileGap: d.tileGap,
     tiles: r.tiles.map((t) => ({ id: t.id, ...t.footprint })),
-    cells: coloredCells(layoutOf(d).compartments, d.wall),
+    cells: coloredCells(layoutOf(d).compartments, d.wall, r.tiles.map((t) => t.footprint)),
     dividers: r.layout.dividers.map((v) => ({ ...v, notch: v.effectiveNotch })),
   };
 }

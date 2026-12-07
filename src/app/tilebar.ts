@@ -118,7 +118,7 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
   if (!result) return problems.map(setting);
   const h = insertSize(design).h;
   const raw = layoutOf(design).compartments;
-  const colors = compartmentColors(raw, design.wall);
+  const colors = compartmentColors(raw, design.wall, result.tiles.map((t) => t.footprint));
   const cells = result.layout.compartments;
   // Ranked as laid out: seams shrink compartments on one side, which would split a row.
   const names = gridNames(raw);

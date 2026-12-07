@@ -20,7 +20,7 @@ The **plan** shows the drawer from above, front at the bottom.
 
 Select a divider to set its height, **Finger notch** and **Tile seam**.
 
-![Plan of the cutlery tray: each compartment in its own colour, the same on every tile it spans](img/plan-cutlery-tray.svg)
+![Plan of the cutlery tray: compartments joined by a shared wall in one colour, those split by a seam in different colours](img/plan-cutlery-tray.svg)
 
 ## 4. Check it in 3D
 

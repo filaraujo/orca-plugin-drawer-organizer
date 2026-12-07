@@ -1,7 +1,8 @@
 // Tile colours and the assembly map. A tile's colour shows only in the assembly
 // map, plus a dot by its id in the Selection tab's header. Never a fill where
 // compartments are drawn (plan, 3D view, the strip, thumbnails, export mini
-// plan): there each compartment has its own colour (cellcolors.ts, #100, #117).
+// plan): there colour follows the printed piece, compartments joined by a shared
+// wall share one and a seam splits them apart (cellcolors.ts, #100, #117, #123).
 import type { Tile } from "../core/index.js";
 
 export interface TileColor {

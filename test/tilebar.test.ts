@@ -45,7 +45,7 @@ describe("barItems: compartments (#117)", () => {
     const d = make({ w: 240, d: 397, h: 30 });
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 194.6 }]);
     const r = generate(d);
-    const colors = compartmentColors(layoutOf(d).compartments, d.wall);
+    const colors = compartmentColors(layoutOf(d).compartments, d.wall, r.tiles.map((t) => t.footprint));
     const cs = cards(barItems(d, r, []));
     expect(cs.every((c) => c.problems.length === 0)).toBe(true);
     expect(cs.map((c) => c.color)).toEqual(cs.map((c) => colors.get(c.id)));

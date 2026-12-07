@@ -97,13 +97,15 @@ function drive() {
   };
   // Compartments as a drawing paints them, from their parts (one per tile spanned, `attr` = the
   // compartment's id): per compartment the colours painted over its parts, how many parts, and the
-  // pairs of compartments facing each other across one divider or seam (parts within `near` px).
+  // pairs of compartments facing each other across one divider or seam (parts within `near` px),
+  // each with whether the facing parts lie on one tile (joined by a shared wall, #123).
   const compartments = (svg, parts, attr, near, min, tiles) => {
     const by = new Map();
     for (const e of parts) by.set(e.getAttribute(attr), [...(by.get(e.getAttribute(attr)) ?? []), e]);
     // The tiles a compartment's parts overlap (more than 4 px each way).
     const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4;
     const spans = (els) => [...tiles].filter((t) => els.some((e) => overlap(e.getBoundingClientRect(), t.getBoundingClientRect()))).length;
+    const onTiles = (e) => [...tiles].filter((t) => overlap(e.getBoundingClientRect(), t.getBoundingClientRect()));
     const cells = Object.fromEntries([...by].map(([id, els]) => [id, { colors: groundColors(svg, els, min, Math.min(6, min)), parts: spans(els) }]));
     const faces = (a, b) => {
       const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
@@ -115,8 +117,12 @@ function drive() {
     const ids = [...by.keys()];
     const pairs = [];
     for (let i = 0; i < ids.length; i++)
-      for (let j = i + 1; j < ids.length; j++)
-        if (by.get(ids[i]).some((a) => by.get(ids[j]).some((b) => faces(a.getBoundingClientRect(), b.getBoundingClientRect())))) pairs.push([ids[i], ids[j]]);
+      for (let j = i + 1; j < ids.length; j++) {
+        const facing = by.get(ids[i]).flatMap((a) => by.get(ids[j]).filter((b) => faces(a.getBoundingClientRect(), b.getBoundingClientRect())).map((b) => [a, b]));
+        if (!facing.length) continue;
+        const joined = facing.some(([a, b]) => onTiles(a).some((t) => onTiles(b).includes(t)));
+        pairs.push([ids[i], ids[j], joined]);
+      }
     return { cells, pairs };
   };
   const browserIndex = () => JSON.parse(localStorage.getItem("drawer-organizer/designs") ?? "[]");
@@ -292,7 +298,8 @@ function fakePlugin() {
 const WHITE = "rgb(255, 255, 255)";
 /**
  * What's wrong with compartments as a drawing painted them (#100): each must be one colour,
- * not white, on every tile it spans, and differ from every neighbour; there must be some
+ * not white, on every tile it spans, share its colour with neighbours joined to it by a shared
+ * wall on one tile and differ from neighbours across a seam (#123); there must be some
  * neighbours, and `spanning` compartments over more than one tile.
  */
 function colourProblems(where, d, spanning = 0, count = 2) {
@@ -303,7 +310,11 @@ function colourProblems(where, d, spanning = 0, count = 2) {
     cells.length < count && `${where} showed ${cells.length} compartments, expected ${count === 1 ? "one" : "several"}`,
     ...cells.map(([id, c]) => (!one(c) || one(c) === WHITE) && `${where} painted compartment ${id} (${c.parts} tiles) in ${JSON.stringify(c.colors)}, expected one colour`),
     count > 1 && !d.pairs.length && `${where} had no neighbouring compartments`,
-    ...d.pairs.map(([a, b]) => one(d.cells[a]) && one(d.cells[a]) === one(d.cells[b]) && `${where} painted neighbours ${a} and ${b} the same ${one(d.cells[a])}`),
+    ...d.pairs.map(([a, b, joined]) =>
+      joined
+        ? one(d.cells[a]) !== one(d.cells[b]) && `${where} painted ${a} and ${b}, joined by a shared wall, apart: ${one(d.cells[a])} and ${one(d.cells[b])}`
+        : one(d.cells[a]) && one(d.cells[a]) === one(d.cells[b]) && `${where} painted ${a} and ${b}, across a seam, the same ${one(d.cells[a])}`,
+    ),
     cells.filter(([, c]) => c.parts > 1).length < spanning && `${where} had ${cells.filter(([, c]) => c.parts > 1).length} compartments spanning tiles, expected ${spanning}`,
   ];
 }
