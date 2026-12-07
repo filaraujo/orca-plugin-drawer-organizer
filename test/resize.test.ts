@@ -257,4 +257,38 @@ describe("resizeSettled: the typed size as built, seams re-planned (#134 review)
     const r = row(d, "c1", "x")!;
     expect(resizeSettled(d.layout, r, "c1", 80, () => null)).toEqual({ error: "The insert can't be built with that size." });
   });
+
+  it("refuses a size it can't hold when the seam plan keeps flipping between builds (#141)", () => {
+    const d = design();
+    const r = row(d, "c1", "x")!;
+    // Every rebuild flips the shrink beside a seam on c1: 2 mm, then 0, then 2 again…
+    let n = 0;
+    const flipping = (layout: LayoutNode) => {
+      const cells = build(d)(layout)!;
+      if (layout === d.layout) return cells;
+      const shrink = n++ % 2 ? 0 : 2;
+      return cells.map((c) => (c.id === "c1" ? { ...c, w: c.w - shrink } : c));
+    };
+    expect(resizeSettled(d.layout, r, "c1", 70, flipping)).toEqual({ error: "That size can't be held: the seams keep moving." });
+    // A steady plan lands on the typed size.
+    const out = resizeSettled(d.layout, r, "c1", 70, build(d));
+    expect("layout" in out).toBe(true);
+    if ("layout" in out) expect(shownW(d, out.layout, "c1")).toBeCloseTo(70, 2);
+  });
+
+  it("refuses a size whose re-planned seam pushes an untouched part under 5 mm (#142)", () => {
+    const d = design();
+    const r = row(d, "c1", "x")!;
+    expect(moving(r).resizes).not.toContain("c4");
+    // c4 is 5.5 mm deep as shown; the seam the move re-plans shrinks it by 0.9 mm (T11).
+    const reseam = (layout: LayoutNode) => {
+      const cells = build(d)(layout)!;
+      const shrink = layout === d.layout ? 0 : 0.9;
+      return cells.map((c) => (c.id === "c4" ? { ...c, d: 5.5 - shrink } : c));
+    };
+    expect(resizeSettled(d.layout, r, "c1", 70, reseam)).toEqual({ error: "That size moves a seam and leaves another part under 5 mm." });
+    // A part already under 5 mm before the move doesn't block it.
+    const already = (layout: LayoutNode) => build(d)(layout)!.map((c) => (c.id === "c4" ? { ...c, d: 4 } : c));
+    expect("layout" in resizeSettled(d.layout, r, "c1", 70, already)).toBe(true);
+  });
 });
