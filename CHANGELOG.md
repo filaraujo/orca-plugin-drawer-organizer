@@ -8,6 +8,10 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 - **generator:** segment room ignores rounding slivers at its ends (#162)
 
+### Bug Fixes
+
+- **generator:** a top edge finish no longer exports an empty STL for a tile with no divider on it
+
 ## 0.13.1
 
 ### Bug Fixes
