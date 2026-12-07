@@ -46,8 +46,11 @@ export interface PlanInput {
   selection: Selection;
   /** Dashed split preview: divider centrelines across a compartment. */
   preview: { cell: Rect; axis: Axis; centres: number[] } | null;
-  /** The selected compartment's Size rows (#134): the dividers that move (teal, with a handle on its span) and the other compartments they resize (hatched). */
-  resize?: { moving: { id: string; axis: Axis }[]; resized: string[] } | null;
+  /**
+   * The selected compartment's Size rows (#134): the walls that move, each a teal band inside the compartment
+   * along it (`side` 0: left / front, 1: right / back), and the other compartments they resize (hatched).
+   */
+  resize?: { moving: { id: string; axis: Axis; side: 0 | 1 }[]; resized: string[] } | null;
 }
 
 /** Where and how the view shows the plan. */
@@ -98,10 +101,9 @@ const NUDGE_MM = 0.01;
 /** Finger notch section of a divider; on a selected divider. */
 const NOTCH = "#C3C9D0";
 const NOTCH_SEL = "#9CCFC9";
-/** A divider a Size row moves, px; its handle on the selected compartment's span, and the arrow across it. */
-const MOVING_PX = 5;
-const MOVING_HANDLE_PX = 7;
-const MOVING_ARROW_PX = 22;
+/** The band inside the selected compartment along a wall its Size row moves: px wide, at most this share of the compartment. */
+const BAND_PX = 18;
+const BAND_MAX = 0.4;
 /** Selected divider's end handles, px. */
 const HANDLE_PX = 8;
 /** A divider drag starts once the pointer has moved this far, px. */
@@ -237,6 +239,22 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       }
     }
 
+    // The walls a Size row moves: a teal band inside the selected compartment along each (#134).
+    const bandCell = input.selection?.kind === "cell" ? input.raw.get(input.selection.id) : undefined;
+    if (bandCell) {
+      for (const m of input.resize?.moving ?? []) {
+        const len = m.axis === "x" ? bandCell.w : bandCell.d;
+        const t = Math.min(BAND_PX / k, len * BAND_MAX);
+        const band: Rect =
+          m.axis === "x"
+            ? { ...bandCell, x: m.side ? bandCell.x + bandCell.w - t : bandCell.x, w: t }
+            : { ...bandCell, y: m.side ? bandCell.y + bandCell.d - t : bandCell.y, d: t };
+        for (const p of ex.pieces(band)) {
+          out.push(s("rect", { x: X(p.x + p.dx), y: Y(p.y + p.d + p.dy), width: p.w * k, height: p.d * k, fill: TEAL, opacity: 0.25, class: "nohit moving-band" }));
+        }
+      }
+    }
+
     // Tile ids; outlines (too large) go on top of the walls later.
     const outlines: SVGElement[] = [];
     for (const t of input.tiles) {
@@ -321,34 +339,6 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           events.dragStart(v);
         });
         hits.push(hit);
-      }
-      const moving = input.resize?.moving.some((m) => m.id === v.id);
-      if (moving) {
-        // A Size row moves it: teal and wider, a handle on the selected compartment's span, an arrow across it.
-        for (const { l } of parts) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": MOVING_PX, class: "nohit moving" }));
-        const cell = input.selection?.kind === "cell" ? input.raw.get(input.selection.id) : undefined;
-        if (cell) {
-          const [ca, cb] = across(cell, vertical);
-          const lo = Math.max(a, ca);
-          const hi = Math.min(b, cb);
-          for (const p of lineParts(vertical, c, lo, hi)) {
-            overlays.push(s("line", { ...lineAt(vertical, c, p.a, p.b, p.dx, p.dy), stroke: TEAL, "stroke-width": MOVING_HANDLE_PX, "stroke-linecap": "round", class: "nohit" }));
-          }
-          const along = (lo + hi) / 2;
-          const [dx, dy] = ex.offsetAt(vertical ? c : along, vertical ? along : c);
-          const mx = X((vertical ? c : along) + dx);
-          const my = Y((vertical ? along : c) + dy);
-          const len = MOVING_ARROW_PX;
-          const head = 5;
-          const path = vertical
-            ? `M${mx - len} ${my}H${mx + len}M${mx - len + head} ${my - head}L${mx - len} ${my}L${mx - len + head} ${my + head}M${mx + len - head} ${my - head}L${mx + len} ${my}L${mx + len - head} ${my + head}`
-            : `M${mx} ${my - len}V${my + len}M${mx - head} ${my - len + head}L${mx} ${my - len}L${mx + head} ${my - len + head}M${mx - head} ${my + len - head}L${mx} ${my + len}L${mx + head} ${my + len - head}`;
-          overlays.push(
-            s("path", { d: path, fill: "none", stroke: "#fff", "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round", class: "nohit" }),
-            s("path", { d: path, fill: "none", stroke: TEAL, "stroke-width": 2.5, "stroke-linecap": "round", "stroke-linejoin": "round", class: "nohit moving-arrow" }),
-            s("circle", { cx: mx, cy: my, r: 4, fill: TEAL, class: "nohit" }),
-          );
-        }
       }
       if (sel) {
         // Teal, with square handles on its two ends. A seam divider: along the gap's centre; apart, on each tile's wall.

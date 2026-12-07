@@ -4,6 +4,7 @@
 import {
   DesignError,
   canRemoveDivider,
+  cellWalls,
   createHistory,
   dividerInfo,
   dividerRange,
@@ -44,7 +45,7 @@ import { barItems, pieceOf, printedPieces, type BarItem, type BarProblem, type D
 import { assemblyMap, tileColors } from "./tiles.js";
 import { pieceColoredCells, pieceColors } from "./cellcolors.js";
 import { createView } from "./view.js";
-import { sizeMap } from "./sizemap.js";
+import { wallPicture, type WallKind } from "./wallpicture.js";
 import { rangeText, resizeTo, sizeAxis, type MovingWall, type SizeAxis } from "./resize.js";
 
 export interface EditorDeps {
@@ -465,8 +466,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (tab !== "sel") return null;
     const rows = sizeRows();
     if (!rows.length) return null;
-    const walls = rows.map((row) => ({ axis: row.axis, wall: row.walls[row.side] as MovingWall }));
-    return { moving: walls.map((w) => ({ id: w.wall.dividerId, axis: w.axis })), resized: [...new Set(walls.flatMap((w) => w.wall.resizes))] };
+    const walls = rows.map((row) => ({ axis: row.axis, side: row.side, wall: row.walls[row.side] as MovingWall }));
+    return { moving: walls.map((w) => ({ id: w.wall.dividerId, axis: w.axis, side: w.side })), resized: [...new Set(walls.flatMap((w) => w.wall.resizes))] };
   }
 
   /** The printed pieces of the design shown (#125). */
@@ -969,24 +970,22 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function sizeSection(id: string, raw: Rect): HTMLElement | null {
     const rows = sizeRows();
     if (!rows.length) return null;
-    const marks = resizeMarks();
     const d = good!.design;
-    const laid = layoutOf(d);
-    const map = sizeMap({
-      size: insertSize(d),
-      cells: laid.compartments,
-      dividers: laid.dividers,
-      selected: id,
-      fill: pieceColors(d, good!.result).get(id)?.solid ?? "#9CCFC9",
-      moving: marks?.moving.map((m) => m.id) ?? [],
-      resized: marks?.resized ?? [],
+    const bounds = cellWalls(d.layout, id);
+    const kind = (axis: Axis, side: 0 | 1): WallKind => {
+      if (rows.some((r) => r.axis === axis && r.side === side)) return "moving";
+      return bounds?.[axis][side] ? "divider" : "drawer";
+    };
+    const pic = wallPicture({
+      fill: pieceColors(d, good!.result).get(id)?.tint ?? "#fff",
+      walls: { x0: kind("x", 0), x1: kind("x", 1), y0: kind("y", 0), y1: kind("y", 1) },
     });
-    // Layout M2: the rows, and the map beside them. The map only shows for now: how it picks
-    // the other wall is still open (#134), so the right / back wall moves (`sizeAxis`'s default).
+    // Layout M2: the rows, and the compartment's picture beside them. The picture only shows for now: its
+    // edge picker is still open (#134), so the right / back wall moves (`sizeAxis`'s default).
     return section(
       "Size",
       null,
-      h("div", { class: "sgrid" }, h("div", { class: "srows" }, rows.map((row) => sizeRow(id, raw, row))), h("div", { class: "spic" }, map)),
+      h("div", { class: "sgrid" }, h("div", { class: "srows" }, rows.map((row) => sizeRow(id, raw, row))), h("div", { class: "spic" }, pic)),
     );
   }
 
