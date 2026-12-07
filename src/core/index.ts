@@ -193,7 +193,10 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
   const notchCutter = (width: number, depth: number, h: number, along: number, across: number, half: number, axis: "x" | "y") => {
     const r = Math.min(width / 2, depth);
     const z0 = h - depth;
-    const corner = (u: number) => own(own(CrossSection.circle(r, CIRCLE_SEGMENTS)).translate([u, z0 + r]));
+    // Turned half a segment so the round has an edge at its bottom, not a vertex: a vertex
+    // there sits exactly on any face through the notch's middle (a wall meeting the
+    // divider there) and can leave the mesh open where a junction finish meets that face.
+    const corner = (u: number) => own(own(own(CrossSection.circle(r, CIRCLE_SEGMENTS)).rotate(180 / CIRCLE_SEGMENTS)).translate([u, z0 + r]));
     const top = own(own(CrossSection.square([width, h + 1 - z0 - r])).translate([along - width / 2, z0 + r]));
     const profile = own(CrossSection.hull([corner(along - width / 2 + r), corner(along + width / 2 - r), top]));
     // Profile (u, z) extruded along e, then turned so e runs across the divider:
