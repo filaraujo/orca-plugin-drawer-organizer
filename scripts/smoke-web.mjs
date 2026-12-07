@@ -358,7 +358,7 @@ for (const mode of ["web", "plugin"]) {
     ...colourProblems("the new 400 × 400 drawer", r.bigOne, 1, 1),
     r.bigOne?.cells.c1?.parts !== 4 && `the new 400 × 400 drawer's one compartment spanned ${r.bigOne?.cells.c1?.parts} tiles, expected 4`,
     ...colourProblems("the 400 × 400 drawer in two columns, one selected", r.bigTwo, 2, 2),
-    JSON.stringify(r.strip) !== JSON.stringify(["r1c1!* r1c2!", "r1c1", "r1c1! r1c2!*", "r1c2", 1]) &&
+    JSON.stringify(r.strip) !== JSON.stringify(["A!* B!", "A", "A! B!*", "B", 1]) &&
       `the strip of the 400 × 400 drawer in two columns showed ${JSON.stringify(r.strip)}, expected two red compartment cards, picked by plan and card (#117)`,
     (() => {
       const got = (r.pieces ?? []).flatMap(([, ids]) => ids).sort();

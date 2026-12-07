@@ -1,6 +1,6 @@
 // The bottom strip's items: one card per printed piece (#125), compartments joined
-// by a shared wall on one tile together (the grouping colours use, #123), named by
-// its grid position among the pieces (r1c1, r1c2…), never one per tile (#117) or per
+// by a shared wall on one tile together (the grouping colours use, #123), lettered
+// A, B, C… by grid position (#122), never one per tile (#117) or per
 // compartment; then one per divider with a
 // problem; an invalid design gets one per problem. Each problem carries its short
 // message (all the strip's wording lives here) and, when there is one, its fix as
@@ -34,7 +34,7 @@ interface Base {
 
 /** A printed piece's card: its read-only facts for the popover. */
 export interface PieceFacts {
-  /** Grid position among the pieces: r1c1, r1c2… */
+  /** Its letter, by grid position among the pieces: A, B… */
   name: string;
   color: CellColor;
   /** The tray height, mm. */
@@ -103,8 +103,8 @@ const EPS = 0.01;
 const overlaps = (a: Rect, b: Rect) =>
   Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > EPS && Math.min(a.y + a.d, b.y + b.d) - Math.max(a.y, b.y) > EPS;
 
-/** "r1c2" before "r1c10" before "r2c1". */
-const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+/** A piece's letter by its index: A…Z, then AA, AB… */
+export const pieceLetter = (i: number): string => (i < 26 ? "" : pieceLetter(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
 
 const idNum = (id: string) => Number(/(\d+)$/.exec(id)?.[1] ?? Infinity);
 const bbox = (rs: readonly Rect[]): Rect => {
@@ -118,7 +118,7 @@ export interface Piece {
   /** Its lowest compartment id. */
   id: string;
   ids: string[];
-  /** Grid position among the pieces: r1c1, r1c2… */
+  /** Its letter, by grid position among the pieces: A, B… */
   name: string;
   /** Its compartments' extent as laid out (before seams). */
   raw: Rect;
@@ -128,9 +128,9 @@ export interface Piece {
 
 /**
  * The design's printed pieces (#125): compartments joined by a shared wall on one
- * tile, as `joinedGroups` (#123) finds them. Named by position among the pieces:
- * row = rank of its front edge among the pieces' (front first), column = rank of its
- * left edge among the pieces in that row. Ordered by name.
+ * tile, as `joinedGroups` (#123) finds them. Ordered by position among the pieces,
+ * row = rank of its front edge among the pieces' (front first), then column = rank of
+ * its left edge among the pieces in that row, and lettered A, B, C… in that order (#122).
  */
 export function printedPieces(design: Design, result: GenerateResult): Piece[] {
   const raw = layoutOf(design).compartments;
@@ -146,9 +146,41 @@ export function printedPieces(design: Design, result: GenerateResult): Piece[] {
     .map((g) => {
       const row = groups.filter((o) => key(o.raw.y) === key(g.raw.y));
       const cols = [...new Set(row.map((o) => key(o.raw.x)))].sort((a, b) => a - b);
-      return { id: g.ids[0], ids: g.ids, name: `r${rows.indexOf(key(g.raw.y)) + 1}c${cols.indexOf(key(g.raw.x)) + 1}`, raw: g.raw, rect: g.rect };
+      return { g, row: rows.indexOf(key(g.raw.y)), col: cols.indexOf(key(g.raw.x)) };
     })
-    .sort((a, b) => byName(a.name, b.name));
+    .sort((a, b) => a.row - b.row || a.col - b.col)
+    .map(({ g }, i) => ({ id: g.ids[0], ids: g.ids, name: pieceLetter(i), raw: g.raw, rect: g.rect }));
+}
+
+/**
+ * Each tile's name (by its grid id): the letter of the printed piece on it and its
+ * number among that piece's tiles, in tile order: A.1, A.2, B.1… (#122). A tile holds
+ * one piece; a piece spans several tiles only across floor seams.
+ */
+export function tileNames(design: Design, result: GenerateResult): Map<string, string> {
+  const pieces = printedPieces(design, result);
+  const cells = result.layout.compartments;
+  const count = new Map<string, number>();
+  return new Map(
+    result.tiles.map((t) => {
+      const on = cells.find((c) => overlaps(c, t.footprint));
+      const letter = (on && pieceOf(pieces, on.id)?.name) ?? "?";
+      const n = (count.get(letter) ?? 0) + 1;
+      count.set(letter, n);
+      return [t.id, `${letter}.${n}`];
+    }),
+  );
+}
+
+/** The result with its tiles (and the warnings naming them) under their names (`tileNames`). */
+export function withTileNames(design: Design, result: GenerateResult): GenerateResult {
+  const names = tileNames(design, result);
+  const name = (id: string) => names.get(id) ?? id;
+  return {
+    ...result,
+    tiles: result.tiles.map((t) => ({ ...t, id: name(t.id) })),
+    warnings: result.warnings.map((w) => (w.kind === "tileTooLarge" ? { ...w, tileId: name(w.tileId) } : w)),
+  };
 }
 
 /** The piece holding a compartment. */

@@ -32,7 +32,7 @@ _Avoid_: cell (code-only name), bin, pocket
 
 ### Tiles and seams
 
-**Tile**: a piece of geometry cut by a print seam so it fits the bed; one STL in the export (`r1c1`, `r1c2`…). Tiles are not compartments and get no fill colour of their own where compartments are drawn. Per-tile colours appear only in the assembly map, and as a dot by a tile's id in the Selection tab (`src/app/tiles.ts`). The strip under the plan shows printed pieces, never tiles (#117) or single compartments (#125).
+**Tile**: a piece of geometry cut by a print seam so it fits the bed; one STL in the export. Named by its printed piece's letter and its number among that piece's tiles (`A.1`, `A.2`, `B.1`…, #122); `r1c1` grid ids stay inside the core. Tiles are not compartments and get no fill colour of their own where compartments are drawn. Per-tile colours appear only in the assembly map, and as a dot by a tile's id in the Selection tab (`src/app/tiles.ts`). The strip under the plan shows printed pieces, never tiles (#117) or single compartments (#125).
 _Avoid_: part, section
 
 **Seam**: where two tiles meet. A **tile seam** runs along a divider, which becomes two walls back to back, so it lies between two compartments. A **floor seam** (forced) cuts through one compartment's floor, so both sides keep that compartment's colour.
@@ -43,7 +43,7 @@ _Avoid_: part, section
 
 **Tile gap**: the space left between two tiles at a seam; each tile loses half of it.
 
-**Printed piece**: compartments joined by shared walls on one tile, printed together; what a strip card shows, in its one colour (#125). Compartments a tile seam splits apart are separate pieces (`printedPieces` in `src/app/tilebar.ts`, grouping from `joinedGroups` in `src/app/cellcolors.ts`).
+**Printed piece**: compartments joined by shared walls on one tile, printed together; what a strip card shows, in its one colour (#125), lettered A, B, C… from the front left (#122). A tile holds one piece; a piece spans several tiles only across floor seams. Compartments a tile seam splits apart are separate pieces (`printedPieces` in `src/app/tilebar.ts`, grouping from `joinedGroups` in `src/app/cellcolors.ts`).
 _Avoid_: piece alone where a planner rectangle or an exploded part could be meant
 
 ### Finishes

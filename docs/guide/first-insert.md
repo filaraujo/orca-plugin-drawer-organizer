@@ -29,8 +29,8 @@ Select a divider to set its height, **Finger notch** and **Tile seam**.
 
 ## 5. Check the compartments
 
-The strip under the plan has a card for each printed piece, in its colour, named by row and column from the front left (r1c1, r1c2…). Compartments joined by a shared wall print as one piece and share one card. Click a card to select the whole piece on the plan and read its size, height and number of compartments. A red card has a problem: click it to read it; press **Fix** if offered. See [FAQ](faq.md#problems-in-a-design).
+The strip under the plan has a card for each printed piece, in its colour, lettered from the front left (A, B, C…). Compartments joined by a shared wall print as one piece and share one card. Click a card to select the whole piece on the plan and read its size, height and number of compartments. A red card has a problem: click it to read it; press **Fix** if offered. See [FAQ](faq.md#problems-in-a-design).
 
 ## 6. Export
 
-Press **Export**, pick tiles, and under **Also save** add the **Assembly map** or **Design file**. You get one zip in Downloads, with tiles named by row and column from the front left (`Cutlery tray_r1c2.stl`). Load the STLs into the Prepare tab. See [Printing tips](printing.md).
+Press **Export**, pick tiles, and under **Also save** add the **Assembly map** or **Design file**. You get one zip in Downloads, with each tile named by its piece's letter and its number in that piece (`Cutlery tray_A.2.stl`). Load the STLs into the Prepare tab. See [Printing tips](printing.md).
