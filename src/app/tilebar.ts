@@ -155,7 +155,8 @@ export function printedPieces(design: Design, result: GenerateResult): Piece[] {
 /**
  * Each tile's name (by its grid id): the letter of the printed piece on it and its
  * number among that piece's tiles, in tile order: A.1, A.2, B.1… (#122). A tile holds
- * one piece; a piece spans several tiles only across floor seams.
+ * one piece; a piece spans several tiles only across floor seams. A tile on no
+ * compartment (none expected) is X.1, X.2…, still a safe file name.
  */
 export function tileNames(design: Design, result: GenerateResult): Map<string, string> {
   const pieces = printedPieces(design, result);
@@ -164,7 +165,7 @@ export function tileNames(design: Design, result: GenerateResult): Map<string, s
   return new Map(
     result.tiles.map((t) => {
       const on = cells.find((c) => overlaps(c, t.footprint));
-      const letter = (on && pieceOf(pieces, on.id)?.name) ?? "?";
+      const letter = (on && pieceOf(pieces, on.id)?.name) ?? "X";
       const n = (count.get(letter) ?? 0) + 1;
       count.set(letter, n);
       return [t.id, `${letter}.${n}`];

@@ -3,6 +3,7 @@ import { equalParts, generate, initGeometry, insertSize, layoutOf, newDesign, se
 import { compartmentColors, pieceColors } from "../src/app/cellcolors.js";
 import { planInput } from "../src/app/thumb.js";
 import { cellSelected } from "../src/app/plan.js";
+import { safeFileName } from "../src/app/exportfiles.js";
 import { barItems, pieceLetter, printedPieces, tileNames, withTileNames, type BarItem } from "../src/app/tilebar.js";
 
 beforeAll(async () => {
@@ -301,6 +302,15 @@ describe("tile names (#122)", () => {
     d.layout = splitCell(d.layout, "c1", "x", equalParts(2));
     const r = generate(d);
     expect([...tileNames(d, r).values()]).toEqual(["A.1", "B.1"]);
+  });
+
+  it("a tile on no compartment falls back to X.<n>, a safe file name", () => {
+    const d = make({ w: 200, d: 150, h: 30 });
+    const r = generate(d);
+    const away = (id: string, x: number) => ({ ...r.tiles[0], id, footprint: { x, y: 1000, w: 10, d: 10 } });
+    const names = tileNames(d, { ...r, tiles: [...r.tiles, away("r9c1", 0), away("r9c2", 20)] });
+    expect([...names.values()]).toEqual(["A.1", "X.1", "X.2"]);
+    for (const n of names.values()) expect(safeFileName(n)).toBe(n);
   });
 
   it("withTileNames renames the tiles and the warnings that name them", () => {
