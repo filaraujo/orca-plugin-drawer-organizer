@@ -43,3 +43,13 @@ A `feat`, `fix` or `perf` PR bumps it with `npm version <level> --no-git-tag-ver
 | `!` (breaking) | `minor` | `major` |
 
 Other types leave the version alone.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub issues on `filaraujo/orca-plugin-drawer-organizer`, through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` (created with the first ADR) at the repo root. See `docs/agents/domain.md`.
