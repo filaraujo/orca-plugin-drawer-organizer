@@ -1,9 +1,11 @@
 // Stepped walls (#149): a moved wall segment in the exported tiles. The walls,
 // junction finishes at the steps, and tiles cut across the notches.
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, newDesign, setNotch, setSeam, setSegmentOffset, splitCell, type Design, type LayoutNode } from "../src/core/index.js";
+import { generate, initGeometry, loadDesign, newDesign, setNotch, setSeam, setSegmentOffset, splitCell, type Design, type LayoutNode } from "../src/core/index.js";
 import { plainDesign } from "./fixtures.js";
+import { REPROS } from "./stepped-repros.js";
 import { readStl } from "./stl-reader.js";
+import { tileProblems } from "./tile-check.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -179,5 +181,30 @@ describe("tiles across the notches", () => {
     const forced = out.seams.filter((s) => s.kind === "forced").map((s) => s.position);
     expect(forced).toHaveLength(1);
     expect(Math.abs(forced[0] - 246)).toBeGreaterThanOrEqual(2 + 0.2);
+  });
+});
+
+describe("designs from the review of #157", () => {
+  it.each(REPROS)("$name: $why", ({ json }) => {
+    const d = loadDesign(json);
+    expect(tileProblems(d)).toEqual([]);
+    // These come out clean, near-duplicate vertices included.
+    stls(d);
+  });
+
+  it("moves a forced seam off a jog it would run along", () => {
+    // seed57: the bed-grid line at y 166 ran inside d1's jog (y 165.79..167.39), leaving a fin.
+    const out = generate(loadDesign(REPROS.find((r) => r.name === "seed57")!.json));
+    const forced = out.seams.filter((s) => s.kind === "forced");
+    expect(forced.map((s) => s.axis)).toEqual(["y"]);
+    // Moved off the jog's centre (y 166.59) by a wall, a gap and a little.
+    expect(forced[0].position).toBeCloseTo(166.59 - 1.6 - 0.2 - 0.05, 2);
+  });
+
+  it("drops the seam of a divider whose only segment moved off its line", () => {
+    // seed159: d1 moved 2 mm its whole length; its old line holds no wall, so no seam there.
+    const out = generate(loadDesign(REPROS.find((r) => r.name === "seed159")!.json));
+    expect(out.seams.some((s) => s.dividerId === "d1")).toBe(false);
+    expect(out.tiles).toHaveLength(6);
   });
 });

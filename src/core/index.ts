@@ -153,6 +153,35 @@ export async function initGeometry(wasmBinary?: Uint8Array): Promise<void> {
   wasm = loaded;
 }
 
+/**
+ * The generator builds on a 2^-20 mm grid. Walls that meet are worked out along
+ * different paths (x + w of one, x of the next) and can land 1e-13 apart; faces that
+ * close never fuse and leave the mesh open. On the grid they are equal, and sums,
+ * differences and halves of grid values (under 4 m) stay exact. Fine enough to
+ * print, coarse enough to take up the drift of a layout worked out with a wall on it.
+ */
+const GRID = 2 ** 20;
+const snap = (v: number) => Math.round(v * GRID) / GRID;
+/** What the generator reports: a grid value within reach of a round 10 µm is that. */
+const tidy = <T>(o: T): T => {
+  if (typeof o === "number") {
+    const t = Math.round(o * 1e5) / 1e5;
+    return (Math.abs(t - o) < 2 / GRID ? t : o) as T;
+  }
+  if (Array.isArray(o)) return o.map(tidy) as T;
+  if (o && typeof o === "object" && Object.getPrototypeOf(o) === Object.prototype) {
+    return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, tidy(v)])) as T;
+  }
+  return o;
+};
+/** Two boxes share more than a face. */
+const overlaps = (a: { min: number[]; max: number[] }, b: { min: number[]; max: number[] }) =>
+  [0, 1, 2].every((i) => Math.min(a.max[i], b.max[i]) - Math.max(a.min[i], b.min[i]) > 1e-6);
+function snapRect<T extends Rect>(r: T): T {
+  const [x, y] = [snap(r.x), snap(r.y)];
+  return { ...r, x, y, w: snap(r.x + r.w) - x, d: snap(r.y + r.d) - y };
+}
+
 export function generate(input: Design, { onPhase }: GenerateOptions = {}): GenerateResult {
   if (!wasm) throw new Error("initGeometry() must be awaited before generate()");
   let mark = onPhase ? performance.now() : 0;
@@ -167,7 +196,17 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     onPhase(phase, now - mark);
     mark = now;
   };
-  const design = validateDesign(input);
+  const valid = validateDesign(input);
+  // Sizes on the grid too, so a face worked out from the wall (a centre less half a
+  // wall) lands where the laid-out rects put it.
+  const design: Design = {
+    ...valid,
+    drawer: { w: snap(valid.drawer.w), d: snap(valid.drawer.d), h: snap(valid.drawer.h) },
+    clearance: { x: snap(valid.clearance.x), y: snap(valid.clearance.y), z: snap(valid.clearance.z) },
+    wall: snap(valid.wall),
+    floor: snap(valid.floor),
+    tileGap: snap(valid.tileGap),
+  };
   const { CrossSection, Manifold } = wasm;
   // WASM objects are not garbage collected; free every intermediate.
   const owned: Deletable[] = [];
@@ -214,7 +253,9 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     // Pocket runs past the top so the boolean never leaves a sliver skin.
     const pocket = own(own(pocketProfile.extrude(size.h - floor + 1)).translate([0, 0, floor]));
     const shell = own(outer.subtract(pocket));
-    const { compartments, dividers } = computeLayout(design.layout, innerRegion(design), wall);
+    const laid = computeLayout(design.layout, innerRegion(design), wall);
+    const compartments = laid.compartments.map((c) => ({ ...snapRect(c), ...(c.parts && { parts: c.parts.map(snapRect) }) }));
+    const dividers = laid.dividers.map((v) => ({ ...snapRect(v), ...(v.pieces && { pieces: v.pieces.map(snapRect) }) }));
     const gap = design.tileGap;
     const usable = { w: design.bed.w - 2 * design.bedMargin, d: design.bed.d - 2 * design.bedMargin };
     const { tiles: planned, cuts, unmet } = planTiles(size, { dividers, compartments }, usable, wall, gap);
@@ -251,7 +292,19 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       // Seams along the divider's line.
       const lineCuts = cuts.filter((k) => k.kind === "divider" && k.axis === v.axis && near(k.position, mid));
       const out = [];
-      for (const r of v.pieces!) {
+      // A band runs on half way into the jog beside it: pieces that only touched there
+      // leave faces the union can't always fuse where other walls line up with the step.
+      // Not one a seam doubles: its walls end on the jog's doubled stretch.
+      const pieces = v.pieces!.map((r, i, all) => {
+        const [a0, a1] = aOf(r);
+        if (a1 - a0 > wall + 1e-6 || cuts.some((k) => k.kind === "divider" && k.axis === v.axis && near(k.position, (a0 + a1) / 2))) return r;
+        let [b0, b1] = bOf(r);
+        const [p, n] = [all[i - 1], all[i + 1]];
+        if (p && near(bOf(p)[1], b0)) b0 -= (bOf(p)[1] - bOf(p)[0]) / 2;
+        if (n && near(bOf(n)[0], b1)) b1 += (bOf(n)[1] - bOf(n)[0]) / 2;
+        return v.axis === "x" ? { x: a0, y: b0, w: a1 - a0, d: b1 - b0 } : { x: b0, y: a0, w: b1 - b0, d: a1 - a0 };
+      });
+      for (const r of pieces) {
         let [x0, x1, y0, y1] = [r.x, r.x + r.w, r.y, r.y + r.d];
         const [a0, a1] = aOf(r);
         // A jog ending on the line where a seam runs along it: the doubled wall's
@@ -376,10 +429,11 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       if (sy < 0) profile = own(profile.mirror([0, 1]));
       // Starts inside the floor so it joins it without a coplanar bottom.
       let finish = own(own(own(profile.translate([x, y])).extrude(h - floor / 2)).translate([0, 0, floor / 2]));
-      // A finger notch in either face cuts the finish too.
+      // A finger notch in either face cuts the finish too, unless it only touches it (a
+      // notch that starts where the finish ends): that cut leaves an edge the union can't close.
       for (const id of dividerIds) {
         const cutter = cutters.get(id);
-        if (cutter) finish = own(finish.subtract(cutter));
+        if (cutter && overlaps(finish.boundingBox(), cutter.boundingBox())) finish = own(finish.subtract(cutter));
       }
       return finish;
     });
@@ -492,7 +546,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
         row: t.row,
         col: t.col,
         rotated: t.rotated,
-        footprint: { x: t.x, y: t.y, w: t.w, d: t.d },
+        footprint: tidy({ x: t.x, y: t.y, w: t.w, d: t.d }),
         fits: t.fits,
         stl,
       };
@@ -550,16 +604,16 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     }));
     return {
       tiles,
-      seams,
-      warnings,
-      layout: {
+      seams: tidy(seams),
+      warnings: tidy(warnings),
+      layout: tidy({
         // Forced seams cut only the floor; no wall is added beside them.
         compartments: compartments.map((c) => shrinkBesideSeams(c, dividerCuts, wall, gap)),
         dividers: dividers.map((v) => {
           const h = dividerHeight(design, v.height);
           return { ...v, seam: seamIds.has(v.id), effectiveHeight: h, effectiveNotch: dividerNotch(design, h, v.notch) };
         }),
-      },
+      }),
     };
   } finally {
     owned.forEach((o) => o.delete());
