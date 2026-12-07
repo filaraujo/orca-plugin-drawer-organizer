@@ -5,11 +5,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, layoutOf, setSeam, setSegmentOffset, splitCell, type Design } from "../src/core/index.js";
 import { outlinedByFloor } from "../src/app/floorshape.js";
-import { itemModel, type ModelSpec } from "../src/app/itemModel.js";
+import { cellsOf, itemModel, type ModelSpec } from "../src/app/itemModel.js";
 import { pieceColors } from "../src/app/cellcolors.js";
-import { canMove, resizeSettled, sizeAxis, type MovingWall } from "../src/app/resize.js";
+import { canMove, resizeSettled, sizeAxis, type MovingWall, type RunProbe } from "../src/app/resize.js";
+import { moveRun, runRange } from "../src/app/segmove.js";
 import { barItems, printedPieces, tileNames } from "../src/app/tilebar.js";
-import { pressWall, selectedRun, sidePressed } from "../src/app/wallpick.js";
+import { pieceRun, pressWall, selectedRun, sidePressed } from "../src/app/wallpick.js";
+import type { WallSegment } from "../src/core/index.js";
 import { plainDesign } from "./fixtures.js";
 
 beforeAll(async () => {
@@ -60,8 +62,33 @@ describe("selection outline", () => {
   });
 });
 
+/** The editor's probe: the run moved together, as a piece wall's range is found. */
+const probeOf =
+  (d: Design): RunProbe =>
+  (run) =>
+    runRange((delta) => layoutOf({ ...d, layout: moveRun(d.layout, run, delta) }).problems.length === 0, 400);
+
 describe("Size rows of a compartment behind moved segments", () => {
-  const row = (d: Design) => sizeAxis(d.layout, layoutOf(d), generate(d).layout.compartments, "c3", "y")!;
+  const row = (d: Design) => sizeAxis(d.layout, layoutOf(d), generate(d).layout.compartments, "c3", "y", undefined, probeOf(d))!;
+
+  it("takes its range from the run moved together, not each segment's own", () => {
+    const d = notched();
+    const raw = layoutOf(d);
+    const shown = generate(d).layout.compartments;
+    // A segment whose own range is gone (a neighbour pins it, or it's short): the run still moves as one.
+    const pinned = { ...raw, segments: raw.segments.map((s) => (s.cells.join("|") === "c3|c6" ? { ...s, range: null } : s)) };
+    // Each segment's own range: no depth row at all.
+    expect(sizeAxis(d.layout, pinned, shown, "c3", "y")).toBeNull();
+    const r = sizeAxis(d.layout, pinned, shown, "c3", "y", undefined, probeOf(d))!;
+    const w = r.walls[1] as MovingWall;
+    expect(canMove(w)).toBe(true);
+    // Its ends are inside the probed range: as far as the layout takes the run, either way.
+    const range = probeOf(d)(raw.segments.filter((s) => s.cells[0] === "c3" && s.dividerId === "d1"))!;
+    expect(w.min).toBeGreaterThanOrEqual(r.size + range.min - 1e-6);
+    expect(w.max).toBeLessThanOrEqual(r.size + range.max + 1e-6);
+    expect(w.min).toBeLessThan(r.size);
+    expect(w.max).toBeGreaterThan(r.size);
+  });
 
   it("moves c3's segments, not d1, and resizes only the compartments across them", () => {
     const d = notched();
@@ -157,5 +184,47 @@ describe("the strip card of a stepped piece", () => {
     const whole = area(itemModel({ ...model, dividers: [], outline: [front, merged] }, box), floor);
     expect(split).toBeGreaterThan(0);
     expect(Math.abs(split - whole) / whole).toBeLessThan(1e-3);
+  });
+});
+
+describe("seam walls moved off all along (#167, Scout's #174 review)", () => {
+  // Piece B (c1) left, C (c3..c6) right, E (c2) behind both; d1 and d2 seams. Every
+  // segment of d1 moved 20 mm back: each has one piece on both sides.
+  function allMoved(): Design {
+    const d = plainDesign("t", { w: 406, d: 307, h: 50 }, { w: 500, d: 500 });
+    d.wall = 2;
+    let l = splitCell(d.layout, "c1", "y", [{ mm: 200 }]);
+    l = splitCell(l, "c1", "x", [{ mm: 100 }]);
+    l = splitCell(l, "c3", "x", [{ mm: 70 }, { mm: 140 }, { mm: 210 }]);
+    l = setSeam(setSeam(l, "d1", "on"), "d2", "on");
+    const run = layoutOf({ ...d, layout: l }).segments.filter((s) => s.dividerId === "d1");
+    d.layout = moveRun(l, run, 20);
+    return d;
+  }
+
+  it("a press picks the full wall, never a lone segment", () => {
+    const d = allMoved();
+    const segs = layoutOf(d).segments;
+    const pieceOf = lookup(d);
+    for (const side of [0, 1] as const) expect(pressWall(null, segs, "d1", 380, { side, pieceOf }).now).toEqual({ kind: "divider", id: "d1" });
+  });
+
+  it("keeps a piece wall dragged off its seam whole, whatever pieces it joins", () => {
+    // P's wall s1, s2, s3 moved off together: s1 and s2 now join P to the compartment
+    // behind them, s3's stays in another piece. Still all three: one drag, one line-up.
+    const seg = (lo: string, hi: string, from: number): WallSegment =>
+      ({ dividerId: "d1", axis: "y", cells: [lo, hi], from, to: from + 50, offset: 20, rect: { x: from, y: 120, w: 50, d: 2 }, room: [50, 50], lockedBy: [], range: { min: -40, max: 40 } }) as WallSegment;
+    const run = [seg("p1", "q1", 0), seg("p2", "q1", 52), seg("p3", "r1", 104)];
+    expect(pieceRun(run, "d1", ["p1", "p2", "p3", "q1"], 0)).toEqual(run);
+    // In line somewhere: the moved ones inside the piece drop out (#173).
+    const mixed = [{ ...run[0], offset: 0 }, run[1], run[2]];
+    expect(pieceRun(mixed, "d1", ["p1", "p2", "p3", "q1"], 0)).toEqual([mixed[0], mixed[2]]);
+  });
+});
+
+describe("the model's grid", () => {
+  it("snaps each line against the last one kept, so a chain of near values keeps its far end", () => {
+    const { xs } = cellsOf([{ x: 0, y: 0, w: 2, d: 2 }], [1, 1.0008, 1.0016, 1.0024]);
+    expect(xs).toEqual([0, 1, 1.0016, 2]);
   });
 });

@@ -4,7 +4,7 @@
 // position a typed size leads to. Sizes here are the shown ones, shrunk beside
 // a seam (T11); the shrink is added back on commit, so the typed number is the
 // one the plan shows after the rebuild.
-import { cellWalls, dividerSlopes, moveDivider, setSegmentOffset, type Axis, type ComputedLayout, type LayoutNode, type Rect } from "../core/index.js";
+import { cellWalls, dividerSlopes, moveDivider, setSegmentOffset, type Axis, type ComputedLayout, type LayoutNode, type Rect, type WallSegment } from "../core/index.js";
 import { mm } from "./format.js";
 import { MIN_PART_MM } from "./placement.js";
 
@@ -63,6 +63,7 @@ export function sizeAxis(
   cellId: string,
   axis: Axis,
   prefer?: WallSide,
+  probe?: RunProbe,
 ): SizeAxis | null {
   const bounds = cellWalls(root, cellId)?.[axis];
   const cell = raw.compartments.find((c) => c.id === cellId);
@@ -73,7 +74,7 @@ export function sizeAxis(
   const shrinks = new Map(raw.compartments.map((c) => [c.id, len(c, axis) - len(shown.find((x) => x.id === c.id) ?? c, axis)]));
   const wall = (id: string | null): MovingWall | WallStop => {
     if (!id) return { stop: "drawer" };
-    return movingWall(root, raw, cellId, axis, id, size, shrinks);
+    return movingWall(root, raw, cellId, axis, id, size, shrinks, probe);
   };
   const walls: SizeAxis["walls"] = [wall(bounds[0]), wall(bounds[1])];
   if (!canMove(walls[0]) && !canMove(walls[1])) return null;
@@ -89,11 +90,12 @@ function movingWall(
   dividerId: string,
   size: number,
   shrinks: Map<string, number>,
+  probe?: RunProbe,
 ): MovingWall | WallStop {
   const box = raw.dividers.find((v) => v.id === dividerId);
   if (!box) return { stop: "room" };
   const run = movedRun(raw, cellId, dividerId);
-  if (run) return runWall(cellId, run, size, shrinks);
+  if (run) return runWall(cellId, run, size, shrinks, probe);
   const slopes = dividerSlopes(root, dividerId);
   const slope = slopes.get(cellId)?.[axis === "x" ? "w" : "d"] ?? 0;
   if (Math.abs(slope) < EPS) return { stop: "fixed" };
@@ -130,19 +132,35 @@ function movedRun(raw: ComputedLayout, cellId: string, dividerId: string) {
 }
 
 /**
- * A Size row's wall made of moved segments (#173): they move together, inside
- * every segment's own range, and resize only the compartments across them.
+ * How far segments moved together may go from where they are, mm (min ≤ 0 ≤
+ * max), or null when they can't: probed on the layout, as a piece wall's range
+ * is (`runRange` with `moveRun`). Each segment's own `range` assumes the others
+ * stay put, so a neighbour can pin it or leave it none at all.
  */
-function runWall(cellId: string, run: ComputedLayout["segments"], size: number, shrinks: Map<string, number>): MovingWall | WallStop {
+export type RunProbe = (run: readonly WallSegment[]) => { min: number; max: number } | null;
+
+/**
+ * A Size row's wall made of moved segments (#173): they move together, as far
+ * as `probe` finds (without one, inside every segment's own range), and resize
+ * only the compartments across them.
+ */
+function runWall(cellId: string, run: WallSegment[], size: number, shrinks: Map<string, number>, probe?: RunProbe): MovingWall | WallStop {
   const u = run[0].offset;
   // The compartment on the low side grows as the offset rises.
   const slope = run[0].cells[0] === cellId ? 1 : -1;
   let lo = -Infinity;
   let hi = Infinity;
-  for (const s of run) {
-    if (!s.range) return { stop: "room" };
-    lo = Math.max(lo, s.range.min);
-    hi = Math.min(hi, s.range.max);
+  if (probe) {
+    const r = probe(run);
+    if (!r) return { stop: "room" };
+    lo = u + r.min;
+    hi = u + r.max;
+  } else {
+    for (const s of run) {
+      if (!s.range) return { stop: "room" };
+      lo = Math.max(lo, s.range.min);
+      hi = Math.min(hi, s.range.max);
+    }
   }
   // Every compartment either side keeps ≥ 5 mm across each segment as shown.
   for (const s of run) {

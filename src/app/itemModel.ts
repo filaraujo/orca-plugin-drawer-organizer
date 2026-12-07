@@ -72,8 +72,13 @@ const SNAP = 1e-3;
  * box is covered when the rectangles together cover it (a notched piece's
  * region comes as several strips, #173), to within SNAP.
  */
-function cellsOf(rects: readonly ModelRect[], extra: number[] = []) {
-  const uniq = (vs: number[]) => [...new Set(vs.map((v) => +v.toFixed(4)))].sort((a, b) => a - b).filter((v, i, a) => i === 0 || v - a[i - 1] > SNAP);
+export function cellsOf(rects: readonly ModelRect[], extra: number[] = []) {
+  const uniq = (vs: number[]) => {
+    // Each line at least SNAP past the last one kept, so a chain of near values can't collapse a span wider than SNAP.
+    const kept: number[] = [];
+    for (const v of vs.map((x) => +x.toFixed(4)).sort((a, b) => a - b)) if (!kept.length || v - kept[kept.length - 1] > SNAP) kept.push(v);
+    return kept;
+  };
   const xs = uniq([...rects.flatMap((r) => [r.x, r.x + r.w]), ...extra]);
   const ys = uniq([...rects.flatMap((r) => [r.y, r.y + r.d]), ...extra]);
   const inside = (x: number, y: number) => rects.some((r) => x >= r.x - SNAP && x <= r.x + r.w + SNAP && y >= r.y - SNAP && y <= r.y + r.d + SNAP);

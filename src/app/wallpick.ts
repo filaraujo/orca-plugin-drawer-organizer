@@ -65,11 +65,11 @@ const sideOf = (segments: readonly WallSegment[], dividerId: string, cellId: str
  */
 export function pieceRun(segments: readonly WallSegment[], dividerId: string, piece: readonly string[], side: 0 | 1): WallSegment[] {
   const run = segmentsOf(segments, dividerId).filter((s) => piece.includes(s.cells[side]));
-  // Where the piece still meets the seam, its wall is that stretch: a segment moved
-  // off it with the piece on both sides stands inside the piece, a wall of its own (#173).
-  // Moved off all along, the wall is still the piece's (#167).
-  const onSeam = run.filter((s) => !piece.includes(s.cells[1 - side]));
-  return onSeam.length ? onSeam : run;
+  // Where the wall still stands on the seam somewhere, a segment moved off it with the
+  // piece on both sides stands inside the piece, a wall of its own (#173). Moved off
+  // all along, the run stays whole: still the piece's wall (#167), whatever it joined.
+  if (!run.some((s) => s.offset === 0)) return run;
+  return run.filter((s) => s.offset === 0 || !piece.includes(s.cells[1 - side]));
 }
 
 /**
@@ -135,6 +135,23 @@ export function sidePressed(segments: readonly WallSegment[], dividerId: string,
 }
 
 /**
+ * What a press on segment `seg` of a seam divider selects (#167, #173): the
+ * wall of the piece on the side pressed, else the other side's, whichever
+ * holds it (a full wall holds every segment); a segment inside a piece that
+ * neither holds, on its own.
+ */
+export function seamPick(segments: readonly WallSegment[], seg: WallSegment, side: 0 | 1, pieceOf: PieceOf): WallPick {
+  const holds = (pick: WallPick) => !pick.wallOf || !!selectedRun(pick, segments, pieceOf)?.includes(seg);
+  const picks = [side, 1 - side].map((k) => pieceWall(segments, seg.dividerId, seg.cells[k], pieceOf));
+  if (!interiorSegment(seg, pieceOf) || holds(picks[0])) return picks[0];
+  if (holds(picks[1])) return picks[1];
+  return { kind: "divider", id: seg.dividerId, segment: segmentKey(seg.cells) };
+}
+
+/** Whether a seam divider's segment is selected on its own (#173): a press on it picks it, not a piece or full wall. */
+export const ownSegment = (segments: readonly WallSegment[], seg: WallSegment, pieceOf: PieceOf) => !!seamPick(segments, seg, 0, pieceOf).segment;
+
+/**
  * A press on wall `dividerId` at `along`: `now` is selected at once (a drag
  * that follows moves what it holds); `onClick`, when set, replaces it if the
  * press ends without a drag. A full wall already selected narrows to the
@@ -147,14 +164,7 @@ export function pressWall(current: Current, segments: readonly WallSegment[], di
   const full: WallPick = { kind: "divider", id: dividerId };
   if (seam) {
     const seg = segmentAt(segments, dividerId, along);
-    if (!seg) return { now: full };
-    // The piece wall pressed, the side pressed first; a segment inside a piece that
-    // neither side's piece wall holds is selected on its own (#173).
-    const holds = (pick: WallPick) => !!selectedRun(pick, segments, seam.pieceOf)?.includes(seg);
-    const picks = [seam.side, 1 - seam.side].map((side) => pieceWall(segments, dividerId, seg.cells[side], seam.pieceOf));
-    if (!interiorSegment(seg, seam.pieceOf) || holds(picks[0])) return { now: picks[0] };
-    if (holds(picks[1])) return { now: picks[1] };
-    return { now: { ...full, segment: segmentKey(seg.cells) } };
+    return { now: seg ? seamPick(segments, seg, seam.side, seam.pieceOf) : full };
   }
   if (current?.kind !== "divider" || current.id !== dividerId) return { now: full };
   const seg = segmentAt(segments, dividerId, along);
