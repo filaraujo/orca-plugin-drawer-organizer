@@ -31,7 +31,8 @@ export interface ViewModel {
 /** Compartments marked on the model's floors (#117): the selected one (with its name) and the one hovered in the strip. */
 export interface CellHighlight {
   selected: { rect: Rect; name: string } | null;
-  hover: Rect | null;
+  /** `rect` on the floors; `raw` (its compartments' faces on the dividers) on the plan's walls. */
+  hover: { rect: Rect; raw: Rect } | null;
 }
 
 /** The view zooms out at least this much while the tiles are apart (more if they would not fit). */
@@ -182,7 +183,7 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     resetBtn.hidden = zoom === 1;
   }
 
-  /** The highlighted compartments, outlined on their floors (on every tile they span); the selected one in 3D only, its name over it. */
+  /** The highlighted compartments, outlined on their floors (on every tile they span) in 3D only, the selected one's name over it. */
   function highlightMarks(ex: Exploded, nameOpacity: number): SVGElement[] {
     const z = model!.shape.floor;
     const out: SVGElement[] = [];
@@ -198,9 +199,13 @@ export function createView(host: HTMLElement, events: ViewEvents) {
       }
     };
     const { selected, hover } = highlight;
-    if (hover && !(selected && sameRect(hover, selected.rect))) outline(hover, "hi-hover");
-    // The selected one fades in with the model, outline and name: the plan outlines it on its walls
+    // Both fade in with the model, the selected one's name too: the plan outlines them on their walls
     // and labels its compartments itself (#139).
+    if (hover && nameOpacity && !(selected && sameRect(hover.rect, selected.rect))) {
+      const from = out.length;
+      outline(hover.rect, "hi-hover");
+      for (const e of out.slice(from)) e.setAttribute("opacity", String(nameOpacity));
+    }
     if (selected && nameOpacity) {
       const r = selected.rect;
       const from = out.length;
@@ -383,9 +388,11 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     setSelection(next: PreviewSelection) {
       if (preview.setSelection(next)) update();
     },
-    /** Mark compartments on the floors: the selected one, the one hovered in the strip. */
+    /** Mark compartments on the floors and the plan: the selected one, the one hovered in the strip. */
     setHighlight(next: CellHighlight) {
       highlight = next;
+      const { selected, hover } = next;
+      plan.setHover(hover && !(selected && sameRect(hover.rect, selected.rect)) ? hover.raw : null);
       update();
     },
     /** Nothing to show (a design that doesn't generate). */

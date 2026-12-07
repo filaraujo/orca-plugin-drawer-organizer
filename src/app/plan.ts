@@ -21,7 +21,7 @@ import type { CellColor } from "./cellcolors.js";
 import { INK, TEAL } from "./modelface.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
 import { edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
-import { SEAM_GAP_PX, forcedTicks, roundRect, tilePiece, wallOutline, type Box, type ForcedSeam } from "./tileshape.js";
+import { SEAM_GAP_PX, forcedTicks, roundRect, tilePiece, wallOutlines, type Box, type ForcedSeam } from "./tileshape.js";
 
 /** `piece`: a printed piece picked in the strip (#125), all its compartments selected; `id` is its first. */
 export type Selection = { kind: "cell" | "divider"; id: string; piece?: readonly string[] } | null;
@@ -153,6 +153,17 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   const hiLayer = s("g", { class: "nohit hi" });
   /** Teal copies of each kind's marks, from the last draw. */
   let hiMarks = noMarks();
+  /** The printed piece hovered in the strip (its compartments' outer faces, mm), outlined dashed on its walls. */
+  let hover: Rect | null = null;
+  const hoverLayer = s("g", { class: "nohit" });
+  /** A drawer rectangle's outlines on the walls round it, one per tile, from the last draw. */
+  let outlinesOf: ((rect: Rect) => string[]) | null = null;
+  const paintHover = () =>
+    hoverLayer.replaceChildren(
+      ...(hover && outlinesOf ? outlinesOf(hover) : []).map((d) =>
+        s("path", { d, fill: "none", stroke: TEAL, "stroke-width": DIV_PX, "stroke-dasharray": "7 5", class: "hover-outline" }),
+      ),
+    );
 
   const X = (x: number) => (frame?.ox ?? 0) + x * k;
   const Y = (y: number) => (frame?.oy ?? 0) - y * k;
@@ -396,7 +407,9 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         hiMarks.forced.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX }));
       }
     }
-    // The selected compartment (or printed piece): teal over its walls, exactly on them (#139).
+    // The selected compartment (or printed piece) teal over its walls, exactly on them (#139); the piece hovered in the strip dashed.
+    const walls = input.dividers.filter((v) => !v.seam);
+    outlinesOf = (rect) => wallOutlines(rect, pieces.map((p) => p.t), walls, X, Y, { radius: r, stroke: DIV_PX });
     if (input.selection?.kind === "cell") {
       const ids = input.selection.piece ?? [input.selection.id];
       const cells = ids.map((id) => input!.raw.get(id)).filter((c): c is Rect => !!c);
@@ -404,13 +417,11 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         const x0 = Math.min(...cells.map((c) => c.x));
         const y0 = Math.min(...cells.map((c) => c.y));
         const rect = { x: x0, y: y0, w: Math.max(...cells.map((c) => c.x + c.w)) - x0, d: Math.max(...cells.map((c) => c.y + c.d)) - y0 };
-        const walls = input.dividers.filter((v) => !v.seam);
-        for (const { t } of pieces) {
-          const d = wallOutline(rect, t, walls, X, Y, { radius: r, stroke: DIV_PX });
-          if (d) out.push(s("path", { d, fill: "none", stroke: TEAL, "stroke-width": DIV_PX, class: "nohit sel-outline" }));
-        }
+        for (const d of outlinesOf(rect)) out.push(s("path", { d, fill: "none", stroke: TEAL, "stroke-width": DIV_PX, class: "nohit sel-outline" }));
       }
     }
+    out.push(hoverLayer);
+    paintHover();
     out.push(...outlines, ...overlays, ...heightTags, ...hits);
 
     // Compartment sizes
@@ -639,6 +650,11 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       input = next;
       draw();
       onMarks(planMarks(next));
+    },
+    /** Outline the printed piece hovered in the strip on its walls (null: none). Drawing only. */
+    setHover(rect: Rect | null) {
+      hover = rect;
+      paintHover();
     },
     /** Light one legend kind's marks (null: none). Drawing only: no state, no undo. */
     setHighlight(kind: MarkKind | null) {

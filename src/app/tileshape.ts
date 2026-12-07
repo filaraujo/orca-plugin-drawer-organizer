@@ -137,6 +137,18 @@ export function wallOutline(
   return roundRect(l, t, r - l, b - t, radii);
 }
 
+/** `wallOutline` on each tile the rectangle reaches. */
+export function wallOutlines(
+  rect: Rect,
+  tiles: Tile[],
+  walls: (Rect & { axis: Axis })[],
+  X: (x: number) => number,
+  Y: (y: number) => number,
+  opts: { radius: number; stroke: number },
+): string[] {
+  return tiles.map((t) => wallOutline(rect, t, walls, X, Y, opts)).filter((d): d is string => d !== null);
+}
+
 /** A px value for a path, to 0.001. */
 const num = (v: number) => String(Math.round(v * 1000) / 1000);
 const same = (a: Pt, b: Pt) => Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6;
