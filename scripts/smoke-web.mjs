@@ -193,6 +193,14 @@ function drive() {
     await until(() => document.querySelector('.lg-row[data-mark="seam"]'));
     out.legendFills = [...new Set([...document.querySelectorAll('.lg-row[data-mark="seam"] rect:not(.k)')].map((e) => getComputedStyle(e).fill))];
     document.querySelector(".lv-legend").click();
+    // Each strip card is a printed piece: picking it selects all its compartments on the plan,
+    // the pieces together cover every compartment once (#125).
+    out.pieces = [];
+    for (const b of document.querySelectorAll(".tilesbar .titem.cell .ti-main")) {
+      b.click();
+      out.pieces.push([b.querySelector(".ti-id")?.textContent, [...document.querySelectorAll("svg.plan rect.cmp.selected")].map((e) => e.getAttribute("data-cell")).filter((v, i, all) => all.indexOf(v) === i).sort()]);
+    }
+    out.cellIds = [...new Set([...document.querySelectorAll("svg.plan rect.cmp")].map((e) => e.getAttribute("data-cell")))].sort();
     // Both designs saved: the new drawer and the example.
     await until(() => index().length > 1);
     out.saved = index().length;
@@ -342,6 +350,13 @@ for (const mode of ["web", "plugin"]) {
     ...colourProblems("the 400 × 400 drawer in two columns, one selected", r.bigTwo, 2, 2),
     JSON.stringify(r.strip) !== JSON.stringify(["r1c1!* r1c2!", "r1c1", "r1c1! r1c2!*", "r1c2", 1]) &&
       `the strip of the 400 × 400 drawer in two columns showed ${JSON.stringify(r.strip)}, expected two red compartment cards, picked by plan and card (#117)`,
+    (() => {
+      const got = (r.pieces ?? []).flatMap(([, ids]) => ids).sort();
+      return (
+        (!r.pieces?.length || JSON.stringify(got) !== JSON.stringify(r.cellIds) || r.pieces.length >= r.cellIds.length) &&
+        `the example's strip cards selected ${JSON.stringify(r.pieces)} on the plan, expected printed pieces covering ${JSON.stringify(r.cellIds)} once, fewer cards than compartments (#125)`
+      );
+    })(),
     !(r.miniTiles > 1) && `the export mini plan showed ${r.miniTiles} tiles, expected several`,
     ...colourProblems("the export mini plan", r.mini),
     mode === "plugin" && r.inBrowser && "the design was saved in the browser, not the plugin",

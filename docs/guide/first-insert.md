@@ -28,7 +28,7 @@ Select a divider to set its height, **Finger notch** and **Tile seam**.
 
 ## 5. Check the compartments
 
-The strip under the plan has a card for each compartment, in its colour, named by row and column from the front left (r1c1, r1c2…). Click one (or its floor in 3D) to select it and read its size and height. A red card has a problem: click it to read it; press **Fix** if offered. See [FAQ](faq.md#problems-in-a-design).
+The strip under the plan has a card for each printed piece, in its colour, named by row and column from the front left (r1c1, r1c2…). Compartments joined by a shared wall print as one piece and share one card. Click a card to select the whole piece on the plan and read its size, height and number of compartments. A red card has a problem: click it to read it; press **Fix** if offered. See [FAQ](faq.md#problems-in-a-design).
 
 ## 6. Export
 

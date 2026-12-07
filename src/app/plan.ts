@@ -23,7 +23,11 @@ import type { Exploded, ExplodedTile } from "./pieces.js";
 import { edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
 import { SEAM_GAP_PX, forcedTicks, tilePiece, type Box, type ForcedSeam } from "./tileshape.js";
 
-export type Selection = { kind: "cell" | "divider"; id: string } | null;
+/** `piece`: a printed piece picked in the strip (#125), all its compartments selected; `id` is its first. */
+export type Selection = { kind: "cell" | "divider"; id: string; piece?: readonly string[] } | null;
+
+/** Whether a compartment is selected: itself, or in the selected piece. */
+export const cellSelected = (sel: Selection, id: string) => sel?.kind === "cell" && (sel.id === id || !!sel.piece?.includes(id));
 
 export interface PlanInput {
   size: { w: number; d: number };
@@ -220,7 +224,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
 
     // Compartments: hit areas (they run on under the gap: it blocks nothing)
     for (const [id, c] of input.raw) {
-      const sel = input.selection?.kind === "cell" && input.selection.id === id;
+      const sel = cellSelected(input.selection, id);
       for (const p of ex.pieces(c)) {
         out.push(
           s("rect", {
@@ -353,7 +357,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     labelEls.clear();
     for (const c of input.compartments) {
       const raw = input.raw.get(c.id);
-      const sel = input.selection?.kind === "cell" && input.selection.id === c.id;
+      const sel = cellSelected(input.selection, c.id);
       const text = `${mm(c.w)} × ${mm(c.d)}`;
       const [dx, dy] = ex.offsetAt(c.x + c.w / 2, c.y + c.d / 2);
       const cx = X(c.x + c.w / 2 + dx);

@@ -40,9 +40,9 @@ import { mmAfter, properties, times } from "./properties.js";
 import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
-import { barItems, gridNames, type BarItem, type BarProblem, type Dim } from "./tilebar.js";
+import { barItems, pieceOf, printedPieces, type BarItem, type BarProblem, type Dim } from "./tilebar.js";
 import { assemblyMap, tileColors } from "./tiles.js";
-import { coloredCells, compartmentColors } from "./cellcolors.js";
+import { pieceColoredCells, pieceColors } from "./cellcolors.js";
 import { createView } from "./view.js";
 
 export interface EditorDeps {
@@ -99,10 +99,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let errorSecs = new Set<SectionKey>();
   /** The scoop size Floor › Scoop brings back after None. */
   const lastScoop = { mm: 8 };
-  /** The strip item whose popover is open (a compartment's is its selection's). */
+  /** The strip item whose popover is open (a piece's is its selection's). */
   let picked: string | null = null;
-  /** The compartment hovered in the strip: outlined on the floors. */
-  let hoverCell: string | null = null;
+  /** The printed piece hovered in the strip (its id): outlined on the floors. */
+  let hoverPiece: string | null = null;
   /** Strip items new since the last render (they pop in). */
   let fresh = new Set<string>();
   /** The split preview shows only while the mouse or focus is in the inspector; over the plan, the ghost tracks. */
@@ -122,7 +122,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       selection = sel;
       posError = null;
       if (sel) tab = "sel";
-      if (picked?.startsWith("compartment:")) picked = null;
+      if (picked?.startsWith("piece:")) picked = null;
       renderPlan();
       renderInspector();
       renderTiles();
@@ -169,7 +169,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         tileGap: candidate.tileGap,
         shape: { floor: built.floor, scoop: built.scoop },
         tiles: r.tiles,
-        cells: coloredCells(layoutOf(candidate).compartments, candidate.wall, r.tiles.map((t) => t.footprint)),
+        cells: pieceColoredCells(candidate, r),
       });
       const ids = new Set([...r.layout.compartments, ...r.layout.dividers].map((x) => x.id));
       if (selection && !ids.has(selection.id)) selection = null;
@@ -429,11 +429,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       wall: d.wall,
       compartments: r.layout.compartments,
       raw,
-      colors: compartmentColors([...raw].map(([id, c]) => ({ ...c, id })), d.wall, r.tiles.map((t) => t.footprint)),
+      colors: pieceColors(d, r),
       dividers: r.layout.dividers,
       forcedSeams: r.seams.filter((s) => s.kind === "forced"),
       tiles: showTiles ? r.tiles.map((t) => ({ id: t.id, ...t.footprint, fits: t.fits })) : [],
-      selection,
+      selection: withPiece(selection),
       preview: splitPreview(d, raw),
     });
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
@@ -442,11 +442,27 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     syncStrip();
   }
 
+  /** The printed pieces of the design shown (#125). */
+  function pieces() {
+    return good ? printedPieces(good.design, good.result) : [];
+  }
+  /** The strip key of the piece holding a compartment. */
+  function pieceKey(id: string) {
+    const p = pieceOf(pieces(), id);
+    return p ? `piece:${p.id}` : null;
+  }
+  /** A piece selection with its compartments as they are now (an edit may have joined or parted some). */
+  function withPiece(sel: Selection): Selection {
+    if (sel?.kind !== "cell" || !sel.piece) return sel;
+    const p = pieceOf(pieces(), sel.id);
+    return { ...sel, piece: p?.ids ?? [sel.id] };
+  }
+
   /** The strip's cards follow the selection (and the floors' outlines with it). */
   function syncStrip() {
     renderHighlight();
-    const on = selection?.kind === "cell" ? `compartment:${selection.id}` : null;
-    for (const el of tilesBar.querySelectorAll<HTMLElement>(".titem.cell, .titem[data-key^='compartment:']")) {
+    const on = selection?.kind === "cell" ? pieceKey(selection.id) : null;
+    for (const el of tilesBar.querySelectorAll<HTMLElement>(".titem.cell, .titem[data-key^='piece:']")) {
       const yes = el.dataset.key === on;
       el.classList.toggle("on", yes);
       el.querySelector(".ti-main")?.setAttribute("aria-pressed", String(yes));
@@ -463,7 +479,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const before = new Set(result.layout.compartments.map((c) => c.id));
     if (!editLayout(p.fix!())) return;
     const now = barItems(design, result, problems).filter(
-      (i): i is Extract<BarItem, { kind: "compartment" }> => i.kind === "compartment" && ((item.kind === "compartment" && i.id === item.id) || !before.has(i.id)),
+      (i): i is Extract<BarItem, { kind: "piece" }> =>
+        i.kind === "piece" && i.ids.some((id) => (item.kind === "piece" && item.ids.includes(id)) || !before.has(id)),
     );
     if (now.length > 1) {
       fresh = new Set(now.map((i) => i.key));
@@ -480,10 +497,19 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   /** Select a compartment, show it in the Selection tab and open its popover. */
   function pickCell(id: string) {
-    selection = { kind: "cell", id };
+    selectCell({ kind: "cell", id }, pieceKey(id));
+  }
+
+  /** Select a printed piece from the strip: all its compartments (#125). */
+  function pickPiece(item: Extract<BarItem, { kind: "piece" }>) {
+    selectCell(item.ids.length > 1 ? { kind: "cell", id: item.id, piece: item.ids } : { kind: "cell", id: item.id }, item.key);
+  }
+
+  function selectCell(sel: Selection, key: string | null) {
+    selection = sel;
     posError = null;
     tab = "sel";
-    picked = `compartment:${id}`;
+    picked = key;
     pickedNow();
     renderPlan();
     renderInspector(true);
@@ -497,15 +523,18 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     setTimeout(() => (justPicked = false));
   }
 
-  /** Outline the selected and the hovered compartment on the floors, the selected one named. */
+  /** Outline the selected compartment (or piece) and the piece hovered in the strip on the floors, named as in the strip. */
   function renderHighlight() {
     if (!good) return;
     const cells = good.result.layout.compartments;
-    const names = gridNames(layoutOf(good.design).compartments);
-    const sel = selection?.kind === "cell" ? cells.find((c) => c.id === selection!.id) : undefined;
+    const all = pieces();
+    const sel = withPiece(selection);
+    const cell = sel?.kind === "cell" ? cells.find((c) => c.id === sel.id) : undefined;
+    const of = cell && pieceOf(all, cell.id);
+    const hover = hoverPiece ? all.find((p) => p.id === hoverPiece) : undefined;
     view.setHighlight({
-      selected: sel ? { rect: sel, name: names.get(sel.id)! } : null,
-      hover: (hoverCell && hoverCell !== sel?.id && cells.find((c) => c.id === hoverCell)) || null,
+      selected: cell && of ? { rect: sel?.kind === "cell" && sel.piece ? of.rect : cell, name: of.name } : null,
+      hover: hover && hover !== of ? hover.rect : null,
     });
   }
 
@@ -514,14 +543,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (item.model) el.innerHTML = itemModel(item.model, box);
     return el;
   };
-  const nameOf = (item: BarItem) => (item.kind === "setting" ? item.label : item.kind === "compartment" ? item.name : item.id);
+  const nameOf = (item: BarItem) => (item.kind === "setting" ? item.label : item.kind === "piece" ? item.name : item.id);
   const sizeEl = (item: BarItem & { dims: Dim[] }, cls: string, unit = "") =>
     h("span", { class: cls }, item.dims.flatMap((x, k) => [k ? " × " : "", x.big ? h("b", {}, x.text) : x.text]), unit);
 
   function itemEl(item: BarItem) {
     const bad = item.problems.length > 0;
-    const cell = item.kind === "compartment";
-    const on = cell ? selection?.kind === "cell" && selection.id === item.id : picked === item.key;
+    const cell = item.kind === "piece";
+    const on = cell ? selection?.kind === "cell" && item.ids.includes(selection.id) : picked === item.key;
     const body: Child[] =
       item.kind === "setting"
         ? [h("span", { class: "ti-label" }, item.label), h("b", { class: "ti-value" }, item.value)]
@@ -543,7 +572,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           "aria-label": `${nameOf(item)}${bad ? ", has a problem" : ""}`,
           onClick: () => {
             if (picked === item.key) pick(null);
-            else if (cell) pickCell(item.id);
+            else if (item.kind === "piece") pickPiece(item);
             else pick(item.key);
           },
         },
@@ -552,11 +581,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     );
     if (cell) {
       el.addEventListener("mouseenter", () => {
-        hoverCell = item.id;
+        hoverPiece = item.id;
         renderHighlight();
       });
       el.addEventListener("mouseleave", () => {
-        hoverCell = null;
+        hoverPiece = null;
         renderHighlight();
       });
     }
@@ -565,7 +594,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   /** The picked item's popover, above it (below when there's no room): its problems, or a compartment's facts. */
   function popoverEl(item: BarItem, anchor: HTMLElement) {
-    const facts = item.kind === "compartment" && !item.problems.length ? item : null;
+    const facts = item.kind === "piece" && !item.problems.length ? item : null;
     const head: Child[] =
       item.kind === "setting"
         ? [h("b", {}, item.label), h("span", { class: "num" }, item.value)]
@@ -587,7 +616,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         h("button", { type: "button", class: "tpop-x", "aria-label": "Close", onClick: () => pick(null) }, icon("close", 14)),
       ),
       facts
-        ? [row("Height", `${mm(facts.height)} mm`)]
+        ? [row("Height", `${mm(facts.height)} mm`), facts.ids.length > 1 && row("Compartments", String(facts.ids.length))]
         : item.problems.map((p) =>
             h(
               "div",
@@ -622,7 +651,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const focused = tilesBar.contains(document.activeElement) ? (document.activeElement!.closest(".titem")?.getAttribute("data-key") ?? "") : null;
     const items = barItems(design, result, problems);
     if (picked && !items.some((i) => i.key === picked)) picked = null;
-    if (hoverCell && !items.some((i) => i.kind === "compartment" && i.id === hoverCell)) hoverCell = null;
+    if (hoverPiece && !items.some((i) => i.kind === "piece" && i.id === hoverPiece)) hoverPiece = null;
     const els = items.map(itemEl);
     fresh = new Set();
     tilesBar.replaceChildren(...els);
@@ -1353,7 +1382,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       tab = "sel";
       openSec = null;
       errorSecs = new Set();
-      hoverCell = null;
+      hoverPiece = null;
       picked = null;
       posError = null;
       renaming = false;

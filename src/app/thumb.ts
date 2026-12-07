@@ -5,7 +5,7 @@
 // grey finger notches, on white. No text, no orange.
 import { generate, insertSize, layoutOf, type Axis, type Design, type EffectiveNotch, type GenerateResult, type Rect } from "../core/index.js";
 import { explodeLayout } from "./pieces.js";
-import { coloredCells, type ColoredCell } from "./cellcolors.js";
+import { coloredCells, pieceColoredCells, type ColoredCell } from "./cellcolors.js";
 
 /** Where a thumbnail goes: the box it fits (px), the white gap on seams and the outline / divider weight (px). */
 export interface ThumbBox {
@@ -142,7 +142,7 @@ export function planInput(d: Design, r: GenerateResult): ThumbInput {
     size: insertSize(d),
     tileGap: d.tileGap,
     tiles: r.tiles.map((t) => ({ id: t.id, ...t.footprint })),
-    cells: coloredCells(layoutOf(d).compartments, d.wall, r.tiles.map((t) => t.footprint)),
+    cells: pieceColoredCells(d, r),
     dividers: r.layout.dividers.map((v) => ({ ...v, notch: v.effectiveNotch })),
   };
 }
@@ -159,6 +159,7 @@ export function summarize(d: Design, box: ThumbBox): DesignSummary {
       const size = insertSize(d);
       const layout = layoutOf(d);
       const dividers = layout.dividers.map((v) => ({ ...v, seam: false, notch: null }));
+      // No tiles, so no printed pieces to colour by (#125): each compartment its own colour.
       thumb = thumbSvg({ size, tileGap: 0, tiles: [{ id: "", x: 0, y: 0, w: size.w, d: size.d }], cells: coloredCells(layout.compartments, d.wall), dividers }, box);
     } catch {
       // unreadable layout: no thumbnail

@@ -7,7 +7,7 @@
 // Used wherever compartments are drawn: the plan, the 3D view, the export mini
 // plan, Home's thumbnails, the legend and the guide's pictures. Tiles keep their
 // own colours only where tiles are shown (tiles.ts).
-import type { Rect } from "../core/index.js";
+import { layoutOf, type Design, type GenerateResult, type Rect } from "../core/index.js";
 
 export interface CellColor {
   /** Light fill: the plan, thumbnails, mini plan, 3D floors. */
@@ -164,4 +164,18 @@ export type ColoredCell = Rect & { id: string; color: CellColor };
 export function coloredCells(cells: readonly (Rect & { id: string })[], wall: number, tiles?: readonly Rect[]): ColoredCell[] {
   const colors = compartmentColors(cells, wall, tiles);
   return cells.map((c) => ({ id: c.id, x: c.x, y: c.y, w: c.w, d: c.d, color: colors.get(c.id)! }));
+}
+
+/**
+ * A generated design's compartments in their printed-piece colours (#123): the one
+ * entry point for every view that shows printed pieces (plan, 3D, the strip, Home,
+ * the guide), so they all colour a piece alike (#125).
+ */
+export function pieceColoredCells(d: Design, r: GenerateResult): ColoredCell[] {
+  return coloredCells(layoutOf(d).compartments, d.wall, r.tiles.map((t) => t.footprint));
+}
+
+/** Each compartment's printed-piece colour (by id); see `pieceColoredCells`. */
+export function pieceColors(d: Design, r: GenerateResult): Map<string, CellColor> {
+  return new Map(pieceColoredCells(d, r).map((c) => [c.id, c.color]));
 }
