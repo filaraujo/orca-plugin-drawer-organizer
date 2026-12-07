@@ -10,6 +10,16 @@ const colors = (d: Design) => compartmentColors(layoutOf(d).compartments, d.wall
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const dist = (a: string, b: string) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
+/** OKLab distance: how far apart two colours look (#120). */
+const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const oklab = (hex: string) => {
+  const [r, g, b] = rgb(hex).map(lin);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+};
+const seen = (a: string, b: string) => Math.hypot(...oklab(a).map((v, i) => v - oklab(b)[i]));
 const chroma = (hex: string) => Math.max(...rgb(hex)) - Math.min(...rgb(hex));
 const slots = Array.from({ length: 40 }, (_, s) => slotColor(s));
 const tileSet = Array.from({ length: 8 }, (_, i) => tileColors(i));
@@ -40,6 +50,15 @@ describe("compartment palette (#112)", () => {
         expect(dist(x.tint, c.tint), `${x.tint} vs ${c.tint}`).toBeGreaterThanOrEqual(30);
         expect(dist(x.solid, c.solid), `${x.solid} vs ${c.solid}`).toBeGreaterThanOrEqual(30);
       }
+  });
+
+  it("any two palette colours look clearly apart (red and pink did not, #120)", () => {
+    CELL_PALETTE.forEach((a, i) =>
+      CELL_PALETTE.slice(i + 1).forEach((b) => {
+        expect(seen(a.tint, b.tint), `${a.tint} vs ${b.tint}`).toBeGreaterThanOrEqual(0.035);
+        expect(seen(a.solid, b.solid), `${a.solid} vs ${b.solid}`).toBeGreaterThanOrEqual(0.07);
+      }),
+    );
   });
 
   it("no colour reads as grey", () => {

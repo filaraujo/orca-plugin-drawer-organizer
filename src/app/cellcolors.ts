@@ -20,18 +20,19 @@ export interface CellColor {
 // Clearly stronger than the tile palette (tiles.ts) and none of its colours, so a
 // tile never reads as a compartment (#112); no greys. Next to each other in the
 // list (c1, c2…) the hues are far apart, and compartment N sits far from tile N
-// (c1 green, tile 1 blue).
+// (c1 green, tile 1 blue). Any two can be neighbours, so every pair sits a
+// minimum perceptual (OKLab) distance apart, tints and solids (#120).
 export const CELL_PALETTE: readonly CellColor[] = [
   { tint: "#C9F7D1", solid: "#8DE29B" }, // green
-  { tint: "#F7C9D5", solid: "#E28DA2" }, // pink
+  { tint: "#F5BCDE", solid: "#DC75B3" }, // pink
   { tint: "#C9E0F7", solid: "#8DB8E2" }, // blue
   { tint: "#F7E0C9", solid: "#E2B88D" }, // orange
-  { tint: "#E4C9F7", solid: "#BF8DE2" }, // purple
+  { tint: "#E1BCF5", solid: "#B875DC" }, // purple
   { tint: "#F5F0B0", solid: "#D9D25A" }, // yellow
   { tint: "#C9F7F7", solid: "#8DE2E2" }, // cyan
-  { tint: "#F7C9C9", solid: "#E28D8D" }, // red
-  { tint: "#DDF7C9", solid: "#B0E28D" }, // lime
-  { tint: "#C9C9F7", solid: "#8D8DE2" }, // indigo
+  { tint: "#F7CBC9", solid: "#E2918D" }, // red
+  { tint: "#BAF3AE", solid: "#71D65C" }, // lime
+  { tint: "#AEBBF3", solid: "#5C73D6" }, // indigo
 ];
 
 const hex = (h: number, s: number, l: number) => {
