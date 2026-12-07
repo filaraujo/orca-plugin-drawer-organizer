@@ -44,6 +44,7 @@ import { barItems, pieceOf, printedPieces, type BarItem, type BarProblem, type D
 import { assemblyMap, tileColors } from "./tiles.js";
 import { pieceColoredCells, pieceColors } from "./cellcolors.js";
 import { createView } from "./view.js";
+import { rangeText, resizeTo, sizeAxis, type MovingWall, type SizeAxis } from "./resize.js";
 
 export interface EditorDeps {
   host: boolean;
@@ -112,6 +113,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let hoverAxis: Axis | null = null;
   /** A position typed out of range: kept, with its message, while that divider stays selected. */
   let posError: { id: string; raw: string; text: string } | null = null;
+  /** A compartment size typed out of range: kept, with its message, while that compartment stays selected. */
+  let sizeError: { id: string; axis: Axis; raw: string; text: string } | null = null;
+  /** Size rows whose ratio divider a typed size fixed in mm (`c3:x:d2`), until the selection changes. */
+  const converted = new Set<string>();
   let renaming = false;
   /** The export popover. `mapPref`: the map choice a normal opening starts with (a tiles-bar opening starts without the map). */
   const exp = { open: false, picked: null as Set<string> | null, fromTile: false, map: true, mapPref: true, json: false };
@@ -120,7 +125,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     select(sel) {
       if (sel?.kind === "cell") return pickCell(sel.id);
       selection = sel;
-      posError = null;
+      posError = sizeError = null;
+      converted.clear();
       if (sel) tab = "sel";
       if (picked?.startsWith("piece:")) picked = null;
       renderPlan();
@@ -191,7 +197,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     stopDrag();
     flushFormEdit();
     // A rejected position typed earlier is stale now (a rejected one sets it again after this).
-    posError = null;
+    posError = sizeError = null;
     const ok = apply({ ...design, layout }, force);
     if (ok || force) commit();
     return ok;
@@ -276,7 +282,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const text = direction === "undo" ? history.undo() : history.redo();
     updateUndo();
     if (text === undefined) return;
-    posError = null;
+    posError = sizeError = null;
     apply(loadDesign(text));
     renderInspector(true);
   }
@@ -435,11 +441,34 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       tiles: showTiles ? r.tiles.map((t) => ({ id: t.id, ...t.footprint, fits: t.fits })) : [],
       selection: withPiece(selection),
       preview: splitPreview(d, raw),
+      resize: resizeMarks(),
     });
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
     const cell = find("cell", r.layout.compartments);
-    view.setSelection({ cell, cellId: cell?.id ?? null, divider: find("divider", r.layout.dividers) });
+    const moving = (resizeMarks()?.moving ?? []).map((m) => r.layout.dividers.find((v) => v.id === m.id)).filter((v): v is GeneratedDivider => !!v);
+    view.setSelection({ cell, cellId: cell?.id ?? null, divider: find("divider", r.layout.dividers), moving });
     syncStrip();
+  }
+
+  /** The selected compartment's Size rows (#134): none for a piece of several compartments. */
+  function sizeRows(): SizeAxis[] {
+    if (!good || selection?.kind !== "cell" || (selection.piece && selection.piece.length > 1)) return [];
+    const id = selection.id;
+    const shown = good.result.layout.compartments.find((c) => c.id === id);
+    if (!shown) return [];
+    const raw = layoutOf(good.design);
+    return (["x", "y"] as const)
+      .map((axis) => sizeAxis(good!.design.layout, raw, shown, id, axis))
+      .filter((row): row is SizeAxis => !!row);
+  }
+
+  /** What the plan marks for the Size rows: the dividers that move and the other compartments they resize. */
+  function resizeMarks() {
+    if (tab !== "sel") return null;
+    const rows = sizeRows();
+    if (!rows.length) return null;
+    const walls = rows.map((row) => ({ axis: row.axis, wall: row.walls[row.side] as MovingWall }));
+    return { moving: walls.map((w) => ({ id: w.wall.dividerId, axis: w.axis })), resized: [...new Set(walls.flatMap((w) => w.wall.resizes))] };
   }
 
   /** The printed pieces of the design shown (#125). */
@@ -507,7 +536,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   function selectCell(sel: Selection, key: string | null) {
     selection = sel;
-    posError = null;
+    posError = sizeError = null;
+    converted.clear();
     tab = "sel";
     picked = key;
     pickedNow();
@@ -897,6 +927,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       "div",
       { class: "selp" },
       panelHead("Compartment", [`${mm(c.w)} × ${mm(c.d)}`, h("small", {}, "mm")], [tileTag(c.x + c.w / 2, c.y + c.d / 2)], [clearBtn()]),
+      sizeSection(c.id, raw),
       section(
         "Split",
         null,
@@ -937,6 +968,75 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return panelEl;
   }
 
+  /** The Size section (#134): a W and a D row, each only when one of that axis's walls can move. */
+  function sizeSection(id: string, raw: Rect): HTMLElement | null {
+    const rows = sizeRows();
+    if (!rows.length) return null;
+    return section("Size", null, rows.map((row) => sizeRow(id, raw, row)));
+  }
+
+  function sizeRow(id: string, raw: Rect, row: SizeAxis): Child[] {
+    const key = `${id}:${row.axis}`;
+    const wall = row.walls[row.side] as MovingWall;
+    const width = row.axis === "x";
+    const typed = sizeError?.id === id && sizeError.axis === row.axis ? sizeError : null;
+    const err = errLine(typed?.text);
+    const shown = mm(row.size);
+    const notes = h(
+      "div",
+      { class: "hints", hidden: !!typed },
+      wall.byRatio
+        ? h("p", { class: "hint" }, `${wall.dividerId} is placed by ratio; a typed size fixes it in mm.`)
+        : converted.has(`${key}:${wall.dividerId}`) && h("p", { class: "hint" }, `${wall.dividerId} now sits at a fixed mm position, not a ratio.`),
+    );
+    const f = dimField({
+      prefix: width ? "W" : "D",
+      unit: "mm",
+      label: width ? "Width" : "Depth",
+      value: typed?.raw ?? shown,
+      onChange: (rawText) => {
+        if (!design || !good) return;
+        const next = resizeTo(good.design.layout, row, parseNum(rawText));
+        if (!next || !editLayout(next, false)) {
+          sizeError = { id, axis: row.axis, raw: rawText, text: rangeText(wall) };
+          showErr(err, sizeError.text);
+          notes.hidden = true;
+          f.el.classList.add("err");
+          return;
+        }
+        if (wall.byRatio) converted.add(`${key}:${wall.dividerId}`);
+        sizeError = null;
+        renderInspector();
+        renderPlan();
+      },
+    });
+    f.el.classList.add("w-size");
+    f.el.classList.toggle("err", !!typed);
+    // Shrunk beside a seam (T11): underlined as the plan's label is.
+    const before = width ? raw.w : raw.d;
+    if (Math.abs(before - row.size) > 1e-6) {
+      f.input.classList.add("shr");
+      f.el.title = `${mm(before)} mm before the seam wall`;
+      // As wide as the number, so the dots run under it only.
+      const fit = () => (f.input.style.width = `${Math.max(2, f.input.value.length) + 0.5}ch`);
+      fit();
+      f.input.addEventListener("input", fit);
+    }
+    f.input.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      // Esc puts the size back; nothing moved.
+      f.input.value = shown;
+      f.input.dispatchEvent(new Event("input"));
+      f.el.classList.remove("err");
+      showErr(err, "");
+      notes.hidden = false;
+      if (sizeError?.id === id && sizeError.axis === row.axis) sizeError = null;
+    });
+    // The side indicator (which wall moves, and a way to pick the other) goes after the box, once its design is
+    // picked (#134); until then the right / back wall moves (`sizeAxis`'s default).
+    return [ctlRow(f.el), err, notes];
+  }
+
   /** Run after the panel is in the DOM (refresh re-renders the plan). */
   const refreshLater = (fn: () => void) => queueMicrotask(fn);
 
@@ -967,7 +1067,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           pos.el.classList.add("err");
           return;
         }
-        posError = null;
+        posError = sizeError = null;
         renderInspector();
       },
     });
@@ -982,7 +1082,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       current: isMm ? "mm" : "pct",
       onPick: (u) => {
         if (!design) return;
-        posError = null;
+        posError = sizeError = null;
         // Same place, other unit.
         const at: Position = u === "mm" ? { mm: Math.round(v.u * 1000) / 1000 } : { ratio: Math.round((v.u / v.free) * 1e6) / 1e6 };
         editLayout(moveDivider(design.layout, v.id, at));
@@ -1384,7 +1484,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       errorSecs = new Set();
       hoverPiece = null;
       picked = null;
-      posError = null;
+      posError = sizeError = null;
       renaming = false;
       exp.open = false;
       exp.picked = null;

@@ -58,6 +58,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | L9 | Placing with the mouse: near one wall of the selected compartment a ghost divider runs away from it; it snaps to the centre or a parallel divider within 4 mm, else to 0.5 mm, and is refused if a part is under 5 mm. Edge zones are 12 mm, at most 20 % of the side. | `src/app/placement.ts:23`, `:62`, `:71` | `test/placement.test.ts:9`–`:76` | |
 | L10 | A split preview shows divider centrelines for the typed spec. | `src/app/split.ts:64` | `test/split.test.ts:75`–`:88` | |
 | L11 | When a divider has both, `mm` wins over `ratio`; any non-empty unique id is accepted; new ids count only the numeric part of `c`/`d` ids and ignore the rest. | `src/core/layout.ts:86`–`:88`, `:113`, `:164`–`:175` | untested | |
+| L12 | Compartment size (#134): the Selection panel's Size section has a W and a D row, each only when a wall on that axis can move (L7) with every part it resizes ≥ 5 mm (L8); the right / back wall moves by default. The size shown and typed is the seam-shrunk one (T11): the shrink is added back on commit. A typed size fixes a ratio divider in mm; other ratio dividers stay. The plan draws the moving divider teal with a handle on the compartment's span and hatches the other compartments it resizes; 3D colours it as a selected divider. | `src/app/resize.ts`, `src/core/layout.ts:363`, `:388`, `src/app/editor.ts:454`, `:978` | `test/resize.test.ts` | A compartment in a part placed by ratio further down resizes by that share of the move; a wall whose move doesn't change the size (its part fixed in mm further down) doesn't count. No side switch yet: its widget's design is open. |
 
 ## 3. Dividers: height, notch, editing
 
@@ -167,7 +168,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 |---|---|---|---|---|
 | R1 | A candidate design is kept only if it generates, unless forced, which shows its problems instead. | `src/app/editor.ts:159` | untested (`test:web` smoke) | |
 | R2 | Drags snap to 0.5 mm (mm dividers) or 0.5 % (ratio dividers); a click without movement never re-snaps. | `src/app/editor.ts:211` | untested | |
-| R3 | Typed position, height and notch values that don't generate are kept with an error and the valid range. | `src/app/editor.ts:963`, `:1007`, `:1037` | untested | |
+| R3 | Typed position, height, notch and compartment size values that don't generate are kept with an error and the valid range; Esc puts a typed size back. | `src/app/editor.ts:963`, `:1007`, `:1037`, `:978` | untested | |
 | R4 | Design-tab typing collects in a draft, applied after 150 ms. | `src/app/editor.ts:248` | untested | |
 | R5 | Undo history is whole-design snapshots, one per finished edit; the same state twice is no step; opening a design resets it. | `src/core/history.ts:17`, `src/app/editor.ts:263` | `test/history.test.ts:5`–`:45` | |
 | R6 | Autosave 600 ms after a change, one save at a time; opening is not a change, but a new (unsaved) design saves at once. | `src/app/editor.ts:300`, `:1374` | untested | |
@@ -297,7 +298,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 One per area, for phase 3:
 
 1. **Design model and validation**: what a design holds, built-in vs user defaults, which limits the core enforces and which it clamps (D, H1, G7, X7, X8).
-2. **Compartment layout tree**: free-space positions, ratio vs mm, id allocation and stability, merge rules (L1–L11).
+2. **Compartment layout tree**: free-space positions, ratio vs mm, id allocation and stability, merge rules, compartment size (L1–L12).
 3. **Dividers**: height resolution, notch defaults and overrides, seam modes and Split propagation (H, N, E).
 4. **Tile planning**: guillotine cuts, forced floor seams, ranking order, tile naming, warnings never block export (T1–T17).
 5. **Geometry and finishes**: doubled seam walls, junctions, scoop and top-edge layering, mesh hygiene (G1–G13).

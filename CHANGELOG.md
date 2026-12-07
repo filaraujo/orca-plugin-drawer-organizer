@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.9.0
+
+### Features
+
+- **editor:** set a compartment's width and depth in Selection (#134)
+
 ## 0.8.0
 
 ### Features

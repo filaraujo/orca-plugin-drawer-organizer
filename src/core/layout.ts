@@ -354,3 +354,57 @@ export function dividerInfo(root: LayoutNode, dividerId: string): { axis: Axis; 
   visit(root);
   return found;
 }
+
+/**
+ * The walls of a compartment on each axis: the divider on its low side (left /
+ * front) and on its high side (right / back), null for the drawer's wall. The
+ * nearest ancestor split along that axis decides.
+ */
+export function cellWalls(root: LayoutNode, cellId: string): Record<Axis, [string | null, string | null]> | undefined {
+  type Walls = Record<Axis, [string | null, string | null]>;
+  let found: Walls | undefined;
+  const visit = (node: LayoutNode, b: Walls) => {
+    if (found) return;
+    if (node.kind === "cell") {
+      if (node.id === cellId) found = b;
+      return;
+    }
+    node.children.forEach((child, k) => {
+      const lo = k > 0 ? node.dividers[k - 1].id : b[node.axis][0];
+      const hi = k < node.dividers.length ? node.dividers[k].id : b[node.axis][1];
+      visit(child, { ...b, [node.axis]: [lo, hi] });
+    });
+  };
+  visit(root, { x: [null, null], y: [null, null] });
+  return found;
+}
+
+/**
+ * How much each compartment's width (`w`) and depth (`d`) change per mm the
+ * divider moves in its split's free space (positive: it grows as the divider
+ * moves right / back). Compartments it leaves alone get 0. Ratio dividers
+ * further down scale with the part they sit in; mm ones stay put.
+ */
+export function dividerSlopes(root: LayoutNode, dividerId: string): Map<string, { w: number; d: number }> {
+  const out = new Map<string, { w: number; d: number }>();
+  const walk = (node: LayoutNode, dw: number, dd: number) => {
+    if (node.kind === "cell") {
+      out.set(node.id, { w: dw, d: dd });
+      return;
+    }
+    const dLen = node.axis === "x" ? dw : dd;
+    const du = node.dividers.map((div) => {
+      if (div.id === dividerId) return 1;
+      const ratio = (div.at as Partial<{ ratio: number }>)?.ratio;
+      return typeof ratio === "number" ? ratio * dLen : 0;
+    });
+    const edges = [0, ...du, dLen];
+    node.children.forEach((child, k) => {
+      const ds = edges[k + 1] - edges[k];
+      if (node.axis === "x") walk(child, ds, dd);
+      else walk(child, dw, ds);
+    });
+  };
+  walk(root, 0, 0);
+  return out;
+}

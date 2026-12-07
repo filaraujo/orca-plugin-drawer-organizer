@@ -46,6 +46,8 @@ export interface PlanInput {
   selection: Selection;
   /** Dashed split preview: divider centrelines across a compartment. */
   preview: { cell: Rect; axis: Axis; centres: number[] } | null;
+  /** The selected compartment's Size rows (#134): the dividers that move (teal, with a handle on its span) and the other compartments they resize (hatched). */
+  resize?: { moving: { id: string; axis: Axis }[]; resized: string[] } | null;
 }
 
 /** Where and how the view shows the plan. */
@@ -96,6 +98,10 @@ const NUDGE_MM = 0.01;
 /** Finger notch section of a divider; on a selected divider. */
 const NOTCH = "#C3C9D0";
 const NOTCH_SEL = "#9CCFC9";
+/** A divider a Size row moves, px; its handle on the selected compartment's span, and the arrow across it. */
+const MOVING_PX = 5;
+const MOVING_HANDLE_PX = 7;
+const MOVING_ARROW_PX = 22;
 /** Selected divider's end handles, px. */
 const HANDLE_PX = 8;
 /** A divider drag starts once the pointer has moved this far, px. */
@@ -209,6 +215,28 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       }
     }
 
+    // Compartments a Size row also resizes: hatched teal (#134).
+    if (input.resize?.resized.length) {
+      out.push(
+        s(
+          "defs",
+          {},
+          s(
+            "pattern",
+            { id: "rz-hatch", width: 8, height: 8, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" },
+            s("line", { x1: 0, y1: 0, x2: 0, y2: 8, stroke: TEAL, "stroke-opacity": 0.28, "stroke-width": 3 }),
+          ),
+        ),
+      );
+      for (const id of input.resize.resized) {
+        const c = input.raw.get(id);
+        if (!c) continue;
+        for (const p of ex.pieces(c)) {
+          out.push(s("rect", { x: X(p.x + p.dx), y: Y(p.y + p.d + p.dy), width: p.w * k, height: p.d * k, fill: "url(#rz-hatch)", class: "nohit resized" }));
+        }
+      }
+    }
+
     // Tile ids; outlines (too large) go on top of the walls later.
     const outlines: SVGElement[] = [];
     for (const t of input.tiles) {
@@ -293,6 +321,34 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           events.dragStart(v);
         });
         hits.push(hit);
+      }
+      const moving = input.resize?.moving.some((m) => m.id === v.id);
+      if (moving) {
+        // A Size row moves it: teal and wider, a handle on the selected compartment's span, an arrow across it.
+        for (const { l } of parts) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": MOVING_PX, class: "nohit moving" }));
+        const cell = input.selection?.kind === "cell" ? input.raw.get(input.selection.id) : undefined;
+        if (cell) {
+          const [ca, cb] = across(cell, vertical);
+          const lo = Math.max(a, ca);
+          const hi = Math.min(b, cb);
+          for (const p of lineParts(vertical, c, lo, hi)) {
+            overlays.push(s("line", { ...lineAt(vertical, c, p.a, p.b, p.dx, p.dy), stroke: TEAL, "stroke-width": MOVING_HANDLE_PX, "stroke-linecap": "round", class: "nohit" }));
+          }
+          const along = (lo + hi) / 2;
+          const [dx, dy] = ex.offsetAt(vertical ? c : along, vertical ? along : c);
+          const mx = X((vertical ? c : along) + dx);
+          const my = Y((vertical ? along : c) + dy);
+          const len = MOVING_ARROW_PX;
+          const head = 5;
+          const path = vertical
+            ? `M${mx - len} ${my}H${mx + len}M${mx - len + head} ${my - head}L${mx - len} ${my}L${mx - len + head} ${my + head}M${mx + len - head} ${my - head}L${mx + len} ${my}L${mx + len - head} ${my + head}`
+            : `M${mx} ${my - len}V${my + len}M${mx - head} ${my - len + head}L${mx} ${my - len}L${mx + head} ${my - len + head}M${mx - head} ${my + len - head}L${mx} ${my + len}L${mx + head} ${my + len - head}`;
+          overlays.push(
+            s("path", { d: path, fill: "none", stroke: "#fff", "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round", class: "nohit" }),
+            s("path", { d: path, fill: "none", stroke: TEAL, "stroke-width": 2.5, "stroke-linecap": "round", "stroke-linejoin": "round", class: "nohit moving-arrow" }),
+            s("circle", { cx: mx, cy: my, r: 4, fill: TEAL, class: "nohit" }),
+          );
+        }
       }
       if (sel) {
         // Teal, with square handles on its two ends. A seam divider: along the gap's centre; apart, on each tile's wall.

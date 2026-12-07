@@ -36,9 +36,16 @@ export function toDrawer(tile: FaceTile, x: number, y: number): [number, number]
 /**
  * The colour slot of each triangle of a non-indexed mesh (9 floats per triangle),
  * from its corners' (creased) normals and its height; `divider` is the selected
- * divider's footprint in the drawer.
+ * divider's footprint in the drawer (or several: the ones a Size row moves, #134).
  */
-export function faceKinds(position: ArrayLike<number>, normal: ArrayLike<number>, tile: FaceTile, profile: FloorProfile, divider: Rect | null = null): Uint8Array {
+export function faceKinds(
+  position: ArrayLike<number>,
+  normal: ArrayLike<number>,
+  tile: FaceTile,
+  profile: FloorProfile,
+  divider: Rect | readonly Rect[] | null = null,
+): Uint8Array {
+  const dividers: readonly Rect[] = divider === null ? [] : "x" in divider ? [divider] : divider;
   const n = Math.floor(position.length / 9);
   const out = new Uint8Array(n);
   const floorTop = profile.floor + profile.scoop + FLOOR_TOL;
@@ -58,12 +65,12 @@ export function faceKinds(position: ArrayLike<number>, normal: ArrayLike<number>
     // Undersides (seen only from below) take the darker side.
     const side = ny >= nx && ny >= -nz ? FACE.sideY : FACE.sideX;
     let selected = false;
-    if (divider && z > profile.floor + FLOOR_TOL) {
+    if (dividers.length && z > profile.floor + FLOOR_TOL) {
       // Every corner, not just the centre: a wall face's long triangle can centre on a lowered divider.
-      selected = [0, 3, 6].every((k) => {
-        const [x, y] = toDrawer(tile, position[i + k], position[i + k + 1]);
-        return x >= divider.x - EDGE_TOL && x <= divider.x + divider.w + EDGE_TOL && y >= divider.y - EDGE_TOL && y <= divider.y + divider.d + EDGE_TOL;
-      });
+      const corners = [0, 3, 6].map((k) => toDrawer(tile, position[i + k], position[i + k + 1]));
+      selected = dividers.some((v) =>
+        corners.every(([x, y]) => x >= v.x - EDGE_TOL && x <= v.x + v.w + EDGE_TOL && y >= v.y - EDGE_TOL && y <= v.y + v.d + EDGE_TOL),
+      );
     }
     if (up) out[t] = selected ? FACE.selTop : FACE.top;
     else out[t] = selected ? (side === FACE.sideY ? FACE.selY : FACE.selX) : side;
@@ -307,7 +314,7 @@ export function faceColors(
   tile: FaceTile,
   profile: FloorProfile,
   cells: readonly TintedCell[],
-  selection: { divider: Rect | null; cell: number } = { divider: null, cell: -1 },
+  selection: { divider: Rect | readonly Rect[] | null; cell: number } = { divider: null, cell: -1 },
 ): { palette: string[]; index: Uint16Array } {
   const kinds = faceKinds(position, normal, tile, profile, selection.divider);
   const floors = floorCells(position, kinds, tile, cells);

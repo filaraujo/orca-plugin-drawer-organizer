@@ -2,7 +2,7 @@
 // in headless Chrome, with no test dependencies: a copy of the page gets a script
 // that drives it (check Home's header shows the version, cancel Open, start from an example, check the plan, its
 // legend, the Home thumbnails and the export mini plan colour compartments and
-// not tiles, the strip lists compartments, wait for autosave, preview a split by hovering
+// not tiles, the strip lists compartments, a column has a Size row, wait for autosave, preview a split by hovering
 // Columns and Rows, export, open the guide from the editor and come back) and writes
 // what happened into the page, read back over the DevTools protocol. It runs
 // twice: as on the web (browser storage), and as in OrcaSlicer, with a fake
@@ -61,12 +61,14 @@ function drive() {
     });
   // What a drawing paints at a screen point: its filled shapes there, from the top (shapes
   // painted later are on top) down to the first opaque one, blended (a selection's wash over
-  // its compartment), as "rgb(r, g, b)"; with the topmost shape. Transparent hit areas skipped.
+  // its compartment), as "rgb(r, g, b)"; with the topmost shape. Transparent hit areas and pattern fills skipped.
   const painted = (svg, x, y) => {
     const layers = [];
     for (const e of [...svg.querySelectorAll("path, rect, circle, ellipse, polygon")].reverse()) {
       const cs = getComputedStyle(e);
       if (cs.fill === "none" || cs.fill === "transparent" || cs.display === "none" || cs.visibility === "hidden") continue;
+      // Pattern fills (the hatching on compartments a Size row resizes, #134) are marks, not colours.
+      if (cs.fill.startsWith("url(")) continue;
       const [r, g, b, a = 1] = cs.fill.match(/[\d.]+/g).map(Number);
       const alpha = a * +cs.fillOpacity * +cs.opacity;
       if (alpha === 0) continue;
@@ -166,6 +168,13 @@ function drive() {
     document.querySelector('svg.plan rect.cmp[data-cell="c1"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await until(() => document.querySelector("svg.plan rect.cmp.selected"));
     out.bigTwo = planCells();
+    // Its Size section (#134): a W row only (front and back are the drawer's walls); the divider
+    // that moves drawn teal, the other column hatched.
+    out.size = {
+      rows: [...document.querySelectorAll(".selp .dim input")].map((i) => i.getAttribute("aria-label")).filter((l) => l === "Width" || l === "Depth"),
+      moving: document.querySelectorAll("svg.plan .moving").length,
+      hatched: document.querySelectorAll("svg.plan .resized").length,
+    };
     // The strip: one card per compartment, named by grid position, never one per tile; both
     // columns are deeper than the bed (red). The one selected on the plan is on, its popover
     // open; a click on the other card selects that one (#117).
@@ -362,6 +371,8 @@ for (const mode of ["web", "plugin"]) {
     mode === "plugin" && r.inBrowser && "the design was saved in the browser, not the plugin",
     r.guide?.join() !== "Your first insert,Settings" && `the guide showed ${JSON.stringify(r.guide)}`,
     !r.guideBack && "the guide's Back did not return to the design",
+    !(r.size?.rows.join() === "Width" && r.size.moving > 0 && r.size.hatched > 0) &&
+      `the selected column's Size showed ${JSON.stringify(r.size)}, expected a Width row, a teal divider and the other column hatched (#134)`,
     !(r.downloads.length === 1 && r.downloads[0].endsWith(".zip")) && `expected one zip download, got ${JSON.stringify(r.downloads)}`,
     ...r.errors,
   ].filter(Boolean);

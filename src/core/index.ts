@@ -25,7 +25,9 @@ export { createHistory, type History } from "./history.js";
 export { CURRENT_SCHEMA, loadDefaults, loadDesign, migrateDesign, serializeDesign, type Migration } from "./persist.js";
 export {
   canRemoveDivider,
+  cellWalls,
   dividerInfo,
+  dividerSlopes,
   dividerRange,
   enableSeam,
   equalParts,
@@ -37,6 +39,7 @@ export {
   splitCell,
   type Axis,
   type Compartment,
+  type ComputedLayout,
   type DividerBox,
   type LayoutNode,
   type EffectiveNotch,
