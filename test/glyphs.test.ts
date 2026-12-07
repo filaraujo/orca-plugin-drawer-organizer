@@ -20,6 +20,7 @@ describe("flat picker glyphs (#140)", () => {
         "seamAuto", "seamSplit", "seamJoined",
         "floorNone", "floorScoop",
         "dividerFull", "dividerCustom",
+        "wallSegment", "wallFull",
       ].sort(),
     );
   });

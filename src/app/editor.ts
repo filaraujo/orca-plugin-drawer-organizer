@@ -29,6 +29,7 @@ import {
   type NotchOverride,
   type Position,
   type Rect,
+  type WallSegment,
 } from "../core/index.js";
 import { call } from "./bridge.js";
 import { dimField, h, icon, isTextEntry, menuItem, glyphSeg, pictureToggles, popMenu, selectField, seg, type Child } from "./dom.js";
@@ -47,6 +48,7 @@ import { assemblyMap, tileColors } from "./tiles.js";
 import { pieceColoredCells, pieceColors } from "./cellcolors.js";
 import { createView } from "./view.js";
 import { wallPicture, type WallState } from "./wallpicture.js";
+import { keepSegment, segmentMemory, segmentsOf, selectedSegment } from "./wallpick.js";
 import { canMove, resizeSettled, sizeAxis, type MovingWall, type SizeAxis, type WallSide } from "./resize.js";
 
 export interface EditorDeps {
@@ -120,6 +122,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let sizeError: { id: string; axis: Axis; raw: string; text: string } | null = null;
   /** The wall picked to move, per compartment and axis (`c3:x`), for the session (#134); else the right / back one. */
   const wallPick = new Map<string, WallSide>();
+  /** The segment last picked on each wall (#150): Segment in the Selection tab goes back to it. */
+  const lastSegment = segmentMemory();
   let renaming = false;
   /** The export popover. `mapPref`: the map choice a normal opening starts with (a tiles-bar opening starts without the map). */
   const exp = { open: false, picked: null as Set<string> | null, fromTile: false, map: true, mapPref: true, json: false };
@@ -128,6 +132,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     select(sel) {
       if (sel?.kind === "cell") return pickCell(sel.id);
       selection = sel;
+      lastSegment.remember(sel);
       posError = sizeError = null;
       if (sel) tab = "sel";
       if (picked?.startsWith("piece:")) picked = null;
@@ -181,6 +186,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       });
       const ids = new Set([...r.layout.compartments, ...r.layout.dividers].map((x) => x.id));
       if (selection && !ids.has(selection.id)) selection = null;
+      selection = keepSegment(selection, layoutOf(candidate).segments);
       if (exp.picked) exp.picked = new Set(r.tiles.filter((t) => exp.picked!.has(t.id)).map((t) => t.id));
     } catch (e) {
       if (!force) return false;
@@ -429,7 +435,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function renderPlan() {
     if (!good) return plan.clear();
     const { design: d, result: r } = good;
-    const raw = rawCells(d);
+    const laid = layoutOf(d);
+    const raw = new Map<string, Rect>(laid.compartments.map((c) => [c.id, c]));
     const showTiles = r.tiles.length > 1 || r.tiles.some((t) => !t.fits);
     plan.render({
       size: insertSize(d),
@@ -439,6 +446,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       raw,
       colors: pieceColors(d, r),
       dividers: r.layout.dividers,
+      segments: laid.segments,
       forcedSeams: r.seams.filter((s) => s.kind === "forced"),
       tiles: showTiles ? r.tiles.map((t) => ({ id: t.id, ...t.footprint, fits: t.fits })) : [],
       selection: withPiece(selection),
@@ -1066,8 +1074,53 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   /** Run after the panel is in the DOM (refresh re-renders the plan). */
   const refreshLater = (fn: () => void) => queueMicrotask(fn);
 
+  /**
+   * Segment or Full wall (#150), on a wall that meets other walls: a click on
+   * the selected wall narrows to a segment, and this goes either way.
+   */
+  function wallScope(v: GeneratedDivider): HTMLElement | null {
+    const all = layoutOf(good!.design).segments;
+    if (segmentsOf(all, v.id).length < 2 || selection?.kind !== "divider") return null;
+    const anchor = lastSegment.anchor(all, v.id);
+    return section(
+      "Select",
+      null,
+      h(
+        "div",
+        { class: "pwrap" },
+        glyphSeg(
+          [
+            { value: "segment", label: "Segment", glyph: (on) => glyph("wallSegment", on) },
+            { value: "full", label: "Full wall", glyph: (on) => glyph("wallFull", on) },
+          ],
+          selection.segment ? "segment" : "full",
+          (scope) => {
+            const next: Selection = scope === "full" ? { kind: "divider", id: v.id } : { kind: "divider", id: v.id, segment: selection?.kind === "divider" && selection.segment ? selection.segment : anchor };
+            lastSegment.remember(next);
+            selection = next;
+            renderPlan();
+            renderInspector();
+          },
+        ),
+      ),
+    );
+  }
+
+  /** One segment of a wall selected (#150): its length and the Segment / Full wall switch; moving it alone comes with #151. */
+  function segmentPanel(v: GeneratedDivider, seg: WallSegment): HTMLElement {
+    const vertical = v.axis === "x";
+    return h(
+      "div",
+      { class: "selp" },
+      panelHead("Wall segment", vertical ? "Front to back" : "Left to right", [`${mm(seg.to - seg.from)} mm of ${mm(vertical ? v.d : v.w)} mm`], [clearBtn()]),
+      wallScope(v),
+    );
+  }
+
   function dividerPanel(v: GeneratedDivider): HTMLElement {
     const d = design!;
+    const seg = selectedSegment(selection, layoutOf(d).segments);
+    if (seg) return segmentPanel(v, seg);
     const info = dividerInfo(d.layout, v.id);
     const isMm = !info || "mm" in info.at;
     const vertical = v.axis === "x";
@@ -1207,6 +1260,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       panelHead("Divider", vertical ? "Front to back" : "Left to right", [`${mm(length)} mm${v.seam ? " · tile seam" : ""}`, tag && " · ", tag],
         [bin, clearBtn()],
       ),
+      wallScope(v),
       section("Position", null, ctlRow(pos.el, unit), posErr),
       section("Height", heightBtn, heightBody),
       section("Finger notch", notchBtn, notchBody),
@@ -1481,7 +1535,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       else if (selection) clearSelection();
     }
     // Read-only unless at Top in Plan mode.
-    if ((e.key === "Delete" || e.key === "Backspace") && selection?.kind === "divider" && view.editable()) {
+    if ((e.key === "Delete" || e.key === "Backspace") && selection?.kind === "divider" && !selection.segment && view.editable()) {
       e.preventDefault();
       removeSelected();
     }
@@ -1513,6 +1567,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       posError = sizeError = null;
       // Wall picks are per design: ids repeat across designs.
       wallPick.clear();
+      lastSegment.forget();
       renaming = false;
       exp.open = false;
       exp.picked = null;
