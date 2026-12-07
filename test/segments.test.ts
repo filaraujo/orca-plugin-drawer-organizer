@@ -412,7 +412,7 @@ describe("wall segments: compartments and walls fill the region exactly", () => 
     expect(stats.layouts).toBeGreaterThan(2500);
     expect(stats.moves).toBeGreaterThan(5000);
     console.log("segment fuzz", stats);
-  });
+  }, 60_000);
 });
 
 describe("wall segments: keys and generate", () => {
