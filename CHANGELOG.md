@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.16.0
+
+### Features
+
+- **editor:** drag or type a wall segment on its own (#151)
+
 ## 0.14.0
 
 ### Features

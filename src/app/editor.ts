@@ -5,6 +5,7 @@ import {
   DesignError,
   canRemoveDivider,
   cellWalls,
+  clearSegmentOffsets,
   createHistory,
   dividerInfo,
   dividerRange,
@@ -20,6 +21,7 @@ import {
   setDividerHeight,
   setNotch,
   setSeam,
+  setSegmentOffset,
   splitCell,
   type Axis,
   type Design,
@@ -49,6 +51,7 @@ import { pieceColoredCells, pieceColors } from "./cellcolors.js";
 import { createView } from "./view.js";
 import { wallPicture, type WallState } from "./wallpicture.js";
 import { keepSegment, segmentMemory, segmentsOf, selectedSegment } from "./wallpick.js";
+import { dragOffset, hasMovedSegments, lockReason, segmentMover, segmentPosition, segmentSizeRows, typedOffset, type SegmentSide } from "./segmove.js";
 import { canMove, resizeSettled, sizeAxis, type MovingWall, type SizeAxis, type WallSide } from "./resize.js";
 
 export interface EditorDeps {
@@ -143,9 +146,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     pickCell(id) {
       if (id) pickCell(id);
     },
-    dragStart(divider) {
+    dragStart(divider, segment) {
       cancelAnimationFrame(frame);
-      if (design) dragStart = { layout: design.layout, divider };
+      if (!design) return;
+      dragStart = { layout: design.layout, divider, segment };
+      // A rejected size or position typed earlier is stale once the wall moves.
+      posError = sizeError = null;
     },
     drag: (delta, done) => dragTo(delta, done),
     place(cellId, axis, u) {
@@ -212,19 +218,17 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   // Dragging: positions snap to 0.5 mm (mm dividers) or 0.5 % (ratio dividers).
-  let dragStart: { layout: LayoutNode; divider: GeneratedDivider } | null = null;
+  /** `segment`: one segment dragged on its own (#151), as it was when the drag started; else the whole divider. */
+  let dragStart: { layout: LayoutNode; divider: GeneratedDivider; segment?: WallSegment } | null = null;
   let frame = 0;
   /** The preview shows a rough (unfinished) frame of the drag. */
   let rough = false;
   function dragTo(deltaMm: number, done: boolean) {
     if (!dragStart || !design) return;
-    const { layout: from, divider: v } = dragStart;
+    const { layout: from, divider: v, segment: seg } = dragStart;
     const info = dividerInfo(from, v.id);
     if (!info) return;
-    const u = v.u + deltaMm;
-    const at: Position = "mm" in info.at ? { mm: Math.round(u * 2) / 2 } : { ratio: Math.round((u / v.free) * 200) / 200 };
-    // Not moved: the layout as it was, never re-snapped (a click only selects).
-    const next = deltaMm === 0 ? from : moveDivider(from, v.id, at);
+    const next = deltaMm === 0 ? from : seg ? segmentDragged(from, v, seg, deltaMm) : dividerDragged(from, v, info.at, deltaMm);
     cancelAnimationFrame(frame);
     const base = design;
     if (done) {
@@ -232,13 +236,48 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       const wasRough = rough;
       rough = false;
       // Release: the full pass, finishes included; else the last good frame, finished.
-      if ((base.layout !== next || wasRough) && !apply({ ...base, layout: next }, false) && wasRough) apply(base, false);
+      const refused = (base.layout !== next || wasRough) && !apply({ ...base, layout: next }, false);
+      if (refused && wasRough) apply(base, false);
+      // A segment that couldn't go where it was dragged snaps back (#151); say why.
+      if (refused && seg && base.layout !== next) deps.toast(`Can't move the segment there: ${whyRefused({ ...base, layout: next }) ?? "the insert can't be built"}.`, "err");
       commit();
     } else if (base.layout !== next) {
       frame = requestAnimationFrame(() => {
         const slow = base.scoop > 0 || base.topEdge.style !== "none";
         if (apply({ ...base, layout: next }, false, slow) && slow) rough = true;
       });
+    }
+  }
+  /** A divider dragged `deltaMm`: snapped to 0.5 mm or 0.5 %. */
+  function dividerDragged(from: LayoutNode, v: GeneratedDivider, was: Position, deltaMm: number) {
+    const u = v.u + deltaMm;
+    const at: Position = "mm" in was ? { mm: Math.round(u * 2) / 2 } : { ratio: Math.round((u / v.free) * 200) / 200 };
+    return moveDivider(from, v.id, at);
+  }
+  /** One segment dragged `deltaMm` (#151): its offset snapped to 0.5 mm and held in its range; where it was if it can't move. */
+  function segmentDragged(from: LayoutNode, v: GeneratedDivider, seg: WallSegment, deltaMm: number) {
+    const offset = dragOffset(seg, deltaMm);
+    return offset === null || offset === seg.offset ? from : setSegmentOffset(from, v.id, seg.cells, offset);
+  }
+  /** The compartments as shown after building a layout (seams re-planned; finishes left out: they don't move seams), or null. */
+  const shownCells =
+    (base: Design) =>
+    (layout: LayoutNode) => {
+      try {
+        return generate({ ...base, layout, scoop: 0, topEdge: { ...base.topEdge, style: "none" } }).layout.compartments;
+      } catch {
+        return null;
+      }
+    };
+  /** Why a candidate design doesn't build: its first problem, or null when it does. */
+  function whyRefused(candidate: Design): string | null {
+    try {
+      const first = layoutOf(candidate).problems[0];
+      if (first) return first;
+      generate({ ...candidate, scoop: 0, topEdge: { ...candidate.topEdge, style: "none" } });
+      return null;
+    } catch (e) {
+      return e instanceof DesignError ? (e.problems[0] ?? null) : (e as Error).message;
     }
   }
   function stopDrag() {
@@ -436,7 +475,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (!good) return plan.clear();
     const { design: d, result: r } = good;
     const laid = layoutOf(d);
-    const raw = new Map<string, Rect>(laid.compartments.map((c) => [c.id, c]));
+    const raw = new Map<string, Rect & { parts?: Rect[] }>(laid.compartments.map((c) => [c.id, c]));
     const showTiles = r.tiles.length > 1 || r.tiles.some((t) => !t.fits);
     plan.render({
       size: insertSize(d),
@@ -1026,15 +1065,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       onChange: (rawText) => {
         if (!design || !good) return;
         const base = good.design;
-        // Seams are re-planned as the wall moves (finishes left out: they don't move seams).
-        const build = (layout: LayoutNode) => {
-          try {
-            return generate({ ...base, layout, scoop: 0, topEdge: { ...base.topEdge, style: "none" } }).layout.compartments;
-          } catch {
-            return null;
-          }
-        };
-        const out = resizeSettled(base.layout, row, id, parseNum(rawText), build);
+        const out = resizeSettled(base.layout, row, id, parseNum(rawText), shownCells(base));
         const fail = "error" in out ? out.error : editLayout(out.layout, false) ? null : "The insert can't be built with that size.";
         if (fail) {
           sizeError = { id, axis: row.axis, raw: rawText, text: fail };
@@ -1106,14 +1137,106 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     );
   }
 
-  /** One segment of a wall selected (#150): its length and the Segment / Full wall switch; moving it alone comes with #151. */
+  /**
+   * One segment of a wall selected (#150): its length, the Segment / Full wall
+   * switch, and moving it alone (#151): its Position, the Size of the
+   * compartment either side (typing one moves only this segment), "Line up
+   * with wall" once it's moved, or why it can't move.
+   */
   function segmentPanel(v: GeneratedDivider, seg: WallSegment): HTMLElement {
     const vertical = v.axis === "x";
+    const key = `${v.id}:${seg.cells[0]}|${seg.cells[1]}`;
+    const locked = lockReason(seg);
+    /** Put the segment at `offset`; false (and nothing changed) when the layout refuses it. */
+    const moveTo = (offset: number) => !!design && editLayout(setSegmentOffset(design.layout, v.id, seg.cells, offset), false);
+    /** Why a move the range allows was refused anyway (the layout's own problem, #162), for the error line. */
+    const refusal = (layout: LayoutNode) => {
+      const why = design && whyRefused({ ...design, layout });
+      return why ? `Can't move it there: ${why}.` : "The insert can't be built with that size.";
+    };
+    const placed = (offset: number) => setSegmentOffset(design!.layout, v.id, seg.cells, offset);
+
+    // Position: where the segment sits, as the full wall's Position (mm in its split's free space).
+    const typedPos = posError?.id === key ? posError : null;
+    const posErr = errLine(typedPos?.text);
+    const pos = dimField({
+      prefix: vertical ? "X" : "Y",
+      unit: "mm",
+      label: vertical ? "Segment position from the left" : "Segment position from the front",
+      value: typedPos?.raw ?? mm(segmentPosition(seg, v.u)),
+      onChange: (raw) => {
+        const out = typedOffset(seg, v.u, parseNum(raw));
+        const fail = "error" in out ? out.error : moveTo(out.offset) ? null : refusal(placed(out.offset));
+        if (fail) {
+          posError = { id: key, raw, text: fail };
+          showErr(posErr, fail);
+          pos.el.classList.add("err");
+          return;
+        }
+        posError = sizeError = null;
+        renderInspector();
+      },
+    });
+    pos.el.classList.add("w-wide");
+    pos.el.classList.toggle("err", !!typedPos);
+    pos.input.disabled = !!locked;
+    const lineUp =
+      seg.offset !== 0 &&
+      h(
+        "button",
+        {
+          type: "button",
+          class: "btn lineup",
+          onClick: () => {
+            if (!moveTo(0)) return deps.toast(refusal(placed(0)), "err");
+            posError = sizeError = null;
+            renderInspector();
+          },
+        },
+        "Line up with wall",
+      );
+
+    // Size: the compartment on each side, across this segment, as the plan shows it (after a seam's shrink).
+    const sideName = (side: SegmentSide) => (vertical ? (side ? "right" : "left") : side ? "back" : "front");
+    const sizeRow = ({ side, cell, row }: ReturnType<typeof segmentSizeRows>[number]): Child[] => {
+      const typed = sizeError?.id === key && sizeError.axis === (side ? "y" : "x") ? sizeError : null;
+      const err = errLine(typed?.text);
+      const f = dimField({
+        prefix: vertical ? "W" : "D",
+        unit: "mm",
+        label: `${vertical ? "Width" : "Depth"} of the compartment ${sideName(side)} of the segment`,
+        value: typed?.raw ?? mm(row.size),
+        onChange: (raw) => {
+          if (!design || !good) return;
+          const base = good.design;
+          // As #134's rows: seams re-planned as it moves, the typed size the one shown after.
+          const mover = segmentMover(seg, base.layout, (layout) => layoutOf({ ...base, layout }));
+          const out = locked ? { error: locked } : resizeSettled(base.layout, row, cell, parseNum(raw), shownCells(base), mover);
+          const fail = "error" in out ? out.error : editLayout(out.layout, false) ? null : refusal(out.layout);
+          if (fail) {
+            // sizeError's axis is only a slot here: x the low side, y the high one.
+            sizeError = { id: key, axis: side ? "y" : "x", raw, text: fail };
+            showErr(err, fail);
+            f.el.classList.add("err");
+            return;
+          }
+          posError = sizeError = null;
+          renderInspector();
+        },
+      });
+      f.el.classList.add("w-size");
+      f.el.classList.toggle("err", !!typed);
+      f.input.disabled = !!locked;
+      return [ctlRow(f.el, h("span", { class: "side" }, sideName(side))), err];
+    };
+
     return h(
       "div",
       { class: "selp" },
       panelHead("Wall segment", vertical ? "Front to back" : "Left to right", [`${mm(seg.to - seg.from)} mm of ${mm(vertical ? v.d : v.w)} mm`], [clearBtn()]),
       wallScope(v),
+      section("Position", null, ctlRow(pos.el), posErr, lineUp && ctlRow(lineUp), locked && h("p", { class: "lock" }, icon("lock", 14), h("span", {}, locked))),
+      section("Size", null, segmentSizeRows(seg, layoutOf(good!.design), good!.result.layout.compartments).map(sizeRow)),
     );
   }
 
@@ -1245,6 +1368,24 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       renderInspector();
     });
 
+    // Moved segments (#151): all of them back in line at once.
+    const lineUpAll =
+      hasMovedSegments(layoutOf(d).segments, v.id) &&
+      ctlRow(
+        h(
+          "button",
+          {
+            type: "button",
+            class: "btn lineup",
+            onClick: () => {
+              if (!design || !editLayout(clearSegmentOffsets(design.layout, v.id), false)) return;
+              renderInspector();
+            },
+          },
+          "Line up all segments",
+        ),
+      );
+
     const removable = canRemoveDivider(d.layout, v.id);
     const bin = h(
       "button",
@@ -1261,7 +1402,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         [bin, clearBtn()],
       ),
       wallScope(v),
-      section("Position", null, ctlRow(pos.el, unit), posErr),
+      section("Position", null, ctlRow(pos.el, unit), posErr, lineUpAll),
       section("Height", heightBtn, heightBody),
       section("Finger notch", notchBtn, notchBody),
       section(

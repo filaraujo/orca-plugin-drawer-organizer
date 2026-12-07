@@ -335,6 +335,9 @@
   .plan .dv-hit { stroke:transparent; stroke-width:14; cursor:pointer; }
   .plan .dv-hit.x { cursor:ew-resize; } .plan .dv-hit.y { cursor:ns-resize; }
   .plan .dv-hit:hover { stroke:rgba(11,122,112,.25); }
+  /* A selected wall segment that can't move (#151): no grip. */
+  .plan .dv-hit.seg-hit.locked { cursor:not-allowed; }
+  .plan .dv-hit.seg-hit.locked:hover { stroke:rgba(91,100,112,.18); }
   .plan .ghost-size { font-size:13px; font-weight:600; fill:var(--accent); dominant-baseline:central; }
   .plan .ghost-size.bad { fill:var(--warn); }
   /* Tiles bar: one square item per tile, then compartments and dividers with a problem. */
@@ -404,6 +407,12 @@
   .srow .pic.sm { width:48px; }
   .ssec .errt { margin:-6px 0 4px; }
   .srow .w-size { width:128px; }
+  .srow .side { font-size:13px; color:var(--muted); }
+  .srow .btn.lineup { height:40px; padding:0 12px; border:0; border-radius:9px; background:#F1F3F5; color:var(--ink); font-size:13px; font-weight:500; cursor:pointer; white-space:nowrap; }
+  .srow .btn.lineup:hover { background:#E6E9ED; }
+  .ssec .lock { display:flex; align-items:flex-start; gap:6px; margin:0 0 8px; padding:8px 10px; border-radius:8px; background:#F1F3F5; font-size:13px; color:var(--muted2); }
+  .ssec .lock svg { flex:none; margin-top:2px; }
+  .dim:has(input:disabled) { opacity:.55; }
   .sgrid { display:flex; align-items:flex-start; gap:12px; }
   .sgrid .srows { flex:none; display:flex; flex-direction:column; }
   .sgrid .spic { flex:none; display:flex; padding-top:4px; }

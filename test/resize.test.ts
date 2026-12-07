@@ -252,6 +252,16 @@ describe("resizeSettled: the typed size as built, seams re-planned (#134 review)
     }
   });
 
+  it("takes a range end the float32 build returns a hair short (#151 review)", () => {
+    const d = design(enableSeam(columns(60, 100), "d1"));
+    const r = row(d, "c3", "x", 0)!;
+    const w = moving(r);
+    // Every width back 3e-5 mm short, as float32 geometry can: c2 lands at 4.99997.
+    const f32 = (layout: LayoutNode) => build(d)(layout)?.map((c) => ({ ...c, w: c.w - 3e-5 })) ?? null;
+    const out = resizeSettled(d.layout, r, "c3", w.max, f32);
+    expect("layout" in out).toBe(true);
+  });
+
   it("says so when a size in range doesn't build", () => {
     const d = design();
     const r = row(d, "c1", "x")!;
