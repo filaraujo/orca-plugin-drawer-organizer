@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Bug Fixes
 
-- **editor:** strip shows one card per printed piece, in its colour (#125)
+- **editor:** strip shows one card per printed piece (#125)
 
 ## 0.7.1
 
