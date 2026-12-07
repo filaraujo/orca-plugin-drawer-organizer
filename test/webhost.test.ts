@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createWebHost, DOWNLOADS, KEYS, STORAGE_FULL, type WebHostIo } from "../src/web/host.js";
+import { safeFileName } from "../src/app/exportfiles.js";
 import { BRIDGE_TIMEOUT_MS, BRIDGE_VERSION, createPluginBridge, hasOrca, PLUGIN_NO_ANSWER, PLUGIN_REQUESTS } from "../src/web/orca.js";
 
 const python = readFileSync(new URL("../host/drawer_insert.py", import.meta.url), "utf8");
@@ -85,6 +86,19 @@ describe("web host", () => {
     expect(new TextDecoder().decode(downloads[0].bytes.subarray(0, 4))).toBe("PK\x03\x04");
     await expect(host.handle({ type: "export", name: "a", files: [{ name: "../x.stl", data: new Uint8Array() }] })).rejects.toThrow("Unsafe");
     await expect(host.handle({ type: "export", name: "../a", files: [] })).rejects.toThrow("Unsafe");
+  });
+
+  // #129: safeFileName keeps any Unicode letter or digit, so the host must too.
+  it("exports a design whose name has non-ASCII letters and digits", async () => {
+    const { host, downloads } = setup();
+    for (const name of ["Gewürze", "Café ½ drawer", "収納 ٣"]) {
+      const base = safeFileName(name);
+      const files = [{ name: `${base}_r1c1.stl`, data: new Uint8Array([1]) }];
+      expect(await host.handle({ type: "export", name: base, files })).toEqual({ folder: DOWNLOADS, zip: `${base}.zip`, written: files.map((f) => f.name) });
+    }
+    expect(downloads.map((d) => d.name)).toEqual(["Gewürze.zip", "Café ½ drawer.zip", "収納 ٣.zip"]);
+    await expect(host.handle({ type: "export", name: "a", files: [{ name: "ü/x.stl", data: new Uint8Array() }] })).rejects.toThrow("Unsafe");
+    await expect(host.handle({ type: "export", name: "a\u0301", files: [] })).rejects.toThrow("Unsafe");
   });
 
   it("opens a design file, or reports a cancel", async () => {

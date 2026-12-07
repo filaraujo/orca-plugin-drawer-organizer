@@ -32,4 +32,8 @@ describe("exportFiles", () => {
     expect(names(files)).toEqual(["Top_drawer_ _1_.stl"]);
     expect(names(exportFiles({ name: "..", tiles: [tiles[0]], selected: ["r1c1"], map: null, json: null }))).toEqual(["drawer.stl"]);
   });
+
+  it("keeps letters and digits of any script, composing accents first (#129)", () => {
+    expect(names(exportFiles({ name: "Gewu\u0308rze 収納", tiles: [tiles[0]], selected: ["r1c1"], map: null, json: null }))).toEqual(["Gew\u00fcrze 収納.stl"]);
+  });
 });

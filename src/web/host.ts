@@ -39,7 +39,8 @@ export const DOWNLOADS = "Downloads";
  * few KB. */
 const MAX_DESIGN_CHARS = 1024 * 1024;
 export const STORAGE_FULL = "Browser storage is full. Delete some designs and try again.";
-const SAFE_NAME = /^[\w\-. ]+$/;
+/** The names safeFileName (src/app/exportfiles.ts) makes: any Unicode letter or digit, space, _ - . (#129). */
+const SAFE_NAME = /^[\p{L}\p{N}_\-. ]+$/u;
 
 function nameOf(text: string): string {
   try {
