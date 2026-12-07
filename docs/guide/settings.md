@@ -71,7 +71,7 @@ A divider's own panel overrides height and notch.
 
 ## Per compartment
 
-Select a compartment to set its **Size**: **W** and **D**, shown when a wall can move. The right (or back) wall moves, and every compartment keeps at least 5 mm. The picture beside them shows the wall that moves in teal; on the plan a teal band runs along it inside the compartment, and the compartments that change with it are hatched. Beside a tile seam the size is the one inside the seam's double wall, dotted as in the plan. A divider placed by % gets a fixed mm position when you type a size.
+Select a compartment to set its **Size**: **W** and **D**, shown when a wall can move. The right (or back) wall moves; to move another, click its side of the picture beside the boxes. Every compartment keeps at least 5 mm. The wall that moves is teal, with a teal band along it inside the compartment on the plan, and the compartments that change with it are hatched. Beside a tile seam the size is the one inside the seam's double wall, dotted as in the plan. A divider placed by % gets a fixed mm position when you type a size.
 
 ## Per divider
 

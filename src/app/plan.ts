@@ -101,6 +101,8 @@ const NUDGE_MM = 0.01;
 /** Finger notch section of a divider; on a selected divider. */
 const NOTCH = "#C3C9D0";
 const NOTCH_SEL = "#9CCFC9";
+/** A wall the selected compartment's Size row moves, px. */
+const MOVING_PX = 5;
 /** The band inside the selected compartment along a wall its Size row moves: px wide, at most this share of the compartment. */
 const BAND_PX = 18;
 const BAND_MAX = 0.4;
@@ -339,6 +341,10 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           events.dragStart(v);
         });
         hits.push(hit);
+      }
+      // A wall the selected compartment's Size row moves (#134): teal, its band drawn with the compartments.
+      if (input.resize?.moving.some((m) => m.id === v.id)) {
+        for (const { l } of parts) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": MOVING_PX, class: "nohit moving" }));
       }
       if (sel) {
         // Teal, with square handles on its two ends. A seam divider: along the gap's centre; apart, on each tile's wall.

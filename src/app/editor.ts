@@ -45,8 +45,8 @@ import { barItems, pieceOf, printedPieces, type BarItem, type BarProblem, type D
 import { assemblyMap, tileColors } from "./tiles.js";
 import { pieceColoredCells, pieceColors } from "./cellcolors.js";
 import { createView } from "./view.js";
-import { wallPicture, type WallKind } from "./wallpicture.js";
-import { rangeText, resizeTo, sizeAxis, type MovingWall, type SizeAxis } from "./resize.js";
+import { wallPicture, type WallState } from "./wallpicture.js";
+import { canMove, rangeText, resizeTo, sizeAxis, type MovingWall, type SizeAxis, type WallSide } from "./resize.js";
 
 export interface EditorDeps {
   host: boolean;
@@ -117,6 +117,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let posError: { id: string; raw: string; text: string } | null = null;
   /** A compartment size typed out of range: kept, with its message, while that compartment stays selected. */
   let sizeError: { id: string; axis: Axis; raw: string; text: string } | null = null;
+  /** The wall picked to move, per compartment and axis (`c3:x`), for the session (#134); else the right / back one. */
+  const wallPick = new Map<string, WallSide>();
   let renaming = false;
   /** The export popover. `mapPref`: the map choice a normal opening starts with (a tiles-bar opening starts without the map). */
   const exp = { open: false, picked: null as Set<string> | null, fromTile: false, map: true, mapPref: true, json: false };
@@ -457,7 +459,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (!shown) return [];
     const raw = layoutOf(good.design);
     return (["x", "y"] as const)
-      .map((axis) => sizeAxis(good!.design.layout, raw, shown, id, axis))
+      .map((axis) => sizeAxis(good!.design.layout, raw, shown, id, axis, wallPick.get(`${id}:${axis}`)))
       .filter((row): row is SizeAxis => !!row);
   }
 
@@ -972,16 +974,29 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (!rows.length) return null;
     const d = good!.design;
     const bounds = cellWalls(d.layout, id);
-    const kind = (axis: Axis, side: 0 | 1): WallKind => {
-      if (rows.some((r) => r.axis === axis && r.side === side)) return "moving";
-      return bounds?.[axis][side] ? "divider" : "drawer";
+    const state = (axis: Axis, side: WallSide): WallState => {
+      const row = rows.find((r) => r.axis === axis);
+      if (!row) return bounds?.[axis][side] ? "fixed" : "drawer";
+      const w = row.walls[side];
+      if (canMove(w)) return row.side === side ? "moving" : "free";
+      return w.stop === "drawer" ? "drawer" : "fixed";
     };
-    const pic = wallPicture({
-      fill: pieceColors(d, good!.result).get(id)?.tint ?? "#fff",
-      walls: { x0: kind("x", 0), x1: kind("x", 1), y0: kind("y", 0), y1: kind("y", 1) },
-    });
-    // Layout M2: the rows, and the compartment's picture beside them. The picture only shows for now: its
-    // edge picker is still open (#134), so the right / back wall moves (`sizeAxis`'s default).
+    const pic = wallPicture(
+      {
+        fill: pieceColors(d, good!.result).get(id)?.tint ?? "#fff",
+        walls: { x0: state("x", 0), x1: state("x", 1), y0: state("y", 0), y1: state("y", 1) },
+      },
+      (key) => {
+        // One wall per axis moves; the pick is kept for this compartment for the session.
+        wallPick.set(`${id}:${key[0]}`, Number(key[1]) as WallSide);
+        if (sizeError?.id === id && sizeError.axis === key[0]) sizeError = null;
+        renderInspector();
+        renderPlan();
+        // Keep the keyboard on the picker.
+        panel.querySelector<SVGElement>(`.wpic .zone[data-wall="${key}"]`)?.focus();
+      },
+    );
+    // Layout M2: the rows, and the wall picker beside them.
     return section(
       "Size",
       null,
