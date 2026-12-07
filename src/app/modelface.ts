@@ -177,23 +177,34 @@ const floorsOf = (cells: readonly Floor[]) => cells.flatMap((c, i) => floorRects
 
 /**
  * Where dividers run in the drawer: the centre line between neighbouring
- * compartments, as [axis (0 a drawer x, 1 a drawer y), value], mm. A notched
+ * compartments, as [axis (0 a drawer x, 1 a drawer y), value, from, to]: the
+ * line, then the stretch of the other axis it runs along, mm. A notched
  * compartment's parts count each (a stepped wall's segments and jogs), never
- * against each other.
+ * against each other. The stretch reaches half the divider's thickness past
+ * the compartments' common edge: onto the inner face of the wall it meets, not
+ * that wall's outer face.
  */
-function dividerLines(cells: readonly Floor[]): [number, number][] {
-  const out: [number, number][] = [];
+function dividerLines(cells: readonly Floor[]): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
   const floors = floorsOf(cells);
   for (const a of floors) {
-    let x = Infinity;
-    let y = Infinity;
+    let x: Rect | null = null;
+    let y: Rect | null = null;
     for (const b of floors) {
       if (b.i === a.i) continue;
-      if (b.x >= a.x + a.w - HOLD_TOL && overlap(a.y, a.d, b.y, b.d)) x = Math.min(x, b.x);
-      if (b.y >= a.y + a.d - HOLD_TOL && overlap(a.x, a.w, b.x, b.w)) y = Math.min(y, b.y);
+      if (b.x >= a.x + a.w - HOLD_TOL && overlap(a.y, a.d, b.y, b.d) && (!x || b.x < x.x)) x = b;
+      if (b.y >= a.y + a.d - HOLD_TOL && overlap(a.x, a.w, b.x, b.w) && (!y || b.y < y.y)) y = b;
     }
-    if (x < Infinity) out.push([0, (a.x + a.w + x) / 2]);
-    if (y < Infinity) out.push([1, (a.y + a.d + y) / 2]);
+    if (x) {
+      const m = (x.x - a.x - a.w) / 2 + HOLD_TOL;
+      for (const b of floors.filter((b) => b.i !== a.i && Math.abs(b.x - x.x) <= HOLD_TOL && overlap(a.y, a.d, b.y, b.d)))
+        out.push([0, (a.x + a.w + b.x) / 2, Math.max(a.y, b.y) - m, Math.min(a.y + a.d, b.y + b.d) + m]);
+    }
+    if (y) {
+      const m = (y.y - a.y - a.d) / 2 + HOLD_TOL;
+      for (const b of floors.filter((b) => b.i !== a.i && Math.abs(b.y - y.y) <= HOLD_TOL && overlap(a.x, a.w, b.x, b.w)))
+        out.push([1, (a.y + a.d + b.y) / 2, Math.max(a.x, b.x) - m, Math.min(a.x + a.w, b.x + b.w) + m]);
+    }
   }
   return out;
 }
@@ -201,35 +212,25 @@ const overlap = (a: number, al: number, b: number, bl: number) => Math.min(a + a
 
 /**
  * A tile's mesh (non-indexed, 9 floats per triangle) with each side triangle cut
- * on the centre line of every divider, so no triangle spans two compartments.
- * Where a divider is lower than the wall it meets, the wall face above it runs
- * on into both compartments and is drawn with long triangles reaching across;
- * cut, each side takes the colour of the compartment in front of it, as if the
- * divider went on up the wall (wallCells). Normals are interpolated at cuts.
+ * on the centre line of every divider, along the divider's stretch only, so no
+ * triangle spans two compartments and faces away from dividers (outer faces)
+ * stay whole. Where a divider is lower than the wall it meets, the wall face
+ * above it runs on into both compartments and is drawn with long triangles
+ * reaching across; cut, each side takes the colour of the compartment in front
+ * of it, as if the divider went on up the wall (wallCells). Normals are
+ * interpolated at cuts, then renormalised.
  */
 export function splitAtCells(position: ArrayLike<number>, normal: ArrayLike<number>, tile: FaceTile, cells: readonly Floor[]): { position: Float32Array; normal: Float32Array } {
-  const f = tile.footprint;
-  // Compartment edges as lines in the mesh: [axis (0 x, 1 y), value].
-  const lines: [number, number][] = [];
-  const seen = new Set<string>();
-  const line = (axis: number, v: number) => {
-    const key = `${axis}:${v.toFixed(4)}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      lines.push([axis, v]);
-    }
-  };
-  for (const [axis, v] of dividerLines(cells)) {
-    // A drawer x line is the mesh's x, or its y on a turned tile; a drawer y line the reverse.
-    const inside = axis === 0 ? v > f.x && v < f.x + f.w : v > f.y && v < f.y + f.d;
-    if (!inside) continue;
-    if (axis === 0) tile.rotated ? line(1, v - f.x) : line(0, v - f.x);
-    else tile.rotated ? line(0, f.y + f.d - v) : line(1, v - f.y);
-  }
+  const lines = meshLines(tile, cells);
   const pos: number[] = [];
   const nor: number[] = [];
   type Vert = number[]; // x y z nx ny nz
-  const lerp = (a: Vert, b: Vert, t: number) => a.map((v, k) => v + (b[k] - v) * t);
+  const lerp = (a: Vert, b: Vert, t: number) => {
+    const v = a.map((v, k) => v + (b[k] - v) * t);
+    const len = Math.hypot(v[3], v[4], v[5]);
+    if (len > 0) for (let k = 3; k < 6; k++) v[k] /= len;
+    return v;
+  };
   const n = Math.floor(position.length / 9);
   for (let t = 0; t < n; t++) {
     const i = t * 9;
@@ -239,20 +240,30 @@ export function splitAtCells(position: ArrayLike<number>, normal: ArrayLike<numb
     let pieces: Vert[][] = [tri];
     // Only side faces: floors and tops already stop at walls.
     if (flat > nz)
-      for (const [axis, v] of lines) {
+      for (const [axis, v, from, to] of lines) {
         const next: Vert[][] = [];
         for (const p of pieces) {
+          // A corner within CUT_TOL of the line is on it.
           const d = p.map((q) => q[axis] - v);
-          if (d.every((x) => x > -CUT_TOL) || d.every((x) => x < CUT_TOL)) {
+          const s = d.map((x) => (Math.abs(x) < CUT_TOL ? 0 : Math.sign(x)));
+          const along = p.map((q) => q[1 - axis]);
+          if (!s.includes(1) || !s.includes(-1) || Math.max(...along) < from || Math.min(...along) > to) {
             next.push(p);
+            continue;
+          }
+          const on = s.indexOf(0);
+          if (on >= 0) {
+            // One corner on the line, the other two on either side: two triangles, cut through that corner.
+            const a = p[on];
+            const b = p[(on + 1) % 3];
+            const c = p[(on + 2) % 3];
+            const db = d[(on + 1) % 3];
+            const bc = lerp(b, c, db / (db - d[(on + 2) % 3]));
+            next.push([a, b, bc], [a, bc, c]);
             continue;
           }
           // One corner alone on its side of the line: a triangle there, a quad (two triangles) on the other.
-          const lone = [0, 1, 2].find((k) => Math.sign(d[k]) !== Math.sign(d[(k + 1) % 3]) && Math.sign(d[k]) !== Math.sign(d[(k + 2) % 3]));
-          if (lone === undefined) {
-            next.push(p);
-            continue;
-          }
+          const lone = [0, 1, 2].find((k) => s[k] !== s[(k + 1) % 3] && s[k] !== s[(k + 2) % 3])!;
           const a = p[lone];
           const b = p[(lone + 1) % 3];
           const c = p[(lone + 2) % 3];
@@ -269,6 +280,35 @@ export function splitAtCells(position: ArrayLike<number>, normal: ArrayLike<numb
       }
   }
   return { position: new Float32Array(pos), normal: new Float32Array(nor) };
+}
+
+/**
+ * The dividers' lines on a tile, in its mesh: [axis (0 x, 1 y), value, from,
+ * to], the stretch along the other mesh axis. A turned tile's mesh x runs back
+ * to front, its y left to right: the inverse of toDrawer.
+ */
+export function meshLines(tile: FaceTile, cells: readonly Floor[]): [number, number, number, number][] {
+  const f = tile.footprint;
+  const out: [number, number, number, number][] = [];
+  const seen = new Set<string>();
+  for (const [axis, v, from, to] of dividerLines(cells)) {
+    const inside = axis === 0 ? v > f.x && v < f.x + f.w : v > f.y && v < f.y + f.d;
+    if (!inside) continue;
+    // A drawer x line is the mesh's x, or its y on a turned tile; a drawer y line the reverse.
+    const line: [number, number, number, number] =
+      axis === 0
+        ? tile.rotated
+          ? [1, v - f.x, f.y + f.d - to, f.y + f.d - from]
+          : [0, v - f.x, from - f.y, to - f.y]
+        : tile.rotated
+          ? [0, f.y + f.d - v, from - f.x, to - f.x]
+          : [1, v - f.y, from - f.x, to - f.x];
+    const key = line.map((x) => x.toFixed(4)).join(":");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(line);
+  }
+  return out;
 }
 
 /**

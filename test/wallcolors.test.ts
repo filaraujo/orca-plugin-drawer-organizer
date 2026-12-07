@@ -3,7 +3,7 @@
 // their compartment on the inside only, tops stay neutral.
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, newDesign, setDividerHeight, splitCell, type Design } from "../src/core/index.js";
-import { FACE, FACE_COLORS, faceColors, faceKinds, splitAtCells, wallCells, wallFace, type TintedCell } from "../src/app/modelface.js";
+import { FACE, FACE_COLORS, faceColors, faceKinds, meshLines, splitAtCells, toDrawer, wallCells, wallFace, type TintedCell } from "../src/app/modelface.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -155,6 +155,76 @@ describe("a wall face above a lower divider (#118)", () => {
       if (Math.abs(x - divMid) > 2) continue;
       // Its normal points into the compartment it shows: left faces left, right faces right.
       expect(walls[t]).toBe(normal[i] < 0 ? 0 : 1);
+    }
+  });
+});
+
+describe("splitAtCells cuts (#120)", () => {
+  // Two compartments side by side, a 2 mm divider between them: its centre line at drawer x 50, along y 0–100.
+  const pair = [
+    { x: 0, y: 0, w: 49, d: 100 },
+    { x: 51, y: 0, w: 49, d: 100 },
+  ];
+  const flat: (typeof pair)[number] = { x: 0, y: 0, w: 100, d: 100 };
+  const tile = { rotated: false, footprint: flat };
+  /** One triangle facing -y at mesh y `y`, its corners at these (x, z). */
+  const wall = (y: number, corners: [number, number][], n: [number, number, number][] = [[0, -1, 0], [0, -1, 0], [0, -1, 0]]) => ({
+    position: corners.flatMap(([x, z]) => [x, y, z]),
+    normal: n.flat(),
+  });
+  const triangles = (position: ArrayLike<number>) =>
+    Array.from({ length: position.length / 9 }, (_, t) => [0, 3, 6].map((k) => position[t * 9 + k]));
+
+  it.each([50, 50.005])("cuts a triangle with a corner on the line (at x %s) and the others either side", (on) => {
+    const m = wall(10, [[on, 0], [40, 20], [60, 20]]);
+    const { position } = splitAtCells(m.position, m.normal, tile, pair);
+    const tris = triangles(position);
+    expect(tris).toHaveLength(2);
+    for (const xs of tris) expect(Math.min(...xs) < 50 - 0.01 && Math.max(...xs) > 50 + 0.01).toBe(false);
+  });
+
+  it("cuts inner faces at the divider's ends, not the outer wall's face", () => {
+    const inner = wall(0, [[40, 0], [60, 0], [60, 20]]);
+    expect(triangles(splitAtCells(inner.position, inner.normal, tile, pair).position)).toHaveLength(3);
+    const outer = wall(-2, [[40, 0], [60, 0], [60, 20]]);
+    expect(triangles(splitAtCells(outer.position, outer.normal, tile, pair).position)).toHaveLength(1);
+  });
+
+  it("renormalises the normals it interpolates", () => {
+    const s = Math.SQRT1_2;
+    const m = wall(10, [[40, 0], [60, 0], [60, 20]], [[-s, -s, 0], [s, -s, 0], [s, -s, 0]]);
+    const { normal } = splitAtCells(m.position, m.normal, tile, pair);
+    for (let i = 0; i < normal.length; i += 3) expect(Math.hypot(normal[i], normal[i + 1], normal[i + 2])).toBeCloseTo(1, 6);
+  });
+
+  it("maps a turned tile's lines back onto the drawer's (the inverse of toDrawer)", () => {
+    const turned = { rotated: true, footprint: { x: 10, y: 20, w: 100, d: 100 } };
+    // Side by side across drawer x 60, then stacked across drawer y 70.
+    const cells = [
+      { x: 10, y: 20, w: 49, d: 49 },
+      { x: 61, y: 20, w: 49, d: 49 },
+      { x: 10, y: 71, w: 100, d: 49 },
+    ];
+    const lines = meshLines(turned, cells);
+    const at = (axis: number, v: number, along: number) => toDrawer(turned, axis === 0 ? v : along, axis === 0 ? along : v);
+    // Drawer x 60 is a mesh y line along mesh x 51–99 (drawer y 21–69 turned); drawer y 70 a mesh x line.
+    const x = lines.find(([axis, v, from, to]) => at(axis, v, (from + to) / 2)[0] === 60)!;
+    const y = lines.find(([axis, v, from, to]) => at(axis, v, (from + to) / 2)[1] === 70)!;
+    expect(x[0]).toBe(1);
+    expect(y[0]).toBe(0);
+    // Its stretch turns back into the compartments' common edge plus half the divider (1 mm) and HOLD_TOL.
+    const ends = (l: number[]) => [l[2], l[3]].map((along) => at(l[0], l[1], along));
+    const [xa, xb] = ends(x).sort((p, q) => p[1] - q[1]);
+    expect([xa[0], xa[1], xb[0], xb[1]].map((v) => +v.toFixed(2))).toEqual([60, 18.95, 60, 70.05]);
+    const ys = lines.filter((l) => l[0] === 0).flatMap(ends).map(([dx, dy]) => [+dx.toFixed(2), +dy.toFixed(2)]);
+    expect(ys.sort((p, q) => p[0] - q[0])).toEqual([[8.95, 70], [60.05, 70], [59.95, 70], [111.05, 70]].sort((p, q) => p[0] - q[0]));
+    // And a side triangle across the drawer x line is cut there.
+    const m = { position: [80, 40, 0, 80, 60, 0, 80, 60, 20], normal: [1, 0, 0, 1, 0, 0, 1, 0, 0] };
+    const { position } = splitAtCells(m.position, m.normal, turned, cells);
+    expect(position.length / 9).toBe(3);
+    for (let t = 0; t < position.length; t += 9) {
+      const ys = [position[t + 1], position[t + 4], position[t + 7]];
+      expect(Math.min(...ys) < 50 - 0.01 && Math.max(...ys) > 50 + 0.01).toBe(false);
     }
   });
 });
