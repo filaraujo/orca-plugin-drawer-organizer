@@ -11,8 +11,8 @@ Users cut the tray's inner region into **compartments** by adding **dividers**, 
 - The **layout** is a tree: a cell (compartment `c<n>`) or a **split** along x or y with n ≥ 2 children and n − 1 dividers `d<n>` (L1, `src/core/layout.ts`).
 - Divider positions are measured in *free space*, the length minus the dividers' own thickness, either as `{mm}` or as `{ratio}`. Ratios keep equal parts equal when the drawer is resized; `mm` wins when both are present (L2, L11).
 - Positions rise strictly inside (0, free); ids are unique (L3).
-- Ids are stable: splitting keeps the old id on the first part, new cells and dividers take the next free number (L4). Removing a divider merges its two neighbours into one empty cell with the first one's id, and a split left with one child collapses (L5). A divider can be removed only when both its sides are single cells (L6) and moves only between its neighbours (L7).
-- Split controls (Equal 2–12, At mm, Ratio a:b) and mouse placement (edge zones, 4 mm snapping, 0.5 mm grid) refuse parts under 5 mm (L8–L10). That minimum is a UI rule, not a core one (see [ADR 0001](0001-design-model-and-validation.md)).
+- Ids are stable: splitting keeps the old id on the first part, new cells and dividers take the highest existing number + 1, so gaps left by removals are never refilled (L4, L11). Removing a divider merges its two neighbours into one empty cell with the first one's id, and a split left with one child collapses (L5). A divider can be removed only when both its sides are single cells (L6) and moves only between its neighbours (L7).
+- Split controls (Equal 2–12, At mm, Ratio a:b) and mouse placement (edge zones, 4 mm snapping, 0.5 mm grid) refuse parts under 5 mm (L8, L9); a split preview shows the divider centrelines before they are placed (L10). That minimum is a UI rule, not a core one (see [ADR 0001](0001-design-model-and-validation.md)).
 
 ## Consequences
 

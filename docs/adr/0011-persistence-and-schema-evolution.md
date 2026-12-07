@@ -10,8 +10,8 @@ Design files live on users' disks and in OrcaSlicer's plugin storage for years. 
 
 - A design is serialised as 2-space JSON plus a newline; the same design gives the same text (P1, `src/core/persist.ts`).
 - Loading never validates geometry, so an invalid design still opens and shows its problems (P2).
-- `schemaVersion` is checked: missing is 0, newer than the app is refused with "update the plugin", and migrations run one version at a time (P3). None exist yet.
-- Fields added within v1 are filled on load with values that keep old files as they were, which differ from `DEFAULTS` on purpose: `dividerDrop` 0 (full height), junction none, scoop 0, flat top, default notch, `defaultDividerHeight` null (P4).
+- `schemaVersion` is checked: newer than the app is refused with "update the plugin", and migrations run one version at a time (P3). None exist yet, so a file with no `schemaVersion` (read as 0) is refused too ("No migration from schemaVersion 0", `test/persist.test.ts`).
+- Fields added within v1 are filled on load with values that keep old files as they were (P4). Two differ from `DEFAULTS` on purpose: `dividerDrop` 0 (full height) and junction none. The rest (scoop 0, flat top, default notch, `defaultDividerHeight` null) equal `DEFAULTS`.
 - Stored defaults load field by field, each invalid one falling back (P5).
 
 ## Consequences

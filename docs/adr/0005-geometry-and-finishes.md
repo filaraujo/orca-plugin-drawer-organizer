@@ -19,5 +19,5 @@ Every **tile** is exported as an STL that must slice cleanly, with any mix of se
 ## Consequences
 
 - Layered scoops trade a little stair-stepping for speed; the layer merging exists for performance (`perf(generator)` history).
-- The junction clamp is the one size setting that never reports a problem (X8, [ADR 0001](0001-design-model-and-validation.md)).
+- The junction clamp is silent: no problem or warning says a junction came out smaller than set. The divider-height cap at the rim is the other silent clamp (H1, X8, [ADR 0001](0001-design-model-and-validation.md), [ADR 0003](0003-dividers-height-notch-seam-mode.md)).
 - Open: whether the rough drag preview is a product rule or a performance detail ([open question 12](../business-logic-inventory.md#open-questions)).

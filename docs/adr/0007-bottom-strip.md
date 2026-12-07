@@ -18,4 +18,6 @@ The **strip** under the plan lists what the user will print and where each **war
 
 - Piece names and tile ids share the `r1c1` format with different rules, so card `r1c2` need not be on tile `r1c2` (X2, [open question 4](../business-logic-inventory.md#open-questions)).
 - The card height is the rim even when every divider is lower ([open question 8](../business-logic-inventory.md#open-questions)).
+- `Piece` names three types in code: the planner rectangle (`src/core/tiles.ts`), an exploded part of a tile (`src/app/pieces.ts`) and the printed piece (`src/app/tilebar.ts`); only the last is a **printed piece** (X3).
+- Some comments and a test name still describe cards per compartment or per tile from before #117 and #125 (X11).
 - Fix on an oversize compartment fixes one forced line per click ([open question 9](../business-logic-inventory.md#open-questions)).

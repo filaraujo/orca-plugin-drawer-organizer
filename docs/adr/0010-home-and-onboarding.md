@@ -17,4 +17,5 @@ Home is where a design starts: a blank one from drawer and bed sizes, an example
 ## Consequences
 
 - A loaded file can be smaller than the new-design minimums and still open.
+- The last-scoop size (8 mm) and comma-decimal parsing are duplicated between Home, the editor and the inspector (X9).
 - Open: whether examples should take the user's bed and finishes ([open question 5](../business-logic-inventory.md#open-questions)).

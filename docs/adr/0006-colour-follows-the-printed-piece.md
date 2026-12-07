@@ -18,5 +18,6 @@ Colour tells the user what prints together. Colouring by tile (before #117) or b
 ## Consequences
 
 - When a design doesn't generate there are no tiles, so each compartment is its own group (C3).
+- Grouping and the strip use a 0.01 mm tolerance and their own copies of `overlaps` and id-number parsing, while the core uses 1e-6 mm (X9, X10). Changing one without the other can split a piece's colour from its card.
 - Colours depend on stable layout ids ([ADR 0002](0002-compartment-layout-tree.md)).
 - With more than 8 tiles, assembly-map colours repeat, possibly on neighbours ([open question 11](../business-logic-inventory.md#open-questions)).

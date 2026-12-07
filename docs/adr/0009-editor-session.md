@@ -12,7 +12,7 @@ Every edit regenerates the whole insert. The editor must stay on a buildable des
 - Drags snap to 0.5 mm or 0.5 % and use rough frames ([ADR 0005](0005-geometry-and-finishes.md)); a click without movement never re-snaps (R2). Typed values that don't generate stay in their field with an error and the valid range (R3). Design-tab typing collects in a draft applied after 150 ms (R4).
 - Undo is whole-design snapshots, one per finished edit; the same state twice is not a step; opening a design resets history (R5, `src/core/history.ts`).
 - Autosave runs 600 ms after a change, one save at a time; opening is not a change, but a new unsaved design saves at once (R6).
-- F1 and ? open the guide's layout section with *Back to <design>* (R7); standard undo/redo/delete shortcuts (R8).
+- F1 and the ? help button open the guide's layout section with *Back to <design>* (R7); standard undo/redo/delete shortcuts (R8).
 
 ## Consequences
 
