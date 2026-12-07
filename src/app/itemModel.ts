@@ -64,12 +64,32 @@ export interface ModelRect {
   d: number;
 }
 
-/** The grid a set of rectangles makes on [xs] × [ys], each cell in or out. */
-function cellsOf(rects: readonly ModelRect[], extra: number[] = []) {
-  const uniq = (vs: number[]) => [...new Set(vs.map((v) => +v.toFixed(4)))].sort((a, b) => a - b);
+/** Grid lines closer than this are one line, mm: a cut piece's float32 sizes (224.1999979) meet the plan's (224.2). */
+const SNAP = 1e-3;
+
+/**
+ * The grid a set of rectangles makes on [xs] × [ys], each cell in or out. A
+ * box is covered when the rectangles together cover it (a notched piece's
+ * region comes as several strips, #173), to within SNAP.
+ */
+export function cellsOf(rects: readonly ModelRect[], extra: number[] = []) {
+  const uniq = (vs: number[]) => {
+    // Each line at least SNAP past the last one kept, so a chain of near values can't collapse a span wider than SNAP.
+    const kept: number[] = [];
+    for (const v of vs.map((x) => +x.toFixed(4)).sort((a, b) => a - b)) if (!kept.length || v - kept[kept.length - 1] > SNAP) kept.push(v);
+    return kept;
+  };
   const xs = uniq([...rects.flatMap((r) => [r.x, r.x + r.w]), ...extra]);
   const ys = uniq([...rects.flatMap((r) => [r.y, r.y + r.d]), ...extra]);
-  const covers = (x0: number, y0: number, x1: number, y1: number) => rects.some((r) => x0 >= r.x - 1e-6 && x1 <= r.x + r.w + 1e-6 && y0 >= r.y - 1e-6 && y1 <= r.y + r.d + 1e-6);
+  const inside = (x: number, y: number) => rects.some((r) => x >= r.x - SNAP && x <= r.x + r.w + SNAP && y >= r.y - SNAP && y <= r.y + r.d + SNAP);
+  const covers = (x0: number, y0: number, x1: number, y1: number) => {
+    // Every piece the rectangles' edges cut the box into, tested at its middle.
+    const cuts = (lo: number, hi: number, edges: number[]) => [lo, ...edges.filter((v) => v > lo + SNAP && v < hi - SNAP), hi];
+    const cx = cuts(x0, x1, xs);
+    const cy = cuts(y0, y1, ys);
+    for (let i = 0; i + 1 < cx.length; i++) for (let j = 0; j + 1 < cy.length; j++) if (!inside((cx[i] + cx[i + 1]) / 2, (cy[j] + cy[j + 1]) / 2)) return false;
+    return x1 > x0 && y1 > y0;
+  };
   return { xs, ys, covers };
 }
 

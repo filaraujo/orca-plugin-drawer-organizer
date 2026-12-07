@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.17.5
+
+### Bug Fixes
+
+- **editor:** outline, size, pick and draw moved-segment pieces (#173)
+
 ## 0.17.4
 
 ### Bug Fixes

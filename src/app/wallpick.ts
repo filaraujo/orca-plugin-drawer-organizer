@@ -63,8 +63,20 @@ const sideOf = (segments: readonly WallSegment[], dividerId: string, cellId: str
  * in order along it. Only that side counts: a piece wall moved off its seam can
  * join the compartments across it into one piece, and stays that side's wall.
  */
-export const pieceRun = (segments: readonly WallSegment[], dividerId: string, piece: readonly string[], side: 0 | 1) =>
-  segmentsOf(segments, dividerId).filter((s) => piece.includes(s.cells[side]));
+export function pieceRun(segments: readonly WallSegment[], dividerId: string, piece: readonly string[], side: 0 | 1): WallSegment[] {
+  const run = segmentsOf(segments, dividerId).filter((s) => piece.includes(s.cells[side]));
+  // Where the wall still stands on the seam somewhere, a segment moved off it with the
+  // piece on both sides stands inside the piece, a wall of its own (#173). Moved off
+  // all along, the run stays whole: still the piece's wall (#167), whatever it joined.
+  if (!run.some((s) => s.offset === 0)) return run;
+  return run.filter((s) => s.offset === 0 || !piece.includes(s.cells[1 - side]));
+}
+
+/**
+ * A segment with one printed piece on both sides (#173): moved off its seam, it
+ * stands inside that piece over a floor seam.
+ */
+export const interiorSegment = (seg: WallSegment, pieceOf: PieceOf) => !!pieceOf(seg.cells[0])?.includes(seg.cells[1]);
 
 /** The run of the piece wall anchored on `cellId`, with its side; empty when that compartment doesn't border the divider. */
 function runOf(segments: readonly WallSegment[], dividerId: string, cellId: string, pieceOf: PieceOf) {
@@ -123,18 +135,36 @@ export function sidePressed(segments: readonly WallSegment[], dividerId: string,
 }
 
 /**
+ * What a press on segment `seg` of a seam divider selects (#167, #173): the
+ * wall of the piece on the side pressed, else the other side's, whichever
+ * holds it (a full wall holds every segment); a segment inside a piece that
+ * neither holds, on its own.
+ */
+export function seamPick(segments: readonly WallSegment[], seg: WallSegment, side: 0 | 1, pieceOf: PieceOf): WallPick {
+  const holds = (pick: WallPick) => !pick.wallOf || !!selectedRun(pick, segments, pieceOf)?.includes(seg);
+  const picks = [side, 1 - side].map((k) => pieceWall(segments, seg.dividerId, seg.cells[k], pieceOf));
+  if (!interiorSegment(seg, pieceOf) || holds(picks[0])) return picks[0];
+  if (holds(picks[1])) return picks[1];
+  return { kind: "divider", id: seg.dividerId, segment: segmentKey(seg.cells) };
+}
+
+/** Whether a seam divider's segment is selected on its own (#173): a press on it picks it, not a piece or full wall. */
+export const ownSegment = (segments: readonly WallSegment[], seg: WallSegment, pieceOf: PieceOf) => !!seamPick(segments, seg, 0, pieceOf).segment;
+
+/**
  * A press on wall `dividerId` at `along`: `now` is selected at once (a drag
  * that follows moves what it holds); `onClick`, when set, replaces it if the
  * press ends without a drag. A full wall already selected narrows to the
  * segment under the pointer, if it has more than one; its own selected segment
- * stays; anything else selects the full wall. On a seam divider (`seam`) every
- * press selects the wall of the printed piece on the side pressed (#167).
+ * stays; anything else selects the full wall. On a seam divider (`seam`) a
+ * press selects the wall of the printed piece on the side pressed (#167); a
+ * segment with one piece on both sides, the piece wall holding it, else itself (#173).
  */
 export function pressWall(current: Current, segments: readonly WallSegment[], dividerId: string, along: number, seam?: SeamPress): { now: WallPick; onClick?: WallPick } {
   const full: WallPick = { kind: "divider", id: dividerId };
   if (seam) {
     const seg = segmentAt(segments, dividerId, along);
-    return { now: seg ? pieceWall(segments, dividerId, seg.cells[seam.side], seam.pieceOf) : full };
+    return { now: seg ? seamPick(segments, seg, seam.side, seam.pieceOf) : full };
   }
   if (current?.kind !== "divider" || current.id !== dividerId) return { now: full };
   const seg = segmentAt(segments, dividerId, along);

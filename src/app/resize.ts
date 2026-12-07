@@ -4,7 +4,7 @@
 // position a typed size leads to. Sizes here are the shown ones, shrunk beside
 // a seam (T11); the shrink is added back on commit, so the typed number is the
 // one the plan shows after the rebuild.
-import { cellWalls, dividerSlopes, moveDivider, type Axis, type ComputedLayout, type LayoutNode, type Rect } from "../core/index.js";
+import { cellWalls, dividerSlopes, moveDivider, setSegmentOffset, type Axis, type ComputedLayout, type LayoutNode, type Rect, type WallSegment } from "../core/index.js";
 import { mm } from "./format.js";
 import { MIN_PART_MM } from "./placement.js";
 
@@ -23,6 +23,12 @@ export interface MovingWall {
   max: number;
   /** The other compartments it resizes, by id. */
   resizes: string[];
+  /**
+   * When the compartment's wall on this side is moved off its divider's line
+   * (#173): those segments (their cell pairs), moved together by their common
+   * offset, `u`, instead of the whole divider.
+   */
+  segments?: [string, string][];
 }
 
 /** One Size row: the compartment's shown size on `axis` and the wall that moves. */
@@ -57,6 +63,7 @@ export function sizeAxis(
   cellId: string,
   axis: Axis,
   prefer?: WallSide,
+  probe?: RunProbe,
 ): SizeAxis | null {
   const bounds = cellWalls(root, cellId)?.[axis];
   const cell = raw.compartments.find((c) => c.id === cellId);
@@ -67,7 +74,7 @@ export function sizeAxis(
   const shrinks = new Map(raw.compartments.map((c) => [c.id, len(c, axis) - len(shown.find((x) => x.id === c.id) ?? c, axis)]));
   const wall = (id: string | null): MovingWall | WallStop => {
     if (!id) return { stop: "drawer" };
-    return movingWall(root, raw, cellId, axis, id, size, shrinks);
+    return movingWall(root, raw, cellId, axis, id, size, shrinks, probe);
   };
   const walls: SizeAxis["walls"] = [wall(bounds[0]), wall(bounds[1])];
   if (!canMove(walls[0]) && !canMove(walls[1])) return null;
@@ -83,9 +90,12 @@ function movingWall(
   dividerId: string,
   size: number,
   shrinks: Map<string, number>,
+  probe?: RunProbe,
 ): MovingWall | WallStop {
   const box = raw.dividers.find((v) => v.id === dividerId);
   if (!box) return { stop: "room" };
+  const run = movedRun(raw, cellId, dividerId);
+  if (run) return runWall(cellId, run, size, shrinks, probe);
   const slopes = dividerSlopes(root, dividerId);
   const slope = slopes.get(cellId)?.[axis === "x" ? "w" : "d"] ?? 0;
   if (Math.abs(slope) < EPS) return { stop: "fixed" };
@@ -110,6 +120,66 @@ function movingWall(
   return { dividerId, u: box.u, slope, min, max, resizes };
 }
 
+/**
+ * The segments of `dividerId` bordering compartment `cellId`, when every one
+ * of them stands moved off the line by the same offset: its wall there is
+ * those segments, not the divider (#173). Undefined otherwise.
+ */
+function movedRun(raw: ComputedLayout, cellId: string, dividerId: string) {
+  const run = raw.segments.filter((s) => s.dividerId === dividerId && s.cells.includes(cellId));
+  if (!run.length || Math.abs(run[0].offset) < EPS) return undefined;
+  return run.every((s) => Math.abs(s.offset - run[0].offset) < 1e-6) ? run : undefined;
+}
+
+/**
+ * How far segments moved together may go from where they are, mm (min ≤ 0 ≤
+ * max), or null when they can't: probed on the layout, as a piece wall's range
+ * is (`runRange` with `moveRun`). Each segment's own `range` assumes the others
+ * stay put, so a neighbour can pin it or leave it none at all.
+ */
+export type RunProbe = (run: readonly WallSegment[]) => { min: number; max: number } | null;
+
+/**
+ * A Size row's wall made of moved segments (#173): they move together, as far
+ * as `probe` finds (without one, inside every segment's own range), and resize
+ * only the compartments across them.
+ */
+function runWall(cellId: string, run: WallSegment[], size: number, shrinks: Map<string, number>, probe?: RunProbe): MovingWall | WallStop {
+  const u = run[0].offset;
+  // The compartment on the low side grows as the offset rises.
+  const slope = run[0].cells[0] === cellId ? 1 : -1;
+  let lo = -Infinity;
+  let hi = Infinity;
+  if (probe) {
+    const r = probe(run);
+    if (!r) return { stop: "room" };
+    lo = u + r.min;
+    hi = u + r.max;
+  } else {
+    for (const s of run) {
+      if (!s.range) return { stop: "room" };
+      lo = Math.max(lo, s.range.min);
+      hi = Math.min(hi, s.range.max);
+    }
+  }
+  // Every compartment either side keeps ≥ 5 mm across each segment as shown.
+  for (const s of run) {
+    for (const side of [0, 1] as const) {
+      const grow = side === 0 ? 1 : -1;
+      const at = u + (MIN_PART_MM + (shrinks.get(s.cells[side]) ?? 0) - s.room[side]) / grow;
+      if (grow > 0) lo = Math.max(lo, at);
+      else hi = Math.min(hi, at);
+    }
+  }
+  const resizes = [...new Set(run.map((s) => s.cells[s.cells[0] === cellId ? 1 : 0]))];
+  if (!(hi > lo)) return { stop: "room" };
+  const ends = [size + slope * (lo - u), size + slope * (hi - u)];
+  const min = Math.min(...ends);
+  const max = Math.max(...ends);
+  if (max - min < 0.05) return { stop: "room" };
+  return { dividerId: run[0].dividerId, u, slope, min, max, resizes, segments: run.map((s) => s.cells) };
+}
+
 /** The range a typed size must fall in, as the error line says it (rounded inwards to 0.1 mm). */
 export function rangeText(w: MovingWall): string {
   return `Between ${mm(Math.ceil(w.min * 10 - 1e-6) / 10)} and ${mm(Math.floor(w.max * 10 + 1e-6) / 10)} mm.`;
@@ -127,7 +197,11 @@ export function resizeTo(root: LayoutNode, row: SizeAxis, typed: number): Layout
   return placeAt(root, w, w.u + (typed - row.size) / w.slope);
 }
 
-const placeAt = (root: LayoutNode, w: MovingWall, u: number) => moveDivider(root, w.dividerId, { mm: Math.round(u * 1000) / 1000 });
+const placeAt = (root: LayoutNode, w: MovingWall, u: number) => {
+  const at = Math.round(u * 1000) / 1000;
+  // Moved segments (#173) take the offset together; otherwise the divider moves.
+  return w.segments ? w.segments.reduce((l, cells) => setSegmentOffset(l, w.dividerId, cells, at), root) : moveDivider(root, w.dividerId, { mm: at });
+};
 
 /** The compartments as shown after building `layout` (seams re-planned), or null when it doesn't build. */
 export type Build = (layout: LayoutNode) => readonly (Rect & { id: string })[] | null;

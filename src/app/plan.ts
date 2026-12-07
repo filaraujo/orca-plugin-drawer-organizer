@@ -24,7 +24,7 @@ import { INK, TEAL } from "./modelface.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
 import { edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
 import { narrowHint, pressWall, runSide, sidePressed, selectedRun, selectedSegment, type PieceOf, type WallPick } from "./wallpick.js";
-import { fillGaps, floorRects, mainPart, notchAxes, onFloor, notchCentre, outlineEdges, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
+import { fillGaps, floorRects, mainPart, notchAxes, onFloor, notchCentre, outlineEdges, outlinedByFloor, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
 import { SEAM_GAP_PX, forcedTicks, roundRect, tilePiece, wallOutlines, type Box, type ForcedSeam } from "./tileshape.js";
 
 /**
@@ -64,7 +64,8 @@ export interface PlanInput {
    * The selected compartment's Size rows (#134): the walls that move, each a teal band inside the compartment
    * along it (`side` 0: left / front, 1: right / back), and the other compartments they resize (hatched).
    */
-  resize?: { moving: { id: string; axis: Axis; side: 0 | 1 }[]; resized: string[] } | null;
+  /** `segments`: a wall of moved segments (#173), by key: only those move. */
+  resize?: { moving: { id: string; axis: Axis; side: 0 | 1; segments?: string[] }[]; resized: string[] } | null;
 }
 
 /** Where and how the view shows the plan. */
@@ -495,8 +496,12 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         }
       }
       // A wall the selected compartment's Size row moves (#134): teal, its band drawn with the compartments.
-      if (input.resize?.moving.some((m) => m.id === v.id)) {
-        for (const { l } of stepped ?? parts) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit moving" }));
+      for (const m of input.resize?.moving.filter((m) => m.id === v.id) ?? []) {
+        // Moved segments (#173): those alone, where they stand.
+        const lines = m.segments
+          ? input.segments.filter((x) => x.dividerId === v.id && m.segments!.includes(segmentKey(x.cells))).flatMap(segmentLines)
+          : (stepped ?? parts).map((p) => p.l);
+        for (const l of lines) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit moving" }));
       }
       if (seg) {
         // One segment: the wall pale teal so it still reads as one, the segment solid teal over a halo.
@@ -596,8 +601,9 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       const ids = input.selection.piece ?? [input.selection.id];
       const cells = ids.map((id) => input!.raw.get(id)).filter((c): c is NonNullable<typeof c> => !!c);
       const shown = ids.map((id) => input!.compartments.find((c) => c.id === id)).filter((c): c is Compartment => !!c);
-      if (shown.some((c) => c.parts)) {
-        // Notched (#152): the outline of its floor, the walls inside a piece filled, so only its outer walls show.
+      // Notched (#152), or bounded by a moved segment (#173): the walls round it aren't the dividers' boxes.
+      if (shown.some((c) => outlinedByFloor(c, input!.segments))) {
+        // The outline of its floor, the walls inside a piece filled, so only its outer walls show.
         const region = fillGaps(shown.flatMap((c) => floorRects(c)), pieceGap(input.wall, input.tileGap));
         out.push(...regionOutline(region, { class: "nohit sel-outline" }));
       } else if (cells.length) {
