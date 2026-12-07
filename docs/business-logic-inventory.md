@@ -39,9 +39,9 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | D7 | Sizes: drawer, bed, wall, floor must be > 0; margin, clearances, gap, radius, drop, junction size, scoop, top-edge size ≥ 0. | `src/core/design.ts:228` | `test/generate.test.ts:109`, `:114` | |
 | D8 | The bed margin must leave a usable bed (2·margin < shorter bed side). | `src/core/design.ts:262` | untested | Same rule in the Home card, `src/app/newdesign.ts:49` (`test/newdesign.test.ts:64`). |
 | D9 | Clearance must leave a tray; 2·wall < shorter insert side; floor < tray height; 2·radius ≤ shorter insert side. | `src/core/design.ts:266` | `test/generate.test.ts:120`, `:124`, `:129` | |
-| D10 | Top-edge size ≤ half the wall. | `src/core/design.ts:257` | `test/finishes.test.ts:152` | Junction size has no upper bound here; it is clamped instead (G8). |
+| D10 | Top-edge size ≤ half the wall. | `src/core/design.ts:257` | `test/finishes.test.ts:152` | Junction size has no upper bound here; it is clamped instead (G7). |
 | D11 | Validation reports every problem at once; layout and divider checks run only when the settings are clean. | `src/core/design.ts:207`, `:281` | `test/generate.test.ts:133` | So a layout problem can hide behind a setting problem until that one is fixed. |
-| D12 | Problem strings start with the setting's JSON path and value (`wall 3 mm …`, `divider d2 …`); the UI parses them back with regexes to place them on fields and strip items. | `src/core/design.ts:207` | `test/designsections.test.ts:64`, `test/tilebar.test.ts:144` | Coupling by string format; see X3. |
+| D12 | Problem strings start with the setting's JSON path and value (`wall 3 mm …`, `divider d2 …`); the UI parses them back with regexes to place them on fields and strip items. | `src/core/design.ts:207` | `test/designsections.test.ts:64`, `test/tilebar.test.ts:144` | Coupling by string format (X14). |
 
 ## 2. Compartment layout
 
@@ -57,6 +57,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | L8 | Split controls: Equal 2–12 parts, At mm (first or, typed in the second box, from the far wall), or Ratio a:b; each part must be ≥ 5 mm. | `src/app/split.ts:6`, `:35` | `test/split.test.ts:9`–`:64` | `MIN_PART_MM` lives in `src/app/placement.ts:5`. |
 | L9 | Placing with the mouse: near one wall of the selected compartment a ghost divider runs away from it; it snaps to the centre or a parallel divider within 4 mm, else to 0.5 mm, and is refused if a part is under 5 mm. Edge zones are 12 mm, at most 20 % of the side. | `src/app/placement.ts:23`, `:62`, `:71` | `test/placement.test.ts:9`–`:76` | |
 | L10 | A split preview shows divider centrelines for the typed spec. | `src/app/split.ts:64` | `test/split.test.ts:75`–`:88` | |
+| L11 | When a divider has both, `mm` wins over `ratio`; any non-empty unique id is accepted; new ids count only the numeric part of `c`/`d` ids and ignore the rest. | `src/core/layout.ts:86`–`:88`, `:113`, `:164`–`:175` | untested | |
 
 ## 3. Dividers: height, notch, editing
 
@@ -82,7 +83,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | T2 | Tiles come from guillotine cuts across the whole piece being cut. | `src/core/tiles.ts:1` | `test/tiles.test.ts:77` | |
 | T3 | A divider can carry a seam through a piece only if it spans the piece's whole inside (ends on walls or seams). | `src/core/tiles.ts:104` | `test/tiles.test.ts:77` | |
 | T4 | A compartment larger than the usable bed (with its walls) gets a forced floor seam: tried on the fewest equal parts of the compartment and on bed-length grids from either insert edge. | `src/core/tiles.ts:128` | `test/seams.test.ts:134`, `:160`, `:193` | |
-| T5 | A forced seam that would land within wall + gap of a parallel divider moves 0.05 mm past it, up to 8 times. | `src/core/tiles.ts:171` | `test/seams.test.ts:215`, `:260` | |
+| T5 | A forced seam that would land within wall + gap of a parallel divider moves to that divider's centre ± (wall + gap + 0.05 mm), toward the edge it was measured from, up to 8 times. | `src/core/tiles.ts:171`, `:176` | `test/seams.test.ts:215`, `:260` | |
 | T6 | Plan ranking, in order: fewest uncut Split dividers, least oversized area, fewest forced seams, fewest tiles, shortest forced seams, largest smallest tile. | `src/core/tiles.ts:201` | `test/tiles.test.ts:63`, `test/seams.test.ts:78`, `:175` | Fewer tiles beats shorter forced seams, so a forced seam may run on through compartments that fit. |
 | T7 | Split dividers are always cut when the layout allows, even if everything fits; Joined dividers are never cut. | `src/core/tiles.ts:219`, `:223` | `test/seams.test.ts:64`, `:78` | |
 | T8 | Each tile loses half the tile gap on every seam edge. | `src/core/tiles.ts:83` | `test/tiles.test.ts:25` | |
@@ -94,6 +95,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | T14 | A turned tile is rotated 90° about Z so it drops onto the bed as printed. | `src/core/index.ts:379` | `test/tiles.test.ts:54` | |
 | T15 | The planner is deterministic. | `src/core/tiles.ts:213` | `test/tiles.test.ts:101`, `test/persist.test.ts:34` | |
 | T16 | Home's estimate: a grid of usable-bed tiles, either way round; ignores dividers and walls. | `src/app/newdesign.ts:7` | `test/newdesign.test.ts:6`–`:20` | Can differ from what `generate()` makes. |
+| T17 | Forced floor seams add no walls: compartments shrink only beside divider seams. | `src/core/index.ts:452`, `:466`–`:467` | untested directly | |
 
 ## 5. Geometry and finishes
 
@@ -124,7 +126,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | C4 | A group starts at the palette slot of its lowest id's number and moves to the next slot no already-coloured neighbour holds; lower ids first; so colours stay put through splits and merges. | `src/app/cellcolors.ts:120` | `test/cellcolors.test.ts:69`–`:112` | |
 | C5 | Neighbouring groups never share a colour. | `src/app/cellcolors.ts:133` | `test/cellcolors.test.ts:73`, `test/joinedcolors.test.ts:44` | |
 | C6 | One entry point (`pieceColoredCells`) colours plan, 3D, strip, Home thumbnails, export mini plan and guide pictures. | `src/app/cellcolors.ts:174` | `test/thumb.test.ts:28`, `test/exportpop.test.ts:75`, `test/tilebar.test.ts:46` | Legend swatches use `CELL_PALETTE` directly (`src/app/legend.ts:46`). |
-| C7 | Tile palette (8 colours, cycling) shows only in the assembly map and as a dot by a tile id in the Selection tab. | `src/app/tiles.ts:15`, `src/app/editor.ts:782` | `test/cellcolors.test.ts:18` | With more than 8 tiles colours repeat, maybe on neighbours. |
+| C7 | Tile palette (8 colours, cycling) shows only in the assembly map and as a dot by a tile id in the Selection tab. | `src/app/tiles.ts:15`, `src/app/editor.ts:782` | untested (`test/cellcolors.test.ts:18` only checks the two palettes don't overlap) | With more than 8 tiles colours repeat, maybe on neighbours. |
 | C8 | 3D: floors take their compartment's colour; side faces take the colour of the compartment they look into, greyed (0.26 / 0.42 toward grey by axis); tops are ink; unclaimed floors white. | `src/app/modelface.ts:41`, `:111`, `:304` | `test/modelface.test.ts:12`–`:160`, `test/wallcolors.test.ts:46`–`:102` | |
 | C9 | A wall face above a lower divider is cut at the divider line so each half takes the compartment in front of it (#118). | `src/app/modelface.ts:195`, `:264` | `test/wallcolors.test.ts:128`, `:149` | |
 | C10 | Selection: the selected divider is teal; the selected compartment's floor and faces are its colour under 22 % teal. | `src/app/modelface.ts:83`, `:104` | `test/modelface.test.ts:64`, `:113`, `test/wallcolors.test.ts:79` | |
@@ -134,7 +136,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 
 | # | Rule | Where | Tests | Notes |
 |---|---|---|---|---|
-| S1 | One card per printed piece (#125), never per tile (#117) or per compartment. | `src/app/tilebar.ts:135`, `:164` | `test/tilebar.test.ts:162`–`:217` | Describe block at `test/tilebar.test.ts:22` still says "one card per compartment". |
+| S1 | One card per printed piece (#125), never per tile (#117) or per compartment. | `src/app/tilebar.ts:135`, `:164` | `test/tilebar.test.ts:162`–`:217` | The test at `test/tilebar.test.ts:30` still says "one card per compartment". |
 | S2 | Piece name `r<row>c<col>`: row = rank of its front edge among pieces, column = rank of its left edge within that row, as laid out (before seam shrink), to 0.1 mm. | `src/app/tilebar.ts:143` | `test/tilebar.test.ts:38`, `:79`, `:234` | Different rule from tile ids (T9) in the same format (X2). |
 | S3 | A card shows W × D after seams, the tray height and a little 3D model with the piece's inner dividers. | `src/app/tilebar.ts:181`, `:212` | `test/tilebar.test.ts:38`, `:162`, `test/itemmodel.test.ts:63` | Height is the rim even when all dividers are lower. |
 | S4 | `oversizeCompartment` goes on the piece holding the compartment; Fix adds a divider on the first forced line (toast says where). | `src/app/tilebar.ts:74` | `test/tilebar.test.ts:58`, `:68`, `:106`, `test/editing.test.ts:35` | Only the first of several lines is fixed per click. |
@@ -151,12 +153,13 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | V1 | Front at the bottom everywhere (plan, thumbnails, mini plan, assembly map). | `src/app/plan.ts:1`, `src/app/thumb.ts:1`, `src/app/tiles.ts:31` | `test/camera.test.ts:8` | |
 | V2 | Every tile is drawn as its own piece: a white 5 px gap on each seam, walled all round except along a forced seam, with ticks at its ends. | `src/app/tileshape.ts:40`, `:150`, `src/app/plan.ts:334` | `test/tileshape.test.ts:17`–`:90` | |
 | V3 | A seam divider draws no line of its own; plain dividers draw a dark bar; notches grey; custom heights a bare "H40". | `src/app/plan.ts:255`, `:325`, `src/app/thumb.ts:93` | `test/thumb.test.ts:61`, `:71` | |
-| V4 | Tile ids show only with more than one tile, or a single tile too large. | `src/app/editor.ts:425` | `test/legend.test.ts:31`, `:35` | |
+| V4 | Tile ids show only with more than one tile, or a single tile too large. | `src/app/editor.ts:425` | untested | The legend's seam mark follows the same rule (`test/legend.test.ts:31`, `:35`). |
 | V5 | Legend lists only the marks drawn (tile seam, floor seam, notch, custom height, shrunk size); hovering one highlights it. | `src/app/legend.ts:24` | `test/legend.test.ts:6`–`:52` | |
 | V6 | Exploded view: band i of n slides (i − (n−1)/2)·2·45/(n−1) mm; neighbours across a cut always part. | `src/app/pieces.ts:43` | `test/pieces.test.ts:12`–`:109` | |
 | V7 | Editing only at rest at Top in Plan mode; 3D enters at yaw −28°, pitch 38°; pitch 5–90°; camera eases 380 ms; explode 250 ms. | `src/app/viewstate.ts:51`, `:92` | `test/viewstate.test.ts:5`–`:172` | |
 | V8 | The 3D layer fades in over the first 20° of tilt, labels out over 10°; zoom 50–800 %; layer gap 0–160 mm in 5 mm steps. | `src/app/camera.ts:82`, `:106`, `src/app/zoom.ts:3` | `test/camera.test.ts:69`, `:84`, `:91`, `test/zoom.test.ts:10` | |
 | V9 | Home thumbnail: generated plan; if the design doesn't generate, its layout on one neutral tile, each compartment its own colour, no tile count. | `src/app/thumb.ts:151` | `test/thumb.test.ts:21`–`:81`, `test/thumb-fallback.test.ts:7`, `:17` | |
+| V10 | A design that doesn't generate reports `warnings: 0`, so Home shows no problem badge for it. | `src/app/thumb.ts:167` | untested | Arguably the most broken designs look clean on Home. |
 
 ## 9. Editor session: edits, undo, autosave
 
@@ -169,7 +172,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | R5 | Undo history is whole-design snapshots, one per finished edit; the same state twice is no step; opening a design resets it. | `src/core/history.ts:17`, `src/app/editor.ts:263` | `test/history.test.ts:5`–`:45` | |
 | R6 | Autosave 600 ms after a change, one save at a time; opening is not a change, but a new (unsaved) design saves at once. | `src/app/editor.ts:300`, `:1374` | untested | |
 | R7 | F1 and ? go to the guide's "Lay out compartments" section and offer *Back to <design>*. | `src/app/editor.ts:1337`, `src/app/guidelinks.ts:25` | `test/guide.test.ts:80` | |
-| R8 | Ctrl/Cmd+Z undo, Ctrl+Y or Shift+Z redo, Del removes the selected divider (only when editable). | `src/app/editor.ts:1342` | untested | |
+| R8 | Ctrl/Cmd+Z undo, Ctrl+Y or Shift+Z redo, Delete or Backspace removes the selected divider (only when editable). | `src/app/editor.ts:1342`, `:1358` | untested | |
 
 ## 10. Home: new design, examples, settings
 
@@ -198,12 +201,13 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | # | Rule | Where | Tests | Notes |
 |---|---|---|---|---|
 | X1e | Files: `<name>_<tileId>.stl` per picked tile (`<name>.stl` for a one-tile design), `<name>_map.svg` (never for one tile), `<name>.json`. | `src/app/exportfiles.ts:14` | `test/exportfiles.test.ts:13`–`:25` | |
-| X2e | File names keep letters, digits, space, `_ - .`; others become `_`; empty becomes "drawer". | `src/app/exportfiles.ts:9` | `test/exportfiles.test.ts:30` | Allows any Unicode letter, but the web host only accepts ASCII `\w` (X6). |
+| X2e | File names keep letters, digits, space, `_ - .`; others become `_`; leading and trailing spaces and dots are trimmed; empty becomes "drawer". | `src/app/exportfiles.ts:9`, `:10` | `test/exportfiles.test.ts:30` | Allows any Unicode letter, but the web host only accepts ASCII `\w` (X6). |
 | X3e | The popover title and count match the files written; nothing picked disables Export. | `src/app/exportpop.ts:20` | `test/exportpop.test.ts:14`–`:47` | |
 | X4e | Export saves the design first, then downloads one zip named after the design. | `src/app/editor.ts:1308`, `src/web/host.ts:159` | `test/webhost.test.ts:76` | |
 | X5e | The map remembers its last choice; an export opened from a tile would start without it. | `src/app/editor.ts:1245` | untested | `openExport` is only ever called with `null`, so `fromTile` is dead since tile cards went (#117). |
 | X6e | Assembly map: top view, 2 px/mm, each tile in its tile colour with id, size and "printed rotated 90°". | `src/app/tiles.ts:32` | untested | Insert size taken from tile footprints (`src/app/editor.ts:1314`), not `insertSize`. |
 | X7e | Zip: stored (no compression), UTF-8 names, DOS timestamps. | `src/web/zip.ts:34` | `test/zip.test.ts:35`–`:50` | |
+| X8e | Export starts with the map on and the design file off; after each regenerate the picked tiles are filtered to the tiles that still exist. | `src/app/editor.ts:117`, `:176` | untested | |
 
 ## 13. Host bridge and the OrcaSlicer plugin
 
@@ -222,6 +226,9 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | B11 | The tab starts on an inline page that moves to `APP_URL` only once it answers (15 s), else offers Try again / Open anyway. | `host/drawer_insert.py:346` | `test/host/smoke.py:27`, `test/build.test.ts:41` | |
 | B12 | `DRAWER_INSERT_APP_URL` overrides the URL only if it is http(s). | `host/drawer_insert.py:39` | `test/host/smoke.py:35` | |
 | B13 | The plugin never lets the tab die: errors become `{ok:false}` replies; JSON-text messages are parsed. | `host/drawer_insert.py:402` | `test/host/smoke.py:44` | |
+| B14 | Opening a design file over 1 M characters is refused in the browser host. | `src/web/host.ts:156` | untested | B3 and X5 cover writes only. |
+| B15 | The page's bridge parses JSON-text replies and drops non-reply, unknown-id and late replies. | `src/web/orca.ts:46`–`:58` | partly, `test/webhost.test.ts:174` | |
+| B16 | Python's list skips files whose name isn't a valid id, shows an unreadable design as "<id> (unreadable)", and sorts newest first, ties by id. | `host/drawer_insert.py:138`–`:158` | `test/host/smoke.py:56` | |
 
 ## 14. Guide and routes
 
@@ -239,9 +246,9 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 
 | # | Rule | Where | Tests | Notes |
 |---|---|---|---|---|
-| K1 | `package.json` `version` is the only version, stamped into the plugin header and the app. | `scripts/build.mjs:29`, `scripts/build-web.mjs:29`, `src/app/version.ts:4` | `test/build.test.ts:22`, `:88`, `test/version.test.ts:13`, `:24` | |
+| K1 | `package.json` `version` is the only version, stamped into the plugin header and the app. | `scripts/build.mjs:29`, `scripts/build-web.mjs:30`, `src/app/version.ts:4` | `test/build.test.ts:22`, `:88`, `test/version.test.ts:13`, `:24` | |
 | K2 | Plugin file `drawer-organizer_any.py` (one file for every OS); plugin key stays `drawer_insert`. | `scripts/build.mjs:20`, `:52` | `test/build.test.ts:60`, `:66` | |
-| K3 | App URL must be http(s) with no spaces or quotes, at build and at run time. | `scripts/build.mjs:24`, `host/drawer_insert.py:36` | `test/build.test.ts:47`, `test/host/smoke.py:35` | Same regex in two languages. |
+| K3 | App URL must be http(s) with no spaces or quotes, at build and at run time. | `scripts/build.mjs:24`, `host/drawer_insert.py:36` | `test/build.test.ts:47`, `test/host/smoke.py:35` | Same regex in JavaScript and Python. |
 | K4 | `install-plugin` installs as `drawer_insert/drawer_insert.py` and removes dialog-installed copies (duplicate-key rule). | `scripts/build.mjs:36` | `test/build.test.ts:75` | |
 | K5 | The web build is one self-contained HTML page (bundle, WASM, guide inline). | `scripts/build-web.mjs:1` | `test/build.test.ts:94` | |
 | K6 | Release notes are the version's `CHANGELOG.md` section; a release needs one. | `scripts/release-notes.mjs` | `test/release-notes.test.ts:10`–`:20` | |
@@ -255,16 +262,17 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | X1 | Seam modes are `auto` / `on` / `off` in JSON and code, **Auto / Split / Joined** in the UI, "seam on/off" in core warning text. Floor finish is `scoop` in code, **Floor fillet → Scoop** in README and guide, "Floor › Scoop" in editor comments. A compartment is a `cell` in code. | `src/core/layout.ts:13`, `src/app/editor.ts:1094`, `src/core/index.ts:437`, `README.md:61` |
 | X2 | Tile ids and printed-piece names share the `r1c1` format with different rules (tiles: tile edges within wall + gap; pieces: compartment edges to 0.1 mm), so card `r1c2` need not be on tile `r1c2`. | `src/core/tiles.ts:256`, `src/app/tilebar.ts:143` |
 | X3 | Three different `Piece` types: planner rectangle (`src/core/tiles.ts:18`), exploded part of a tile (`src/app/pieces.ts:13`), printed piece (`src/app/tilebar.ts:117`). | as listed |
-| X4 | "Usable bed" (bed − 2·margin) computed in four places; "insert size" recomputed in the tile estimate; assembly-map insert from tile footprints. | `src/core/index.ts:210`, `src/app/tilebar.ts:52`, `src/app/newdesign.ts:8`, `src/core/design.ts:262`, `src/app/editor.ts:1314` |
+| X4 | "Usable bed" (bed − 2·margin) computed in four places; "insert size" recomputed in the tile estimate; assembly-map insert from tile footprints. | `src/core/index.ts:210`, `src/app/tilebar.ts:52`, `src/app/newdesign.ts:10`–`:11`, `src/core/tiles.ts:95` (bed short/long); insert size in `src/app/newdesign.ts:8`; map insert in `src/app/editor.ts:1314`. `src/core/design.ts:262` checks the same margin as 2·margin < shorter side. |
 | X5 | Design size limit: 1 M UTF-16 characters in the browser host vs 5 MB UTF-8 in Python, though the browser code calls it "the same check". | `src/web/host.ts:40`, `:52`, `host/drawer_insert.py:100` |
 | X6 | `safeFileName` keeps any Unicode letter (`\p{L}`), but the browser host's `SAFE_NAME` is ASCII `\w`: exporting a design named e.g. "Gewürze" fails with "Unsafe file name". Likely a bug. | `src/app/exportfiles.ts:10`, `src/web/host.ts:42`, `:164` |
-| X7 | UI-only limits the core doesn't hold: 5 mm minimum part, new-design minimums (40 / 10 / 50 mm), notch "1–99 %", custom height ≥ 10 mm. A loaded file can break them and still generate. | `src/app/placement.ts:5`, `src/app/newdesign.ts:19`, `src/app/editor.ts:1037`, `src/app/properties.ts:98` |
+| X7 | UI-only limits the core doesn't hold: the 5 mm minimum part (split controls and mouse placement only) and the new-design minimums (40 / 10 / 50 mm). A loaded file, or a divider dragged or typed, can go below them and still generate. Two numbers look like limits but aren't: the notch error text "Between 1 and 99 %" shows only after the core rejects a value (0.5 % is accepted), and 10 mm is only the starting value when Custom height is picked (the box takes any positive value). | `src/app/placement.ts:5`, `src/app/split.ts:36`, `src/app/newdesign.ts:19`; not limits: `src/app/editor.ts:1036`–`:1037`, `src/app/properties.ts:98`, `:101` |
 | X8 | Silent clamps vs errors: divider height above the rim and junction size are clamped; top-edge size, scoop and notch are rejected. | `src/core/design.ts:139`, `src/core/index.ts:552`, `src/core/design.ts:257` |
 | X9 | Duplicated helpers: `overlaps` (`src/app/cellcolors.ts:75`, `src/app/tilebar.ts:103`), id number (`idNumber` → NaN vs `idNum` → Infinity, `src/app/cellcolors.ts:69`, `src/app/tilebar.ts:109`), `rgb`/`mix` (`src/app/itemModel.ts:63`, `src/app/modelface.ts:88`), comma-decimal parsing (`src/app/properties.ts:31`, `src/app/editor.ts:773`, `src/app/home.ts:106`, `src/app/split.ts:20`), `lastScoop = 8` (`src/app/home.ts:331`, `src/app/editor.ts:101`). | as listed |
 | X10 | Tolerances differ per module: 1e-6 mm in core and `pieces.ts`, 0.01 mm in `cellcolors.ts` and `tilebar.ts`, 0.5 mm `SAME_CUT`/`ON_EDGE`, 0.1 mm piece naming. | as listed |
-| X11 | Stale comments and test names: `exportpop.ts:47` "one colour per compartment" (now per printed piece); `itemModel.ts:1` "floor in the tile tint"; `editor.ts:1248` "From a tile in the tiles bar" (dead path); `test/tilebar.test.ts:22`/`:30` "one card per compartment". | as listed |
-| X12 | Bridge version, app-URL regex and design-id rules are each kept in TypeScript and Python by hand. | `src/web/orca.ts:21`, `host/drawer_insert.py:36`, `:53` |
-| X13 | Plugin naming: product "Drawer Organizer", key `drawer_insert`, classes `DrawerInsertPage`/`DrawerInsertPlugin`, env `DRAWER_INSERT_APP_URL`, bundle base `file:///drawer-insert/`. Kept for compatibility, never written down as a rule. | `host/drawer_insert.py:393`, `scripts/build-web.mjs:29` |
+| X11 | Stale comments and test names: `exportpop.ts:47` "one colour per compartment" (now per printed piece); `itemModel.ts:1` "floor in the tile tint"; `editor.ts:1248` "From a tile in the tiles bar" (dead path); `test/tilebar.test.ts:30` "one card per compartment, never one per tile". | as listed |
+| X12 | Kept in two languages by hand: the bridge version (TypeScript and Python) and the app-URL regex (JavaScript build script and Python). Design ids have a rule only in Python (`_DESIGN_ID`); the browser host never validates ids and makes its own base36 ones (B8). | `src/web/orca.ts:21`, `host/drawer_insert.py:53`; `scripts/build.mjs:24`, `host/drawer_insert.py:36`; `host/drawer_insert.py:99`, `src/web/host.ts:88` |
+| X13 | Plugin naming: the product is "Drawer Organizer", but the key is `drawer_insert`, the classes `DrawerInsertPage`/`DrawerInsertPlugin` and the env var `DRAWER_INSERT_APP_URL`. The key is a documented compatibility rule (storage is keyed by it): explained in `scripts/build.mjs:40`–`:44` and `host/drawer_insert.py:186`–`:195`, asserted by `test/build.test.ts:66`. The class and env-var names follow the old name without a stated reason. The bundle base `file:///drawer-insert/` is arbitrary ("any valid base works"). | `host/drawer_insert.py:393`, `:417`, `:39`; `scripts/build-web.mjs:28`–`:30` |
+| X14 | Core problem and warning strings are an interface: the UI parses problem text back with regexes (D12), and the core's long warning `message`s are used nowhere, though `src/app/tilebar.ts:7` says they "stay for export" (export doesn't write them). | `src/app/designsections.ts:45`, `src/app/tilebar.ts:7`, `:96`, `src/core/index.ts:428`, `:437`, `:445` |
 
 ## Open questions
 
@@ -281,23 +289,25 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 11. **Assembly map colours (C7).** More than 8 tiles repeat colours; should neighbours be kept apart like compartments?
 12. **Rough drag frames (G14).** Is the no-finish preview a product rule or a performance detail?
 13. **Naming (X1, X13).** Pick one name per concept for code, JSON and UI (seam modes, scoop, cell), and say which old names stay for compatibility.
+14. **Broken designs on Home (V10).** Should a design that doesn't generate show a problem badge instead of `warnings: 0`?
+15. **Warning messages (X14).** Drop the core's long warning `message`s, or write them somewhere (e.g. into the export)?
 
 ## Proposed ADR topics
 
 One per area, for phase 3:
 
 1. **Design model and validation**: what a design holds, built-in vs user defaults, which limits the core enforces and which it clamps (D, H1, G7, X7, X8).
-2. **Compartment layout tree**: free-space positions, ratio vs mm, id allocation and stability, merge rules (L1–L10).
+2. **Compartment layout tree**: free-space positions, ratio vs mm, id allocation and stability, merge rules (L1–L11).
 3. **Dividers**: height resolution, notch defaults and overrides, seam modes and Split propagation (H, N, E).
-4. **Tile planning**: guillotine cuts, forced floor seams, ranking order, tile naming, warnings never block export (T1–T16).
+4. **Tile planning**: guillotine cuts, forced floor seams, ranking order, tile naming, warnings never block export (T1–T17).
 5. **Geometry and finishes**: doubled seam walls, junctions, scoop and top-edge layering, mesh hygiene (G1–G13).
 6. **Colour follows the printed piece**: palettes, joining rule, slot stability, tile colours only where tiles are shown (C1–C11).
 7. **Bottom strip**: one card per printed piece, naming, how warnings map to cards and fixes (S1–S9).
-8. **Plan and 3D presentation**: tiles as separate pieces, explode, edit only at Top, legend (V1–V9).
+8. **Plan and 3D presentation**: tiles as separate pieces, explode, edit only at Top, legend (V1–V10).
 9. **Editor session**: apply-if-it-generates, snapshot undo, autosave timing (R1–R8).
 10. **Home and onboarding**: new-design checks, examples, settings (M1–M7).
 11. **Persistence and schema evolution**: v1 fill-ins vs migrations, forward-compatibility refusal (P1–P5).
-12. **Export**: file set and naming, zip download, assembly map (X1e–X7e).
-13. **Host bridge and plugin packaging**: one app, two hosts, the Python surface kept to storage, bridge versioning, plugin key `drawer_insert`, storage migration (B1–B13, K2–K4).
+12. **Export**: file set and naming, zip download, assembly map (X1e–X8e).
+13. **Host bridge and plugin packaging**: one app, two hosts, the Python surface kept to storage, bridge versioning, plugin key `drawer_insert`, storage migration (B1–B16, K2–K4).
 14. **Guide and routes**: in-app guide built from `docs/guide`, no link leaves the app, URL scheme (U1–U7).
 15. **Versioning and release**: single version, changelog-driven releases, hub publishing (K1, K5, K6).
