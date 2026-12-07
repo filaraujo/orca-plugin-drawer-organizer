@@ -201,7 +201,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | # | Rule | Where | Tests | Notes |
 |---|---|---|---|---|
 | X1e | Files: `<name>_<tileId>.stl` per picked tile (`<name>.stl` for a one-tile design), `<name>_map.svg` (never for one tile), `<name>.json`. | `src/app/exportfiles.ts:14` | `test/exportfiles.test.ts:13`–`:25` | |
-| X2e | File names keep letters, digits, space, `_ - .`; others become `_`; leading and trailing spaces and dots are trimmed; empty becomes "drawer". | `src/app/exportfiles.ts:9`, `:10` | `test/exportfiles.test.ts:30` | Allows any Unicode letter, but the web host only accepts ASCII `\w` (X6). |
+| X2e | File names are composed (NFC), then keep letters and digits of any script, space, `_ - .`; others become `_`; leading and trailing spaces and dots are trimmed; empty becomes "drawer". The host accepts the same set. | `src/app/exportfiles.ts:9`, `src/web/host.ts:43` | `test/exportfiles.test.ts:30`, `:36`, `test/webhost.test.ts:92` | Fixed in #129 (X6). |
 | X3e | The popover title and count match the files written; nothing picked disables Export. | `src/app/exportpop.ts:20` | `test/exportpop.test.ts:14`–`:47` | |
 | X4e | Export saves the design first, then downloads one zip named after the design. | `src/app/editor.ts:1308`, `src/web/host.ts:159` | `test/webhost.test.ts:76` | |
 | X5e | The map remembers its last choice; an export opened from a tile would start without it. | `src/app/editor.ts:1245` | untested | `openExport` is only ever called with `null`, so `fromTile` is dead since tile cards went (#117). |
@@ -264,7 +264,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | X3 | Three different `Piece` types: planner rectangle (`src/core/tiles.ts:18`), exploded part of a tile (`src/app/pieces.ts:13`), printed piece (`src/app/tilebar.ts:117`). | as listed |
 | X4 | "Usable bed" (bed − 2·margin) computed in four places; "insert size" recomputed in the tile estimate; assembly-map insert from tile footprints. | `src/core/index.ts:210`, `src/app/tilebar.ts:52`, `src/app/newdesign.ts:10`–`:11`, `src/core/tiles.ts:95` (bed short/long); insert size in `src/app/newdesign.ts:8`; map insert in `src/app/editor.ts:1314`. `src/core/design.ts:262` checks the same margin as 2·margin < shorter side. |
 | X5 | Design size limit: 1 M UTF-16 characters in the browser host vs 5 MB UTF-8 in Python, though the browser code calls it "the same check". | `src/web/host.ts:40`, `:52`, `host/drawer_insert.py:100` |
-| X6 | `safeFileName` keeps any Unicode letter (`\p{L}`), but the browser host's `SAFE_NAME` is ASCII `\w`: exporting a design named e.g. "Gewürze" fails with "Unsafe file name". Likely a bug. | `src/app/exportfiles.ts:10`, `src/web/host.ts:42`, `:164` |
+| X6 | Fixed (#129): `safeFileName` keeps any Unicode letter or digit, but the host's `SAFE_NAME` was ASCII `\w`, so exporting a design named e.g. "Gewürze" failed with "Unsafe file name" on both hosts (export never goes through Python, B4). `SAFE_NAME` now accepts `\p{L}\p{N}`, and `safeFileName` composes accents first. | `src/app/exportfiles.ts:10`, `src/web/host.ts:42`, `:164` |
 | X7 | UI-only limits the core doesn't hold: the 5 mm minimum part (split controls and mouse placement only) and the new-design minimums (40 / 10 / 50 mm). A loaded file, or a divider dragged or typed, can go below them and still generate. Two numbers look like limits but aren't: the notch error text "Between 1 and 99 %" shows only after the core rejects a value (0.5 % is accepted), and 10 mm is only the starting value when Custom height is picked (the box takes any positive value). | `src/app/placement.ts:5`, `src/app/split.ts:36`, `src/app/newdesign.ts:19`; not limits: `src/app/editor.ts:1036`–`:1037`, `src/app/properties.ts:98`, `:101` |
 | X8 | Silent clamps vs errors: divider height above the rim and junction size are clamped; top-edge size, scoop and notch are rejected. | `src/core/design.ts:139`, `src/core/index.ts:552`, `src/core/design.ts:257` |
 | X9 | Duplicated helpers: `overlaps` (`src/app/cellcolors.ts:75`, `src/app/tilebar.ts:103`), id number (`idNumber` → NaN vs `idNum` → Infinity, `src/app/cellcolors.ts:69`, `src/app/tilebar.ts:109`), `rgb`/`mix` (`src/app/itemModel.ts:63`, `src/app/modelface.ts:88`), comma-decimal parsing (`src/app/properties.ts:31`, `src/app/editor.ts:773`, `src/app/home.ts:106`, `src/app/split.ts:20`), `lastScoop = 8` (`src/app/home.ts:331`, `src/app/editor.ts:101`). | as listed |
@@ -276,7 +276,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 
 ## Open questions
 
-1. **Unicode export names (X6).** Should the host accept Unicode names, or should `safeFileName` reduce to ASCII? Today one of the two is wrong.
+1. **Unicode export names (X6).** Decided in #129: the host accepts Unicode letters and digits, matching `safeFileName`.
 2. **Design size limit (X5).** One limit for both hosts, and in bytes or characters?
 3. **Where do limits live (X7, X8)?** Should the core own minimum part size, notch range and height caps (so loaded files obey them), and should clamps become warnings?
 4. **Tile ids vs piece names (X2).** Keep the shared `r1c1` format, or give pieces their own (e.g. `p1`) so a card never reads as a tile?

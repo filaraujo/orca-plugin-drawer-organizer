@@ -5,9 +5,10 @@ export interface ExportFile {
   data: Uint8Array;
 }
 
-/** A design name as a file name: only letters, digits, space, _ - . (the host accepts no others). */
+/** A design name as a file name: only letters, digits (any script), space, _ - . (the host accepts no others).
+ * Composed first, so a decomposed "ü" (u + combining mark) stays one letter. */
 export function safeFileName(name: string): string {
-  const cleaned = name.replace(/[^\p{L}\p{N}_\-. ]/gu, "_").replace(/^[ .]+|[ .]+$/g, "");
+  const cleaned = name.normalize("NFC").replace(/[^\p{L}\p{N}_\-. ]/gu, "_").replace(/^[ .]+|[ .]+$/g, "");
   return cleaned || "drawer";
 }
 
