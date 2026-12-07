@@ -272,7 +272,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | X11 | Stale comments and test names: `exportpop.ts:47` "one colour per compartment" (now per printed piece); `itemModel.ts:1` "floor in the tile tint"; `editor.ts:1248` "From a tile in the tiles bar" (dead path); `test/tilebar.test.ts:30` "one card per compartment, never one per tile". | as listed |
 | X12 | Kept in two languages by hand: the bridge version (TypeScript and Python) and the app-URL regex (JavaScript build script and Python). Design ids have a rule only in Python (`_DESIGN_ID`); the browser host never validates ids and makes its own base36 ones (B8). | `src/web/orca.ts:21`, `host/drawer_insert.py:53`; `scripts/build.mjs:24`, `host/drawer_insert.py:36`; `host/drawer_insert.py:99`, `src/web/host.ts:88` |
 | X13 | Plugin naming: the product is "Drawer Organizer", but the key is `drawer_insert`, the classes `DrawerInsertPage`/`DrawerInsertPlugin` and the env var `DRAWER_INSERT_APP_URL`. The key is a documented compatibility rule (storage is keyed by it): explained in `scripts/build.mjs:40`–`:44` and `host/drawer_insert.py:186`–`:195`, asserted by `test/build.test.ts:66`. The class and env-var names follow the old name without a stated reason. The bundle base `file:///drawer-insert/` is arbitrary ("any valid base works"). | `host/drawer_insert.py:393`, `:417`, `:39`; `scripts/build-web.mjs:28`–`:30` |
-| X14 | Core problem and warning strings are an interface: the UI parses problem text back with regexes (D12), and the core's long warning `message`s are used nowhere, though `src/app/tilebar.ts:7` says they "stay for export" (export doesn't write them). | `src/app/designsections.ts:45`, `src/app/tilebar.ts:7`, `:96`, `src/core/index.ts:428`, `:437`, `:445` |
+| X14 | Core problem strings are an interface: the UI parses problem text back with regexes (D12). The core's long warning `message`s, used nowhere, were removed (#131); warnings now carry only a kind and ids. | `src/app/designsections.ts:45`, `src/app/tilebar.ts:96` |
 
 ## Open questions
 
@@ -290,7 +290,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 12. **Rough drag frames (G14).** Is the no-finish preview a product rule or a performance detail?
 13. **Naming (X1, X13).** Pick one name per concept for code, JSON and UI (seam modes, scoop, cell), and say which old names stay for compatibility.
 14. **Broken designs on Home (V10).** Should a design that doesn't generate show a problem badge instead of `warnings: 0`?
-15. **Warning messages (X14).** Drop the core's long warning `message`s, or write them somewhere (e.g. into the export)?
+15. **Warning messages (X14).** Resolved (#131): dropped, not written into the export.
 
 ## Proposed ADR topics
 

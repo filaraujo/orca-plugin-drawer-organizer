@@ -20,5 +20,5 @@ A **design** is everything needed to rebuild an **insert**: drawer and **bed** s
 - A layout problem can hide behind a setting problem until that one is fixed (D11, [open question 10](../business-logic-inventory.md#open-questions)).
 - Clamps are silent: no warning says a divider or junction came out smaller than typed (X8).
 - The problem text format is an interface between core and UI; changing it breaks field placement (`src/app/designsections.ts`, `src/app/tilebar.ts`).
-- Core warnings carry long `message` strings that nothing reads (X14). Owner decision (#131): drop them; do not write them into the export. Not implemented yet: the messages are still built in `src/core/index.ts`, and `src/app/tilebar.ts` still says they "stay for export".
+- Core warnings carry no text, only a kind and ids (X14). Their long `message` strings, read by nothing, were removed rather than written into the export (#131); the strip owns all warning wording (`src/app/tilebar.ts`).
 - Open: whether the core should own the UI-only limits and turn clamps into warnings ([open question 3](../business-logic-inventory.md#open-questions)).

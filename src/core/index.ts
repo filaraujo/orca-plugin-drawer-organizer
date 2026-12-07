@@ -70,10 +70,9 @@ export interface Seam {
 }
 
 export type Warning =
-  | { kind: "tileTooLarge"; message: string; tileId: string }
+  | { kind: "tileTooLarge"; tileId: string }
   | {
       kind: "oversizeCompartment";
-      message: string;
       compartmentId: string;
       axis: "x" | "y";
       /** The (first) forced floor seam's centreline, insert coordinates, mm. */
@@ -81,7 +80,7 @@ export type Warning =
       /** Every forced seam line through this compartment on this axis, ascending. */
       forcedSeamPositions: number[];
     }
-  | { kind: "seamNotPossible"; message: string; dividerId: string };
+  | { kind: "seamNotPossible"; dividerId: string };
 
 export type GeneratedDivider = DividerBox & {
   seam: boolean;
@@ -392,7 +391,6 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       };
     });
 
-    const bedText = `${+usable.w.toFixed(1)} × ${+usable.d.toFixed(1)} mm`;
     const warnings: Warning[] = [];
     // One warning per compartment and axis, listing its forced lines (a line
     // split into segments by other seams counts once).
@@ -418,35 +416,20 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     }
     for (const { compartmentId, axis, positions } of forced.values()) {
       const all = [...positions].sort((a, b) => a - b);
-      const shown = all.map((v) => `${+v.toFixed(1)}`).join(", ");
       warnings.push({
         kind: "oversizeCompartment",
         compartmentId,
         axis,
         forcedSeamPosition: all[0],
         forcedSeamPositions: all,
-        message:
-          `Compartment ${compartmentId} is larger than the usable bed (${bedText}), so its floor is split at ` +
-          `${axis} = ${shown} mm (dashed line${all.length > 1 ? "s" : ""}). Add a divider there to hide the seam.`,
       });
     }
     for (const id of unmet) {
-      warnings.push({
-        kind: "seamNotPossible",
-        dividerId: id,
-        message: `Divider ${id} is set to seam on, but it doesn't run across a whole tile, so it can't carry a seam. Turn on a seam on the divider it ends at.`,
-      });
+      warnings.push({ kind: "seamNotPossible", dividerId: id });
     }
     for (const t of planned) {
       if (t.fits) continue;
-      warnings.push({
-        kind: "tileTooLarge",
-        tileId: t.id,
-        message:
-          `Tile ${t.id} is ${t.w.toFixed(1)} × ${t.d.toFixed(1)} mm but the usable bed is ${bedText} ` +
-          `(bed minus ${design.bedMargin} mm margin per side), and no seam can split it: no divider runs across it, the ones that do are set to seam off, ` +
-          `or a forced floor seam would land on a divider. Add a divider across it, turn a divider's seam back on, or use a larger bed or smaller margin.`,
-      });
+      warnings.push({ kind: "tileTooLarge", tileId: t.id });
     }
 
     const dividerCuts = cuts.filter((c) => c.kind === "divider");
