@@ -271,6 +271,7 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
       out.problems.push(`compartment ${c.id} is closed off by moved wall segments`);
       return c;
     }
+    if (!isConnected(parts)) out.problems.push(`compartment ${c.id} is split in two by moved wall segments`);
     const bbox = boundsOf(parts);
     const shaped: Compartment = { id: c.id, ...bbox };
     if (parts.length > 1) shaped.parts = parts;
@@ -383,6 +384,26 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
     const touching = touchingCompartments(out.compartments);
     if (touching) out.problems.push(`layout: compartments ${touching.join(" and ")} touch with no wall between them`);
   }
+}
+
+/** Whether rectangles form one region: each joined to the rest along an edge of positive length. */
+export function isConnected(parts: Rect[]): boolean {
+  const tol = 1e-4;
+  const seen = new Set([0]);
+  const todo = [0];
+  while (todo.length) {
+    const p = parts[todo.pop()!];
+    parts.forEach((q, k) => {
+      if (seen.has(k)) return;
+      const ow = Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x);
+      const od = Math.min(p.y + p.d, q.y + q.d) - Math.max(p.y, q.y);
+      if ((ow > tol && od > -tol) || (od > tol && ow > -tol)) {
+        seen.add(k);
+        todo.push(k);
+      }
+    });
+  }
+  return seen.size === parts.length;
 }
 
 /** Two compartments whose floors share a stretch of edge (no wall between them), or null. */

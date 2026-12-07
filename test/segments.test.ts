@@ -13,7 +13,7 @@ import {
   type Rect,
 } from "../src/core/index.js";
 import { computeLayout } from "../src/core/layout.js";
-import { rectsOf, tilesExactly, touchingCompartments, type WallSegment } from "../src/core/segments.js";
+import { isConnected, rectsOf, tilesExactly, touchingCompartments, type WallSegment } from "../src/core/segments.js";
 import { plainDesign } from "./fixtures.js";
 
 // A 400 × 300 inner region with 2 mm walls, laid out like the #146 prototype:
@@ -192,6 +192,25 @@ describe("wall segments: validation", () => {
     ]);
   });
 
+  it("refuses a move that splits a compartment into two pockets (#154 round 3)", () => {
+    const region = { x: 0, y: 0, w: 400, d: 300 };
+    let l: LayoutNode = { kind: "cell", id: "c1" };
+    l = splitCell(l, "c1", "y", [{ mm: 150 }]);
+    l = splitCell(l, "c1", "x", [{ mm: 196 }]);
+    l = setSegmentOffset(l, "d1", ["c3", "c2"], -100);
+    l = splitCell(l, "c2", "y", [{ mm: 50 }]);
+    l = splitCell(l, "c4", "x", [{ mm: 198 }]);
+    expect(computeLayout(l, region, T).problems).toEqual([]);
+    const out = computeLayout(setSegmentOffset(l, "d3", ["c2", "c5"], -102), region, T);
+    expect(out.compartments.find((c) => c.id === "c2")!.parts!.map(box)).toEqual([
+      [198, 52, 202, 48],
+      [0, 152, 198, 50],
+    ]);
+    expect(out.problems).toEqual(["compartment c2 is split in two by moved wall segments"]);
+    expect(isConnected([{ x: 0, y: 0, w: 1, d: 1 }, { x: 1, y: 0, w: 1, d: 1 }])).toBe(true);
+    expect(isConnected([{ x: 0, y: 0, w: 1, d: 1 }, { x: 1, y: 1, w: 1, d: 1 }])).toBe(false);
+  });
+
   it("refuses the stale segments a sliding wall end left behind (#154 round 2)", () => {
     const region = { x: 0, y: 0, w: 400, d: 300 };
     let l: LayoutNode = { kind: "cell", id: "c1" };
@@ -352,15 +371,22 @@ describe("wall segments: compartments and walls fill the region exactly", () => 
   it("over randomized layouts, for moves inside segmentRange", () => {
     const random = rng(148);
     const pick = <T>(xs: T[]) => xs[Math.floor(random() * xs.length)];
-    const stats = { layouts: 0, moves: 0, endpoints: 0, refused: 0, broken: 0, touching: 0, badRange: 0 };
+    const stats = { layouts: 0, moves: 0, endpoints: 0, refused: 0, broken: 0, touching: 0, split: 0, splitRefused: 0, badRange: 0 };
     const failures: string[] = [];
     const check = (l: LayoutNode, what: string) => {
       const out = lay(l);
       const context = `${what}: ${JSON.stringify(l)}`;
+      // A move that would split a compartment into pockets is refused (not kept out of range): fine.
+      if (out.problems.length && out.problems.every((p) => p.endsWith("is split in two by moved wall segments"))) {
+        stats.splitRefused++;
+        return null;
+      }
       if (out.problems.length) (stats.refused++, failures.push(`${context} ${out.problems}`));
       const rects = [...out.compartments.flatMap((c) => c.parts ?? [c]), ...out.dividers.flatMap((v) => v.pieces ?? [v])];
       if (!tilesExactly(REGION, rects)) (stats.broken++, failures.push(`broken ${context}`));
       if (touchingCompartments(out.compartments)) (stats.touching++, failures.push(`touching ${context}`));
+      // Every compartment of an accepted layout is one connected region.
+      if (out.compartments.some((c) => c.parts && !isConnected(c.parts))) (stats.split++, failures.push(`split ${context}`));
       for (const s of out.segments) {
         if (s.range && !(s.range.min <= s.offset + 1e-9 && s.offset <= s.range.max + 1e-9)) {
           stats.badRange++;
@@ -402,13 +428,13 @@ describe("wall segments: compartments and walls fill the region exactly", () => 
         // A third of the moves go to an end of the range.
         const offset = r < 0.15 ? s.range.min : r < 0.3 ? s.range.max : Math.min(s.range.max, Math.max(s.range.min, Math.round((s.range.min + random() * (s.range.max - s.range.min)) * 100) / 100));
         if (r < 0.3) stats.endpoints++;
-        l = setSegmentOffset(l, s.dividerId, s.cells, offset);
+        const next = setSegmentOffset(l, s.dividerId, s.cells, offset);
         stats.moves++;
-        check(l, `move ${s.dividerId} ${s.cells} to ${offset}`);
+        if (check(next, `move ${s.dividerId} ${s.cells} to ${offset}`)) l = next;
       }
     }
     expect(failures.slice(0, 3)).toEqual([]);
-    expect(stats).toMatchObject({ refused: 0, broken: 0, touching: 0, badRange: 0 });
+    expect(stats).toMatchObject({ refused: 0, broken: 0, touching: 0, split: 0, badRange: 0 });
     expect(stats.layouts).toBeGreaterThan(2500);
     expect(stats.moves).toBeGreaterThan(5000);
     console.log("segment fuzz", stats);
