@@ -51,6 +51,18 @@ describe("faceKinds", () => {
     expect([...faceKinds(m.position, m.normal, tile, profile, divider)]).toEqual([FACE.sideY, FACE.selY]);
   });
 
+  it("marks every divider a Size row moves (#134)", () => {
+    const across = { x: 1.6, y: 39.4, w: 96.8, d: 1.2 };
+    const along = { x: 49.4, y: 1.6, w: 1.2, d: 76.8 };
+    const m = mesh(
+      tri([20, 39.4, 40], [30, 39.4, 40], [20, 40.6, 40], [0, 0, 1]), // top of the left-to-right one
+      tri([49.4, 10, 40], [50.6, 10, 40], [49.4, 20, 40], [0, 0, 1]), // top of the front-to-back one
+      tri([10, 10, 40], [11, 10, 40], [10, 11, 40], [0, 0, 1]), // some other top
+    );
+    expect([...faceKinds(m.position, m.normal, tile, profile, [across, along])]).toEqual([FACE.selTop, FACE.selTop, FACE.top]);
+    expect([...faceKinds(m.position, m.normal, tile, profile, [])]).toEqual([FACE.top, FACE.top, FACE.top]);
+  });
+
   describe("a tile printed turned 90°", () => {
     // Sits at x 200–300 in the drawer; its mesh's x runs back to front, its y left to right.
     const turned = { rotated: true, footprint: { x: 200, y: 0, w: 100, d: 80 } };

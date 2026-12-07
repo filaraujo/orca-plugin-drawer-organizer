@@ -46,6 +46,11 @@ export interface PlanInput {
   selection: Selection;
   /** Dashed split preview: divider centrelines across a compartment. */
   preview: { cell: Rect; axis: Axis; centres: number[] } | null;
+  /**
+   * The selected compartment's Size rows (#134): the walls that move, each a teal band inside the compartment
+   * along it (`side` 0: left / front, 1: right / back), and the other compartments they resize (hatched).
+   */
+  resize?: { moving: { id: string; axis: Axis; side: 0 | 1 }[]; resized: string[] } | null;
 }
 
 /** Where and how the view shows the plan. */
@@ -96,6 +101,11 @@ const NUDGE_MM = 0.01;
 /** Finger notch section of a divider; on a selected divider. */
 const NOTCH = "#C3C9D0";
 const NOTCH_SEL = "#9CCFC9";
+/** A wall the selected compartment's Size row moves, px. */
+const MOVING_PX = 5;
+/** The band inside the selected compartment along a wall its Size row moves: px wide, at most this share of the compartment. */
+const BAND_PX = 18;
+const BAND_MAX = 0.4;
 /** Selected divider's end handles, px. */
 const HANDLE_PX = 8;
 /** A divider drag starts once the pointer has moved this far, px. */
@@ -209,6 +219,44 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       }
     }
 
+    // Compartments a Size row also resizes: hatched teal (#134).
+    if (input.resize?.resized.length) {
+      out.push(
+        s(
+          "defs",
+          {},
+          s(
+            "pattern",
+            { id: "rz-hatch", width: 8, height: 8, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" },
+            s("line", { x1: 0, y1: 0, x2: 0, y2: 8, stroke: TEAL, "stroke-opacity": 0.28, "stroke-width": 3 }),
+          ),
+        ),
+      );
+      for (const id of input.resize.resized) {
+        const c = input.raw.get(id);
+        if (!c) continue;
+        for (const p of ex.pieces(c)) {
+          out.push(s("rect", { x: X(p.x + p.dx), y: Y(p.y + p.d + p.dy), width: p.w * k, height: p.d * k, fill: "url(#rz-hatch)", class: "nohit resized" }));
+        }
+      }
+    }
+
+    // The walls a Size row moves: a teal band inside the selected compartment along each (#134).
+    const bandCell = input.selection?.kind === "cell" ? input.raw.get(input.selection.id) : undefined;
+    if (bandCell) {
+      for (const m of input.resize?.moving ?? []) {
+        const len = m.axis === "x" ? bandCell.w : bandCell.d;
+        const t = Math.min(BAND_PX / k, len * BAND_MAX);
+        const band: Rect =
+          m.axis === "x"
+            ? { ...bandCell, x: m.side ? bandCell.x + bandCell.w - t : bandCell.x, w: t }
+            : { ...bandCell, y: m.side ? bandCell.y + bandCell.d - t : bandCell.y, d: t };
+        for (const p of ex.pieces(band)) {
+          out.push(s("rect", { x: X(p.x + p.dx), y: Y(p.y + p.d + p.dy), width: p.w * k, height: p.d * k, fill: TEAL, opacity: 0.25, class: "nohit moving-band" }));
+        }
+      }
+    }
+
     // Tile ids; outlines (too large) go on top of the walls later.
     const outlines: SVGElement[] = [];
     for (const t of input.tiles) {
@@ -293,6 +341,10 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           events.dragStart(v);
         });
         hits.push(hit);
+      }
+      // A wall the selected compartment's Size row moves (#134): teal, its band drawn with the compartments.
+      if (input.resize?.moving.some((m) => m.id === v.id)) {
+        for (const { l } of parts) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": MOVING_PX, class: "nohit moving" }));
       }
       if (sel) {
         // Teal, with square handles on its two ends. A seam divider: along the gap's centre; apart, on each tile's wall.

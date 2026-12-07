@@ -16,6 +16,7 @@ The **plan** shows the drawer from above, front at the bottom.
 
 - **Add a divider**: drag in from an edge, or select a compartment and use **Split**.
 - **Move**: drag it or type its **Position**. **Remove**: Del.
+- **Resize a compartment**: select it and type its **W** or **D** under **Size**. Its right (or back) wall moves, or the one you pick in the picture beside the boxes; the compartments on the other side of that wall, hatched in the plan, give up or take the difference.
 - **Undo / redo**: Ctrl+Z / Ctrl+Y (⌘ on Mac).
 
 Select a divider to set its height, **Finger notch** and **Tile seam**.

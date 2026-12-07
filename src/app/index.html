@@ -397,6 +397,21 @@
   .srow .pic { display:flex; align-items:center; justify-content:center; flex:none; width:56px; height:40px; color:var(--muted); }
   .srow .pic.sm { width:48px; }
   .ssec .errt { margin:-6px 0 4px; }
+  .srow .w-size { width:128px; }
+  .sgrid { display:flex; align-items:flex-start; gap:12px; }
+  .sgrid .srows { flex:none; display:flex; flex-direction:column; }
+  .sgrid .spic { flex:none; display:flex; padding-top:4px; }
+  .wpic .zone { cursor:pointer; outline:none; }
+  .wpic .zone .fill { fill:#fff; fill-opacity:.55; }
+  .wpic .zone .chev { stroke:var(--muted2); }
+  .wpic .zone:hover .fill { fill:var(--accent); fill-opacity:.35; }
+  .wpic .zone.on { cursor:default; }
+  .wpic .zone.on .fill { fill:var(--accent); fill-opacity:.9; }
+  .wpic .zone.on .chev { stroke:#fff; }
+  .wpic .zone:focus-visible .fill { stroke:var(--accent-ink); stroke-width:2.5; }
+  /* Shrunk beside a seam: dotted under the number, as the plan's label (inputs draw no text-decoration). */
+  .dim input.shr { flex:none; max-width:100%; padding-bottom:1px; border-bottom:1.5px dotted currentColor; }
+  .dim input.shr + .unit { margin-left:auto; }
   .dim .ro { flex:none; font-size:12px; color:#8A929C; font-variant-numeric:tabular-nums; }
   .spl { flex:1; height:40px; padding:0 12px; border:0; border-radius:9px; background:var(--accent); color:#fff; font-size:14px; font-weight:500; cursor:pointer; }
   .spl:disabled { opacity:.45; cursor:default; }

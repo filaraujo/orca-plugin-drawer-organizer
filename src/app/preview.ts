@@ -40,6 +40,8 @@ export interface PreviewSelection {
   /** The selected compartment's id (its colour). */
   cellId?: string | null;
   divider: Rect | null;
+  /** The dividers the selected compartment's Size rows move (#134): teal like a selected divider. */
+  moving?: readonly Rect[];
 }
 
 /** Nothing shown. */
@@ -149,7 +151,7 @@ export function createPreview(host: HTMLElement) {
     for (const { tile, mesh } of meshes) {
       const g = mesh.geometry;
       const { palette, index } = faceColors(g.getAttribute("position").array, g.getAttribute("normal").array, tile, shape, tinted, {
-        divider: selection.divider,
+        divider: [...(selection.divider ? [selection.divider] : []), ...(selection.moving ?? [])],
         cell,
       });
       const linear = palette.map(rgbOf);
@@ -260,7 +262,9 @@ export function createPreview(host: HTMLElement) {
     },
     /** Show the plan's selection (no regenerating); whether it changed. */
     setSelection(next: PreviewSelection): boolean {
-      const dividerChanged = !sameRect(next.divider, selection.divider);
+      const a = next.moving ?? [];
+      const b = selection.moving ?? [];
+      const dividerChanged = !sameRect(next.divider, selection.divider) || a.length !== b.length || a.some((r, i) => !sameRect(r, b[i]));
       const cellChanged = !sameRect(next.cell, selection.cell);
       selection = next;
       if (dividerChanged || cellChanged) colour();
