@@ -182,7 +182,7 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     resetBtn.hidden = zoom === 1;
   }
 
-  /** The highlighted compartments, outlined on their floors (on every tile they span), the selected one's name over it in 3D. */
+  /** The highlighted compartments, outlined on their floors (on every tile they span); the selected one in 3D only, its name over it. */
   function highlightMarks(ex: Exploded, nameOpacity: number): SVGElement[] {
     const z = model!.shape.floor;
     const out: SVGElement[] = [];
@@ -199,11 +199,13 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     };
     const { selected, hover } = highlight;
     if (hover && !(selected && sameRect(hover, selected.rect))) outline(hover, "hi-hover");
-    if (selected) {
+    // The selected one fades in with the model, outline and name: the plan outlines it on its walls
+    // and labels its compartments itself (#139).
+    if (selected && nameOpacity) {
       const r = selected.rect;
+      const from = out.length;
       outline(r, "hi-sel");
-      // The name fades in with the model: the plan labels its compartments itself.
-      if (!nameOpacity) return out;
+      for (const e of out.slice(from)) e.setAttribute("opacity", String(nameOpacity));
       const [dx, dy] = ex.offsetAt(r.x + r.w / 2, r.y + r.d / 2);
       const [cx, cy] = project(cam!, [r.x + r.w / 2 + dx, r.y + r.d / 2 + dy, z]);
       const w = selected.name.length * 8 + 14;
