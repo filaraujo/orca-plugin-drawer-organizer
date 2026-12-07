@@ -88,7 +88,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | T6 | Plan ranking, in order: fewest uncut Split dividers, least oversized area, fewest forced seams, fewest tiles, shortest forced seams, largest smallest tile. | `src/core/tiles.ts:201` | `test/tiles.test.ts:63`, `test/seams.test.ts:78`, `:175` | Fewer tiles beats shorter forced seams, so a forced seam may run on through compartments that fit. |
 | T7 | Split dividers are always cut when the layout allows, even if everything fits; Joined dividers are never cut. | `src/core/tiles.ts:219`, `:223` | `test/seams.test.ts:64`, `:78` | |
 | T8 | Each tile loses half the tile gap on every seam edge. | `src/core/tiles.ts:83` | `test/tiles.test.ts:25` | |
-| T9 | Tile ids `r<row>c<col>`: rows from the front, starts within wall + gap share a row; columns left to right. | `src/core/tiles.ts:256` | `test/seams.test.ts:230` | Same id format as printed-piece names (X2). |
+| T9 | Tile ids `r<row>c<col>`: rows from the front, starts within wall + gap share a row; columns left to right. | `src/core/tiles.ts:256` | `test/seams.test.ts:230` | Shown and exported as `<piece letter>.<n>` (`withTileNames`, #122, X2). |
 | T10 | A seam along a divider doubles it: two full walls, one per tile, around the gap, only along the cut span. | `src/core/index.ts:214`, `:245` | `test/tiles.test.ts:25`, `test/seams.test.ts:248`, `test/heights.test.ts:92` | |
 | T11 | A compartment beside a divider seam reports its inner size shrunk by (wall + gap)/2 on that side, once per side. | `src/core/index.ts:578` | `test/tilebar.test.ts:248` | Shown as an underlined "shrunk" label (`src/app/legend.ts:21`). |
 | T12 | Warnings: `oversizeCompartment` once per compartment and axis, for every oversized compartment a forced line crosses (#117); `seamNotPossible` for a Split divider cut nowhere; `tileTooLarge` per unfit tile. | `src/core/index.ts:399`–`:450`, `src/core/tiles.ts:271` | `test/seams.test.ts:108`, `:120`, `:205`, `:276`, `:290` | |
@@ -138,7 +138,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | # | Rule | Where | Tests | Notes |
 |---|---|---|---|---|
 | S1 | One card per printed piece (#125), never per tile (#117) or per compartment. | `src/app/tilebar.ts:135`, `:164` | `test/tilebar.test.ts:162`–`:217` | The test at `test/tilebar.test.ts:30` still says "one card per compartment". |
-| S2 | Piece name `r<row>c<col>`: row = rank of its front edge among pieces, column = rank of its left edge within that row, as laid out (before seam shrink), to 0.1 mm. | `src/app/tilebar.ts:143` | `test/tilebar.test.ts:38`, `:79`, `:234` | Different rule from tile ids (T9) in the same format (X2). |
+| S2 | Piece letter A, B… (then AA, AB…), in order of row = rank of its front edge among pieces, column = rank of its left edge within that row, as laid out (before seam shrink), to 0.1 mm. | `src/app/tilebar.ts:143` | `test/tilebar.test.ts:38`, `:79`, `:234` | Tiles are named `<letter>.<n>` after their piece, numbered in tile order (#122). |
 | S3 | A card shows W × D after seams, the tray height and a little 3D model with the piece's inner dividers. | `src/app/tilebar.ts:181`, `:212` | `test/tilebar.test.ts:38`, `:162`, `test/itemmodel.test.ts:63` | Height is the rim even when all dividers are lower. |
 | S4 | `oversizeCompartment` goes on the piece holding the compartment; Fix adds a divider on the first forced line (toast says where). | `src/app/tilebar.ts:74` | `test/tilebar.test.ts:58`, `:68`, `:106`, `test/editing.test.ts:35` | Only the first of several lines is fixed per click. |
 | S5 | `tileTooLarge` goes once on each piece on that tile; Fix sets Joined dividers inside the tile back to Auto (no Fix if none). | `src/app/tilebar.ts:55`, `:193` | `test/tilebar.test.ts:98` | |
@@ -261,7 +261,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | # | What | Where |
 |---|---|---|
 | X1 | Seam modes are `auto` / `on` / `off` in JSON and code, **Auto / Split / Joined** in the UI, "seam on/off" in core warning text. Floor finish is `scoop` in code, **Floor fillet → Scoop** in README and guide, "Floor › Scoop" in editor comments. A compartment is a `cell` in code. | `src/core/layout.ts:13`, `src/app/editor.ts:1094`, `src/core/index.ts:437`, `README.md:61` |
-| X2 | Tile ids and printed-piece names share the `r1c1` format with different rules (tiles: tile edges within wall + gap; pieces: compartment edges to 0.1 mm), so card `r1c2` need not be on tile `r1c2`. | `src/core/tiles.ts:256`, `src/app/tilebar.ts:143` |
+| X2 | Fixed (#122): tile ids and printed-piece names shared the `r1c1` format with different rules, so card `r1c2` need not be on tile `r1c2`. Pieces are now lettered A, B…, and tiles named after their piece, A.1, A.2…; core keeps `r1c1` grid ids internally. | `src/core/tiles.ts:256`, `src/app/tilebar.ts:143` |
 | X3 | Three different `Piece` types: planner rectangle (`src/core/tiles.ts:18`), exploded part of a tile (`src/app/pieces.ts:13`), printed piece (`src/app/tilebar.ts:117`). | as listed |
 | X4 | "Usable bed" (bed − 2·margin) computed in four places; "insert size" recomputed in the tile estimate; assembly-map insert from tile footprints. | `src/core/index.ts:210`, `src/app/tilebar.ts:52`, `src/app/newdesign.ts:10`–`:11`, `src/core/tiles.ts:95` (bed short/long); insert size in `src/app/newdesign.ts:8`; map insert in `src/app/editor.ts:1314`. `src/core/design.ts:262` checks the same margin as 2·margin < shorter side. |
 | X5 | Design size limit: 1 M UTF-16 characters in the browser host vs 5 MB UTF-8 in Python, though the browser code calls it "the same check". | `src/web/host.ts:40`, `:52`, `host/drawer_insert.py:100` |
@@ -280,7 +280,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 1. **Unicode export names (X6).** Decided in #129: the host accepts Unicode letters and digits, matching `safeFileName`.
 2. **Design size limit (X5).** One limit for both hosts, and in bytes or characters?
 3. **Where do limits live (X7, X8)?** Should the core own minimum part size, notch range and height caps (so loaded files obey them), and should clamps become warnings?
-4. **Tile ids vs piece names (X2).** Keep the shared `r1c1` format, or give pieces their own (e.g. `p1`) so a card never reads as a tile?
+4. **Tile ids vs piece names (X2).** Decided in #122: pieces lettered A, B…, tiles `A.1`, `A.2`…
 5. **Examples and user defaults (M3).** Should an example take the user's bed and finishes, or stay exactly as shipped?
 6. **Split propagation (E2).** Turning Split on also turns on the dividers its ends meet; turning it off doesn't turn them back. Intended?
 7. **Schema evolution (P3, P4).** Fields keep arriving inside v1 with load-time fill-ins, and `MIGRATIONS` is empty. When does a change bump `schemaVersion`?

@@ -42,7 +42,7 @@ import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSp
 import { glyph } from "./glyphs.js";
 import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
-import { barItems, pieceOf, printedPieces, type BarItem, type BarProblem, type Dim } from "./tilebar.js";
+import { barItems, pieceOf, printedPieces, withTileNames, type BarItem, type BarProblem, type Dim } from "./tilebar.js";
 import { assemblyMap, tileColors } from "./tiles.js";
 import { pieceColoredCells, pieceColors } from "./cellcolors.js";
 import { createView } from "./view.js";
@@ -167,7 +167,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function apply(candidate: Design, force = true, rough = false): boolean {
     try {
       const built = rough ? { ...candidate, scoop: 0, topEdge: { ...candidate.topEdge, style: "none" as const } } : candidate;
-      const r = generate(built);
+      const r = withTileNames(built, generate(built));
       design = candidate;
       result = r;
       good = { design: candidate, result: r };

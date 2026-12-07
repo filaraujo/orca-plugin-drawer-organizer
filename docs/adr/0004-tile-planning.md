@@ -12,12 +12,12 @@ A drawer is often larger than the printer **bed**, so the **insert** must be cut
 - A compartment larger than the usable bed gets a forced **floor seam**, tried on the fewest equal parts and on bed-length grids from either insert edge (T4); a forced seam that would land on a parallel divider moves clear of it (T5). Floor seams add no walls (T17).
 - Candidate plans are ranked, in order: fewest uncut Split dividers, least oversized area, fewest forced seams, fewest tiles, shortest forced seams, largest smallest tile (T6). Split dividers are always cut when the layout allows; Joined never (T7). The planner is deterministic (T15).
 - Each tile loses half the **tile gap** on every seam edge (T8). A seam along a divider doubles it into two full walls along the cut span (T10); compartments beside it report their inner size shrunk by (wall + gap)/2 (T11).
-- Tile ids are `r<row>c<col>`: rows from the front, columns left to right (T9). A turned tile is rotated to lie on the bed as printed (T14).
+- Tile ids are `r<row>c<col>`: rows from the front, columns left to right (T9). The app shows and exports them as `<piece letter>.<n>` (A.1, A.2…, #122). A turned tile is rotated to lie on the bed as printed (T14).
 - **Warnings** (`oversizeCompartment`, `seamNotPossible`, `tileTooLarge`, T12) never block export: every tile still gets an STL (T13).
 
 ## Consequences
 
 - Fewer tiles beats shorter forced seams, so a forced seam may run on through compartments that fit (T6).
 - Home's tile estimate is a plain bed grid that ignores dividers and walls, so it can differ from the real plan (T16).
-- Tile ids and printed-piece names share the `r1c1` format with different rules ([ADR 0007](0007-bottom-strip.md), X2).
+- Tile names follow from printed-piece letters, so a card and its tiles read alike ([ADR 0007](0007-bottom-strip.md), X2, fixed in #122).
 - "Usable bed" is recomputed in four places (X4).
