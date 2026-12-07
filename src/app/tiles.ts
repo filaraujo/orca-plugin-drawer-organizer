@@ -1,26 +1,25 @@
-// Tile colours (the Tiles tab's cards and dots, a hovered tile's outline) and the
-// assembly map. Never a fill where compartments are drawn (plan, 3D view, thumbnails,
-// export mini plan): there each compartment has its own colour (cellcolors.ts, #100).
+// Tile colours and the assembly map. A tile's colour shows only in the assembly
+// map, plus a dot by its id in the Selection tab's header. Never a fill where
+// compartments are drawn (plan, 3D view, the strip, thumbnails, export mini
+// plan): there each compartment has its own colour (cellcolors.ts, #100, #117).
 import type { Tile } from "../core/index.js";
 
 export interface TileColor {
-  /** Light tint for the tile's card. */
-  tint: string;
-  /** Swatch / highlight. */
+  /** The dot by the tile's id in the Selection tab. */
   dot: string;
   /** Solid colour for the assembly map. */
   solid: string;
 }
 
 const PALETTE: TileColor[] = [
-  { tint: "#E8F1FF", dot: "#3B7BD9", solid: "#9CC0F2" },
-  { tint: "#E6F4EC", dot: "#2F8F5B", solid: "#9DD3B5" },
-  { tint: "#FFF1E2", dot: "#D9822B", solid: "#F6C48F" },
-  { tint: "#F2ECFB", dot: "#8A63C9", solid: "#C7B3EA" },
-  { tint: "#E3F4F2", dot: "#2A9D8F", solid: "#9ED8D0" },
-  { tint: "#FCEBF1", dot: "#C9547F", solid: "#F2B3C8" },
-  { tint: "#FBF5DD", dot: "#BFA028", solid: "#E8D58A" },
-  { tint: "#EEF0F3", dot: "#7A8491", solid: "#C3C9D1" },
+  { dot: "#3B7BD9", solid: "#9CC0F2" },
+  { dot: "#2F8F5B", solid: "#9DD3B5" },
+  { dot: "#D9822B", solid: "#F6C48F" },
+  { dot: "#8A63C9", solid: "#C7B3EA" },
+  { dot: "#2A9D8F", solid: "#9ED8D0" },
+  { dot: "#C9547F", solid: "#F2B3C8" },
+  { dot: "#BFA028", solid: "#E8D58A" },
+  { dot: "#7A8491", solid: "#C3C9D1" },
 ];
 
 export const tileColors = (index: number) => PALETTE[index % PALETTE.length];

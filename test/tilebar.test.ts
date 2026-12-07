@@ -74,6 +74,20 @@ describe("barItems: compartments (#117)", () => {
     ]);
   });
 
+  it("names compartments as laid out: a seam's shrink doesn't split a column", () => {
+    // Rows, then each row split at the same x: d2 (front) carries a seam, d3 (back) doesn't,
+    // so only the front-right compartment shrinks beside its divider.
+    const d = make({ w: 400, d: 200, h: 30 });
+    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 95 }]);
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
+    d.layout = splitCell(d.layout, "c2", "x", [{ mm: 190 }]);
+    d.layout = setSeam(setSeam(d.layout, "d2", "on"), "d3", "off");
+    const r = generate(d);
+    const xs = new Set(r.layout.compartments.map((c) => c.x.toFixed(1)));
+    expect(xs.size).toBe(3);
+    expect(cards(barItems(d, r, [])).map((c) => c.name)).toEqual(["r1c1", "r1c2", "r2c1", "r2c2"]);
+  });
+
   it("a tile wider than the bed: each compartment on it carries the problem and the fix that restores the seam", () => {
     const d = make({ w: 400, d: 200, h: 30 });
     d.layout = setSeam(splitCell(d.layout, "c1", "x", [{ mm: 190 }]), "d1", "off");

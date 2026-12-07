@@ -432,9 +432,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       colors: compartmentColors([...raw].map(([id, c]) => ({ ...c, id })), d.wall),
       dividers: r.layout.dividers,
       forcedSeams: r.seams.filter((s) => s.kind === "forced"),
-      tiles: showTiles ? r.tiles.map((t, i) => ({ id: t.id, ...t.footprint, color: tileColors(i), fits: t.fits })) : [],
+      tiles: showTiles ? r.tiles.map((t) => ({ id: t.id, ...t.footprint, fits: t.fits })) : [],
       selection,
-      hiTile: null,
       preview: splitPreview(d, raw),
     });
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
@@ -502,7 +501,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function renderHighlight() {
     if (!good) return;
     const cells = good.result.layout.compartments;
-    const names = gridNames(cells);
+    const names = gridNames(layoutOf(good.design).compartments);
     const sel = selection?.kind === "cell" ? cells.find((c) => c.id === selection!.id) : undefined;
     view.setHighlight({
       selected: sel ? { rect: sel, name: names.get(sel.id)! } : null,
