@@ -16,7 +16,6 @@ import {
   loadDesign,
   moveDivider,
   removeDivider,
-  segmentKey,
   serializeDesign,
   setDividerHeight,
   setNotch,
@@ -49,7 +48,7 @@ import { assemblyMap, tileColors } from "./tiles.js";
 import { pieceColoredCells, pieceColors } from "./cellcolors.js";
 import { createView } from "./view.js";
 import { wallPicture, type WallState } from "./wallpicture.js";
-import { keepSegment, segmentsOf, selectedSegment } from "./wallpick.js";
+import { keepSegment, segmentMemory, segmentsOf, selectedSegment } from "./wallpick.js";
 import { canMove, resizeSettled, sizeAxis, type MovingWall, type SizeAxis, type WallSide } from "./resize.js";
 
 export interface EditorDeps {
@@ -124,7 +123,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   /** The wall picked to move, per compartment and axis (`c3:x`), for the session (#134); else the right / back one. */
   const wallPick = new Map<string, WallSide>();
   /** The segment last picked on each wall (#150): Segment in the Selection tab goes back to it. */
-  const lastSegment = new Map<string, string>();
+  const lastSegment = segmentMemory();
   let renaming = false;
   /** The export popover. `mapPref`: the map choice a normal opening starts with (a tiles-bar opening starts without the map). */
   const exp = { open: false, picked: null as Set<string> | null, fromTile: false, map: true, mapPref: true, json: false };
@@ -133,7 +132,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     select(sel) {
       if (sel?.kind === "cell") return pickCell(sel.id);
       selection = sel;
-      if (sel?.segment) lastSegment.set(sel.id, sel.segment);
+      lastSegment.remember(sel);
       posError = sizeError = null;
       if (sel) tab = "sel";
       if (picked?.startsWith("piece:")) picked = null;
@@ -1080,11 +1079,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
    * the selected wall narrows to a segment, and this goes either way.
    */
   function wallScope(v: GeneratedDivider): HTMLElement | null {
-    const segs = segmentsOf(layoutOf(good!.design).segments, v.id);
-    if (segs.length < 2 || selection?.kind !== "divider") return null;
-    const keys = segs.map((x) => segmentKey(x.cells));
-    const last = lastSegment.get(v.id);
-    const anchor = last && keys.includes(last) ? last : keys[0];
+    const all = layoutOf(good!.design).segments;
+    if (segmentsOf(all, v.id).length < 2 || selection?.kind !== "divider") return null;
+    const anchor = lastSegment.anchor(all, v.id);
     return section(
       "Select",
       null,
@@ -1099,7 +1096,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           selection.segment ? "segment" : "full",
           (scope) => {
             const next: Selection = scope === "full" ? { kind: "divider", id: v.id } : { kind: "divider", id: v.id, segment: selection?.kind === "divider" && selection.segment ? selection.segment : anchor };
-            if (next.segment) lastSegment.set(v.id, next.segment);
+            lastSegment.remember(next);
             selection = next;
             renderPlan();
             renderInspector();
@@ -1570,6 +1567,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       posError = sizeError = null;
       // Wall picks are per design: ids repeat across designs.
       wallPick.clear();
+      lastSegment.forget();
       renaming = false;
       exp.open = false;
       exp.picked = null;

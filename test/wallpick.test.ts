@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { splitCell, type LayoutNode } from "../src/core/index.js";
 import { computeLayout } from "../src/core/layout.js";
 import { glyphMarkup } from "../src/app/glyphs.js";
-import { keepSegment, narrowHint, pressWall, segmentAt, selectedSegment } from "../src/app/wallpick.js";
+import { keepSegment, narrowHint, pressWall, segmentAt, segmentMemory, selectedSegment } from "../src/app/wallpick.js";
 
 // The #146 prototype's layout (as in segments.test.ts): d1 runs left-right at
 // y 150..152 with four segments, c1|c2 0..108, c3|c2 110..198, c4|c6 200..286,
@@ -85,6 +85,29 @@ describe("a selected segment after an edit (#150)", () => {
     expect(keepSegment(null, segs)).toBeNull();
     expect(keepSegment({ kind: "cell", id: "c1" }, segs)).toEqual({ kind: "cell", id: "c1" });
     expect(keepSegment(full, segs)).toBe(full);
+  });
+});
+
+describe("the segment Segment goes back to (#150)", () => {
+  it("is the last one picked on that wall, else its first", () => {
+    const m = segmentMemory();
+    expect(m.anchor(segs, "d1")).toBe("c1|c2");
+    m.remember({ ...full, segment: "c4|c6" });
+    m.remember({ kind: "cell", id: "c4" });
+    expect(m.anchor(segs, "d1")).toBe("c4|c6");
+  });
+
+  it("falls back to the first once the picked one is gone", () => {
+    const m = segmentMemory();
+    m.remember({ ...full, segment: "c4|c9" });
+    expect(m.anchor(segs, "d1")).toBe("c1|c2");
+  });
+
+  it("is forgotten when another design opens: its ids mean other walls", () => {
+    const m = segmentMemory();
+    m.remember({ ...full, segment: "c4|c6" });
+    m.forget();
+    expect(m.anchor(segs, "d1")).toBe("c1|c2");
   });
 });
 

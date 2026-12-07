@@ -71,3 +71,27 @@ export function selectedSegment(sel: Current, segments: readonly WallSegment[]):
   if (sel?.kind !== "divider" || !sel.segment) return undefined;
   return segmentsOf(segments, sel.id).find((s) => segmentKey(s.cells) === sel.segment);
 }
+
+/**
+ * The segment last picked on each wall, for the Selection tab's Segment
+ * button to go back to. Per design: divider and compartment ids repeat
+ * across designs, so `forget` runs when another design opens.
+ */
+export function segmentMemory() {
+  const last = new Map<string, string>();
+  return {
+    /** Note a selected segment. */
+    remember(sel: Current) {
+      if (sel?.kind === "divider" && sel.segment) last.set(sel.id, sel.segment);
+    },
+    /** The segment Segment selects on a wall: the last one picked if it is still there, else its first. */
+    anchor(segments: readonly WallSegment[], dividerId: string): string | undefined {
+      const keys = segmentsOf(segments, dividerId).map((s) => segmentKey(s.cells));
+      const was = last.get(dividerId);
+      return was && keys.includes(was) ? was : keys[0];
+    },
+    forget() {
+      last.clear();
+    },
+  };
+}
