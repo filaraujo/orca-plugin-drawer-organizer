@@ -21,6 +21,7 @@ describe("summarize: plan-view thumbnail", () => {
   it("draws one outlined rect per tile and no orange", () => {
     const s = summarize(wide(), ROW_THUMB);
     expect(s.tiles).toBe(2);
+    expect(s.failed).toBe(false);
     expect(count(s.thumb, "data-tile")).toBe(2);
     expect(s.thumb).not.toMatch(/#C2410C/i);
   });

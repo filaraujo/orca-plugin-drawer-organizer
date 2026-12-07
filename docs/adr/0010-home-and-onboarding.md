@@ -12,7 +12,7 @@ Home is where a design starts: a blank one from drawer and bed sizes, an example
 - Five examples open as new unsaved designs with their own settings, not the user's defaults (M3).
 - Settings save field by field; a blank or bad value falls back to the built-in default (M4). Scoop picked after None returns at the last scoop size (M5).
 - Duplicate saves "<name> copy" as a new design; opening a file makes a new design (M6). Delete needs a second click (M7).
-- Each design card shows a thumbnail ([ADR 0008](0008-plan-and-3d-presentation.md)). The badge counts the design's warnings but is labelled "N problems". Owner decisions (#130): a design that fails to generate shows a problem badge, where today it shows none (V10), and the label becomes "N warnings". Not implemented yet.
+- Each design card shows a thumbnail ([ADR 0008](0008-plan-and-3d-presentation.md)). Owner decisions (#130): the badge is an orange count of the design's warnings, labelled "N warnings"; a design that fails to generate shows a red "!" badge instead (it wins when both apply) and the red sub line "Couldn't generate tiles" (V10, `src/app/designstatus.ts`).
 
 ## Consequences
 

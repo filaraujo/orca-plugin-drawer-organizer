@@ -1,4 +1,4 @@
-// Design summaries for Home: size, tile count, problems and a thumbnail in the
+// Design summaries for Home: size, tile count, warnings, whether it generates and a thumbnail in the
 // editor plan's look (front at the bottom): each tile pulled apart on its seams
 // and outlined; compartments in their colours (one per printed piece), the same on every tile it
 // spans (no tile tints, #100, #105); dark bars for dividers that are not seams;
@@ -28,8 +28,10 @@ export interface DesignSummary {
   bed: Design["bed"];
   /** null when the design doesn't generate. */
   tiles: number | null;
-  /** Problems (generate's warnings). */
+  /** generate's warnings. */
   warnings: number;
+  /** True when the design doesn't generate. */
+  failed: boolean;
   /** SVG markup. */
   thumb: string;
 }
@@ -152,7 +154,7 @@ export function summarize(d: Design, box: ThumbBox): DesignSummary {
   try {
     const r = generate(d);
     const thumb = thumbSvg(planInput(d, r), box);
-    return { drawer: d.drawer, bed: d.bed, tiles: r.tiles.length, warnings: r.warnings.length, thumb };
+    return { drawer: d.drawer, bed: d.bed, tiles: r.tiles.length, warnings: r.warnings.length, failed: false, thumb };
   } catch {
     let thumb = "";
     try {
@@ -164,6 +166,6 @@ export function summarize(d: Design, box: ThumbBox): DesignSummary {
     } catch {
       // unreadable layout: no thumbnail
     }
-    return { drawer: d.drawer, bed: d.bed, tiles: null, warnings: 0, thumb };
+    return { drawer: d.drawer, bed: d.bed, tiles: null, warnings: 0, failed: true, thumb };
   }
 }

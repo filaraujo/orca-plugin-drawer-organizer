@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Drawer Organizer</title>
 <style>
-  :root { --ground:#F4F5F7; --panel:#fff; --ink:#15191E; --ink2:#2A3038; --muted:#5B6470; --muted2:#4A525D; --line:#E3E6EA; --line2:#D5DAE0; --accent:#0B7A70; --accent-ink:#0B5E56; --accent-bg:#EAF5F3; --warn:#C2410C; --warn-ink:#9A3412; --warn-bg:#FFF4E5; --shadow:0 1px 4px rgba(20,25,30,.08); color-scheme:light; }
+  :root { --ground:#F4F5F7; --panel:#fff; --ink:#15191E; --ink2:#2A3038; --muted:#5B6470; --muted2:#4A525D; --line:#E3E6EA; --line2:#D5DAE0; --accent:#0B7A70; --accent-ink:#0B5E56; --accent-bg:#EAF5F3; --warn:#C2410C; --warn-ink:#9A3412; --warn-bg:#FFF4E5; --bad:#B42318; --bad-ink:#912018; --shadow:0 1px 4px rgba(20,25,30,.08); color-scheme:light; }
   * { box-sizing:border-box; }
   html, body { height:100%; }
   body { margin:0; font:14px Inter, system-ui, "Segoe UI", sans-serif; color:var(--ink); background:var(--ground); }
@@ -123,7 +123,9 @@
   input.d-name { width:calc(100% + 8px); background:#F1F3F5; cursor:text; }
   .d-row:hover input.d-name { background:#E6E9ED; }
   .d-sub { max-width:100%; height:16px; font-size:12px; line-height:16px; color:var(--muted); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+  .d-badge.bad { background:var(--bad); }
   .d-sub.bad { color:var(--warn-ink); }
+  .d-sub.failed { color:var(--bad-ink); }
   .d-date { flex:none; width:96px; text-align:right; font-size:12px; color:var(--muted); white-space:nowrap; }
   .d-more { width:32px; height:32px; opacity:.55; }
   .d-more:hover { opacity:1; }

@@ -11,6 +11,7 @@ import { properties } from "./properties.js";
 import type { Route } from "./route.js";
 import { TEMPLATES } from "./templates.js";
 import { EXAMPLE_THUMB, ROW_THUMB, summarize, type DesignSummary } from "./thumb.js";
+import { designStatus } from "./designstatus.js";
 import { APP_VERSION } from "./version.js";
 
 export interface SavedDesign {
@@ -219,14 +220,14 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   function designRow(d: SavedDesign) {
     const known = summaries.get(d.id);
     const s = known?.s;
-    const problems = s?.warnings ? `${s.warnings} problem${s.warnings === 1 ? "" : "s"}` : "";
+    const status = s ? designStatus(s, size(s.drawer)) : null;
     const thumb = h("button", {
       type: "button",
       class: `d-thumb${known && !s ? " empty" : ""}`,
-      "aria-label": problems ? `Open ${d.name}, ${problems}` : `Open ${d.name}`,
+      "aria-label": status?.label ? `Open ${d.name}, ${status.label}` : `Open ${d.name}`,
     });
     if (s) thumb.innerHTML = s.thumb;
-    if (problems) thumb.append(h("span", { class: "d-badge", title: problems }, String(s!.warnings)));
+    if (status?.badge) thumb.append(h("span", { class: `d-badge${status.badge.kind === "bad" ? " bad" : ""}`, title: status.label }, status.badge.text));
     const more = h("button", { type: "button", class: "ib ghost d-more", "aria-label": `More actions for ${d.name}` }, dots());
     let armed = false;
     more.addEventListener("click", () => {
@@ -281,8 +282,8 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     } else {
       name = h("span", { class: "d-name", title: d.name }, d.name);
     }
-    const line = s ? [`${size(s.drawer)} mm`, s.tiles !== null ? `${s.tiles} tile${s.tiles === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ") : "";
-    const sub = known && !s ? h("div", { class: "d-sub bad" }, "Can't read this file") : h("div", { class: "d-sub" }, line);
+    const sub =
+      known && !s ? h("div", { class: "d-sub bad" }, "Can't read this file") : h("div", { class: `d-sub${status?.bad ? " failed" : ""}` }, status?.sub ?? "");
     const row = h("div", { class: "d-row" }, thumb, h("div", { class: "d-text" }, name, sub), h("span", { class: "d-date" }, relativeTime(d.modified)), more);
     // A click anywhere on the row opens it (the thumbnail is its keyboard stop); not the ⋯ menu, not while renaming.
     const editing = renaming === d.id;

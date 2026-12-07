@@ -9,6 +9,7 @@ describe("summarize: a design that doesn't generate", () => {
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
     const s = summarize(d, ROW_THUMB);
     expect(s.tiles).toBeNull();
+    expect(s.failed).toBe(true);
     expect(s.thumb.split(" data-tile").length - 1).toBe(1);
     expect(s.thumb.split(" data-div").length - 1).toBe(1);
     expect(s.thumb).not.toMatch(/#C2410C/i);
