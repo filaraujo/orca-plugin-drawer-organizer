@@ -128,3 +128,45 @@ export function segmentMover(seg: WallSegment, root: LayoutNode, lay: (layout: L
     },
   };
 }
+
+// ---- a piece wall (#167): every segment of a seam divider bordering one printed piece, moved as one ---- //
+
+/** A piece wall moved by `delta` mm (toward the high side): each of its segments from its own offset, to the micrometre. */
+export function moveRun(root: LayoutNode, run: readonly WallSegment[], delta: number): LayoutNode {
+  return run.reduce((l, s) => setSegmentOffset(l, s.dividerId, s.cells, Math.round((s.offset + delta) * 1000) / 1000), root);
+}
+
+/** A piece wall back in line: every segment's offset 0. */
+export const lineUpRun = (root: LayoutNode, run: readonly WallSegment[]) => run.reduce((l, s) => setSegmentOffset(l, s.dividerId, s.cells, 0), root);
+
+/**
+ * How far a piece wall may move from where it is, mm (min ≤ 0 ≤ max): probed
+ * with `ok` (whether the layout takes a move by that much) out to `reach`
+ * either way, to 0.01 mm. Moving together, its segments aren't held by the
+ * walls between them as one alone is. null when it can't move a snap step.
+ */
+export function runRange(ok: (delta: number) => boolean, reach: number): { min: number; max: number } | null {
+  const furthest = (dir: 1 | -1) => {
+    if (ok(dir * reach)) return reach;
+    let lo = 0;
+    let hi = reach;
+    while (hi - lo > 0.005) {
+      const mid = (lo + hi) / 2;
+      if (ok(dir * mid)) lo = mid;
+      else hi = mid;
+    }
+    return Math.floor(lo * 100 + EPS) / 100;
+  };
+  const max = furthest(1);
+  const min = -furthest(-1);
+  return max - min < SNAP_MM ? null : { min, max };
+}
+
+/**
+ * The move a drag of `delta` mm gives a piece wall whose first segment sits at
+ * `offset`: that offset snapped to SNAP_MM, the move held inside `range`.
+ */
+export function runDelta(offset: number, range: { min: number; max: number }, delta: number): number {
+  if (delta === 0) return 0;
+  return clamp(Math.round((offset + delta) / SNAP_MM) * SNAP_MM - offset, range.min, range.max);
+}

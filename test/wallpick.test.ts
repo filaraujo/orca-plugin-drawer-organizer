@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { splitCell, type LayoutNode } from "../src/core/index.js";
 import { computeLayout } from "../src/core/layout.js";
 import { glyphMarkup } from "../src/app/glyphs.js";
-import { keepSegment, narrowHint, pressWall, segmentAt, segmentMemory, selectedSegment } from "../src/app/wallpick.js";
+import { firstPieceWall, keepPieceWall, keepSegment, narrowHint, pressWall, segmentAt, segmentMemory, segmentsOf, selectedRun, selectedSegment } from "../src/app/wallpick.js";
+import { moveRun, runDelta, runRange } from "../src/app/segmove.js";
 
 // The #146 prototype's layout (as in segments.test.ts): d1 runs left-right at
 // y 150..152 with four segments, c1|c2 0..108, c3|c2 110..198, c4|c6 200..286,
@@ -123,5 +124,66 @@ describe("Segment / Full wall glyphs (#150)", () => {
     expect(glyphMarkup("wallSegment", true)).toContain('<path d="M26 22H42" stroke="currentColor"');
     expect(glyphMarkup("wallFull", true)).toContain('<path d="M4 22H60" stroke="currentColor"');
     expect(glyphMarkup("wallFull", true)).not.toContain("M26 22H42");
+  });
+});
+
+// #167: piece C (c3..c6, three inner walls) sits under piece E (c2) with a
+// seam between them on d1; piece B (c1) is left of C across another seam.
+// d1: c1|c2 0..100 (B), c3|c2, c4|c2, c5|c2, c6|c2 102..400 (C).
+describe("a seam divider selects the wall of the printed piece pressed (#167)", () => {
+  let l: LayoutNode = { kind: "cell", id: "c1" };
+  l = splitCell(l, "c1", "y", [{ mm: 200 }]);
+  l = splitCell(l, "c1", "x", [{ mm: 100 }]);
+  l = splitCell(l, "c3", "x", [{ mm: 70 }, { mm: 140 }, { mm: 210 }]);
+  const region = { x: 0, y: 0, w: 400, d: 300 };
+  const seamSegs = computeLayout(l, region, 2).segments;
+  const pieces = [["c1"], ["c2"], ["c3", "c4", "c5", "c6"]];
+  const pieceOf = (id: string) => pieces.find((p) => p.includes(id));
+  const below = { side: 0 as const, pieceOf };
+  const cWall = { kind: "divider" as const, id: "d1", wallOf: "c3" };
+
+  it("every click on C's side, anywhere along it, selects C's whole wall, never a segment", () => {
+    expect(pressWall(null, seamSegs, "d1", 380, below)).toEqual({ now: cWall });
+    expect(pressWall(cWall, seamSegs, "d1", 380, below)).toEqual({ now: cWall });
+    expect(pressWall(cWall, seamSegs, "d1", 150, below)).toEqual({ now: cWall });
+    expect(pressWall({ kind: "divider", id: "d1" }, seamSegs, "d1", 380, below)).toEqual({ now: cWall });
+    expect(selectedRun(cWall, seamSegs, pieceOf)?.map((s) => s.cells)).toEqual([
+      ["c3", "c2"],
+      ["c4", "c2"],
+      ["c5", "c2"],
+      ["c6", "c2"],
+    ]);
+  });
+
+  it("B's side selects B's wall; E's side, bordering all of it, the full wall", () => {
+    expect(pressWall(null, seamSegs, "d1", 50, below)).toEqual({ now: { kind: "divider", id: "d1", wallOf: "c1" } });
+    expect(pressWall(cWall, seamSegs, "d1", 380, { side: 1, pieceOf })).toEqual({ now: { kind: "divider", id: "d1" } });
+  });
+
+  it("C's wall moves as one: every segment by the same offset, the layout taking it", () => {
+    const run = selectedRun(cWall, seamSegs, pieceOf)!;
+    const moved = computeLayout(moveRun(l, run, 20), region, 2);
+    expect(moved.problems).toEqual([]);
+    expect(segmentsOf(moved.segments, "d1").map((s) => s.offset)).toEqual([0, 20, 20, 20, 20]);
+    const range = runRange((d) => computeLayout(moveRun(l, run, d), region, 2).problems.length === 0, 400)!;
+    expect(range.min).toBeLessThan(-100);
+    expect(range.max).toBeGreaterThan(50);
+    expect(runDelta(0, range, 20.2)).toBe(20);
+    expect(runDelta(0, range, 1000)).toBe(range.max);
+  });
+
+  it("an inner wall still narrows to the segment under the pointer", () => {
+    // d1 is no seam here: the same layout as one piece.
+    const one = () => ["c1", "c2", "c3", "c4", "c5", "c6"];
+    const full1 = { kind: "divider" as const, id: "d1" };
+    expect(pressWall(full1, seamSegs, "d1", 380)).toEqual({ now: full1, onClick: { ...full1, segment: "c6|c2" } });
+    expect(narrowHint(full1, seamSegs, "d1", 380)?.cells).toEqual(["c6", "c2"]);
+    expect(keepPieceWall(cWall, seamSegs, one)).toEqual(full1);
+  });
+
+  it("a piece wall stays after an edit while its piece borders part of the wall", () => {
+    expect(keepPieceWall({ ...cWall, wallOf: "c5" }, seamSegs, pieceOf)).toEqual(cWall);
+    expect(firstPieceWall(seamSegs, "d1", pieceOf)).toEqual({ kind: "divider", id: "d1", wallOf: "c1" });
+    expect(firstPieceWall(seamSegs, "d1", pieceOf, "c3")).toEqual(cWall);
   });
 });

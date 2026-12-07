@@ -3,17 +3,36 @@
 // selected wall narrows to the segment under the pointer. A click on another
 // segment of a narrowed wall takes the full wall again, and the Selection
 // tab's Segment / Full wall switch goes either way.
+//
+// A seam divider (two walls back to back, between printed pieces) never
+// narrows to a segment (#167): a click on it selects the wall of the printed
+// piece on the clicked side, every segment bordering that piece, which moves
+// as one. It is the full wall when that piece borders all of the divider.
 import { segmentKey, type WallSegment } from "../core/index.js";
 
-/** A wall on the plan: the full divider, or one segment of it (`segment`: its `low|high` key). */
+/**
+ * A wall on the plan: the full divider, one segment of it (`segment`: its
+ * `low|high` key), or on a seam divider the wall of one printed piece
+ * (`wallOf`: that piece's compartment on its first segment, #167).
+ */
 export interface WallPick {
   kind: "divider";
   id: string;
   segment?: string;
+  wallOf?: string;
 }
 
 /** What the plan has selected, as far as walls go: another wall, a compartment or nothing is all the same here. */
-type Current = { kind: "cell" | "divider"; id: string; segment?: string } | null;
+type Current = { kind: "cell" | "divider"; id: string; segment?: string; wallOf?: string } | null;
+
+/** The printed piece (its compartment ids) holding a compartment. */
+export type PieceOf = (cellId: string) => readonly string[] | undefined;
+
+/** A press on a seam divider (#167): the side of it pressed (0 low: left / front) and the printed pieces. */
+export interface SeamPress {
+  side: 0 | 1;
+  pieceOf: PieceOf;
+}
 
 /** A divider's segments, in order along it. */
 export const segmentsOf = (segments: readonly WallSegment[], dividerId: string) => segments.filter((s) => s.dividerId === dividerId);
@@ -33,15 +52,90 @@ export function segmentAt(segments: readonly WallSegment[], dividerId: string, a
   return best;
 }
 
+/** The side of a divider a compartment borders it on (0 low: left / front), if it does. */
+const sideOf = (segments: readonly WallSegment[], dividerId: string, cellId: string): 0 | 1 | undefined => {
+  const s = segmentsOf(segments, dividerId).find((x) => x.cells.includes(cellId));
+  return s ? (s.cells[0] === cellId ? 0 : 1) : undefined;
+};
+
+/**
+ * The segments of a divider whose compartment on `side` is in a printed piece,
+ * in order along it. Only that side counts: a piece wall moved off its seam can
+ * join the compartments across it into one piece, and stays that side's wall.
+ */
+export const pieceRun = (segments: readonly WallSegment[], dividerId: string, piece: readonly string[], side: 0 | 1) =>
+  segmentsOf(segments, dividerId).filter((s) => piece.includes(s.cells[side]));
+
+/** The run of the piece wall anchored on `cellId`, with its side; empty when that compartment doesn't border the divider. */
+function runOf(segments: readonly WallSegment[], dividerId: string, cellId: string, pieceOf: PieceOf) {
+  const side = sideOf(segments, dividerId, cellId);
+  if (side === undefined) return { side: 0 as const, run: [] };
+  return { side, run: pieceRun(segments, dividerId, pieceOf(cellId) ?? [cellId], side) };
+}
+
+/**
+ * The wall of the printed piece holding `cellId` on seam divider `dividerId`
+ * (#167): a piece wall, or the full wall when that piece borders all of it.
+ */
+export function pieceWall(segments: readonly WallSegment[], dividerId: string, cellId: string, pieceOf: PieceOf): WallPick {
+  const full: WallPick = { kind: "divider", id: dividerId };
+  const { side, run } = runOf(segments, dividerId, cellId, pieceOf);
+  if (!run.length || run.length === segmentsOf(segments, dividerId).length) return full;
+  return { ...full, wallOf: run[0].cells[side] };
+}
+
+/** The segments of the selected piece wall, if a piece's wall is selected. */
+export function selectedRun(sel: Current, segments: readonly WallSegment[], pieceOf: PieceOf): WallSegment[] | undefined {
+  if (sel?.kind !== "divider" || !sel.wallOf) return undefined;
+  const { run } = runOf(segments, sel.id, sel.wallOf, pieceOf);
+  return run.length ? run : undefined;
+}
+
+/** The side of the divider a piece wall's piece is on (0 low: left / front). */
+export const runSide = (run: readonly WallSegment[], wallOf: string): 0 | 1 => (run[0].cells[1] === wallOf ? 1 : 0);
+
+/** A piece wall of a seam divider to select from its full wall: the one picked before if still there, else the first. */
+export function firstPieceWall(segments: readonly WallSegment[], dividerId: string, pieceOf: PieceOf, before?: string): WallPick | undefined {
+  for (const cell of [...(before ? [before] : []), ...segmentsOf(segments, dividerId).flatMap((s) => s.cells)]) {
+    const pick = pieceWall(segments, dividerId, cell, pieceOf);
+    if (pick.wallOf) return pick;
+  }
+  return undefined;
+}
+
+/** A piece wall after the layout or the tiling changed: its piece's wall as it is now, or the full wall. */
+export function keepPieceWall<T extends Current>(sel: T, segments: readonly WallSegment[], pieceOf: PieceOf): T {
+  if (sel?.kind !== "divider" || !sel.wallOf) return sel;
+  const { wallOf, ...full } = sel;
+  const now = pieceWall(segments, sel.id, wallOf, pieceOf);
+  return (now.wallOf ? { ...full, wallOf: now.wallOf } : full) as T;
+}
+
+/**
+ * The side of seam divider `dividerId` pressed at `along`, `across` (0 low:
+ * left / front): against where its wall stands there, off the seam's line
+ * (`line`) where a moved segment stands.
+ */
+export function sidePressed(segments: readonly WallSegment[], dividerId: string, along: number, across: number, line: number): 0 | 1 {
+  const s = segmentAt(segments, dividerId, along);
+  const at = s ? (s.axis === "x" ? s.rect.x + s.rect.w / 2 : s.rect.y + s.rect.d / 2) : line;
+  return across < at ? 0 : 1;
+}
+
 /**
  * A press on wall `dividerId` at `along`: `now` is selected at once (a drag
  * that follows moves what it holds); `onClick`, when set, replaces it if the
  * press ends without a drag. A full wall already selected narrows to the
  * segment under the pointer, if it has more than one; its own selected segment
- * stays; anything else selects the full wall.
+ * stays; anything else selects the full wall. On a seam divider (`seam`) every
+ * press selects the wall of the printed piece on the side pressed (#167).
  */
-export function pressWall(current: Current, segments: readonly WallSegment[], dividerId: string, along: number): { now: WallPick; onClick?: WallPick } {
+export function pressWall(current: Current, segments: readonly WallSegment[], dividerId: string, along: number, seam?: SeamPress): { now: WallPick; onClick?: WallPick } {
   const full: WallPick = { kind: "divider", id: dividerId };
+  if (seam) {
+    const seg = segmentAt(segments, dividerId, along);
+    return { now: seg ? pieceWall(segments, dividerId, seg.cells[seam.side], seam.pieceOf) : full };
+  }
   if (current?.kind !== "divider" || current.id !== dividerId) return { now: full };
   const seg = segmentAt(segments, dividerId, along);
   const key = seg && segmentKey(seg.cells);

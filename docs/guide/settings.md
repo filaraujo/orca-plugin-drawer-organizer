@@ -81,6 +81,8 @@ Select a divider to set its **Position** (mm or %), **Height**, **Finger notch**
 
 A wall segment is the stretch of a divider between two walls that meet it, so it has one compartment on each side. Click a divider to select the full wall, then click it again to select the segment under the pointer; while the full wall is selected, the segment a click would pick is hinted. **Select**: **Segment** / **Full wall** in the Selection tab switches between them, and so does a click on another segment of the wall.
 
+A tile seam divider (two walls back to back between printed pieces) never narrows to a segment. A click on it selects the wall of the piece on the side you click, all of that piece's stretch of the divider, and dragging it or typing its **Position** moves that whole stretch together. **Select**: **Piece wall** / **Full wall** switches to the full divider, for its height, notch, seam or removal.
+
 A selected segment moves on its own: drag it, or type its **Position** or the **Size** across it of the compartment on either side. The divider steps around it, and the compartment it moves into is notched, sized as a range (`200 × 108–148`). Moves stop where a compartment would keep less than 5 mm; outside that the field says the range (*Between a and b mm*).
 
 Some segments can't move, and the panel says why and points to the full wall:
