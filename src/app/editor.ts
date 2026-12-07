@@ -31,7 +31,7 @@ import {
   type Rect,
 } from "../core/index.js";
 import { call } from "./bridge.js";
-import { dimField, h, icon, isTextEntry, menuItem, pictureSeg, pictureToggles, popMenu, selectField, seg, type Child } from "./dom.js";
+import { dimField, h, icon, isTextEntry, menuItem, glyphSeg, pictureToggles, popMenu, selectField, seg, type Child } from "./dom.js";
 import { allOrNone, exportSummary, miniPlan, miniPlanView } from "./exportpop.js";
 import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from "./designsections.js";
 import { exportFiles, safeFileName } from "./exportfiles.js";
@@ -39,6 +39,7 @@ import { mm } from "./format.js";
 import type { Selection } from "./plan.js";
 import { mmAfter, properties, times } from "./properties.js";
 import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSplit, type SplitPlan, type SplitSpec } from "./split.js";
+import { glyph } from "./glyphs.js";
 import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
 import { barItems, pieceOf, printedPieces, type BarItem, type BarProblem, type Dim } from "./tilebar.js";
@@ -934,10 +935,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         h(
           "div",
           { class: "pwrap" },
-          pictureSeg(
+          glyphSeg(
             [
-              { value: "x", label: "Columns", picture: picture("cols", 40, 30) },
-              { value: "y", label: "Rows", picture: picture("rows", 40, 30) },
+              { value: "x", label: "Columns", glyph: (on) => glyph("cols", on) },
+              { value: "y", label: "Rows", glyph: (on) => glyph("rows", on) },
             ],
             split.axis,
             (v) => ((split.axis = v as Axis), rerender()),
@@ -1215,11 +1216,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         h(
           "div",
           { class: "pwrap" },
-          pictureSeg(
+          glyphSeg(
             [
-              { value: "auto", label: "Auto", picture: picture("seamAuto", 40, 30) },
-              { value: "on", label: "Split", picture: picture("seamSplit", 40, 30) },
-              { value: "off", label: "Joined", picture: picture("seamJoined", 40, 30) },
+              { value: "auto", label: "Auto", glyph: (on) => glyph("seamAuto", on) },
+              { value: "on", label: "Split", glyph: (on) => glyph("seamSplit", on) },
+              { value: "off", label: "Joined", glyph: (on) => glyph("seamJoined", on) },
             ],
             v.seamMode,
             (mode) => {

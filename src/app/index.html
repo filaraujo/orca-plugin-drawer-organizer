@@ -159,6 +159,12 @@
   .pseg button.on { background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.14); color:var(--accent-ink); }
   .pseg button.on svg { color:var(--accent); }
   .pseg button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  /* compact picker (#140): a 30 px text segment, a 24 × 17 flat glyph before the label */
+  .pseg.sm button { flex-direction:row; gap:6px; height:30px; padding:0 8px; background:transparent; }
+  .pseg.sm button.on { background:#fff; }
+  .pseg.sm button span { font-size:12px; }
+  .pseg.sm button .gl { flex:none; }
+  .settings .pseg.sm button { width:auto; padding:0 12px; }
 
   /* ---- Guide (Home's third tab) ---- */
   .guide { display:flex; gap:28px; padding:28px; max-width:1180px; margin:0 auto; align-items:flex-start; }
