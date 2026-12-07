@@ -9,7 +9,7 @@ The **strip** under the plan lists what the user will print and where each **war
 ## Decision
 
 - One card per **printed piece** (#125), never per tile (#117) or per compartment (S1, `src/app/tilebar.ts`).
-- A piece is lettered A, B, C… (#122) in order of the rank of its front edge among pieces and of its left edge within that row, as laid out, to 0.1 mm (S2). A card shows W × D after seams, the tray height and a small 3D model (S3). Clicking a card selects all its compartments (S9).
+- A piece is lettered A, B, C… (#122) in order of the rank of its front edge among pieces and of its left edge within that row, as laid out, to 0.1 mm (S2). A card shows W × D after seams, the tray height and a small 3D model (S3). Clicking a card selects all its compartments (S9). The size is the piece's outline, a range where that outline steps (`400 × 146.9–300`, [ADR 0016](0016-wall-segments.md), #152).
 - Warnings map to cards with a **Fix**: `oversizeCompartment` on the piece holding the compartment, Fix adds a divider on the first forced line (S4); `tileTooLarge` on each piece on that tile, Fix sets Joined dividers inside it back to Auto (S5); `seamNotPossible` as its own divider item, Fix sets it back to Auto (S6).
 - An invalid design shows one item per problem, no cards and no Fix (S7).
 - A new warning kind fails the build until the strip handles it (S8, `never` check).

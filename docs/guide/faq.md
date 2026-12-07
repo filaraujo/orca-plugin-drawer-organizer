@@ -24,6 +24,8 @@ Problems turn a card red in the strip under the plan; click it to read them. **F
 
 **"Can't carry a seam"** (divider): a **Split** divider must cross a whole tile. **Fix** sets it to **Auto**.
 
+**"Can't move it there"** (wall segment): the move would split a compartment in two or leave part of one under 5 mm. The segment stays where it was.
+
 **A Design tab box shows a problem**: the line under it says what conflicts.
 
 ## Fit

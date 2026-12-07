@@ -12,6 +12,7 @@ A drawer is often larger than the printer **bed**, so the **insert** must be cut
 - A compartment larger than the usable bed gets a forced **floor seam**, tried on the fewest equal parts and on bed-length grids from either insert edge (T4); a forced seam that would land on a parallel divider moves clear of it (T5). Floor seams add no walls (T17).
 - Candidate plans are ranked, in order: fewest uncut Split dividers, least oversized area, fewest forced seams, fewest tiles, shortest forced seams, largest smallest tile (T6). Split dividers are always cut when the layout allows; Joined never (T7). The planner is deterministic (T15).
 - Each tile loses half the **tile gap** on every seam edge (T8). A seam along a divider doubles it into two full walls along the cut span (T10); compartments beside it report their inner size shrunk by (wall + gap)/2 (T11).
+- A seam may follow a stepped divider only where each moved segment stands at least wall + tile gap off its line; forced seams keep clear of moved segments ([ADR 0016](0016-wall-segments.md), #149).
 - Tile ids are `r<row>c<col>`: rows from the front, columns left to right (T9). The app shows and exports them as `<piece letter>.<n>` (A.1, A.2…, #122). A turned tile is rotated to lie on the bed as printed (T14).
 - **Warnings** (`oversizeCompartment`, `seamNotPossible`, `tileTooLarge`, T12) never block export: every tile still gets an STL (T13).
 

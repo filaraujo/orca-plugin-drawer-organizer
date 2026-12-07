@@ -9,6 +9,7 @@ Every **tile** is exported as an STL that must slice cleanly, with any mix of se
 ## Decision
 
 - The **tray** is a rounded box minus a pocket (G1). Dividers stand on the tray bottom, a wall thick, centred on their line (G2); their ends run half a wall into straight outer walls and are trimmed to the outline in rounded corners (G3).
+- A stepped divider is built from its pieces (segments and jogs) and starts halfway into the floor, as every divider does; its notch sits on the wall as built, and a notched compartment gets a junction in every inside corner of its floor ([ADR 0016](0016-wall-segments.md), #149).
 - At a tile seam the divider becomes two full walls, one per tile ([ADR 0004](0004-tile-planning.md), T10), and junctions move with the doubled wall's face (G6).
 - **Junction** finishes go on every inside corner where a divider meets a wall or divider, as tall as the lower face (G4, G5). Their size is clamped to 0.45 × the compartment's shorter side, silently (G7).
 - The **scoop** is built in ~0.2 mm layers (4–40), layers within 0.1 mm sharing one hollow (G8), and must stay below the rim and every divider top (G9).
