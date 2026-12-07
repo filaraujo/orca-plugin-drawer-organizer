@@ -5,6 +5,11 @@
 // length minus the dividers' own thickness. So {mm: 100} on the first divider
 // means "the compartment before it is 100 mm wide inside", and ratios i/N give
 // exactly equal compartments that stay equal when the drawer is resized.
+//
+// A divider is cut into wall segments wherever a perpendicular wall meets it;
+// a segment can be moved off the divider's line on its own (`segments` on the
+// divider, see segments.ts), which notches the compartment it moves into.
+import { applySegments, type DividerSides, type WallSegment } from "./segments.js";
 
 export type Axis = "x" | "y";
 /** "x": dividers run front-back and positions go left→right. "y": the reverse. */
@@ -30,6 +35,18 @@ export interface EffectiveNotch {
   depth: number;
 }
 
+/**
+ * A moved wall segment, stored on its divider: the stretch between compartment
+ * `cells[0]` (low side: left / front) and `cells[1]` (high side: right / back),
+ * moved `offset` mm toward the high side (negative: toward the low side).
+ * Offsets ride along when the whole divider moves. An entry whose two
+ * compartments no longer face each other across the divider is ignored.
+ */
+export interface SegmentOffset {
+  cells: [string, string];
+  offset: number;
+}
+
 export interface Cell {
   kind: "cell";
   id: string;
@@ -42,7 +59,8 @@ export interface Split {
   /** dividers[k] sits between children[k] and children[k+1]. */
   /** `height`: override from the tray bottom, mm; absent uses the design default. */
   /** `notch`: present = finger notch on; its fields override the design's defaultNotch. */
-  dividers: { id: string; at: Position; seam?: SeamMode; height?: number; notch?: NotchOverride }[];
+  /** `segments`: moved segments; absent or empty = a straight wall (schema v2). */
+  dividers: { id: string; at: Position; seam?: SeamMode; height?: number; notch?: NotchOverride; segments?: SegmentOffset[] }[];
 }
 
 export type LayoutNode = Cell | Split;
@@ -54,8 +72,14 @@ export interface Rect {
   d: number;
 }
 
+/**
+ * A compartment as built. x, y, w, d is its bounding box; when a moved wall
+ * segment notches it (it is no longer a rectangle), `parts` holds disjoint
+ * rectangles whose union is its floor.
+ */
 export interface Compartment extends Rect {
   id: string;
+  parts?: Rect[];
 }
 
 export interface DividerBox extends Rect {
@@ -69,11 +93,19 @@ export interface DividerBox extends Rect {
   height?: number;
   /** Finger notch override; present = notch on. */
   notch?: NotchOverride;
+  /**
+   * The wall's footprint when it isn't the straight box x, y, w, d: one of its
+   * segments moved, or a wall it meets moved a segment and trimmed or extended
+   * this one's end. Segment pieces and the jogs between them, in order along it.
+   */
+  pieces?: Rect[];
 }
 
 export interface ComputedLayout {
   compartments: Compartment[];
   dividers: DividerBox[];
+  /** Every divider's segments, in divider order then along each one (empty when the tree has problems). */
+  segments: WallSegment[];
   problems: string[];
 }
 
@@ -81,7 +113,8 @@ export const rootCell = (): Cell => ({ kind: "cell", id: "c1" });
 
 /** Lay the tree out inside `region` with dividers of thickness `t`. */
 export function computeLayout(root: LayoutNode, region: Rect, t: number): ComputedLayout {
-  const out: ComputedLayout = { compartments: [], dividers: [], problems: [] };
+  const out: ComputedLayout = { compartments: [], dividers: [], segments: [], problems: [] };
+  const sides = new Map<string, DividerSides>();
   const seen = new Set<string>();
   const claim = (id: unknown, what: string) => {
     if (typeof id !== "string" || !id) out.problems.push(`layout: ${what} without an id`);
@@ -125,6 +158,7 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
       if (div.seam !== undefined && !SEAM_MODES.includes(div.seam)) {
         out.problems.push(`divider ${div.id} seam must be auto, on or off (got ${JSON.stringify(div.seam)})`);
       }
+      out.problems.push(...segmentOffsetProblems(div.id, div.segments));
       cuts.push(u);
       prev = u;
     }
@@ -149,12 +183,45 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
         const notch = node.dividers[k].notch;
         if (notch !== undefined) box.notch = notch;
         out.dividers.push(box);
+        const offsets = node.dividers[k].segments;
+        sides.set(id, {
+          low: cellIds(child),
+          high: cellIds(node.children[k + 1]),
+          offsets: Array.isArray(offsets) ? offsets : [],
+        });
       }
     });
   };
 
   walk(root, region);
+  if (!out.problems.length) applySegments(out, sides, t);
   return out;
+}
+
+/** What is wrong with a divider's stored segment offsets, if anything. */
+function segmentOffsetProblems(id: string, segments: unknown): string[] {
+  if (segments === undefined) return [];
+  if (!Array.isArray(segments)) return [`divider ${id} segments must be a list`];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const s of segments as Partial<SegmentOffset>[]) {
+    const cells = s?.cells;
+    if (!Array.isArray(cells) || cells.length !== 2 || cells.some((c) => typeof c !== "string") || cells[0] === cells[1]) {
+      out.push(`divider ${id} segments: each needs two different compartment ids`);
+      continue;
+    }
+    const key = `${cells[0]}|${cells[1]}`;
+    if (typeof s.offset !== "number" || !Number.isFinite(s.offset)) out.push(`divider ${id} segment ${key} offset must be a number`);
+    if (seen.has(key)) out.push(`divider ${id} segment ${key} is listed twice`);
+    seen.add(key);
+  }
+  return out;
+}
+
+/** Every compartment id in a subtree. */
+function cellIds(node: LayoutNode): string[] {
+  if (node?.kind === "cell") return [node.id];
+  return node?.kind === "split" && Array.isArray(node.children) ? node.children.flatMap(cellIds) : [];
 }
 
 // --------------------------------------------------------------------------- //
@@ -190,14 +257,67 @@ export function equalParts(n: number): Position[] {
 export function splitCell(root: LayoutNode, cellId: string, axis: Axis, positions: Position[]): LayoutNode {
   let c = maxId(root, "c");
   let d = maxId(root, "d");
-  return map(root, (node) => {
+  const added = positions.map(() => `c${++c}`);
+  const split = map(root, (node) => {
     if (node.kind !== "cell" || node.id !== cellId) return undefined;
     return {
       kind: "split",
       axis,
-      children: [node, ...positions.map(() => ({ kind: "cell" as const, id: `c${++c}` }))],
+      children: [node, ...added.map((id) => ({ kind: "cell" as const, id }))],
       dividers: positions.map((at) => ({ id: `d${++d}`, at })),
     };
+  });
+  // Moved segments beside the split compartment follow it to the parts that
+  // face their divider: the last part on a divider's low side across the same
+  // axis (the first keeps the id), every part when cut the other way.
+  if (!added.length) return split;
+  return mapSegments(split, (divAxis, segs) =>
+    segs.flatMap((s) => {
+      const side = s.cells.indexOf(cellId);
+      if (side < 0) return [s];
+      if (divAxis === axis) return side === 0 ? [{ ...s, cells: [added[added.length - 1], s.cells[1]] }] : [s];
+      return [s, ...added.map((id): SegmentOffset => ({ ...s, cells: side === 0 ? [id, s.cells[1]] : [s.cells[0], id] }))];
+    }),
+  );
+}
+
+/** Rewrite every divider's segment offsets (given its split axis); empty lists drop the field. */
+function mapSegments(root: LayoutNode, fn: (axis: Axis, segs: SegmentOffset[]) => SegmentOffset[]): LayoutNode {
+  if (root.kind !== "split") return root;
+  const dividers = root.dividers.map((div) => {
+    if (!div.segments) return div;
+    const { segments, ...rest } = div;
+    const next = fn(root.axis, segments);
+    return next.length ? { ...rest, segments: next } : rest;
+  });
+  return { ...root, dividers, children: root.children.map((child) => mapSegments(child, fn)) };
+}
+
+/**
+ * Move one segment of a divider off its line (see SegmentOffset); offset 0
+ * lines it up with the divider again. The caller checks the range
+ * (`segmentRange`); the layout reports offsets that don't fit.
+ */
+export function setSegmentOffset(root: LayoutNode, dividerId: string, cells: [string, string], offset: number): LayoutNode {
+  const key = `${cells[0]}|${cells[1]}`;
+  return map(root, (node) => {
+    if (node.kind !== "split" || !node.dividers.some((d) => d.id === dividerId)) return undefined;
+    const dividers = node.dividers.map((d) => {
+      if (d.id !== dividerId) return d;
+      const { segments = [], ...rest } = d;
+      const others = segments.filter((s) => `${s.cells[0]}|${s.cells[1]}` !== key);
+      const next = offset === 0 ? others : [...others, { cells: [cells[0], cells[1]] as [string, string], offset }];
+      return next.length ? { ...rest, segments: next } : rest;
+    });
+    return { ...node, dividers };
+  });
+}
+
+/** Line every segment of a divider up with it again (the whole wall straight). */
+export function clearSegmentOffsets(root: LayoutNode, dividerId: string): LayoutNode {
+  return map(root, (node) => {
+    if (node.kind !== "split" || !node.dividers.some((d) => d.id === dividerId)) return undefined;
+    return { ...node, dividers: node.dividers.map((d) => (d.id === dividerId ? (({ segments: _s, ...rest }) => rest)(d) : d)) };
   });
 }
 
@@ -250,19 +370,29 @@ export function setNotch(root: LayoutNode, dividerId: string, notch: NotchOverri
 /**
  * Remove a divider: its two neighbours become one empty compartment (any
  * splits inside them are dropped). A split left with one child collapses.
+ * Moved segments beside the merged compartments line up again.
  */
 export function removeDivider(root: LayoutNode, dividerId: string): LayoutNode {
   const firstCell = (n: LayoutNode): string => (n.kind === "cell" ? n.id : firstCell(n.children[0]));
-  return map(root, (node) => {
+  let mergedId: string | undefined;
+  // Every compartment of the two merged sides, the merged one's id included.
+  let gone = new Set<string>();
+  const removed = map(root, (node) => {
     if (node.kind !== "split") return undefined;
     const k = node.dividers.findIndex((d) => d.id === dividerId);
     if (k < 0) return undefined;
     // The merged compartment keeps the id of the first compartment on the left.
     const merged: Cell = { kind: "cell", id: firstCell(node.children[k]) };
+    mergedId = merged.id;
+    gone = new Set([...cellIds(node.children[k]), ...cellIds(node.children[k + 1])]);
     const children = [...node.children.slice(0, k), merged, ...node.children.slice(k + 2)];
     const dividers = node.dividers.filter((_, i) => i !== k);
     return children.length === 1 ? children[0] : { ...node, children, dividers };
   });
+  if (!mergedId) return removed;
+  // Segments beside the merged compartments line up again: two of them may
+  // have become one, and the tree can't tell which offset it should keep.
+  return mapSegments(removed, (_axis, segs) => segs.filter((s) => !s.cells.some((c) => gone.has(c))));
 }
 
 /**

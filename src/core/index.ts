@@ -26,6 +26,7 @@ export { CURRENT_SCHEMA, loadDefaults, loadDesign, migrateDesign, serializeDesig
 export {
   canRemoveDivider,
   cellWalls,
+  clearSegmentOffsets,
   dividerInfo,
   dividerSlopes,
   dividerRange,
@@ -36,6 +37,7 @@ export {
   setDividerHeight,
   setNotch,
   setSeam,
+  setSegmentOffset,
   splitCell,
   type Axis,
   type Compartment,
@@ -48,7 +50,9 @@ export {
   type Position,
   type Rect,
   type SeamMode,
+  type SegmentOffset,
 } from "./layout.js";
+export { MIN_SEGMENT_ROOM, segmentKey, segmentRange, type WallSegment } from "./segments.js";
 
 export interface Tile {
   id: string;
