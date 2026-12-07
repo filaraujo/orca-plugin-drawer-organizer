@@ -44,6 +44,7 @@ import { barItems, pieceOf, printedPieces, type BarItem, type BarProblem, type D
 import { assemblyMap, tileColors } from "./tiles.js";
 import { pieceColoredCells, pieceColors } from "./cellcolors.js";
 import { createView } from "./view.js";
+import { sizeMap } from "./sizemap.js";
 import { rangeText, resizeTo, sizeAxis, type MovingWall, type SizeAxis } from "./resize.js";
 
 export interface EditorDeps {
@@ -115,8 +116,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let posError: { id: string; raw: string; text: string } | null = null;
   /** A compartment size typed out of range: kept, with its message, while that compartment stays selected. */
   let sizeError: { id: string; axis: Axis; raw: string; text: string } | null = null;
-  /** Size rows whose ratio divider a typed size fixed in mm (`c3:x:d2`), until the selection changes. */
-  const converted = new Set<string>();
   let renaming = false;
   /** The export popover. `mapPref`: the map choice a normal opening starts with (a tiles-bar opening starts without the map). */
   const exp = { open: false, picked: null as Set<string> | null, fromTile: false, map: true, mapPref: true, json: false };
@@ -126,7 +125,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       if (sel?.kind === "cell") return pickCell(sel.id);
       selection = sel;
       posError = sizeError = null;
-      converted.clear();
       if (sel) tab = "sel";
       if (picked?.startsWith("piece:")) picked = null;
       renderPlan();
@@ -537,7 +535,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function selectCell(sel: Selection, key: string | null) {
     selection = sel;
     posError = sizeError = null;
-    converted.clear();
     tab = "sel";
     picked = key;
     pickedNow();
@@ -972,23 +969,33 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function sizeSection(id: string, raw: Rect): HTMLElement | null {
     const rows = sizeRows();
     if (!rows.length) return null;
-    return section("Size", null, rows.map((row) => sizeRow(id, raw, row)));
+    const marks = resizeMarks();
+    const d = good!.design;
+    const laid = layoutOf(d);
+    const map = sizeMap({
+      size: insertSize(d),
+      cells: laid.compartments,
+      dividers: laid.dividers,
+      selected: id,
+      fill: pieceColors(d, good!.result).get(id)?.solid ?? "#9CCFC9",
+      moving: marks?.moving.map((m) => m.id) ?? [],
+      resized: marks?.resized ?? [],
+    });
+    // Layout M2: the rows, and the map beside them. The map only shows for now: how it picks
+    // the other wall is still open (#134), so the right / back wall moves (`sizeAxis`'s default).
+    return section(
+      "Size",
+      null,
+      h("div", { class: "sgrid" }, h("div", { class: "srows" }, rows.map((row) => sizeRow(id, raw, row))), h("div", { class: "spic" }, map)),
+    );
   }
 
   function sizeRow(id: string, raw: Rect, row: SizeAxis): Child[] {
-    const key = `${id}:${row.axis}`;
     const wall = row.walls[row.side] as MovingWall;
     const width = row.axis === "x";
     const typed = sizeError?.id === id && sizeError.axis === row.axis ? sizeError : null;
     const err = errLine(typed?.text);
     const shown = mm(row.size);
-    const notes = h(
-      "div",
-      { class: "hints", hidden: !!typed },
-      wall.byRatio
-        ? h("p", { class: "hint" }, `${wall.dividerId} is placed by ratio; a typed size fixes it in mm.`)
-        : converted.has(`${key}:${wall.dividerId}`) && h("p", { class: "hint" }, `${wall.dividerId} now sits at a fixed mm position, not a ratio.`),
-    );
     const f = dimField({
       prefix: width ? "W" : "D",
       unit: "mm",
@@ -1000,11 +1007,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         if (!next || !editLayout(next, false)) {
           sizeError = { id, axis: row.axis, raw: rawText, text: rangeText(wall) };
           showErr(err, sizeError.text);
-          notes.hidden = true;
           f.el.classList.add("err");
           return;
         }
-        if (wall.byRatio) converted.add(`${key}:${wall.dividerId}`);
         sizeError = null;
         renderInspector();
         renderPlan();
@@ -1029,12 +1034,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       f.input.dispatchEvent(new Event("input"));
       f.el.classList.remove("err");
       showErr(err, "");
-      notes.hidden = false;
       if (sizeError?.id === id && sizeError.axis === row.axis) sizeError = null;
     });
-    // The side indicator (which wall moves, and a way to pick the other) goes after the box, once its design is
-    // picked (#134); until then the right / back wall moves (`sizeAxis`'s default).
-    return [ctlRow(f.el), err, notes];
+    return [ctlRow(f.el), err];
   }
 
   /** Run after the panel is in the DOM (refresh re-renders the plan). */

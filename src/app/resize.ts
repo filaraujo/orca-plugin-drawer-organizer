@@ -16,8 +16,6 @@ export interface MovingWall {
   dividerId: string;
   /** The divider's position now, in its split's free space, mm. */
   u: number;
-  /** It is placed by ratio (a typed size fixes it in mm). */
-  byRatio: boolean;
   /** How much the compartment's size changes per mm the divider moves. */
   slope: number;
   /** The shown sizes it allows, mm. */
@@ -92,14 +90,7 @@ function movingWall(root: LayoutNode, raw: ComputedLayout, cellId: string, axis:
   const min = Math.min(...ends);
   const max = Math.max(...ends);
   if (max - min < 0.05) return { stop: "room" };
-  return { dividerId, u: box.u, byRatio: dividerIsRatio(root, dividerId), slope, min, max, resizes };
-}
-
-function dividerIsRatio(root: LayoutNode, id: string): boolean {
-  if (root.kind === "cell") return false;
-  const div = root.dividers.find((d) => d.id === id);
-  if (div) return "ratio" in div.at;
-  return root.children.some((c) => dividerIsRatio(c, id));
+  return { dividerId, u: box.u, slope, min, max, resizes };
 }
 
 /** The range a typed size must fall in, as the error line says it (rounded inwards to 0.1 mm). */
