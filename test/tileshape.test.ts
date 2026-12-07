@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { explodeLayout } from "../src/app/pieces.js";
-import { forcedTicks, tilePiece } from "../src/app/tileshape.js";
+import { forcedTicks, tilePiece, wallOutline, wallOutlines } from "../src/app/tileshape.js";
 
 const size = { w: 450, d: 500 };
 // Plan px at 1 px/mm, front at the bottom.
@@ -91,5 +91,38 @@ describe("forcedTicks", () => {
     const across = { axis: "y" as const, position: 250, span: [0, 450] as [number, number] };
     const front = { axis: "x" as const, position: 225, span: [0, 250] as [number, number] };
     expect(forcedTicks(front, size, X, Y, 3, [across, front])).toEqual([{ x1: 221, x2: 229, y1: 498.5, y2: 498.5 }]);
+  });
+});
+
+describe("wallOutline", () => {
+  // A 1.6 mm divider front to back at x = 100 (centre 100.8), the outer wall 1.6 mm.
+  const walls = [{ axis: "x" as const, x: 100, y: 1.6, w: 1.6, d: 496.8 }];
+  const round = { radius: 10, stroke: 3 };
+  /** Path numbers to 0.001. */
+  const tidy = (d: string | null) => d?.replace(/-?\d+(\.\d+)?(e-?\d+)?/g, (m) => String(Math.round(+m * 1000) / 1000)) ?? null;
+
+  it("lies on the walls drawn round a compartment: the tile's own, the divider's centreline (#139)", () => {
+    const [a1, a2] = explodeLayout(two, size, 0.4, 0).tiles;
+    const cell = { x: 1.6, y: 1.6, w: 98.4, d: 496.8 };
+    // Left, back and front on the tile's wall (1.5 px in, rounded like it at the insert's corners), right on the divider's.
+    expect(tidy(wallOutline(cell, a1, walls, X, Y, round))).toBe("M10 1.5H100.8V498.5H10A8.5 8.5 0 0 1 1.5 490V10A8.5 8.5 0 0 1 10 1.5Z");
+    expect(wallOutline(cell, a2, walls, X, Y, round)).toBeNull();
+  });
+
+  it("one outline per tile a compartment spans, each on that tile's wall at the seam", () => {
+    const [a1, a2] = explodeLayout(two, size, 0.4, 0).tiles;
+    const cell = { x: 101.6, y: 1.6, w: 346.8, d: 496.8 };
+    expect(tidy(wallOutline(cell, a1, walls, X, Y, round))).toBe("M100.8 1.5H221V498.5H100.8V1.5Z");
+    expect(tidy(wallOutline(cell, a2, walls, X, Y, round))).toBe("M229 1.5H440A8.5 8.5 0 0 1 448.5 10V490A8.5 8.5 0 0 1 440 498.5H229V1.5Z");
+  });
+
+  it("a printed piece hovered in the strip: round its compartments on the walls of each tile, across the dividers inside it", () => {
+    const tiles = explodeLayout(two, size, 0.4, 0).tiles;
+    // Both compartments either side of the divider, as one piece: their outer faces.
+    const piece = { x: 1.6, y: 1.6, w: 446.8, d: 496.8 };
+    expect(wallOutlines(piece, tiles, walls, X, Y, round).map(tidy)).toEqual([
+      "M10 1.5H221V498.5H10A8.5 8.5 0 0 1 1.5 490V10A8.5 8.5 0 0 1 10 1.5Z",
+      "M229 1.5H440A8.5 8.5 0 0 1 448.5 10V490A8.5 8.5 0 0 1 440 498.5H229V1.5Z",
+    ]);
   });
 });

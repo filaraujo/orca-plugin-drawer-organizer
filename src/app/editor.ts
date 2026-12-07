@@ -565,7 +565,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const hover = hoverPiece ? all.find((p) => p.id === hoverPiece) : undefined;
     view.setHighlight({
       selected: cell && of ? { rect: sel?.kind === "cell" && sel.piece ? of.rect : cell, name: of.name } : null,
-      hover: hover && hover !== of ? hover.rect : null,
+      hover: hover && hover !== of ? { rect: hover.rect, raw: hover.raw } : null,
     });
   }
 

@@ -1,7 +1,7 @@
 // A tile drawn as its own piece in the plan, in plan px (front at the bottom):
 // pulled in by half the seam gap on each cut edge, white over its half of the
 // gap, and walled all round except where a forced floor seam runs.
-import type { Axis } from "../core/index.js";
+import type { Axis, Rect } from "../core/index.js";
 import type { ExplodedTile } from "./pieces.js";
 
 /** White gap shown along every tile seam, px. */
@@ -79,6 +79,74 @@ export function tilePiece(
     front: open("y", rg.y0, o.front),
   });
   return { drawn, strips, wall };
+}
+
+/** SVG path of a rectangle with its own radius at each corner: top-left, top-right, bottom-right, bottom-left. */
+export function roundRect(x: number, y: number, w: number, hgt: number, [tl, tr, br, bl]: number[]) {
+  return `M${x + tl} ${y}H${x + w - tr}${tr ? `A${tr} ${tr} 0 0 1 ${x + w} ${y + tr}` : ""}V${y + hgt - br}${br ? `A${br} ${br} 0 0 1 ${x + w - br} ${y + hgt}` : ""}H${x + bl}${bl ? `A${bl} ${bl} 0 0 1 ${x} ${y + hgt - bl}` : ""}V${y + tl}${tl ? `A${tl} ${tl} 0 0 1 ${x + tl} ${y}` : ""}Z`;
+}
+
+/** A drawer rectangle's side lies on a divider's face within this, mm. */
+const TOUCH = 0.05;
+
+/**
+ * The outline of a drawer rectangle (a compartment, or a printed piece of them) on `tile`, plan px:
+ * each side on the centreline of the wall the plan draws there, a divider's (`walls`: the dividers
+ * drawn as lines) or else the tile's own (`tilePiece`), rounded where the tile's wall is; so a
+ * `stroke`-wide line along it lies exactly over those walls (#139). Null when it misses the tile.
+ */
+export function wallOutline(
+  rect: Rect,
+  tile: Tile,
+  walls: (Rect & { axis: Axis })[],
+  X: (x: number) => number,
+  Y: (y: number) => number,
+  opts: { radius: number; stroke: number },
+): string | null {
+  const { region: g, dx, dy, outer: o } = tile;
+  const x0 = Math.max(rect.x, g.x0);
+  const x1 = Math.min(rect.x + rect.w, g.x1);
+  const y0 = Math.max(rect.y, g.y0);
+  const y1 = Math.min(rect.y + rect.d, g.y1);
+  if (x1 - x0 < 1e-6 || y1 - y0 < 1e-6) return null;
+  const h = opts.stroke / 2;
+  const { drawn } = tilePiece(tile, [], X, Y, opts);
+  const along = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0) > TOUCH;
+  /** The centreline of the divider whose face `face` (its low or high side) is at `at`, mm; null for none. */
+  const divider = (axis: Axis, at: number, face: "lo" | "hi") => {
+    const v = walls.find((v) => {
+      if (v.axis !== axis) return false;
+      const [lo, size] = axis === "x" ? [v.x, v.w] : [v.y, v.d];
+      const on = face === "lo" ? lo : lo + size;
+      return Math.abs(on - at) < TOUCH && (axis === "x" ? along(v.y, v.y + v.d, y0, y1) : along(v.x, v.x + v.w, x0, x1));
+    });
+    return v ? (axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2) : null;
+  };
+  const left = divider("x", x0, "hi");
+  const right = divider("x", x1, "lo");
+  const front = divider("y", y0, "hi");
+  const back = divider("y", y1, "lo");
+  const l = left === null ? drawn.l + h : X(left + dx);
+  const r = right === null ? drawn.r - h : X(right + dx);
+  const b = front === null ? drawn.b - h : Y(front + dy);
+  const t = back === null ? drawn.t + h : Y(back + dy);
+  // Rounded only at the insert's own corners, on the tile's wall both ways, as `wallPath` rounds them.
+  const rad = Math.max(opts.radius - h, 0);
+  const wallAt = { left: left === null && o.left, right: right === null && o.right, front: front === null && o.front, back: back === null && o.back };
+  const radii = [wallAt.left && wallAt.back, wallAt.right && wallAt.back, wallAt.right && wallAt.front, wallAt.left && wallAt.front].map((c) => (c ? rad : 0));
+  return roundRect(l, t, r - l, b - t, radii);
+}
+
+/** `wallOutline` on each tile the rectangle reaches. */
+export function wallOutlines(
+  rect: Rect,
+  tiles: Tile[],
+  walls: (Rect & { axis: Axis })[],
+  X: (x: number) => number,
+  Y: (y: number) => number,
+  opts: { radius: number; stroke: number },
+): string[] {
+  return tiles.map((t) => wallOutline(rect, t, walls, X, Y, opts)).filter((d): d is string => d !== null);
 }
 
 /** A px value for a path, to 0.001. */
