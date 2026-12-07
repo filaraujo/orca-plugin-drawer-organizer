@@ -4,7 +4,7 @@
 // compartment; then one per divider with a
 // problem; an invalid design gets one per problem. Each problem carries its short
 // message (all the strip's wording lives here) and, when there is one, its fix as
-// the layout it leads to. The core's long `message` strings stay for export.
+// the layout it leads to. Core warnings carry no text of their own (#131).
 import { addDividerAtSeam, insertSize, layoutOf, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
 import { joinedGroups, pieceColors, type CellColor } from "./cellcolors.js";
 import { mm } from "./format.js";
