@@ -33,11 +33,11 @@ describe("barItems: compartments (#117)", () => {
     expect(items.map((i) => i.kind)).toEqual(["compartment", "compartment"]);
   });
 
-  it("names cards by grid position, ordered by name, with W × D and the tiles they print on", () => {
+  it("names cards by grid position, ordered by name, with W × D", () => {
     const d = twoByTwo();
-    expect(cards(barItems(d, generate(d), [])).map((c) => [c.name, c.id, text(c), c.tiles])).toEqual([
-      ["r1c1", "c1", "392.8 × 193.7", 2],
-      ["r2c1", "c2", "392.8 × 193.7", 2],
+    expect(cards(barItems(d, generate(d), [])).map((c) => [c.name, c.id, text(c)])).toEqual([
+      ["r1c1", "c1", "392.8 × 193.7"],
+      ["r2c1", "c2", "392.8 × 193.7"],
     ]);
   });
 

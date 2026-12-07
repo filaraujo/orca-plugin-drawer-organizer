@@ -37,8 +37,6 @@ export interface CompartmentFacts {
   color: CellColor;
   /** The tray height, mm. */
   height: number;
-  /** The tiles it prints on. */
-  tiles: number;
 }
 
 export type BarItem =
@@ -134,7 +132,6 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
         name: names.get(c.id)!,
         color: colors.get(c.id)!,
         height: h,
-        tiles: result.tiles.filter((t) => overlaps(t.footprint, c)).length,
         dims: [dim(c.w), dim(c.d)],
         problems: [],
       },

@@ -587,15 +587,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         h("button", { type: "button", class: "tpop-x", "aria-label": "Close", onClick: () => pick(null) }, icon("close", 14)),
       ),
       facts
-        ? [
-            row("Height", `${mm(facts.height)} mm`),
-            row("Prints as", `${facts.tiles} tile${facts.tiles === 1 ? "" : "s"}`),
-            h(
-              "div",
-              { class: "tpop-foot" },
-              h("button", { type: "button", class: "ilink", onClick: () => editInSelection() }, "Edit in Selection ›"),
-            ),
-          ]
+        ? [row("Height", `${mm(facts.height)} mm`)]
         : item.problems.map((p) =>
             h(
               "div",
@@ -621,15 +613,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     pop.style.top = `${below ? a.bottom - oy + 10 : a.top - oy - pop.offsetHeight - 10}px`;
     caret.style.left = `${cx - left - 6}px`;
     return pop;
-  }
-
-  /** "Edit in Selection ›": the popover closes, the Selection tab takes focus. */
-  function editInSelection() {
-    picked = null;
-    tab = "sel";
-    renderInspector(true);
-    renderTiles();
-    tabs.querySelector<HTMLElement>("button.on")?.focus();
   }
 
   function renderTiles() {
