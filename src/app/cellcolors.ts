@@ -1,6 +1,8 @@
-// Compartment colours. A compartment (a fully enclosed space) gets its own
-// colour, distinct from its neighbours, and every tile it spans shares it, so
-// print tiles never read as compartments (#100, #105). Splitting a compartment
+// Compartment colours. Colour follows the printed piece (#123): compartments
+// joined by a shared wall on one tile share a colour; compartments split apart by
+// a seam divider (two walls back to back) get distinct ones. A compartment keeps
+// its colour across a forced floor seam, so print tiles never read as
+// compartments (#100, #105). Splitting a compartment
 // keeps its colour on the part that keeps its id; the new parts get new ones.
 // Used wherever compartments are drawn: the plan, the 3D view, the export mini
 // plan, Home's thumbnails, the legend and the guide's pictures. Tiles keep their
@@ -69,29 +71,74 @@ const idNumber = (id: string) => {
   return m ? Number(m[1]) : NaN;
 };
 
+/** Whether two rects share some area (more than a sliver). */
+const overlaps = (a: Rect, b: Rect) =>
+  Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > EPS && Math.min(a.y + a.d, b.y + b.d) - Math.max(a.y, b.y) > EPS;
+
 /**
- * Each compartment's colour (by id), from its compartments as laid out: each
- * starts at the palette slot of its id's number (c1 the first, c2 the second…),
- * so colours stay put as the layout changes (splits and merges), and moves on to
- * the next slot no neighbour coloured first has. Lower ids are coloured first.
- * Neighbours never share a colour: with every palette slot held by a neighbour,
- * a compartment takes one of the extra colours past the palette.
+ * Compartments printed as one piece, as groups of ids (#123): two neighbours on one
+ * tile are joined by a shared wall and print together; a seam divider (two walls back
+ * to back) puts them on different tiles. A forced floor seam cuts through one
+ * compartment, so it never parts one. Without `tiles`, each compartment is its own group.
  */
-export function compartmentColors(cells: readonly (Rect & { id: string })[], wall: number): Map<string, CellColor> {
+export function joinedGroups(cells: readonly (Rect & { id: string })[], wall: number, tiles?: readonly Rect[]): string[][] {
+  const parent = new Map(cells.map((c) => [c.id, c.id]));
+  const find = (id: string): string => {
+    const p = parent.get(id)!;
+    if (p === id) return id;
+    const r = find(p);
+    parent.set(id, r);
+    return r;
+  };
+  if (tiles?.length) {
+    const on = cells.map((c) => tiles.filter((t) => overlaps(c, t)));
+    cells.forEach((a, i) =>
+      cells.forEach((b, j) => {
+        if (j <= i || !areNeighbours(a, b, wall) || !on[i].some((t) => on[j].includes(t))) return;
+        parent.set(find(a.id), find(b.id));
+      }),
+    );
+  }
+  const groups = new Map<string, string[]>();
+  for (const c of cells) {
+    const r = find(c.id);
+    groups.set(r, [...(groups.get(r) ?? []), c.id]);
+  }
+  return [...groups.values()];
+}
+
+/**
+ * Each compartment's colour (by id), from its compartments as laid out. Compartments
+ * printed as one piece (joined by shared walls on one tile, `tiles` given) share one
+ * colour (#123); each such group, or each compartment without `tiles`, starts at the
+ * palette slot of its lowest id's number (c1 the first, c2 the second…), so colours
+ * stay put as the layout changes (splits and merges), and moves on to the next slot no
+ * neighbour coloured first has. Lower ids are coloured first. Neighbouring groups (across
+ * a seam divider) never share a colour: with every palette slot held by a neighbour, a
+ * group takes one of the extra colours past the palette.
+ */
+export function compartmentColors(cells: readonly (Rect & { id: string })[], wall: number, tiles?: readonly Rect[]): Map<string, CellColor> {
   const n = CELL_PALETTE.length;
-  const order = cells
-    .map((c, i) => ({ c, i, num: idNumber(c.id) }))
-    .sort((a, b) => (Number.isFinite(a.num) ? a.num : Infinity) - (Number.isFinite(b.num) ? b.num : Infinity) || a.i - b.i);
-  const slot = new Map<string, number>();
-  for (const { c, i, num } of order) {
-    const taken = new Set(cells.filter((o) => o !== c && slot.has(o.id) && areNeighbours(c, o, wall)).map((o) => slot.get(o.id)!));
+  const byId = new Map(cells.map((c, i) => [c.id, { c, i, num: idNumber(c.id) }]));
+  const rank = (num: number) => (Number.isFinite(num) ? num : Infinity);
+  const groups = joinedGroups(cells, wall, tiles).map((ids) => {
+    const members = ids.map((id) => byId.get(id)!).sort((a, b) => rank(a.num) - rank(b.num) || a.i - b.i);
+    return { members, first: members[0] };
+  });
+  groups.sort((a, b) => rank(a.first.num) - rank(b.first.num) || a.first.i - b.first.i);
+  const slot = new Map<(typeof groups)[number], number>();
+  const touches = (g: (typeof groups)[number], o: (typeof groups)[number]) =>
+    g.members.some(({ c }) => o.members.some(({ c: d }) => areNeighbours(c, d, wall)));
+  for (const g of groups) {
+    const taken = new Set(groups.filter((o) => o !== g && slot.has(o) && touches(g, o)).map((o) => slot.get(o)!));
+    const { num, i } = g.first;
     const start = (((Number.isFinite(num) ? num - 1 : i) % n) + n) % n;
     let pick = -1;
     for (let k = 0; k < n && pick < 0; k++) if (!taken.has((start + k) % n)) pick = (start + k) % n;
     for (let s = n; pick < 0; s++) if (!taken.has(s)) pick = s;
-    slot.set(c.id, pick);
+    slot.set(g, pick);
   }
-  return new Map([...slot].map(([id, s]) => [id, slotColor(s)]));
+  return new Map(groups.flatMap((g) => g.members.map(({ c }) => [c.id, slotColor(slot.get(g)!)] as const)));
 }
 
 /** The compartment at a drawer point (mm): the one holding it, else the nearest; null when there are none. */
@@ -114,7 +161,7 @@ export function cellAt<T extends Rect>(cells: readonly T[], x: number, y: number
 export type ColoredCell = Rect & { id: string; color: CellColor };
 
 /** The compartments with their colours. */
-export function coloredCells(cells: readonly (Rect & { id: string })[], wall: number): ColoredCell[] {
-  const colors = compartmentColors(cells, wall);
+export function coloredCells(cells: readonly (Rect & { id: string })[], wall: number, tiles?: readonly Rect[]): ColoredCell[] {
+  const colors = compartmentColors(cells, wall, tiles);
   return cells.map((c) => ({ id: c.id, x: c.x, y: c.y, w: c.w, d: c.d, color: colors.get(c.id)! }));
 }
