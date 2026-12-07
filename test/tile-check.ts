@@ -7,14 +7,16 @@ const MIN_SIDE = 10;
 
 /**
  * What's wrong with a design's tiles, as short strings (empty when fine): an open
- * mesh, a sliver tile, or a seam running along a wall-thick piece of a divider.
- * Near-duplicate vertices aren't counted here (#159).
+ * mesh, near-duplicate vertices (#159), a sliver tile, or a seam running along a
+ * wall-thick piece of a divider.
  */
 export function tileProblems(d: Design): string[] {
   const out = generate(d);
   const problems: string[] = [];
   for (const t of out.tiles) {
-    if (!readStl(t.stl).closed) problems.push(`${t.id} open`);
+    const stl = readStl(t.stl);
+    if (!stl.closed) problems.push(`${t.id} open`);
+    if (stl.nearDuplicates) problems.push(`${t.id} ${stl.nearDuplicates} near-duplicate vertices`);
     if (Math.min(t.footprint.w, t.footprint.d) < MIN_SIDE) problems.push(`${t.id} ${t.footprint.w.toFixed(2)} × ${t.footprint.d.toFixed(2)}`);
   }
   const { wall, tileGap: gap } = d;
