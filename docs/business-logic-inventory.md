@@ -1,6 +1,6 @@
 # Business-logic inventory
 
-Phase 1 of #127: the domain rules the code holds today, where each one lives, which tests cover it, and what looks inconsistent or duplicated. It describes the code at 0.7.2 (`00515fc`); it changes nothing. Phase 3 turns each area into an ADR.
+Phase 1 of #127: the domain rules the code holds today, where each one lives, which tests cover it, and what looks inconsistent or duplicated. It describes the code at 0.7.2 (`00515fc`); it changes nothing. Phase 3 turned each area into an ADR, in [docs/adr/](adr/).
 
 Terms (compartment, printed piece, tile, seam) are used as [GLOSSARY.md](../GLOSSARY.md) defines them. Paths are from the repo root; "untested" means no test asserts the rule directly (it may still run inside a broader test).
 

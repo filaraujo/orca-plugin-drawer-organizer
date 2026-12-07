@@ -1,6 +1,6 @@
 # Glossary
 
-Terms the code, the guide and the issues use. Keep them consistent. Rules behind each term, and where they live in code, are in [docs/business-logic-inventory.md](docs/business-logic-inventory.md).
+Terms the code, the guide and the issues use. Keep them consistent. Rules behind each term, and where they live in code, are in [docs/business-logic-inventory.md](docs/business-logic-inventory.md); the decisions behind them are in [docs/adr/](docs/adr/).
 
 ## Language
 
@@ -21,7 +21,9 @@ _Avoid_: organizer (for the geometry), box
 
 **Split**: a layout node dividing one compartment along one axis into two or more parts with **dividers** between them. Not the **seam mode** of the same name.
 
-**Divider**: an inner wall between two compartments (`d1`, `d2`…), placed in free space (the length minus the dividers' own thickness) by mm or by ratio.
+**Divider**: an inner wall between two compartments (`d1`, `d2`…), placed in **free space** by mm or by ratio.
+
+**Free space**: the length a split shares out between its parts: the compartment's length minus the dividers' own thickness. Divider positions are measured in it.
 
 **Compartment**: a fully enclosed space of the insert, bounded by walls and dividers. One compartment can span several tiles (when a floor seam cuts through it). In the layout tree it is a cell (`c1`, `c2`…). Colour follows the printed piece (#123): compartments joined by a shared wall on one tile share one colour, and compartments a tile seam splits apart get distinct colours, wherever compartments are drawn: plan, 3D view (its floor and the wall faces looking into it; wall tops stay neutral), export mini plan, Home thumbnails, legend and guide pictures (`src/app/cellcolors.ts`). All tiles of a compartment share its colour. A new compartment gets a new colour only when a tile seam parts it from its neighbours (a seam divider, or **Fix** adding a divider on a floor seam); a plain divider on one tile keeps one colour on both sides.
 _Avoid_: cell (code-only name), bin, pocket
@@ -36,6 +38,8 @@ _Avoid_: part, section
 **Seam**: where two tiles meet. A **tile seam** runs along a divider, which becomes two walls back to back, so it lies between two compartments. A **floor seam** (forced) cuts through one compartment's floor, so both sides keep that compartment's colour.
 
 **Seam mode**: a divider's say in tiling: **Auto** (the planner decides), **Split** (always cut there), **Joined** (never cut there). JSON and code write `auto` / `on` / `off`.
+
+**Guillotine cut**: a straight cut right across the piece of the insert being cut; tiles come only from such cuts, one after another.
 
 **Tile gap**: the space left between two tiles at a seam; each tile loses half of it.
 
@@ -59,6 +63,19 @@ _Avoid_: fillet alone
 
 **Warning**: something wrong with a generated design (`oversizeCompartment`, `tileTooLarge`, `seamNotPossible`); it never blocks export. **Fix** on a strip card applies the suggested edit.
 
+**Problem badge**: the mark on a Home design card saying the design has warnings, or (#130) does not generate.
+
+**Example**: a ready-made design on Home (cutlery tray, junk drawer…) that opens as a new, unsaved design with its own settings.
+_Avoid_: template (code-only name)
+
+**Exploded view**: the 3D view with tiles pulled apart along their seams.
+
 **Assembly map**: the exported top-view SVG showing each tile in its tile colour with its id.
 
+**Guide**: the in-app help pages, written in `docs/guide`.
+
 **Host**: what stores designs and saves files for the app: the browser (`src/web/host.ts`) or the OrcaSlicer plugin in Python (`host/drawer_insert.py`).
+
+**Bridge**: the request channel between the app and its host; inside OrcaSlicer it carries only storage requests, and both ends share a bridge version.
+
+**Plugin key**: the name OrcaSlicer files a plugin and its storage under; stays `drawer_insert` so saved designs carry over.
