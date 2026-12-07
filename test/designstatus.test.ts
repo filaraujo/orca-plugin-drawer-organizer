@@ -28,12 +28,7 @@ describe("designStatus: a Home design row's badge and sub line (#130)", () => {
     });
   });
 
-  it("failed and warnings: the red badge wins, both in words", () => {
-    expect(designStatus({ tiles: null, warnings: 2, failed: true }, SIZE)).toEqual({
-      badge: { kind: "bad", text: "!" },
-      label: "Couldn't generate tiles, 2 warnings",
-      sub: "Couldn't generate tiles · 2 warnings",
-      bad: true,
-    });
+  it("failed and warnings: the red badge wins, the failure alone in words", () => {
+    expect(designStatus({ tiles: null, warnings: 2, failed: true }, SIZE)).toEqual(designStatus({ tiles: null, warnings: 0, failed: true }, SIZE));
   });
 });

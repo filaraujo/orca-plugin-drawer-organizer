@@ -158,7 +158,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | V6 | Exploded view: band i of n slides (i − (n−1)/2)·2·45/(n−1) mm; neighbours across a cut always part. | `src/app/pieces.ts:43` | `test/pieces.test.ts:12`–`:109` | |
 | V7 | Editing only at rest at Top in Plan mode; 3D enters at yaw −28°, pitch 38°; pitch 5–90°; camera eases 380 ms; explode 250 ms. | `src/app/viewstate.ts:51`, `:92` | `test/viewstate.test.ts:5`–`:172` | |
 | V8 | The 3D layer fades in over the first 20° of tilt, labels out over 10°; zoom 50–800 %; layer gap 0–160 mm in 5 mm steps. | `src/app/camera.ts:82`, `:106`, `src/app/zoom.ts:3` | `test/camera.test.ts:69`, `:84`, `:91`, `test/zoom.test.ts:10` | |
-| V9 | Home thumbnail: generated plan; if the design doesn't generate, its layout on one neutral tile, each compartment its own colour, no tile count. | `src/app/thumb.ts:151` | `test/thumb.test.ts:21`–`:81`, `test/thumb-fallback.test.ts:7`, `:17` | |
+| V9 | Home thumbnail: generated plan; if the design doesn't generate, the drawer outline only (#130), no tile count. | `src/app/thumb.ts:151` | `test/thumb.test.ts:21`–`:81`, `test/thumb-fallback.test.ts:7` | |
 | V10 | A design that doesn't generate is summarized `failed: true`; Home shows it a red "!" badge and "Couldn't generate tiles" (#130). | `src/app/thumb.ts:169`, `src/app/designstatus.ts` | `test/thumb-fallback.test.ts:7`, `test/designstatus.test.ts` | |
 
 ## 9. Editor session: edits, undo, autosave

@@ -13,7 +13,7 @@ One view serves editing (a flat plan) and checking (a 3D model that can be explo
 - The legend lists only the marks drawn, and hovering one highlights it (V5).
 - Exploded view spreads tiles apart; neighbours across a cut always part (V6).
 - Editing happens only at rest, top-down, in Plan mode; the 3D layer fades in over the first 20° of tilt (V7, V8).
-- A Home thumbnail is the generated plan; if the design doesn't generate, it is the layout on one neutral tile with no tile count (V9).
+- A Home thumbnail is the generated plan; if the design doesn't generate, it is the drawer outline only, with no tile count (V9, #130).
 
 ## Consequences
 

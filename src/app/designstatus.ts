@@ -1,6 +1,6 @@
 // What a Home design row says about a design's health (#130): an orange count
 // badge for its warnings, a red "!" when it doesn't generate (failure wins when
-// both apply), and the row's sub line.
+// both apply: a design that fails reports no warnings), and the row's sub line.
 import type { DesignSummary } from "./thumb.js";
 
 export interface DesignStatus {
@@ -18,11 +18,8 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** `size` is the drawer as the row shows it ("W × D × H"). */
 export function designStatus(s: Pick<DesignSummary, "tiles" | "warnings" | "failed">, size: string): DesignStatus {
+  if (s.failed) return { badge: { kind: "bad", text: "!" }, label: FAILED, sub: FAILED, bad: true };
   const warnings = s.warnings ? plural(s.warnings, "warning") : "";
-  if (s.failed) {
-    const label = [FAILED, warnings].filter(Boolean).join(", ");
-    return { badge: { kind: "bad", text: "!" }, label, sub: [FAILED, warnings].filter(Boolean).join(" · "), bad: true };
-  }
   const sub = [`${size} mm`, s.tiles !== null ? plural(s.tiles, "tile") : null].filter(Boolean).join(" · ");
   return { badge: warnings ? { kind: "warn", text: String(s.warnings) } : null, label: warnings, sub, bad: false };
 }
