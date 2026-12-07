@@ -137,18 +137,19 @@ export function dimField(opts: {
 }
 
 /**
- * A picture segmented control (a picture over a one-word name per segment); `onPick` gets the picked value,
- * `onHover` the segment the mouse is over, and null when it leaves.
+ * A compact segmented control (#140): a 30 px segment per option, a flat glyph
+ * before a one-word name. `glyph` draws the option picked or not; `onPick` gets
+ * the picked value, `onHover` the segment the mouse is over, and null when it leaves.
  */
-export function pictureSeg<T extends string>(
-  options: { value: T; label: string; picture: Element }[],
+export function glyphSeg<T extends string>(
+  options: { value: T; label: string; glyph: (on: boolean) => Element }[],
   current: T,
   onPick: (v: T) => void,
   onHover?: (v: T | null) => void,
 ) {
   return h(
     "div",
-    { class: "pseg", role: "group" },
+    { class: "pseg sm", role: "group" },
     options.map((o) =>
       h(
         "button",
@@ -160,14 +161,14 @@ export function pictureSeg<T extends string>(
           onPointerenter: onHover && (() => onHover(o.value)),
           onPointerleave: onHover && (() => onHover(null)),
         },
-        o.picture,
+        o.glyph(o.value === current),
         h("span", {}, o.label),
       ),
     ),
   );
 }
 
-/** `pictureSeg`'s look, each segment on or off by itself: `onToggle` gets the segment's new state. */
+/** A picture segmented control (a picture over a name per segment), each segment on or off by itself: `onToggle` gets its new state. */
 export function pictureToggles(options: { label: string; picture: Element; on: boolean; onToggle: (on: boolean) => void }[]) {
   return h(
     "div",
