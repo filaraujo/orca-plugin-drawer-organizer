@@ -531,7 +531,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       {
         class: `titem${bad ? " problem" : ""}${cell && !bad ? " cell" : ""}${on ? " on" : ""}${fresh.has(item.key) ? " new" : ""}`,
         "data-key": item.key,
-        style: cell && !bad ? `--tint:${item.color.tint};--solid:${item.color.solid}` : "",
+        style: cell && !bad ? `--solid:${item.color.solid}` : "",
       },
       h(
         "button",

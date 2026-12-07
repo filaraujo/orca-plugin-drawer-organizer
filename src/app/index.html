@@ -151,7 +151,7 @@
   .gq:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
   .settings .pic { display:flex; align-items:center; justify-content:center; flex:none; width:56px; height:40px; margin-left:10px; color:var(--muted); }
   .pseg { display:flex; gap:3px; padding:3px; background:#F1F3F5; border-radius:8px; }
-  .pseg button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; width:96px; height:58px; padding:0; border:0; border-radius:6px; background:transparent; color:var(--muted2); cursor:pointer; }
+  .pseg button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; width:96px; height:58px; padding:0; border:0; border-radius:6px; background:#fff; color:var(--muted2); cursor:pointer; }
   .pseg button span { font-size:11px; font-weight:500; }
   .pseg button svg { color:#6B7380; }
   .pseg button.on { background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.14); color:var(--accent-ink); }
@@ -344,10 +344,10 @@
   .titem.problem .ti-size, .titem.problem .ti-label, .titem.problem .ti-value { color:var(--warn-ink); }
   .titem.on .ti-main { background:var(--accent-bg); box-shadow:inset 0 0 0 2px var(--accent); }
   .titem.problem.on .ti-main { background:#FFF1EA; box-shadow:inset 0 0 0 2px var(--warn); }
-  /* A compartment's card in its colour (#117): hover in its strong colour, selected in accent with a ring. */
-  .titem.cell .ti-main { background:var(--tint); }
-  .titem.cell:hover .ti-main { background:var(--tint); box-shadow:inset 0 0 0 1.5px var(--solid); }
-  .titem.cell.on .ti-main { background:var(--tint); box-shadow:inset 0 0 0 2px var(--accent), 0 0 0 2px #fff, 0 0 0 3.5px var(--accent); }
+  /* A compartment's card: no fill, its colour on the model (#117); hover in its strong colour, selected in accent with a ring. */
+  .titem.cell .ti-main { background:transparent; box-shadow:inset 0 0 0 1px var(--line); }
+  .titem.cell:hover .ti-main { background:transparent; box-shadow:inset 0 0 0 1.5px var(--solid); }
+  .titem.cell.on .ti-main { background:transparent; box-shadow:inset 0 0 0 2px var(--accent), 0 0 0 2px #fff, 0 0 0 3.5px var(--accent); }
   .titem.new { animation:ti-pop .5s ease-out; }
   @keyframes ti-pop { 0% { transform:scale(.6); opacity:0; } 70% { transform:scale(1.06); } 100% { transform:scale(1); opacity:1; } }
   @media (prefers-reduced-motion:reduce) { .titem.new { animation:none; } }
@@ -355,7 +355,7 @@
   .tpop-head { display:flex; align-items:center; gap:8px; min-height:30px; font-size:13px; }
   .tpop-head b { font-weight:600; }
   .tpop-head .num { color:var(--muted2); font-variant-numeric:tabular-nums; }
-  .tpop-x { width:28px; height:28px; display:inline-flex; align-items:center; justify-content:center; flex:none; padding:0; border:0; border-radius:6px; background:transparent; color:var(--muted2); cursor:pointer; }
+  .tpop-x { width:28px; height:28px; display:inline-flex; align-items:center; justify-content:center; flex:none; padding:0; border:0; border-radius:6px; background:#fff; color:var(--muted2); cursor:pointer; }
   .tpop-row { display:flex; align-items:center; gap:12px; min-height:40px; padding-top:8px; border-top:1px solid #F0F2F4; }
   .tpop-row > span { flex:1; font-size:13px; font-weight:500; line-height:1.4; color:var(--warn-ink); }
   .tpop-row > .k { flex:none; width:96px; font-weight:400; color:var(--muted); }
