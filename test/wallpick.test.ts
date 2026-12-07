@@ -56,6 +56,13 @@ describe("clicking a wall, variant B (#150)", () => {
     expect(pressWall({ ...full, segment: "c4|c6" }, segs, "d1", 20)).toEqual({ now: full });
   });
 
+  it("locked segments (range null) select all the same: selecting never moves anything", () => {
+    const locked = segs.map((x) => ({ ...x, range: null, lockedBy: ["d9"] }));
+    expect(pressWall(full, locked, "d1", 250)).toEqual({ now: full, onClick: { ...full, segment: "c4|c6" } });
+    expect(narrowHint(full, locked, "d1", 20)?.cells).toEqual(["c1", "c2"]);
+    expect(selectedSegment({ ...full, segment: "c4|c6" }, locked)?.range).toBeNull();
+  });
+
   it("a wall with one segment never narrows", () => {
     const d4 = { kind: "divider" as const, id: "d4" };
     expect(pressWall(d4, segs, "d4", 70)).toEqual({ now: d4 });
