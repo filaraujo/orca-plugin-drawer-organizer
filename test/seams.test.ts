@@ -202,6 +202,16 @@ describe("seams: oversized compartments", () => {
     expectPrintable(tiles);
   });
 
+  it("one floor cut through two oversized compartments warns for each (#117)", () => {
+    // Insert 396 × 394 split front/back: one forced line x ≈ 198 runs through both floors.
+    const d = make({ w: 398, d: 397, h: 30 });
+    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 194.6 }]);
+    const { seams, warnings } = generate(d);
+    expect(seams.filter((s) => s.kind === "forced" && s.axis === "x")).toHaveLength(1);
+    const x = warnings.filter((w) => w.kind === "oversizeCompartment" && w.axis === "x");
+    expect(x.map((w) => w.kind === "oversizeCompartment" && w.compartmentId)).toEqual(["c1", "c2"]);
+  });
+
   it("moves a forced seam off a divider it would land on", () => {
     // Back compartment 394.8 wide; its equal-parts line x = 199 lands on d2 (front half, off,
     // centred at x = 1.6 + 195.2 + 0.8 = 197.6), so the line moves just past d2.

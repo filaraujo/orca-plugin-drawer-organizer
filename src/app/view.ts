@@ -5,7 +5,7 @@
 // the plan's corner: the Plan/3D tab and the explode chip; in 3D a gap handle
 // on its front edge. Bottom-right: reset (when zoomed) and the legend. The
 // wheel zooms about the pointer.
-import { GAP_MAX, GAP_STEP, clampGap, gapFromDrag, labelOpacity, planMatrix, planOrigin, project, viewCentreZ, type Camera, type Vec3 } from "./camera.js";
+import { GAP_MAX, GAP_STEP, clampGap, gapFromDrag, labelOpacity, planMatrix, planOrigin, project, unproject, viewCentreZ, type Camera, type Vec3 } from "./camera.js";
 import { capture, h, icon, s } from "./dom.js";
 import { mm } from "./format.js";
 import { createLegend } from "./legend.js";
@@ -13,6 +13,7 @@ import { EXPLODE_MM, explodeLayout, type Exploded } from "./pieces.js";
 import { DRAWER_SELECTOR, STRIP_GAP, STRIP_PX, createPlan, type PlanEvents } from "./plan.js";
 import { NO_SHAPE, createPreview, type PreviewSelection, type PreviewShape, type PreviewTile } from "./preview.js";
 import { createViewState } from "./viewstate.js";
+import type { Rect } from "../core/index.js";
 import type { ColoredCell } from "./cellcolors.js";
 import { wheelZoom } from "./zoom.js";
 
@@ -25,6 +26,12 @@ export interface ViewModel {
   tiles: PreviewTile[];
   /** The compartments as laid out, with their colours: each floor takes its compartment's. */
   cells: ColoredCell[];
+}
+
+/** Compartments marked on the model's floors (#117): the selected one (with its name) and the one hovered in the strip. */
+export interface CellHighlight {
+  selected: { rect: Rect; name: string } | null;
+  hover: Rect | null;
 }
 
 /** The view zooms out at least this much while the tiles are apart (more if they would not fit). */
@@ -47,18 +54,26 @@ const PAD = { l: 52, r: 100, t: PANELS_BOTTOM + Math.ceil(TAB_OUT / Math.SQRT2) 
 /** Controls and overlays (the editor's panels are `lv-over`): a press on one never orbits, peeks or edits. */
 const OVER = ".lv-ctl, .lv-pop, .lv-over";
 
+const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.d === b.d;
+
 const footprints = (m: ViewModel) => m.tiles.map((t) => ({ id: t.id, ...t.footprint }));
 
-export function createView(host: HTMLElement, events: PlanEvents) {
+export interface ViewEvents extends PlanEvents {
+  /** A click on a compartment's floor in 3D (null: on none). */
+  pickCell(id: string | null): void;
+}
+
+export function createView(host: HTMLElement, events: ViewEvents) {
   const planLayer = h("div", { class: "lv-plan" });
   const modelLayer = h("div", { class: "lv-model" });
   const marks = s("svg", { class: "lv-marks", "aria-hidden": "true" });
+  const hiLayer = s("svg", { class: "lv-marks lv-hi", "aria-hidden": "true" });
   const tab = h("button", { type: "button", class: "lv-ctl" });
   const chip = h("button", { type: "button", class: "lv-ctl", "aria-label": "Explode tiles", title: "Explode tiles" }, icon("explode", 18, 2.2));
   const handle = h("button", { type: "button", class: "lv-ctl gap", "aria-label": "Gap between layers", role: "slider", "aria-valuemin": "0", "aria-valuemax": String(GAP_MAX) }, icon("updown", 16, 2.2));
   const resetBtn = h("button", { type: "button", class: "lv-ctl lv-reset", "aria-label": "Reset view", title: "Reset view" }, icon("reset", 18, 2.2));
   host.classList.add("lv");
-  host.append(planLayer, modelLayer, marks, tab, chip, handle, resetBtn);
+  host.append(planLayer, modelLayer, marks, hiLayer, tab, chip, handle, resetBtn);
 
   const legend = createLegend(host, (kind) => plan.setHighlight(kind));
   const plan = createPlan(planLayer, events, (kinds) => legend.setMarks(kinds));
@@ -70,6 +85,7 @@ export function createView(host: HTMLElement, events: PlanEvents) {
   let pan = { x: 0, y: 0 };
   let exploded: { dist: number; layout: Exploded } | null = null;
   let cam: Camera | null = null;
+  let highlight: CellHighlight = { selected: null, hover: null };
 
   const multi = () => !!model && model.tiles.length > 1;
 
@@ -161,8 +177,41 @@ export function createView(host: HTMLElement, events: PlanEvents) {
     }
     marks.replaceChildren(...marksOut);
     marks.style.opacity = String(opacity);
+    hiLayer.replaceChildren(...highlightMarks(ex, opacity));
 
     resetBtn.hidden = zoom === 1;
+  }
+
+  /** The highlighted compartments, outlined on their floors (on every tile they span), the selected one's name over it in 3D. */
+  function highlightMarks(ex: Exploded, nameOpacity: number): SVGElement[] {
+    const z = model!.shape.floor;
+    const out: SVGElement[] = [];
+    const outline = (r: Rect, cls: string) => {
+      for (const p of ex.pieces(r)) {
+        const corners: Vec3[] = [
+          [p.x + p.dx, p.y + p.dy, z],
+          [p.x + p.w + p.dx, p.y + p.dy, z],
+          [p.x + p.w + p.dx, p.y + p.d + p.dy, z],
+          [p.x + p.dx, p.y + p.d + p.dy, z],
+        ];
+        out.push(s("polygon", { points: corners.map((c) => project(cam!, c).join(",")).join(" "), class: cls }));
+      }
+    };
+    const { selected, hover } = highlight;
+    if (hover && !(selected && sameRect(hover, selected.rect))) outline(hover, "hi-hover");
+    if (selected) {
+      const r = selected.rect;
+      outline(r, "hi-sel");
+      // The name fades in with the model: the plan labels its compartments itself.
+      if (!nameOpacity) return out;
+      const [dx, dy] = ex.offsetAt(r.x + r.w / 2, r.y + r.d / 2);
+      const [cx, cy] = project(cam!, [r.x + r.w / 2 + dx, r.y + r.d / 2 + dy, z]);
+      const w = selected.name.length * 8 + 14;
+      out.push(
+        s("g", { class: "hi-name", opacity: nameOpacity }, s("rect", { x: cx - w / 2, y: cy - 11, width: w, height: 22, rx: 6 }), s("text", { x: cx, y: cy }, selected.name)),
+      );
+    }
+    return out;
   }
 
   /** "<H> mm" strip standing beside the model's front-right corner (following its tile), in the front plane, out to the right. */
@@ -212,17 +261,22 @@ export function createView(host: HTMLElement, events: PlanEvents) {
   // ---- pointer: orbit on the margin (anywhere in 3D), gap handle ---------- //
 
   let orbiting: number | null = null;
+  /** The press that may end in a click on a floor in 3D: false once it orbits. */
+  let clickable = false;
   host.addEventListener("pointerdown", (e) => {
+    clickable = false;
     if (e.button !== 0 || !model) return;
     const target = e.target as Element;
     if (target.closest(OVER)) return;
     if (state.editable() && target.closest(DRAWER_SELECTOR)) return;
     state.orbitStart(e.clientX, e.clientY);
     orbiting = e.pointerId;
+    clickable = state.mode === "3d";
   });
   host.addEventListener("pointermove", (e) => {
     if (orbiting !== e.pointerId) return;
     if (!state.orbitMove(e.clientX, e.clientY)) return;
+    clickable = false;
     // Captured, the click that ends the drag lands on the view, not on the plan.
     if (!host.hasPointerCapture(e.pointerId)) capture(host, e.pointerId);
     update();
@@ -234,6 +288,16 @@ export function createView(host: HTMLElement, events: PlanEvents) {
     kick();
   };
   host.addEventListener("pointerup", endOrbit);
+  // In 3D a click (no orbit) on a floor picks its compartment.
+  host.addEventListener("click", (e) => {
+    if (!clickable || !model || !cam) return;
+    clickable = false;
+    const r = host.getBoundingClientRect();
+    const p = unproject(cam, [e.clientX - r.left, e.clientY - r.top], model.shape.floor);
+    const at = p && explodedNow().unshift(p[0], p[1]);
+    const cell = at && model.cells.find((c) => at.x >= c.x && at.x <= c.x + c.w && at.y >= c.y && at.y <= c.y + c.d);
+    events.pickCell(cell ? cell.id : null);
+  });
   host.addEventListener("pointercancel", endOrbit);
 
   let gapDrag: { y: number; gap0: number } | null = null;
@@ -317,6 +381,11 @@ export function createView(host: HTMLElement, events: PlanEvents) {
     setSelection(next: PreviewSelection) {
       if (preview.setSelection(next)) update();
     },
+    /** Mark compartments on the floors: the selected one, the one hovered in the strip. */
+    setHighlight(next: CellHighlight) {
+      highlight = next;
+      update();
+    },
     /** Nothing to show (a design that doesn't generate). */
     clearModel() {
       model = null;
@@ -325,6 +394,7 @@ export function createView(host: HTMLElement, events: PlanEvents) {
       preview.update([], NO_SHAPE);
       plan.clear();
       marks.replaceChildren();
+      hiLayer.replaceChildren();
       tab.hidden = chip.hidden = handle.hidden = resetBtn.hidden = true;
       preview.render();
     },

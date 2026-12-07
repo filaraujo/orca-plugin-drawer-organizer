@@ -40,7 +40,7 @@ import { mmAfter, properties, times } from "./properties.js";
 import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
-import { barItems, type BarItem, type Dim } from "./tilebar.js";
+import { barItems, gridNames, type BarItem, type BarProblem, type Dim } from "./tilebar.js";
 import { assemblyMap, tileColors } from "./tiles.js";
 import { coloredCells, compartmentColors } from "./cellcolors.js";
 import { createView } from "./view.js";
@@ -80,7 +80,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const helpBtn = h("button", { type: "button", class: "fb", "aria-label": "User guide", title: "User guide (F1)", onClick: () => leave(true) }, icon("help", 18));
   const rightPanel = h("div", { class: "fpanel right lv-over" }, helpBtn, h("span", { class: "fsep" }), undoBtn, redoBtn, h("span", { class: "fgap" }), exportBtn);
   const planArea = h("div", { class: "plan-area" });
-  const tilesBar = h("section", { class: "tilesbar", "aria-label": "Tiles" });
+  const tilesBar = h("section", { class: "tilesbar", "aria-label": "Compartments" });
   const inspector = h("aside", { class: "inspector" });
   root.append(h("div", { class: "ed-body" }, h("main", { class: "ed-main" }, planArea, tilesBar), inspector));
 
@@ -99,9 +99,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let errorSecs = new Set<SectionKey>();
   /** The scoop size Floor › Scoop brings back after None. */
   const lastScoop = { mm: 8 };
-  let hiTile: string | null = null;
-  /** The bar item clicked: a tile stays highlighted, a problem item shows its popover. */
+  /** The strip item whose popover is open (a compartment's is its selection's). */
   let picked: string | null = null;
+  /** The compartment hovered in the strip: outlined on the floors. */
+  let hoverCell: string | null = null;
+  /** Strip items new since the last render (they pop in). */
+  let fresh = new Set<string>();
   /** The split preview shows only while the mouse or focus is in the inspector; over the plan, the ghost tracks. */
   const inInspector = { mouse: false, focus: false };
   let split: SplitUi = { axis: "x", mode: "equal", n: "2", mm: "50", fromEnd: false, ratio: "1:1" };
@@ -115,11 +118,17 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   const view = createView(planArea, {
     select(sel) {
+      if (sel?.kind === "cell") return pickCell(sel.id);
       selection = sel;
       posError = null;
       if (sel) tab = "sel";
+      if (picked?.startsWith("compartment:")) picked = null;
       renderPlan();
       renderInspector();
+      renderTiles();
+    },
+    pickCell(id) {
+      if (id) pickCell(id);
     },
     dragStart(divider) {
       cancelAnimationFrame(frame);
@@ -425,38 +434,80 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       forcedSeams: r.seams.filter((s) => s.kind === "forced"),
       tiles: showTiles ? r.tiles.map((t, i) => ({ id: t.id, ...t.footprint, color: tileColors(i), fits: t.fits })) : [],
       selection,
-      hiTile: hiTile ?? pickedTile(),
+      hiTile: null,
       preview: splitPreview(d, raw),
     });
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
     const cell = find("cell", r.layout.compartments);
     view.setSelection({ cell, cellId: cell?.id ?? null, divider: find("divider", r.layout.dividers) });
+    syncStrip();
   }
 
-  // ---- tiles bar ------------------------------------------------------------------------ //
-
-  /** The tile picked in the bar, kept highlighted on the plan. */
-  const pickedTile = () => (picked?.startsWith("tile:") ? picked.slice(5) : null);
-
-  /** Apply a problem's fix; a divider it adds becomes the selection. */
-  function applyFix(fix: () => LayoutNode) {
-    if (!design || !result) return;
-    picked = null;
-    const before = new Set(result.layout.dividers.map((v) => v.id));
-    if (editLayout(fix())) {
-      const added = (result as GenerateResult | undefined)?.layout.dividers.find((v) => !before.has(v.id));
-      if (added) {
-        selection = { kind: "divider", id: added.id };
-        renderPlan();
-        renderInspector();
-      }
+  /** The strip's cards follow the selection (and the floors' outlines with it). */
+  function syncStrip() {
+    renderHighlight();
+    const on = selection?.kind === "cell" ? `compartment:${selection.id}` : null;
+    for (const el of tilesBar.querySelectorAll<HTMLElement>(".titem.cell, .titem[data-key^='compartment:']")) {
+      const yes = el.dataset.key === on;
+      el.classList.toggle("on", yes);
+      el.querySelector(".ti-main")?.setAttribute("aria-pressed", String(yes));
     }
   }
 
+  // ---- compartment strip ----------------------------------------------------------- //
+
+  /** Apply a problem's fix: the selection clears, the new compartments pop in, a toast says what changed. */
+  function applyFix(p: BarProblem, item: BarItem) {
+    if (!design || !result) return;
+    picked = null;
+    selection = null;
+    const before = new Set(result.layout.compartments.map((c) => c.id));
+    if (!editLayout(p.fix!())) return;
+    const now = barItems(design, result, problems).filter(
+      (i): i is Extract<BarItem, { kind: "compartment" }> => i.kind === "compartment" && ((item.kind === "compartment" && i.id === item.id) || !before.has(i.id)),
+    );
+    if (now.length > 1) {
+      fresh = new Set(now.map((i) => i.key));
+      renderTiles();
+    }
+    if (p.done) deps.toast(now.length > 1 ? `${p.done} · now ${now.map((i) => i.name).join(" and ")}` : p.done, "ok");
+  }
+
+  /** Open (or close, null) an item's popover. */
   function pick(key: string | null) {
     picked = key;
-    renderPlan();
     renderTiles();
+  }
+
+  /** Select a compartment, show it in the Selection tab and open its popover. */
+  function pickCell(id: string) {
+    selection = { kind: "cell", id };
+    posError = null;
+    tab = "sel";
+    picked = `compartment:${id}`;
+    pickedNow();
+    renderPlan();
+    renderInspector(true);
+    renderTiles();
+  }
+
+  /** A pick made by this click: the document's click-outside must not drop it. */
+  let justPicked = false;
+  function pickedNow() {
+    justPicked = true;
+    setTimeout(() => (justPicked = false));
+  }
+
+  /** Outline the selected and the hovered compartment on the floors, the selected one named. */
+  function renderHighlight() {
+    if (!good) return;
+    const cells = good.result.layout.compartments;
+    const names = gridNames(cells);
+    const sel = selection?.kind === "cell" ? cells.find((c) => c.id === selection!.id) : undefined;
+    view.setHighlight({
+      selected: sel ? { rect: sel, name: names.get(sel.id)! } : null,
+      hover: (hoverCell && hoverCell !== sel?.id && cells.find((c) => c.id === hoverCell)) || null,
+    });
   }
 
   const modelEl = (item: BarItem, box: { w: number; h: number }) => {
@@ -464,23 +515,24 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (item.model) el.innerHTML = itemModel(item.model, box);
     return el;
   };
-  const nameOf = (item: BarItem) => (item.kind === "setting" ? item.label : item.id);
+  const nameOf = (item: BarItem) => (item.kind === "setting" ? item.label : item.kind === "compartment" ? item.name : item.id);
   const sizeEl = (item: BarItem & { dims: Dim[] }, cls: string, unit = "") =>
     h("span", { class: cls }, item.dims.flatMap((x, k) => [k ? " × " : "", x.big ? h("b", {}, x.text) : x.text]), unit);
 
   function itemEl(item: BarItem) {
     const bad = item.problems.length > 0;
-    const on = picked === item.key;
+    const cell = item.kind === "compartment";
+    const on = cell ? selection?.kind === "cell" && selection.id === item.id : picked === item.key;
     const body: Child[] =
       item.kind === "setting"
         ? [h("span", { class: "ti-label" }, item.label), h("b", { class: "ti-value" }, item.value)]
-        : [modelEl(item, { w: 56, h: 38 }), h("b", { class: "ti-id" }, item.id), sizeEl(item, "ti-size")];
+        : [modelEl(item, { w: 56, h: 38 }), h("b", { class: "ti-id" }, nameOf(item)), sizeEl(item, "ti-size")];
     const el = h(
       "div",
       {
-        class: `titem${bad ? " problem" : ""}${on ? " on" : ""}`,
+        class: `titem${bad ? " problem" : ""}${cell && !bad ? " cell" : ""}${on ? " on" : ""}${fresh.has(item.key) ? " new" : ""}`,
         "data-key": item.key,
-        style: item.kind === "tile" ? `--dot:${tileColors(item.index).dot}` : "",
+        style: cell && !bad ? `--tint:${item.color.tint};--solid:${item.color.solid}` : "",
       },
       h(
         "button",
@@ -488,38 +540,42 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           type: "button",
           class: "ti-main",
           "aria-pressed": String(on),
+          "aria-expanded": String(picked === item.key),
           "aria-label": `${nameOf(item)}${bad ? ", has a problem" : ""}`,
-          onClick: () => pick(on ? null : item.key),
+          onClick: () => {
+            if (picked === item.key) pick(null);
+            else if (cell) pickCell(item.id);
+            else pick(item.key);
+          },
         },
         body,
       ),
-      item.kind === "tile" && item.rotated && h("span", { class: "ti-rot", title: "Rotated 90°" }, icon("rotate", 12, 2.4)),
-      item.kind === "tile" &&
-        h(
-          "button",
-          { type: "button", class: "ti-exp", "aria-label": `Export ${item.id}`, title: `Export ${item.id}`, onClick: () => openExport(new Set([item.id])) },
-          icon("download", 14),
-        ),
     );
-    if (item.kind === "tile") {
+    if (cell) {
       el.addEventListener("mouseenter", () => {
-        hiTile = item.id;
-        renderPlan();
+        hoverCell = item.id;
+        renderHighlight();
       });
       el.addEventListener("mouseleave", () => {
-        hiTile = null;
-        renderPlan();
+        hoverCell = null;
+        renderHighlight();
       });
     }
     return el;
   }
 
-  /** The problems of the picked item, above it (below when there's no room). */
+  /** The picked item's popover, above it (below when there's no room): its problems, or a compartment's facts. */
   function popoverEl(item: BarItem, anchor: HTMLElement) {
+    const facts = item.kind === "compartment" && !item.problems.length ? item : null;
     const head: Child[] =
       item.kind === "setting"
         ? [h("b", {}, item.label), h("span", { class: "num" }, item.value)]
-        : [modelEl(item, { w: 40, h: 30 }), h("b", {}, item.id), sizeEl(item, "num", " mm")];
+        : [
+            facts ? h("span", { class: "sw", style: `background:${facts.color.solid}` }) : modelEl(item, { w: 40, h: 30 }),
+            h("b", {}, nameOf(item)),
+            sizeEl(item, "num", " mm"),
+          ];
+    const row = (k: string, v: string) => h("div", { class: "tpop-row" }, h("span", { class: "k" }, k), h("span", { class: "v num" }, v));
     const caret = h("span", { class: "tpop-caret" });
     const pop = h(
       "div",
@@ -531,14 +587,24 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         h("span", { class: "grow" }),
         h("button", { type: "button", class: "tpop-x", "aria-label": "Close", onClick: () => pick(null) }, icon("close", 14)),
       ),
-      item.problems.map((p) =>
-        h(
-          "div",
-          { class: "tpop-row" },
-          h("span", {}, p.message),
-          p.fix && h("button", { type: "button", class: "btn fix", onClick: () => applyFix(p.fix!) }, "Fix"),
-        ),
-      ),
+      facts
+        ? [
+            row("Height", `${mm(facts.height)} mm`),
+            row("Prints as", `${facts.tiles} tile${facts.tiles === 1 ? "" : "s"}`),
+            h(
+              "div",
+              { class: "tpop-foot" },
+              h("button", { type: "button", class: "ilink", onClick: () => editInSelection() }, "Edit in Selection ›"),
+            ),
+          ]
+        : item.problems.map((p) =>
+            h(
+              "div",
+              { class: "tpop-row" },
+              h("span", {}, p.message),
+              p.fix && h("button", { type: "button", class: "btn fix", onClick: () => applyFix(p, item) }, "Fix"),
+            ),
+          ),
       caret,
     );
     tilesBar.append(pop);
@@ -558,16 +624,28 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return pop;
   }
 
+  /** "Edit in Selection ›": the popover closes, the Selection tab takes focus. */
+  function editInSelection() {
+    picked = null;
+    tab = "sel";
+    renderInspector(true);
+    renderTiles();
+    tabs.querySelector<HTMLElement>("button.on")?.focus();
+  }
+
   function renderTiles() {
+    renderHighlight();
     if (!design) return tilesBar.replaceChildren();
     // Re-rendering replaces the focused button: keep keyboard focus where it was.
     const focused = tilesBar.contains(document.activeElement) ? (document.activeElement!.closest(".titem")?.getAttribute("data-key") ?? "") : null;
     const items = barItems(design, result, problems);
     if (picked && !items.some((i) => i.key === picked)) picked = null;
+    if (hoverCell && !items.some((i) => i.kind === "compartment" && i.id === hoverCell)) hoverCell = null;
     const els = items.map(itemEl);
+    fresh = new Set();
     tilesBar.replaceChildren(...els);
     const k = items.findIndex((i) => i.key === picked);
-    const pop = k >= 0 && items[k].problems.length ? popoverEl(items[k], els[k]) : null;
+    const pop = k >= 0 ? popoverEl(items[k], els[k]) : null;
     if (focused === null) return;
     const target = pop ? (pop.querySelector<HTMLElement>(".btn.fix") ?? pop.querySelector<HTMLElement>(".tpop-x")) : els[items.findIndex((i) => i.key === focused)]?.querySelector<HTMLElement>(".ti-main");
     target?.focus();
@@ -576,10 +654,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   // The popover is placed against its item: place it again when the bar re-wraps.
   window.addEventListener("resize", () => picked && renderTiles());
 
-  // A click outside the items and the popover drops the pick. On click, not
-  // pointerdown: re-rendering the plan mid-press would swallow its own click.
+  // A click outside the items and the popover closes it (the selection stays). On
+  // click, not pointerdown: re-rendering the plan mid-press would swallow its own click.
   document.addEventListener("click", (e) => {
-    if (picked && !(e.target as Element).closest?.(".titem, .tpop")) pick(null);
+    if (picked && !justPicked && !(e.target as Element).closest?.(".titem, .tpop")) pick(null);
   });
 
   // ---- inspector ---------------------------------------------------------------------- //
@@ -1293,7 +1371,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       tab = "sel";
       openSec = null;
       errorSecs = new Set();
-      hiTile = null;
+      hoverCell = null;
       picked = null;
       posError = null;
       renaming = false;
