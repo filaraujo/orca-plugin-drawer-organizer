@@ -9,6 +9,7 @@ Colour tells the user what prints together. Colouring by tile (before #117) or b
 ## Decision
 
 - Colour follows the **printed piece** (#123): compartments on one tile that share a wall are joined into one colour group; a **tile seam** along a divider parts them; a forced **floor seam** never does (C3, `src/app/cellcolors.ts`).
+- A notched compartment joins and colours by its floor parts, so it shares a colour with its neighbour across a moved segment, the wall they share ([ADR 0016](0016-wall-segments.md), #152).
 - A group starts at the palette slot of its lowest id's number and moves to the next slot no already-coloured neighbour holds, lower ids first, so colours stay put through splits and merges (C4). Neighbouring groups never share a colour (C5).
 - Compartment palette: 10 tint/solid pairs, no greys, none shared with the tile palette; past it, hues 137.5° apart (C1, C2).
 - One entry point, `pieceColoredCells`, colours the plan, 3D view, strip, Home thumbnails, export mini plan and guide pictures (C6).

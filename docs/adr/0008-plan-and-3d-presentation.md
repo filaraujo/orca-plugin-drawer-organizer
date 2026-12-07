@@ -10,6 +10,7 @@ One view serves editing (a flat plan) and checking (a 3D model that can be explo
 
 - Front is at the bottom everywhere (V1).
 - Every **tile** is drawn as its own piece, with a white gap on each seam, walled all round except along a floor seam (V2). A seam divider draws no line of its own; plain dividers a dark bar; notches grey; custom heights a bare "H40" (V3). Tile ids show only with more than one tile or a single tile too large (V4).
+- A stepped wall is drawn piece by piece and a notched compartment by its floor parts, in every view; its label shows a size range (`200 × 108–148`, [ADR 0016](0016-wall-segments.md), #152).
 - The legend lists only the marks drawn, and hovering one highlights it (V5).
 - Exploded view spreads tiles apart; neighbours across a cut always part (V6).
 - Editing happens only at rest, top-down, in Plan mode; the 3D layer fades in over the first 20° of tilt (V7, V8).

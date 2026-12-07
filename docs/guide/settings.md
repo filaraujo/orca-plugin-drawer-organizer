@@ -76,3 +76,17 @@ Select a compartment to set its **Size**: **W** and **D**, shown when a wall can
 ## Per divider
 
 Select a divider to set its **Position** (mm or %), **Height**, **Finger notch**, and **Tile seam**: **Auto**, **Split** (always cut here) or **Joined** (never). See [Where the tiles are cut](how-it-works.md#where-the-tiles-are-cut).
+
+## Per wall segment
+
+A wall segment is the stretch of a divider between two walls that meet it, so it has one compartment on each side. Click a divider to select the full wall, then click it again to select the segment under the pointer; while the full wall is selected, the segment a click would pick is hinted. **Select**: **Segment** / **Full wall** in the Selection tab switches between them, and so does a click on another segment of the wall.
+
+A selected segment moves on its own: drag it, or type its **Position** or the **Size** across it of the compartment on either side. The divider steps around it, and the compartment it moves into is notched, sized as a range (`200 × 108–148`). Moves stop where a compartment would keep less than 5 mm; outside that the field says the range (*Between a and b mm*).
+
+Some segments can't move, and the panel says why and points to the full wall:
+
+- **Held in line where other walls meet it**: it is a wall's end where that wall meets another divider, or walls meet it from both sides out of line.
+- **Too short to move on its own**: it is under 5 mm long. The segments beside it can't step away from it either.
+- **No room to move**: any move would leave a compartment under 5 mm.
+
+**Line up with wall** puts a segment back in line; on the full wall, **Line up all segments** puts every one back. Moving the full wall takes its moved segments along.
