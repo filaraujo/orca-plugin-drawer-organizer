@@ -1,11 +1,11 @@
-// Design summaries for Home: size, tile count, problems and a thumbnail in the
+// Design summaries for Home: size, tile count, warnings, whether it generates and a thumbnail in the
 // editor plan's look (front at the bottom): each tile pulled apart on its seams
 // and outlined; compartments in their colours (one per printed piece), the same on every tile it
 // spans (no tile tints, #100, #105); dark bars for dividers that are not seams;
 // grey finger notches, on white. No text, no orange.
-import { generate, insertSize, layoutOf, type Axis, type Design, type EffectiveNotch, type GenerateResult, type Rect } from "../core/index.js";
+import { generate, insertSize, type Axis, type Design, type EffectiveNotch, type GenerateResult, type Rect } from "../core/index.js";
 import { explodeLayout } from "./pieces.js";
-import { coloredCells, pieceColoredCells, type ColoredCell } from "./cellcolors.js";
+import { pieceColoredCells, type ColoredCell } from "./cellcolors.js";
 
 /** Where a thumbnail goes: the box it fits (px), the white gap on seams and the outline / divider weight (px). */
 export interface ThumbBox {
@@ -28,8 +28,10 @@ export interface DesignSummary {
   bed: Design["bed"];
   /** null when the design doesn't generate. */
   tiles: number | null;
-  /** Problems (generate's warnings). */
+  /** generate's warnings. */
   warnings: number;
+  /** True when the design doesn't generate. */
+  failed: boolean;
   /** SVG markup. */
   thumb: string;
 }
@@ -152,18 +154,16 @@ export function summarize(d: Design, box: ThumbBox): DesignSummary {
   try {
     const r = generate(d);
     const thumb = thumbSvg(planInput(d, r), box);
-    return { drawer: d.drawer, bed: d.bed, tiles: r.tiles.length, warnings: r.warnings.length, thumb };
+    return { drawer: d.drawer, bed: d.bed, tiles: r.tiles.length, warnings: r.warnings.length, failed: false, thumb };
   } catch {
     let thumb = "";
     try {
+      // The drawer's outline only (#130): no tiles to draw, so no compartments or dividers either.
       const size = insertSize(d);
-      const layout = layoutOf(d);
-      const dividers = layout.dividers.map((v) => ({ ...v, seam: false, notch: null }));
-      // No tiles, so no printed pieces to colour by (#125): each compartment its own colour.
-      thumb = thumbSvg({ size, tileGap: 0, tiles: [{ id: "", x: 0, y: 0, w: size.w, d: size.d }], cells: coloredCells(layout.compartments, d.wall), dividers }, box);
+      thumb = thumbSvg({ size, tileGap: 0, tiles: [{ id: "", x: 0, y: 0, w: size.w, d: size.d }], cells: [], dividers: [] }, box);
     } catch {
-      // unreadable layout: no thumbnail
+      // unreadable size: no thumbnail
     }
-    return { drawer: d.drawer, bed: d.bed, tiles: null, warnings: 0, thumb };
+    return { drawer: d.drawer, bed: d.bed, tiles: null, warnings: 0, failed: true, thumb };
   }
 }
