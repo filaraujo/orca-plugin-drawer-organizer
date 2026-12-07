@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { equalParts, generate, initGeometry, insertSize, layoutOf, newDesign, setSeam, splitCell, type Design } from "../src/core/index.js";
 import { compartmentColors, pieceColors } from "../src/app/cellcolors.js";
 import { planInput } from "../src/app/thumb.js";
-import { barItems, gridNames, type BarItem } from "../src/app/tilebar.js";
+import { cellSelected } from "../src/app/plan.js";
+import { barItems, printedPieces, type BarItem } from "../src/app/tilebar.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -15,8 +16,8 @@ const rows = (i: BarItem) => i.problems.map((p) => [p.message, !!p.fix]);
 /** The design after an item's first fix. */
 const fixed = (d: Design, i: BarItem) => ({ ...d, layout: i.problems[0].fix!() });
 
-type Card = Extract<BarItem, { kind: "compartment" }>;
-const cards = (items: BarItem[]) => items.filter((i): i is Card => i.kind === "compartment");
+type Card = Extract<BarItem, { kind: "piece" }>;
+const cards = (items: BarItem[]) => items.filter((i): i is Card => i.kind === "piece");
 
 describe("barItems: compartments (#117)", () => {
   // The issue's drawer: 2 × 2 tiles, split front/back into two compartments.
@@ -31,7 +32,7 @@ describe("barItems: compartments (#117)", () => {
     const r = generate(d);
     expect(r.tiles).toHaveLength(4);
     const items = barItems(d, r, []);
-    expect(items.map((i) => i.kind)).toEqual(["compartment", "compartment"]);
+    expect(items.map((i) => i.kind)).toEqual(["piece", "piece"]);
   });
 
   it("names cards by grid position, ordered by name, with W × D", () => {
@@ -75,7 +76,7 @@ describe("barItems: compartments (#117)", () => {
     ]);
   });
 
-  it("names compartments as laid out: a seam's shrink doesn't split a column", () => {
+  it("names pieces as laid out: a seam's shrink doesn't split a column", () => {
     // Rows, then each row split at the same x: d2 (front) carries a seam, d3 (back) doesn't,
     // so only the front-right compartment shrinks beside its divider.
     const d = make({ w: 400, d: 200, h: 30 });
@@ -86,17 +87,19 @@ describe("barItems: compartments (#117)", () => {
     const r = generate(d);
     const xs = new Set(r.layout.compartments.map((c) => c.x.toFixed(1)));
     expect(xs.size).toBe(3);
-    expect(cards(barItems(d, r, [])).map((c) => c.name)).toEqual(["r1c1", "r1c2", "r2c1", "r2c2"]);
+    // Front: two pieces either side of the seam; back: one piece, joined by d3.
+    expect(cards(barItems(d, r, [])).map((c) => [c.name, c.ids])).toEqual([
+      ["r1c1", ["c1"]],
+      ["r1c2", ["c3"]],
+      ["r2c1", ["c2", "c4"]],
+    ]);
   });
 
-  it("a tile wider than the bed: each compartment on it carries the problem and the fix that restores the seam", () => {
+  it("a tile wider than the bed: its piece carries the problem once, and the fix that restores the seam", () => {
     const d = make({ w: 400, d: 200, h: 30 });
     d.layout = setSeam(splitCell(d.layout, "c1", "x", [{ mm: 190 }]), "d1", "off");
     const cs = cards(barItems(d, generate(d), []));
-    expect(cs.map((c) => [c.name, rows(c)])).toEqual([
-      ["r1c1", [["Wider than the bed: 398 > 246 mm", true]]],
-      ["r1c2", [["Wider than the bed: 398 > 246 mm", true]]],
-    ]);
+    expect(cs.map((c) => [c.name, c.ids, rows(c)])).toEqual([["r1c1", ["c1", "c2"], [["Wider than the bed: 398 > 246 mm", true]]]]);
     expect(generate(fixed(d, cs[0])).warnings).toEqual([]);
   });
 
@@ -114,29 +117,12 @@ describe("barItems: compartments (#117)", () => {
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 90 }]);
     d.layout = setSeam(setSeam(d.layout, "d1", "off"), "d2", "on");
     const items = barItems(d, generate(d), []);
-    expect(items.map((i) => i.kind)).toEqual(["compartment", "compartment", "compartment", "divider"]);
-    const v = items[3];
+    // d1 off: the three compartments print as one piece.
+    expect(items.map((i) => i.kind)).toEqual(["piece", "divider"]);
+    const v = items[1];
     expect([v.kind === "divider" && v.id, text(v)]).toEqual(["d2", "70"]);
     expect(rows(v)).toEqual([["Can't carry a seam: it doesn't cross a whole tile", true]]);
     expect(generate(fixed(d, v)).warnings).toEqual([]);
-  });
-});
-
-describe("gridNames", () => {
-  const cell = (id: string, x: number, y: number) => ({ id, x, y, w: 10, d: 10 });
-
-  it("row = rank of y, column = rank of x, among the compartments' distinct values", () => {
-    const names = gridNames([cell("c1", 0, 0), cell("c2", 50, 0), cell("c3", 0, 40), cell("c4", 20, 40)]);
-    expect([...names]).toEqual([
-      ["c1", "r1c1"],
-      ["c2", "r1c3"],
-      ["c3", "r2c1"],
-      ["c4", "r2c2"],
-    ]);
-  });
-
-  it("values within 0.05 mm are one row", () => {
-    expect([...gridNames([cell("c1", 0, 1.6), cell("c2", 30, 1.61)]).values()]).toEqual(["r1c1", "r1c2"]);
   });
 });
 
@@ -170,43 +156,117 @@ describe("barItems: invalid design", () => {
   });
 });
 
-describe("barItems: printed-piece colours (#125)", () => {
-  const cardColors = (d: Design) => {
-    const r = generate(d);
-    return { r, cards: new Map(cards(barItems(d, r, [])).map((c) => [c.id, c.color])) };
-  };
+describe("barItems: one card per printed piece (#125)", () => {
+  const plan = (d: Design, r = generate(d)) => new Map(planInput(d, r).cells.map((c) => [c.id, c.color]));
 
-  it("compartments joined by a shared wall: one colour, as in the plan and 3D", () => {
+  it("compartments joined by a shared wall: one card, in the piece colour, with its inner wall", () => {
     const d = make({ w: 160, d: 220, h: 30 });
     d.layout = splitCell(d.layout, "c1", "x", equalParts(2));
-    const { r, cards: strip } = cardColors(d);
+    const r = generate(d);
     expect(r.tiles).toHaveLength(1);
-    expect(strip.get("c1")).toBe(strip.get("c2"));
-    const plan = new Map(planInput(d, r).cells.map((c) => [c.id, c.color]));
-    expect(strip).toEqual(plan);
-    expect(strip).toEqual(pieceColors(d, r));
+    const cs = cards(barItems(d, r, []));
+    expect(cs.map((c) => [c.name, c.ids])).toEqual([["r1c1", ["c1", "c2"]]]);
+    expect(cs[0].color).toBe(plan(d, r).get("c1"));
+    expect(cs[0].color).toBe(plan(d, r).get("c2"));
+    expect(cs[0].model).toMatchObject({ kind: "tray", dividers: [{ axis: "x" }] });
   });
 
-  it("compartments split by a seam divider: distinct colours, as in the plan and 3D", () => {
+  it("compartments split by a seam divider: a card each, distinct colours, no inner wall", () => {
     const d = make({ w: 160, d: 220, h: 30 });
     d.layout = setSeam(splitCell(d.layout, "c1", "x", equalParts(2)), "d1", "on");
-    const { r, cards: strip } = cardColors(d);
-    expect(r.tiles).toHaveLength(2);
-    expect(strip.get("c1")).not.toBe(strip.get("c2"));
-    expect(strip).toEqual(new Map(planInput(d, r).cells.map((c) => [c.id, c.color])));
-    expect(strip).toEqual(pieceColors(d, r));
+    const r = generate(d);
+    const cs = cards(barItems(d, r, []));
+    expect(cs.map((c) => [c.name, c.ids])).toEqual([
+      ["r1c1", ["c1"]],
+      ["r1c2", ["c2"]],
+    ]);
+    expect(cs[0].color).not.toBe(cs[1].color);
+    expect(cs.map((c) => c.color)).toEqual([plan(d, r).get("c1"), plan(d, r).get("c2")]);
+    expect(cs.every((c) => c.model?.kind === "tray" && c.model.dividers.length === 0)).toBe(true);
   });
 
-  it("joined pairs on two tiles: each card its piece's colour", () => {
+  // The owner's layout on #125: insert 378 × 297, a front row of two 185.7 × 79.1 and
+  // a back row of five 211.3 deep, a seam between the back row's second and third.
+  const owners = () => {
+    const d = make({ w: 380, d: 300, h: 30 });
+    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 80 }]);
+    d.layout = splitCell(d.layout, "c1", "x", equalParts(2));
+    d.layout = splitCell(d.layout, "c2", "x", equalParts(5));
+    return d;
+  };
+
+  it("the owner's 378 × 297 layout: 4 cards, not 7, named as the plan names them", () => {
+    const d = owners();
+    const r = generate(d);
+    expect(r.layout.compartments).toHaveLength(7);
+    const cs = cards(barItems(d, r, []));
+    expect(cs.map((c) => [c.name, c.ids.length, text(c)])).toEqual([
+      ["r1c1", 1, "185.7 × 79.1"],
+      ["r1c2", 1, "185.7 × 79.1"],
+      ["r2c1", 2, "148.1 × 211.3"],
+      ["r2c2", 3, "223.3 × 211.3"],
+    ]);
+    // One colour per piece, the plan's; the four pieces each their own.
+    const colors = plan(d, r);
+    for (const c of cs) for (const id of c.ids) expect(colors.get(id)).toBe(c.color);
+    expect(new Set(cs.map((c) => c.color)).size).toBe(4);
+    // Each piece's model shows its inner walls: none, none, one, two.
+    expect(cs.map((c) => (c.model?.kind === "tray" ? c.model.dividers.length : -1))).toEqual([0, 0, 1, 2]);
+  });
+
+  it("joined pairs on two tiles: a card per pair, each its piece's colour", () => {
     const d = make({ w: 300, d: 200, h: 30 });
     d.layout = splitCell(d.layout, "c1", "x", equalParts(4));
     const mid = layoutOf(d).dividers.sort((a, b) => a.x - b.x)[1].id;
     for (const v of layoutOf(d).dividers) d.layout = setSeam(d.layout, v.id, v.id === mid ? "on" : "off");
-    const { r, cards: strip } = cardColors(d);
-    expect(r.tiles).toHaveLength(2);
-    expect(strip.get("c1")).toBe(strip.get("c2"));
-    expect(strip.get("c3")).toBe(strip.get("c4"));
-    expect(strip.get("c1")).not.toBe(strip.get("c3"));
-    expect(strip).toEqual(pieceColors(d, r));
+    const r = generate(d);
+    const cs = cards(barItems(d, r, []));
+    expect(cs.map((c) => [c.name, c.ids])).toEqual([
+      ["r1c1", ["c1", "c2"]],
+      ["r1c2", ["c3", "c4"]],
+    ]);
+    expect(cs[0].color).not.toBe(cs[1].color);
+    expect(cs.map((c) => c.color)).toEqual([pieceColors(d, r).get("c1"), pieceColors(d, r).get("c3")]);
+  });
+});
+
+describe("printedPieces", () => {
+  it("row = rank of a piece's front among the pieces, column = rank of its left edge within its row", () => {
+    const d = make({ w: 380, d: 300, h: 30 });
+    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 80 }]);
+    d.layout = splitCell(d.layout, "c1", "x", equalParts(2));
+    d.layout = splitCell(d.layout, "c2", "x", equalParts(5));
+    const ps = printedPieces(d, generate(d));
+    expect(ps.map((p) => [p.name, p.id, p.ids])).toEqual([
+      ["r1c1", "c1", ["c1"]],
+      ["r1c2", "c3", ["c3"]],
+      ["r2c1", "c2", ["c2", "c4"]],
+      ["r2c2", "c5", ["c5", "c6", "c7"]],
+    ]);
+  });
+
+  it("each piece's rect spans its compartments after seams", () => {
+    const d = make({ w: 160, d: 220, h: 30 });
+    d.layout = splitCell(d.layout, "c1", "x", equalParts(2));
+    const r = generate(d);
+    const [p] = printedPieces(d, r);
+    const [a, b] = r.layout.compartments;
+    expect(p.rect.x).toBeCloseTo(a.x);
+    expect(p.rect.x + p.rect.w).toBeCloseTo(b.x + b.w);
+  });
+});
+
+describe("selecting a piece (#125)", () => {
+  it("selects every compartment of the piece on the plan, and only those", () => {
+    const d = make({ w: 380, d: 300, h: 30 });
+    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 80 }]);
+    d.layout = splitCell(d.layout, "c1", "x", equalParts(2));
+    d.layout = splitCell(d.layout, "c2", "x", equalParts(5));
+    const piece = cards(barItems(d, generate(d), [])).find((c) => c.name === "r2c2")!;
+    const sel = { kind: "cell" as const, id: piece.id, piece: piece.ids };
+    const all = layoutOf(d).compartments.map((c) => c.id);
+    expect(all.filter((id) => cellSelected(sel, id))).toEqual(["c5", "c6", "c7"]);
+    // A compartment picked on the plan selects just itself.
+    expect(all.filter((id) => cellSelected({ kind: "cell", id: "c6" }, id))).toEqual(["c6"]);
   });
 });

@@ -1,10 +1,12 @@
-// The bottom strip's items (#117): one card per compartment, named by its grid
-// position (r1c1, r1c2…), never one per tile; then one per divider with a
+// The bottom strip's items: one card per printed piece (#125), compartments joined
+// by a shared wall on one tile together (the grouping colours use, #123), named by
+// its grid position among the pieces (r1c1, r1c2…), never one per tile (#117) or per
+// compartment; then one per divider with a
 // problem; an invalid design gets one per problem. Each problem carries its short
 // message (all the strip's wording lives here) and, when there is one, its fix as
 // the layout it leads to. The core's long `message` strings stay for export.
 import { addDividerAtSeam, insertSize, layoutOf, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
-import { pieceColors, type CellColor } from "./cellcolors.js";
+import { joinedGroups, pieceColors, type CellColor } from "./cellcolors.js";
 import { mm } from "./format.js";
 import { compartmentModelColors, problemModelColors, type ModelSpec } from "./itemModel.js";
 
@@ -30,17 +32,19 @@ interface Base {
   model?: ModelSpec;
 }
 
-/** A compartment's card: its read-only facts for the popover. */
-export interface CompartmentFacts {
-  /** Grid position: r1c1, r1c2… */
+/** A printed piece's card: its read-only facts for the popover. */
+export interface PieceFacts {
+  /** Grid position among the pieces: r1c1, r1c2… */
   name: string;
   color: CellColor;
   /** The tray height, mm. */
   height: number;
+  /** Its compartments' ids, lowest first; `id` is the first. */
+  ids: string[];
 }
 
 export type BarItem =
-  | (Base & { kind: "compartment"; id: string; dims: Dim[] } & CompartmentFacts)
+  | (Base & { kind: "piece"; id: string; dims: Dim[] } & PieceFacts)
   | (Base & { kind: "divider"; id: string; dims: Dim[] })
   | (Base & { kind: "setting"; label: string; value: string });
 
@@ -99,56 +103,100 @@ const EPS = 0.01;
 const overlaps = (a: Rect, b: Rect) =>
   Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > EPS && Math.min(a.y + a.d, b.y + b.d) - Math.max(a.y, b.y) > EPS;
 
-/**
- * Each compartment's name (by id) from its grid position: row = rank of its y
- * among the compartments' distinct y's (front first), column = rank of its x.
- */
-export function gridNames(cells: readonly (Rect & { id: string })[]): Map<string, string> {
-  const key = (v: number) => Math.round(v * 10);
-  const ranks = (vs: number[]) => [...new Set(vs.map(key))].sort((a, b) => a - b);
-  const ys = ranks(cells.map((c) => c.y));
-  const xs = ranks(cells.map((c) => c.x));
-  return new Map(cells.map((c) => [c.id, `r${ys.indexOf(key(c.y)) + 1}c${xs.indexOf(key(c.x)) + 1}`]));
-}
-
 /** "r1c2" before "r1c10" before "r2c1". */
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+
+const idNum = (id: string) => Number(/(\d+)$/.exec(id)?.[1] ?? Infinity);
+const bbox = (rs: readonly Rect[]): Rect => {
+  const x = Math.min(...rs.map((r) => r.x));
+  const y = Math.min(...rs.map((r) => r.y));
+  return { x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, d: Math.max(...rs.map((r) => r.y + r.d)) - y };
+};
+
+/** A printed piece: its compartments (lowest id first), its name and its extent. */
+export interface Piece {
+  /** Its lowest compartment id. */
+  id: string;
+  ids: string[];
+  /** Grid position among the pieces: r1c1, r1c2… */
+  name: string;
+  /** Its compartments' extent as laid out (before seams). */
+  raw: Rect;
+  /** Its compartments' extent after seams. */
+  rect: Rect;
+}
+
+/**
+ * The design's printed pieces (#125): compartments joined by a shared wall on one
+ * tile, as `joinedGroups` (#123) finds them. Named by position among the pieces:
+ * row = rank of its front edge among the pieces' (front first), column = rank of its
+ * left edge among the pieces in that row. Ordered by name.
+ */
+export function printedPieces(design: Design, result: GenerateResult): Piece[] {
+  const raw = layoutOf(design).compartments;
+  const rawById = new Map(raw.map((c) => [c.id, c]));
+  const cut = new Map(result.layout.compartments.map((c) => [c.id, c]));
+  const groups = joinedGroups(raw, design.wall, result.tiles.map((t) => t.footprint)).map((ids) => {
+    const sorted = [...ids].sort((a, b) => idNum(a) - idNum(b) || a.localeCompare(b));
+    return { ids: sorted, raw: bbox(sorted.map((id) => rawById.get(id)!)), rect: bbox(sorted.map((id) => cut.get(id) ?? rawById.get(id)!)) };
+  });
+  const key = (v: number) => Math.round(v * 10);
+  const rows = [...new Set(groups.map((g) => key(g.raw.y)))].sort((a, b) => a - b);
+  return groups
+    .map((g) => {
+      const row = groups.filter((o) => key(o.raw.y) === key(g.raw.y));
+      const cols = [...new Set(row.map((o) => key(o.raw.x)))].sort((a, b) => a - b);
+      return { id: g.ids[0], ids: g.ids, name: `r${rows.indexOf(key(g.raw.y)) + 1}c${cols.indexOf(key(g.raw.x)) + 1}`, raw: g.raw, rect: g.rect };
+    })
+    .sort((a, b) => byName(a.name, b.name));
+}
+
+/** The piece holding a compartment. */
+export const pieceOf = (pieces: readonly Piece[], id: string) => pieces.find((p) => p.ids.includes(id));
+
+/** Whether a divider runs inside a rect (not along its edge). */
+const inside = (v: Rect, r: Rect) => {
+  const cx = v.x + v.w / 2;
+  const cy = v.y + v.d / 2;
+  return cx > r.x + EPS && cx < r.x + r.w - EPS && cy > r.y + EPS && cy < r.y + r.d - EPS;
+};
 
 export function barItems(design: Design, result: GenerateResult | undefined, problems: string[]): BarItem[] {
   if (!result) return problems.map(setting);
   const h = insertSize(design).h;
-  const raw = layoutOf(design).compartments;
   const colors = pieceColors(design, result);
   const cells = result.layout.compartments;
-  // Ranked as laid out: seams shrink compartments on one side, which would split a row.
-  const names = gridNames(raw);
-  const items = new Map<string, Extract<BarItem, { kind: "compartment" }>>(
-    cells.map((c) => [
-      c.id,
+  const pieces = printedPieces(design, result);
+  const items = new Map<string, Extract<BarItem, { kind: "piece" }>>(
+    pieces.map((p) => [
+      p.id,
       {
-        kind: "compartment",
-        key: `compartment:${c.id}`,
-        id: c.id,
-        name: names.get(c.id)!,
-        color: colors.get(c.id)!,
+        kind: "piece",
+        key: `piece:${p.id}`,
+        id: p.id,
+        ids: p.ids,
+        name: p.name,
+        color: colors.get(p.id)!,
         height: h,
-        dims: [dim(c.w), dim(c.d)],
+        dims: [dim(p.rect.w), dim(p.rect.d)],
         problems: [],
       },
     ]),
   );
+  const itemOf = (cellId: string) => items.get(pieceOf(pieces, cellId)?.id ?? "");
   const dividers = new Map<string, BarItem>();
   for (const w of result.warnings) {
     if (w.kind === "oversizeCompartment") {
       const c = cells.find((x) => x.id === w.compartmentId);
-      const item = c && items.get(c.id);
+      const item = c && itemOf(c.id);
       if (item) item.problems.push(oversizeCompartment(design, c, w));
     } else if (w.kind === "tileTooLarge") {
-      // No tile cards: each compartment on the tile carries it.
+      // No tile cards: each piece on the tile carries it, once.
       const t = result.tiles.find((x) => x.id === w.tileId);
       if (!t) continue;
       const p = tileTooLarge(design, result, t);
-      for (const c of cells) if (overlaps(t.footprint, c)) items.get(c.id)!.problems.push(p);
+      const on = new Set(cells.filter((c) => overlaps(t.footprint, c)).map((c) => itemOf(c.id)));
+      for (const item of on) item?.problems.push(p);
     } else if (w.kind === "seamNotPossible") {
       const v = result.layout.dividers.find((x) => x.id === w.dividerId);
       if (!v || dividers.has(v.id)) continue;
@@ -160,10 +208,23 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
       void unhandled;
     }
   }
-  for (const c of cells) {
-    const item = items.get(c.id)!;
+  const wall = design.wall;
+  for (const p of pieces) {
+    const item = items.get(p.id)!;
     const bad = item.problems.length > 0;
-    item.model = { kind: "tray", w: c.w, d: c.d, h, colors: bad ? problemModelColors : compartmentModelColors(item.color), dividers: [] };
+    // The piece with its outer walls, its inner walls in piece-local mm.
+    const o = { x: p.rect.x - wall, y: p.rect.y - wall };
+    const inner = result.layout.dividers
+      .filter((v) => inside(v, p.rect))
+      .map((v) => ({ x: v.x - o.x, y: v.y - o.y, w: v.w, d: v.d, h: v.effectiveHeight, axis: v.axis }));
+    item.model = {
+      kind: "tray",
+      w: p.rect.w + 2 * wall,
+      d: p.rect.d + 2 * wall,
+      h,
+      colors: bad ? problemModelColors : compartmentModelColors(item.color),
+      dividers: inner,
+    };
   }
-  return [...[...items.values()].sort((a, b) => byName(a.name, b.name)), ...dividers.values()];
+  return [...items.values(), ...dividers.values()];
 }
