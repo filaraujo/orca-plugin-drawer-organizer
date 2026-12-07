@@ -152,6 +152,12 @@ const SETTLE_STEPS = 4;
 /** Close enough to the typed size, mm (below the 0.1 mm shown). */
 const SETTLE_MM = 0.01;
 
+/**
+ * Slack on the 5 mm minimum for sizes as built, mm: the geometry is float32,
+ * so a part at an advertised range end can come back a few 1e-5 short.
+ */
+const BUILT_TOL = 1e-4;
+
 /** How far the settled size may miss the typed one, mm (half the 0.1 mm shown). */
 const HOLD_MM = 0.05;
 
@@ -186,8 +192,8 @@ export function resizeSettled(root: LayoutNode, row: SizeAxis, cellId: string, t
     cells = built;
   }
   if (!cells) return { error: "The insert can't be built with that size." };
-  const small = (c: Rect & { id: string }) => c.w < MIN_PART_MM - 1e-6 || c.d < MIN_PART_MM - 1e-6;
-  if ([cellId, ...w.resizes].some((id) => sizeOf(cells!, id) < MIN_PART_MM - 1e-6)) return { error: rangeText(w) };
+  const small = (c: Rect & { id: string }) => c.w < MIN_PART_MM - BUILT_TOL || c.d < MIN_PART_MM - BUILT_TOL;
+  if ([cellId, ...w.resizes].some((id) => sizeOf(cells!, id) < MIN_PART_MM - BUILT_TOL)) return { error: rangeText(w) };
   if (!(Math.abs(typed - sizeOf(cells, cellId)) <= HOLD_MM)) return { error: "That size can't be held: the seams keep moving." };
   // A part the wall doesn't resize can still shrink beside a re-planned seam (T11).
   const before = build(root);

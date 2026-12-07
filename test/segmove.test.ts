@@ -173,6 +173,13 @@ describe("a typed range end (#151 review)", () => {
     expect(lay(out.layout).segments.find((x) => x.cells.join("|") === "c1|c2")!.offset).toBe(s.range!.max);
   });
 
+  it("takes the 5 mm end when the build returns it a hair short (float32)", () => {
+    const { cell, row } = segmentSizeRows(s, lay(layout), lay(layout).compartments)[1];
+    const short = (l: LayoutNode) => lay(l).compartments.map((c) => ({ ...c, w: c.w - 3e-5, d: c.d - 3e-5 }));
+    const out = resizeSettled(layout, row, cell, 5, short, segmentMover(s, layout, lay));
+    expect("layout" in out).toBe(true);
+  });
+
   it("nor is a typed position at either end", () => {
     const u = lay(layout).dividers.find((v) => v.id === "d1")!.u;
     for (const at of [u + s.range!.max, u + s.range!.min]) {
