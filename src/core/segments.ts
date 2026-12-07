@@ -509,10 +509,13 @@ export function touchingCompartments(compartments: Compartment[]): [string, stri
  */
 function reach(shape: Rect[], f: Frame, b0: number, b1: number, edge: number, dir: -1 | 1): number {
   const cuts = new Set([b0, b1]);
-  for (const r of shape) for (const b of f.b(r)) if (b > b0 && b < b1) cuts.add(b);
+  // Ends within EPS of another are one end: a rounding sliver between them is
+  // no stretch of the segment, and nothing covers it (#162).
+  for (const r of shape) for (const b of f.b(r)) if (b > b0 + EPS && b < b1 - EPS) cuts.add(b);
   const bs = [...cuts].sort((p, q) => p - q);
   let min = Infinity;
   for (let k = 0; k + 1 < bs.length; k++) {
+    if (bs[k + 1] - bs[k] <= EPS) continue;
     const mid = (bs[k] + bs[k + 1]) / 2;
     const spans = shape
       .filter((r) => f.b(r)[0] < mid && f.b(r)[1] > mid)
