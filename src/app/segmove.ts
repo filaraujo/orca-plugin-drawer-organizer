@@ -3,8 +3,10 @@
 // divider's line, inside its `range` (the 5 mm minimum each side, the walls its
 // jogs trim, short neighbours); a segment with no range (locked, or under
 // MIN_SEGMENT_LENGTH) holds still. "Line up with wall" puts it back in line.
-import { MIN_SEGMENT_LENGTH, type WallSegment } from "../core/index.js";
+import { MIN_SEGMENT_LENGTH, segmentKey, setSegmentOffset, type Axis, type ComputedLayout, type LayoutNode, type Rect, type WallSegment } from "../core/index.js";
 import { mm } from "./format.js";
+import { MIN_PART_MM } from "./placement.js";
+import type { MovingWall, Mover, SizeAxis, WallStop } from "./resize.js";
 
 /** A dragged segment's offset snaps to this, mm (as divider drags do). */
 export const SNAP_MM = 0.5;
@@ -49,8 +51,8 @@ export function typedOffset(seg: WallSegment, u: number, typed: number): { offse
   if (!Number.isFinite(typed) || typed < u + seg.range.min - EPS || typed > u + seg.range.max + EPS) {
     return { error: `Between ${mm(r.min)} and ${mm(r.max)} mm.` };
   }
-  // Stored to the micrometre, as typed positions are (moveDivider).
-  return { offset: Math.round((typed - u) * 1000) / 1000 };
+  // Stored to the micrometre, as typed positions are (moveDivider), but never rounded past a range end.
+  return { offset: clamp(Math.round((typed - u) * 1000) / 1000, seg.range.min, seg.range.max) };
 }
 
 /** Why a segment can't move on its own, for the Selection tab; null when it can. */
@@ -69,31 +71,60 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 /** A segment's side: 0 the low (left / front) compartment, 1 the high (right / back) one. */
 export type SegmentSide = 0 | 1;
 
+type Shown = readonly (Rect & { id: string })[];
+const lenOn = (r: Rect, axis: Axis) => (axis === "x" ? r.w : r.d);
+
+/** How much a seam shrinks compartment `id` on `axis` (T11): its laid-out size minus the one shown. */
+export function shrinkOf(raw: ComputedLayout, shown: Shown, id: string, axis: Axis): number {
+  const r = raw.compartments.find((c) => c.id === id);
+  const s = shown.find((c) => c.id === id);
+  return r && s ? lenOn(r, axis) - lenOn(s, axis) : 0;
+}
+
 /**
- * Size rows of a selected segment (#151, #134): the depth of the compartment
- * on each side across it (`room`, mm: what the plan shows beside it), and the
- * sizes it can take with only this segment moving. A low compartment grows as
- * the offset rises, a high one shrinks. range null when it can't move.
+ * Size rows of a selected segment (#151, option A of #134): the compartment on
+ * each side, its size across the segment as the plan shows it (its `room`, less
+ * a seam's shrink), as a #134 SizeAxis whose one moving wall is the segment:
+ * `u` its offset, slope +1 for the low side (it grows as the offset rises), −1
+ * for the high one. Its range keeps both sides at ≥ 5 mm as shown, inside the
+ * segment's own range. Null for a side when the segment can't move.
  */
-export function sideSizes(seg: WallSegment): { side: SegmentSide; cell: string; size: number; range: { min: number; max: number } | null }[] {
+export function segmentSizeRows(seg: WallSegment, raw: ComputedLayout, shown: Shown): { side: SegmentSide; cell: string; row: SizeAxis }[] {
+  const sizes = ([0, 1] as const).map((side) => seg.room[side] - shrinkOf(raw, shown, seg.cells[side], seg.axis));
   return ([0, 1] as const).map((side) => {
-    const size = seg.room[side];
-    const sign = side === 0 ? 1 : -1;
-    const ends = seg.range ? [size + sign * (seg.range.min - seg.offset), size + sign * (seg.range.max - seg.offset)] : null;
-    return { side, cell: seg.cells[side], size, range: ends && { min: Math.min(...ends), max: Math.max(...ends) } };
+    const size = sizes[side];
+    const slope = side === 0 ? 1 : -1;
+    let wall: MovingWall | WallStop = { stop: "room" };
+    if (seg.range) {
+      const ends = [size + slope * (seg.range.min - seg.offset), size + slope * (seg.range.max - seg.offset)];
+      // Both sides stay ≥ 5 mm as shown: what one gains, the other loses.
+      const min = Math.max(Math.min(...ends), MIN_PART_MM);
+      const max = Math.min(Math.max(...ends), size + sizes[1 - side] - MIN_PART_MM);
+      if (max - min >= 0.05) wall = { dividerId: seg.dividerId, u: seg.offset, slope, min, max, resizes: [seg.cells[1 - side]] };
+    }
+    return { side, cell: seg.cells[side], row: { axis: seg.axis, size, walls: [wall, wall], side: 0 as const } };
   });
 }
 
-/** The offset that gives the compartment on `side` of a segment size `typed` (mm), or why it can't. */
-export function typedSize(seg: WallSegment, side: SegmentSide, typed: number): { offset: number } | { error: string } {
-  const locked = lockReason(seg);
-  const row = sideSizes(seg)[side];
-  if (locked || !row.range) return { error: locked ?? "This segment can't move." };
-  if (!Number.isFinite(typed) || typed < row.range.min - EPS || typed > row.range.max + EPS) {
-    const lo = Math.ceil(row.range.min * 10 - EPS) / 10;
-    const hi = Math.floor(row.range.max * 10 + EPS) / 10;
-    return { error: `Between ${mm(lo)} and ${mm(hi)} mm.` };
-  }
-  const offset = seg.offset + (side === 0 ? 1 : -1) * (typed - row.size);
-  return { offset: Math.round(offset * 1000) / 1000 };
+/**
+ * The #134 Mover for a segment's Size rows: `place` sets the segment's offset
+ * (to the micrometre, held inside its range so a typed range end isn't
+ * rounded past it), `sizeOf` reads a compartment's depth across the segment
+ * from a rebuilt layout (`lay`: that layout laid out), less its seam shrink.
+ */
+export function segmentMover(seg: WallSegment, root: LayoutNode, lay: (layout: LayoutNode) => ComputedLayout): Mover {
+  const key = segmentKey(seg.cells);
+  return {
+    place: (u) => {
+      const r = seg.range ?? { min: seg.offset, max: seg.offset };
+      return setSegmentOffset(root, seg.dividerId, seg.cells, clamp(Math.round(u * 1000) / 1000, r.min, r.max));
+    },
+    sizeOf: (layout, cells, id) => {
+      const raw = lay(layout);
+      const s = raw.segments.find((x) => x.dividerId === seg.dividerId && segmentKey(x.cells) === key);
+      const side = seg.cells.indexOf(id);
+      if (!s || side < 0) return NaN;
+      return s.room[side] - shrinkOf(raw, cells, id, seg.axis);
+    },
+  };
 }

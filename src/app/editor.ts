@@ -51,7 +51,7 @@ import { pieceColoredCells, pieceColors } from "./cellcolors.js";
 import { createView } from "./view.js";
 import { wallPicture, type WallState } from "./wallpicture.js";
 import { keepSegment, segmentMemory, segmentsOf, selectedSegment } from "./wallpick.js";
-import { dragOffset, hasMovedSegments, lockReason, positionRange, segmentPosition, sideSizes, typedOffset, typedSize, type SegmentSide } from "./segmove.js";
+import { dragOffset, hasMovedSegments, lockReason, segmentMover, segmentPosition, segmentSizeRows, typedOffset, type SegmentSide } from "./segmove.js";
 import { canMove, resizeSettled, sizeAxis, type MovingWall, type SizeAxis, type WallSide } from "./resize.js";
 
 export interface EditorDeps {
@@ -236,7 +236,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       const wasRough = rough;
       rough = false;
       // Release: the full pass, finishes included; else the last good frame, finished.
-      if ((base.layout !== next || wasRough) && !apply({ ...base, layout: next }, false) && wasRough) apply(base, false);
+      const refused = (base.layout !== next || wasRough) && !apply({ ...base, layout: next }, false);
+      if (refused && wasRough) apply(base, false);
+      // A segment that couldn't go where it was dragged snaps back (#151); say why.
+      if (refused && seg && base.layout !== next) deps.toast(`Can't move the segment there: ${whyRefused({ ...base, layout: next }) ?? "the insert can't be built"}.`, "err");
       commit();
     } else if (base.layout !== next) {
       frame = requestAnimationFrame(() => {
@@ -255,6 +258,27 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function segmentDragged(from: LayoutNode, v: GeneratedDivider, seg: WallSegment, deltaMm: number) {
     const offset = dragOffset(seg, deltaMm);
     return offset === null || offset === seg.offset ? from : setSegmentOffset(from, v.id, seg.cells, offset);
+  }
+  /** The compartments as shown after building a layout (seams re-planned; finishes left out: they don't move seams), or null. */
+  const shownCells =
+    (base: Design) =>
+    (layout: LayoutNode) => {
+      try {
+        return generate({ ...base, layout, scoop: 0, topEdge: { ...base.topEdge, style: "none" } }).layout.compartments;
+      } catch {
+        return null;
+      }
+    };
+  /** Why a candidate design doesn't build: its first problem, or null when it does. */
+  function whyRefused(candidate: Design): string | null {
+    try {
+      const first = layoutOf(candidate).problems[0];
+      if (first) return first;
+      generate({ ...candidate, scoop: 0, topEdge: { ...candidate.topEdge, style: "none" } });
+      return null;
+    } catch (e) {
+      return e instanceof DesignError ? (e.problems[0] ?? null) : (e as Error).message;
+    }
   }
   function stopDrag() {
     cancelAnimationFrame(frame);
@@ -1041,15 +1065,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       onChange: (rawText) => {
         if (!design || !good) return;
         const base = good.design;
-        // Seams are re-planned as the wall moves (finishes left out: they don't move seams).
-        const build = (layout: LayoutNode) => {
-          try {
-            return generate({ ...base, layout, scoop: 0, topEdge: { ...base.topEdge, style: "none" } }).layout.compartments;
-          } catch {
-            return null;
-          }
-        };
-        const out = resizeSettled(base.layout, row, id, parseNum(rawText), build);
+        const out = resizeSettled(base.layout, row, id, parseNum(rawText), shownCells(base));
         const fail = "error" in out ? out.error : editLayout(out.layout, false) ? null : "The insert can't be built with that size.";
         if (fail) {
           sizeError = { id, axis: row.axis, raw: rawText, text: fail };
@@ -1133,11 +1149,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const locked = lockReason(seg);
     /** Put the segment at `offset`; false (and nothing changed) when the layout refuses it. */
     const moveTo = (offset: number) => !!design && editLayout(setSegmentOffset(design.layout, v.id, seg.cells, offset), false);
+    /** Why a move the range allows was refused anyway (the layout's own problem, #162), for the error line. */
+    const refusal = (layout: LayoutNode) => {
+      const why = design && whyRefused({ ...design, layout });
+      return why ? `Can't move it there: ${why}.` : "The insert can't be built with that size.";
+    };
+    const placed = (offset: number) => setSegmentOffset(design!.layout, v.id, seg.cells, offset);
 
     // Position: where the segment sits, as the full wall's Position (mm in its split's free space).
     const typedPos = posError?.id === key ? posError : null;
     const posErr = errLine(typedPos?.text);
-    const range = positionRange(seg, v.u);
     const pos = dimField({
       prefix: vertical ? "X" : "Y",
       unit: "mm",
@@ -1145,7 +1166,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       value: typedPos?.raw ?? mm(segmentPosition(seg, v.u)),
       onChange: (raw) => {
         const out = typedOffset(seg, v.u, parseNum(raw));
-        const fail = "error" in out ? out.error : moveTo(out.offset) ? null : range ? `Between ${mm(range.min)} and ${mm(range.max)} mm.` : "This segment can't move.";
+        const fail = "error" in out ? out.error : moveTo(out.offset) ? null : refusal(placed(out.offset));
         if (fail) {
           posError = { id: key, raw, text: fail };
           showErr(posErr, fail);
@@ -1167,7 +1188,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           type: "button",
           class: "btn lineup",
           onClick: () => {
-            if (!moveTo(0)) return;
+            if (!moveTo(0)) return deps.toast(refusal(placed(0)), "err");
             posError = sizeError = null;
             renderInspector();
           },
@@ -1175,22 +1196,26 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         "Line up with wall",
       );
 
-    // Size: the compartment on each side, across this segment.
+    // Size: the compartment on each side, across this segment, as the plan shows it (after a seam's shrink).
     const sideName = (side: SegmentSide) => (vertical ? (side ? "right" : "left") : side ? "back" : "front");
-    const sizeRow = (row: ReturnType<typeof sideSizes>[number]): Child[] => {
-      const typed = sizeError?.id === key && sizeError.axis === (row.side ? "y" : "x") ? sizeError : null;
+    const sizeRow = ({ side, cell, row }: ReturnType<typeof segmentSizeRows>[number]): Child[] => {
+      const typed = sizeError?.id === key && sizeError.axis === (side ? "y" : "x") ? sizeError : null;
       const err = errLine(typed?.text);
       const f = dimField({
         prefix: vertical ? "W" : "D",
         unit: "mm",
-        label: `${vertical ? "Width" : "Depth"} of the compartment ${sideName(row.side)} of the segment`,
+        label: `${vertical ? "Width" : "Depth"} of the compartment ${sideName(side)} of the segment`,
         value: typed?.raw ?? mm(row.size),
         onChange: (raw) => {
-          const out = typedSize(seg, row.side, parseNum(raw));
-          const fail = "error" in out ? out.error : moveTo(out.offset) ? null : "The insert can't be built with that size.";
+          if (!design || !good) return;
+          const base = good.design;
+          // As #134's rows: seams re-planned as it moves, the typed size the one shown after.
+          const mover = segmentMover(seg, base.layout, (layout) => layoutOf({ ...base, layout }));
+          const out = locked ? { error: locked } : resizeSettled(base.layout, row, cell, parseNum(raw), shownCells(base), mover);
+          const fail = "error" in out ? out.error : editLayout(out.layout, false) ? null : refusal(out.layout);
           if (fail) {
             // sizeError's axis is only a slot here: x the low side, y the high one.
-            sizeError = { id: key, axis: row.side ? "y" : "x", raw, text: fail };
+            sizeError = { id: key, axis: side ? "y" : "x", raw, text: fail };
             showErr(err, fail);
             f.el.classList.add("err");
             return;
@@ -1202,7 +1227,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       f.el.classList.add("w-size");
       f.el.classList.toggle("err", !!typed);
       f.input.disabled = !!locked;
-      return [ctlRow(f.el, h("span", { class: "side" }, sideName(row.side))), err];
+      return [ctlRow(f.el, h("span", { class: "side" }, sideName(side))), err];
     };
 
     return h(
@@ -1211,7 +1236,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       panelHead("Wall segment", vertical ? "Front to back" : "Left to right", [`${mm(seg.to - seg.from)} mm of ${mm(vertical ? v.d : v.w)} mm`], [clearBtn()]),
       wallScope(v),
       section("Position", null, ctlRow(pos.el), posErr, lineUp && ctlRow(lineUp), locked && h("p", { class: "lock" }, icon("lock", 14), h("span", {}, locked))),
-      section("Size", null, sideSizes(seg).map(sizeRow)),
+      section("Size", null, segmentSizeRows(seg, layoutOf(good!.design), good!.result.layout.compartments).map(sizeRow)),
     );
   }
 

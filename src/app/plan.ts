@@ -209,8 +209,9 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
    * A stepped wall (#151), its pieces `t` thick, as lines on their centres: a
    * segment band runs along the wall, a jog (wider than the wall) across it at
    * its middle, and the bands reach into the jogs beside them so the line is
-   * unbroken. Each line moves with the tile under its middle when apart. `a`,
-   * `b`: a line's extent along the wall, mm.
+   * unbroken. Apart, a band is cut per tile it crosses (as `lineParts`), each
+   * part with its tile; a jog moves with the tile under its middle. `a`, `b`: a
+   * line's extent along the wall, mm.
    */
   const steppedLines = (pieces: readonly Rect[], vertical: boolean, t: number) => {
     const runs = pieces.map((r) => {
@@ -218,14 +219,15 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       const along: [number, number] = vertical ? [r.y, r.y + r.d] : [r.x, r.x + r.w];
       return { r, across, along, jog: across[1] - across[0] > t + 1e-6 };
     });
-    return runs.map((p, i) => {
-      const [dx, dy] = frame!.exploded.offsetAt(p.r.x + p.r.w / 2, p.r.y + p.r.d / 2);
+    return runs.flatMap((p, i) => {
       const mid = (p.along[0] + p.along[1]) / 2;
-      if (p.jog) return { a: mid, b: mid, l: lineAt(!vertical, mid, p.across[0] + t / 2, p.across[1] - t / 2, dx, dy) };
-      const midOf = (q: (typeof runs)[number] | undefined) => q && q.jog && (q.along[0] + q.along[1]) / 2;
-      const a = midOf(runs[i - 1]) || p.along[0];
-      const b = midOf(runs[i + 1]) || p.along[1];
-      return { a, b, l: lineAt(vertical, (p.across[0] + p.across[1]) / 2, a, b, dx, dy) };
+      if (p.jog) {
+        const [dx, dy] = frame!.exploded.offsetAt(p.r.x + p.r.w / 2, p.r.y + p.r.d / 2);
+        return [{ a: mid, b: mid, l: lineAt(!vertical, mid, p.across[0] + t / 2, p.across[1] - t / 2, dx, dy) }];
+      }
+      const midOf = (q: (typeof runs)[number] | undefined) => (q?.jog ? (q.along[0] + q.along[1]) / 2 : undefined);
+      const at = (p.across[0] + p.across[1]) / 2;
+      return lineParts(vertical, at, midOf(runs[i - 1]) ?? p.along[0], midOf(runs[i + 1]) ?? p.along[1]).map((q) => ({ a: q.a, b: q.b, l: lineAt(vertical, at, q.a, q.b, q.dx, q.dy) }));
     });
   };
   /** A wall segment's centreline, one line per tile it crosses. */

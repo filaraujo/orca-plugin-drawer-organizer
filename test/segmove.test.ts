@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { clearSegmentOffsets, setSegmentOffset, splitCell, type LayoutNode, type WallSegment } from "../src/core/index.js";
+import { clearSegmentOffsets, layoutOf, newDesign, setSegmentOffset, splitCell, type LayoutNode, type WallSegment } from "../src/core/index.js";
 import { computeLayout } from "../src/core/layout.js";
-import { canMoveSegment, dragOffset, hasMovedSegments, lockReason, positionRange, segmentPosition, sideSizes, typedOffset, typedSize } from "../src/app/segmove.js";
+import { canMoveSegment, dragOffset, hasMovedSegments, lockReason, positionRange, segmentMover, segmentPosition, segmentSizeRows, typedOffset } from "../src/app/segmove.js";
+import { canMove, resizeSettled } from "../src/app/resize.js";
 
 // The #146 prototype's layout (as in wallpick.test.ts): d1 runs left-right at
 // y 150..152 with four segments (c1|c2, c3|c2, c4|c6, c5|c6), each free to
@@ -94,37 +95,91 @@ describe("why a segment can't move (#151)", () => {
 });
 
 describe("Size of the compartments either side (#151, #134)", () => {
+  // Nothing shrunk beside a seam: shown as laid out.
+  const plain = (l: LayoutNode) => laid(l).compartments;
+  const rowsOf = (l: LayoutNode, s: WallSegment, shown = plain(l)) => segmentSizeRows(s, laid(l), shown);
+  const type = (l: LayoutNode, s: WallSegment, side: 0 | 1, typed: number, build = (x: LayoutNode) => plain(x)) => {
+    const { cell, row } = rowsOf(l, s, build(l))[side];
+    return resizeSettled(l, row, cell, typed, build, segmentMover(s, l, laid));
+  };
+  const offsetIn = (out: ReturnType<typeof type>) => {
+    if ("error" in out) throw new Error(out.error);
+    return seg(out.layout, "d1", "c4|c6").offset;
+  };
+
   it("shows each side's depth across the segment", () => {
-    expect(sideSizes(free()).map(({ cell, size }) => [cell, size])).toEqual([
+    expect(rowsOf(rows(), free()).map(({ cell, row }) => [cell, row.size])).toEqual([
       ["c4", 150],
       ["c6", 148],
     ]);
   });
 
-  it("gives each side the sizes moving only this segment allows", () => {
-    const [low, high] = sideSizes(free());
-    expect(low.range).toEqual({ min: 5, max: 293 });
-    expect(high.range).toEqual({ min: 5, max: 293 });
+  it("gives each side the sizes moving only this segment allows: 5 mm left on both", () => {
+    const [low, high] = rowsOf(rows(), free()).map(({ row }) => row.walls[0]);
+    expect(low).toMatchObject({ min: 5, max: 293, slope: 1, resizes: ["c6"] });
+    expect(high).toMatchObject({ min: 5, max: 293, slope: -1, resizes: ["c4"] });
   });
 
   it("a low compartment grows as the segment moves up, a high one shrinks", () => {
-    expect(typedSize(free(), 0, 170)).toEqual({ offset: 20 });
-    expect(typedSize(free(), 1, 170)).toEqual({ offset: -22 });
+    expect(offsetIn(type(rows(), free(), 0, 170))).toBe(20);
+    expect(offsetIn(type(rows(), free(), 1, 170))).toBe(-22);
   });
 
   it("moves only this segment: the others stay in line", () => {
-    const out = typedSize(free(), 1, 100);
-    if (!("offset" in out)) throw new Error(out.error);
-    const after = laid(setSegmentOffset(rows(), "d1", ["c4", "c6"], out.offset));
+    const out = type(rows(), free(), 1, 100);
+    if ("error" in out) throw new Error(out.error);
+    const after = laid(out.layout);
     expect(after.problems).toEqual([]);
     expect(after.segments.filter((s) => s.dividerId === "d1").map((s) => s.offset)).toEqual([0, 0, 48, 0]);
     expect(after.segments.find((s) => s.cells.join("|") === "c4|c6")!.room).toEqual([198, 100]);
   });
 
   it("refuses a size out of range, or any for a segment that can't move", () => {
-    expect(typedSize(free(), 0, 2)).toEqual({ error: "Between 5 and 293 mm." });
-    expect(typedSize(held(), 0, 100)).toEqual({ error: lockReason(held()) });
-    expect(sideSizes(held()).every((r) => r.range === null)).toBe(true);
+    expect(type(rows(), free(), 0, 2)).toEqual({ error: "Between 5 and 293 mm." });
+    expect(rowsOf(rows(), held()).every(({ row }) => !canMove(row.walls[0]))).toBe(true);
+    expect(type(rows(), held(), 0, 100)).toEqual({ error: "This wall can't move." });
+  });
+
+  it("shows and keeps the size as the plan does, after a seam's shrink (T11)", () => {
+    // c6 shown 0.9 mm shallower than laid out, as beside a seam.
+    const shrunk = (l: LayoutNode) => plain(l).map((c) => (c.id === "c6" ? { ...c, d: c.d - 0.9 } : c));
+    const [, back] = rowsOf(rows(), free(), shrunk(rows()));
+    expect(back.row.size).toBeCloseTo(147.1);
+    // 5 mm shown is the least: 5.9 laid out.
+    expect(back.row.walls[0]).toMatchObject({ min: 5 });
+    const out = type(rows(), free(), 1, 5, shrunk);
+    if ("error" in out) throw new Error(out.error);
+    expect(seg(out.layout, "d1", "c4|c6").room[1] - 0.9).toBeCloseTo(5);
+  });
+});
+
+describe("a typed range end (#151 review)", () => {
+  // 200 × 150 drawer, d1 at ratio 0.6789: segment c1|c2's range ends off the 0.001 mm grid (max 57.03652).
+  function ratioWall(): { layout: LayoutNode; design: ReturnType<typeof newDesign> } {
+    let l: LayoutNode = { kind: "cell", id: "c1" };
+    l = splitCell(l, "c1", "x", [{ ratio: 0.6789 }]);
+    l = splitCell(l, "c1", "y", [{ mm: 70 }]);
+    return { layout: l, design: { ...newDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 }), layout: l } };
+  }
+  const { layout, design } = ratioWall();
+  const lay = (l: LayoutNode) => layoutOf({ ...design, layout: l });
+  const s = lay(layout).segments.find((x) => x.cells.join("|") === "c1|c2")!;
+
+  it("isn't rounded past the range: the back compartment's 5 mm minimum builds", () => {
+    const { cell, row } = segmentSizeRows(s, lay(layout), lay(layout).compartments)[1];
+    const out = resizeSettled(layout, row, cell, 5, (l) => lay(l).compartments, segmentMover(s, layout, lay));
+    if ("error" in out) throw new Error(out.error);
+    expect(lay(out.layout).problems).toEqual([]);
+    expect(lay(out.layout).segments.find((x) => x.cells.join("|") === "c1|c2")!.offset).toBe(s.range!.max);
+  });
+
+  it("nor is a typed position at either end", () => {
+    const u = lay(layout).dividers.find((v) => v.id === "d1")!.u;
+    for (const at of [u + s.range!.max, u + s.range!.min]) {
+      const out = typedOffset(s, u, at);
+      if ("error" in out) throw new Error(out.error);
+      expect(lay(setSegmentOffset(layout, "d1", s.cells, out.offset)).problems).toEqual([]);
+    }
   });
 });
 
