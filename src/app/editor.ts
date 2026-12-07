@@ -42,7 +42,7 @@ import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
 import { barItems, gridNames, type BarItem, type BarProblem, type Dim } from "./tilebar.js";
 import { assemblyMap, tileColors } from "./tiles.js";
-import { coloredCells, compartmentColors } from "./cellcolors.js";
+import { pieceColoredCells, pieceColors } from "./cellcolors.js";
 import { createView } from "./view.js";
 
 export interface EditorDeps {
@@ -169,7 +169,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         tileGap: candidate.tileGap,
         shape: { floor: built.floor, scoop: built.scoop },
         tiles: r.tiles,
-        cells: coloredCells(layoutOf(candidate).compartments, candidate.wall, r.tiles.map((t) => t.footprint)),
+        cells: pieceColoredCells(candidate, r),
       });
       const ids = new Set([...r.layout.compartments, ...r.layout.dividers].map((x) => x.id));
       if (selection && !ids.has(selection.id)) selection = null;
@@ -429,7 +429,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       wall: d.wall,
       compartments: r.layout.compartments,
       raw,
-      colors: compartmentColors([...raw].map(([id, c]) => ({ ...c, id })), d.wall, r.tiles.map((t) => t.footprint)),
+      colors: pieceColors(d, r),
       dividers: r.layout.dividers,
       forcedSeams: r.seams.filter((s) => s.kind === "forced"),
       tiles: showTiles ? r.tiles.map((t) => ({ id: t.id, ...t.footprint, fits: t.fits })) : [],

@@ -4,7 +4,7 @@
 // message (all the strip's wording lives here) and, when there is one, its fix as
 // the layout it leads to. The core's long `message` strings stay for export.
 import { addDividerAtSeam, insertSize, layoutOf, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
-import { compartmentColors, type CellColor } from "./cellcolors.js";
+import { pieceColors, type CellColor } from "./cellcolors.js";
 import { mm } from "./format.js";
 import { compartmentModelColors, problemModelColors, type ModelSpec } from "./itemModel.js";
 
@@ -118,7 +118,7 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
   if (!result) return problems.map(setting);
   const h = insertSize(design).h;
   const raw = layoutOf(design).compartments;
-  const colors = compartmentColors(raw, design.wall, result.tiles.map((t) => t.footprint));
+  const colors = pieceColors(design, result);
   const cells = result.layout.compartments;
   // Ranked as laid out: seams shrink compartments on one side, which would split a row.
   const names = gridNames(raw);

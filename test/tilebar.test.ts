@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, insertSize, layoutOf, newDesign, setSeam, splitCell, type Design } from "../src/core/index.js";
-import { compartmentColors } from "../src/app/cellcolors.js";
+import { equalParts, generate, initGeometry, insertSize, layoutOf, newDesign, setSeam, splitCell, type Design } from "../src/core/index.js";
+import { compartmentColors, pieceColors } from "../src/app/cellcolors.js";
+import { planInput } from "../src/app/thumb.js";
 import { barItems, gridNames, type BarItem } from "../src/app/tilebar.js";
 
 beforeAll(async () => {
@@ -166,5 +167,46 @@ describe("barItems: invalid design", () => {
   it("a problem without a value, or about a divider", () => {
     expect(setting("clearance leaves no tray (insert would be 0×10×5 mm)")).toEqual(["Clearance", "", ["Leaves no tray (insert would be 0×10×5 mm)", false]]);
     expect(setting("divider d3 height 1 mm is not above the floor (1.2 mm)")).toEqual(["d3", "", ["Height 1 mm is not above the floor (1.2 mm)", false]]);
+  });
+});
+
+describe("barItems: printed-piece colours (#125)", () => {
+  const cardColors = (d: Design) => {
+    const r = generate(d);
+    return { r, cards: new Map(cards(barItems(d, r, [])).map((c) => [c.id, c.color])) };
+  };
+
+  it("compartments joined by a shared wall: one colour, as in the plan and 3D", () => {
+    const d = make({ w: 160, d: 220, h: 30 });
+    d.layout = splitCell(d.layout, "c1", "x", equalParts(2));
+    const { r, cards: strip } = cardColors(d);
+    expect(r.tiles).toHaveLength(1);
+    expect(strip.get("c1")).toBe(strip.get("c2"));
+    const plan = new Map(planInput(d, r).cells.map((c) => [c.id, c.color]));
+    expect(strip).toEqual(plan);
+    expect(strip).toEqual(pieceColors(d, r));
+  });
+
+  it("compartments split by a seam divider: distinct colours, as in the plan and 3D", () => {
+    const d = make({ w: 160, d: 220, h: 30 });
+    d.layout = setSeam(splitCell(d.layout, "c1", "x", equalParts(2)), "d1", "on");
+    const { r, cards: strip } = cardColors(d);
+    expect(r.tiles).toHaveLength(2);
+    expect(strip.get("c1")).not.toBe(strip.get("c2"));
+    expect(strip).toEqual(new Map(planInput(d, r).cells.map((c) => [c.id, c.color])));
+    expect(strip).toEqual(pieceColors(d, r));
+  });
+
+  it("joined pairs on two tiles: each card its piece's colour", () => {
+    const d = make({ w: 300, d: 200, h: 30 });
+    d.layout = splitCell(d.layout, "c1", "x", equalParts(4));
+    const mid = layoutOf(d).dividers.sort((a, b) => a.x - b.x)[1].id;
+    for (const v of layoutOf(d).dividers) d.layout = setSeam(d.layout, v.id, v.id === mid ? "on" : "off");
+    const { r, cards: strip } = cardColors(d);
+    expect(r.tiles).toHaveLength(2);
+    expect(strip.get("c1")).toBe(strip.get("c2"));
+    expect(strip.get("c3")).toBe(strip.get("c4"));
+    expect(strip.get("c1")).not.toBe(strip.get("c3"));
+    expect(strip).toEqual(pieceColors(d, r));
   });
 });

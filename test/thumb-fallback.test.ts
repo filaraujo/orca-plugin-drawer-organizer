@@ -13,4 +13,13 @@ describe("summarize: a design that doesn't generate", () => {
     expect(s.thumb.split(" data-div").length - 1).toBe(1);
     expect(s.thumb).not.toMatch(/#C2410C/i);
   });
+
+  it("colours each compartment its own (no tiles, so no printed pieces) (#125)", () => {
+    const d = newDesign("t", { w: 400, d: 200, h: 30 }, { w: 256, d: 256 });
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
+    const fills = [...summarize(d, ROW_THUMB).thumb.matchAll(/data-cell="(c\d+)"[^>]*fill="(#[0-9A-F]+)"/gi)].map((m) => [m[1], m[2]]);
+    expect(new Set(fills.map(([id]) => id))).toEqual(new Set(["c1", "c2"]));
+    const of = (id: string) => fills.find(([c]) => c === id)![1];
+    expect(of("c1")).not.toBe(of("c2"));
+  });
 });
