@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Features
 
-- **editor:** compact pickers with flat glyphs instead of 3D trays (#140)
+- **editor:** compact pickers with flat glyphs, no 3D trays (#140)
 
 ## 0.9.0
 
