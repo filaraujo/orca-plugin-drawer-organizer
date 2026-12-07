@@ -139,20 +139,24 @@ const SETTLE_STEPS = 4;
 /** Close enough to the typed size, mm (below the 0.1 mm shown). */
 const SETTLE_MM = 0.01;
 
+/** How far the settled size may miss the typed one, mm (half the 0.1 mm shown). */
+const HOLD_MM = 0.05;
+
 /**
  * Compartment `cellId` at shown size `typed` on `row`, built: auto seams move
  * with the divider, so the shrink beside them can change. Each build corrects
- * the divider by what the shown size missed, until it lands (or the seams stop
- * settling: then the last build stands, and the box shows what it gives). Every
- * part the wall resizes must stay ≥ 5 mm as shown in that build.
+ * the divider by what the shown size missed, until it lands. When the seams
+ * keep flipping and it never lands, the size is refused (#141). Every part the
+ * wall resizes must stay ≥ 5 mm as shown in that build, and so must every
+ * other part a re-planned seam shrinks (#142, L8).
  */
 export function resizeSettled(root: LayoutNode, row: SizeAxis, cellId: string, typed: number, build: Build): Resized {
   const w = row.walls[row.side];
   const first = resizeTo(root, row, typed);
   if (!canMove(w) || !first) return { error: canMove(w) ? rangeText(w) : "This wall can't move." };
-  const sizeIn = (cells: readonly (Rect & { id: string })[], id: string) => {
+  const sizeIn = (cells: readonly (Rect & { id: string })[], id: string, axis: Axis = row.axis) => {
     const c = cells.find((x) => x.id === id);
-    return c ? len(c, row.axis) : NaN;
+    return c ? len(c, axis) : NaN;
   };
   let u = w.u + (typed - row.size) / w.slope;
   let layout = first;
@@ -168,6 +172,12 @@ export function resizeSettled(root: LayoutNode, row: SizeAxis, cellId: string, t
     cells = built;
   }
   if (!cells) return { error: "The insert can't be built with that size." };
-  const small = [cellId, ...w.resizes].some((id) => sizeIn(cells!, id) < MIN_PART_MM - 1e-6);
-  return small ? { error: rangeText(w) } : { layout };
+  const small = (c: Rect & { id: string }) => c.w < MIN_PART_MM - 1e-6 || c.d < MIN_PART_MM - 1e-6;
+  if ([cellId, ...w.resizes].some((id) => sizeIn(cells!, id) < MIN_PART_MM - 1e-6)) return { error: rangeText(w) };
+  if (!(Math.abs(typed - sizeIn(cells, cellId)) <= HOLD_MM)) return { error: "That size can't be held: the seams keep moving." };
+  // A part the wall doesn't resize can still shrink beside a re-planned seam (T11).
+  const before = build(root);
+  const was = new Map((before ?? []).map((c) => [c.id, c]));
+  const pushed = cells.some((c) => small(c) && !(was.has(c.id) && small(was.get(c.id)!)));
+  return pushed ? { error: "That size moves a seam and leaves another part under 5 mm." } : { layout };
 }
