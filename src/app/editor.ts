@@ -46,7 +46,7 @@ import { assemblyMap, tileColors } from "./tiles.js";
 import { pieceColoredCells, pieceColors } from "./cellcolors.js";
 import { createView } from "./view.js";
 import { wallPicture, type WallState } from "./wallpicture.js";
-import { canMove, rangeText, resizeTo, sizeAxis, type MovingWall, type SizeAxis, type WallSide } from "./resize.js";
+import { canMove, resizeSettled, sizeAxis, type MovingWall, type SizeAxis, type WallSide } from "./resize.js";
 
 export interface EditorDeps {
   host: boolean;
@@ -455,8 +455,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function sizeRows(): SizeAxis[] {
     if (!good || selection?.kind !== "cell" || (selection.piece && selection.piece.length > 1)) return [];
     const id = selection.id;
-    const shown = good.result.layout.compartments.find((c) => c.id === id);
-    if (!shown) return [];
+    const shown = good.result.layout.compartments;
+    if (!shown.some((c) => c.id === id)) return [];
     const raw = layoutOf(good.design);
     return (["x", "y"] as const)
       .map((axis) => sizeAxis(good!.design.layout, raw, shown, id, axis, wallPick.get(`${id}:${axis}`)))
@@ -1005,7 +1005,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function sizeRow(id: string, raw: Rect, row: SizeAxis): Child[] {
-    const wall = row.walls[row.side] as MovingWall;
     const width = row.axis === "x";
     const typed = sizeError?.id === id && sizeError.axis === row.axis ? sizeError : null;
     const err = errLine(typed?.text);
@@ -1017,9 +1016,19 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       value: typed?.raw ?? shown,
       onChange: (rawText) => {
         if (!design || !good) return;
-        const next = resizeTo(good.design.layout, row, parseNum(rawText));
-        if (!next || !editLayout(next, false)) {
-          sizeError = { id, axis: row.axis, raw: rawText, text: rangeText(wall) };
+        const base = good.design;
+        // Seams are re-planned as the wall moves (finishes left out: they don't move seams).
+        const build = (layout: LayoutNode) => {
+          try {
+            return generate({ ...base, layout, scoop: 0, topEdge: { ...base.topEdge, style: "none" } }).layout.compartments;
+          } catch {
+            return null;
+          }
+        };
+        const out = resizeSettled(base.layout, row, id, parseNum(rawText), build);
+        const fail = "error" in out ? out.error : editLayout(out.layout, false) ? null : "The insert can't be built with that size.";
+        if (fail) {
+          sizeError = { id, axis: row.axis, raw: rawText, text: fail };
           showErr(err, sizeError.text);
           f.el.classList.add("err");
           return;
@@ -1501,6 +1510,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       hoverPiece = null;
       picked = null;
       posError = sizeError = null;
+      // Wall picks are per design: ids repeat across designs.
+      wallPick.clear();
       renaming = false;
       exp.open = false;
       exp.picked = null;

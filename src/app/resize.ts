@@ -47,18 +47,27 @@ const len = (r: Rect, axis: Axis) => (axis === "x" ? r.w : r.d);
 /**
  * The Size row of compartment `cellId` on `axis`, or null when neither of its
  * walls there can move. `raw` is the layout before seams shrink it, `shown`
- * the compartment as reported. `prefer` is the side picked earlier; the
- * right / back wall moves by default.
+ * the compartments as reported (after seams shrink them). `prefer` is the side
+ * picked earlier; the right / back wall moves by default.
  */
-export function sizeAxis(root: LayoutNode, raw: ComputedLayout, shown: Rect, cellId: string, axis: Axis, prefer?: WallSide): SizeAxis | null {
+export function sizeAxis(
+  root: LayoutNode,
+  raw: ComputedLayout,
+  shown: readonly (Rect & { id: string })[],
+  cellId: string,
+  axis: Axis,
+  prefer?: WallSide,
+): SizeAxis | null {
   const bounds = cellWalls(root, cellId)?.[axis];
   const cell = raw.compartments.find((c) => c.id === cellId);
-  if (!bounds || !cell) return null;
-  const size = len(shown, axis);
-  const shrink = len(cell, axis) - size;
+  const own = shown.find((c) => c.id === cellId);
+  if (!bounds || !cell || !own) return null;
+  const size = len(own, axis);
+  // Each part's shrink beside a seam now: the 5 mm minimum holds for the shown size.
+  const shrinks = new Map(raw.compartments.map((c) => [c.id, len(c, axis) - len(shown.find((x) => x.id === c.id) ?? c, axis)]));
   const wall = (id: string | null): MovingWall | WallStop => {
     if (!id) return { stop: "drawer" };
-    return movingWall(root, raw, cellId, axis, id, size, shrink);
+    return movingWall(root, raw, cellId, axis, id, size, shrinks);
   };
   const walls: SizeAxis["walls"] = [wall(bounds[0]), wall(bounds[1])];
   if (!canMove(walls[0]) && !canMove(walls[1])) return null;
@@ -66,13 +75,21 @@ export function sizeAxis(root: LayoutNode, raw: ComputedLayout, shown: Rect, cel
   return { axis, size, walls, side };
 }
 
-function movingWall(root: LayoutNode, raw: ComputedLayout, cellId: string, axis: Axis, dividerId: string, size: number, shrink: number): MovingWall | WallStop {
+function movingWall(
+  root: LayoutNode,
+  raw: ComputedLayout,
+  cellId: string,
+  axis: Axis,
+  dividerId: string,
+  size: number,
+  shrinks: Map<string, number>,
+): MovingWall | WallStop {
   const box = raw.dividers.find((v) => v.id === dividerId);
   if (!box) return { stop: "room" };
   const slopes = dividerSlopes(root, dividerId);
   const slope = slopes.get(cellId)?.[axis === "x" ? "w" : "d"] ?? 0;
   if (Math.abs(slope) < EPS) return { stop: "fixed" };
-  // Every part it resizes stays ≥ 5 mm; the selected one as shown.
+  // Every part it resizes stays ≥ 5 mm as shown (with its shrink beside a seam now).
   let lo = -Infinity;
   let hi = Infinity;
   const resizes: string[] = [];
@@ -80,7 +97,7 @@ function movingWall(root: LayoutNode, raw: ComputedLayout, cellId: string, axis:
     const s = slopes.get(c.id)?.[axis === "x" ? "w" : "d"] ?? 0;
     if (Math.abs(s) < EPS) continue;
     if (c.id !== cellId) resizes.push(c.id);
-    const need = MIN_PART_MM + (c.id === cellId ? shrink : 0);
+    const need = MIN_PART_MM + (shrinks.get(c.id) ?? 0);
     const at = box.u + (need - len(c, axis)) / s;
     if (s > 0) lo = Math.max(lo, at);
     else hi = Math.min(hi, at);
@@ -100,12 +117,57 @@ export function rangeText(w: MovingWall): string {
 
 /**
  * The layout with compartment size `typed` (shown, mm) on `row`, moving its
- * chosen wall; the divider is fixed in mm, even one placed by ratio. Null when
- * the size is out of range (or not a number).
+ * chosen wall; the divider is fixed in mm, even one placed by ratio. It takes
+ * the shrink beside a seam as it is now. Null when the size is out of range
+ * (or not a number).
  */
 export function resizeTo(root: LayoutNode, row: SizeAxis, typed: number): LayoutNode | null {
   const w = row.walls[row.side];
   if (!canMove(w) || !Number.isFinite(typed) || typed < w.min - 1e-6 || typed > w.max + 1e-6) return null;
-  const u = w.u + (typed - row.size) / w.slope;
-  return moveDivider(root, w.dividerId, { mm: Math.round(u * 1000) / 1000 });
+  return placeAt(root, w, w.u + (typed - row.size) / w.slope);
+}
+
+const placeAt = (root: LayoutNode, w: MovingWall, u: number) => moveDivider(root, w.dividerId, { mm: Math.round(u * 1000) / 1000 });
+
+/** The compartments as shown after building `layout` (seams re-planned), or null when it doesn't build. */
+export type Build = (layout: LayoutNode) => readonly (Rect & { id: string })[] | null;
+
+export type Resized = { layout: LayoutNode } | { error: string };
+
+/** How many rebuilds a typed size gets to land where the seams settle. */
+const SETTLE_STEPS = 4;
+/** Close enough to the typed size, mm (below the 0.1 mm shown). */
+const SETTLE_MM = 0.01;
+
+/**
+ * Compartment `cellId` at shown size `typed` on `row`, built: auto seams move
+ * with the divider, so the shrink beside them can change. Each build corrects
+ * the divider by what the shown size missed, until it lands (or the seams stop
+ * settling: then the last build stands, and the box shows what it gives). Every
+ * part the wall resizes must stay ≥ 5 mm as shown in that build.
+ */
+export function resizeSettled(root: LayoutNode, row: SizeAxis, cellId: string, typed: number, build: Build): Resized {
+  const w = row.walls[row.side];
+  const first = resizeTo(root, row, typed);
+  if (!canMove(w) || !first) return { error: canMove(w) ? rangeText(w) : "This wall can't move." };
+  const sizeIn = (cells: readonly (Rect & { id: string })[], id: string) => {
+    const c = cells.find((x) => x.id === id);
+    return c ? len(c, row.axis) : NaN;
+  };
+  let u = w.u + (typed - row.size) / w.slope;
+  let layout = first;
+  let cells = build(layout);
+  for (let step = 1; cells && step < SETTLE_STEPS; step++) {
+    const miss = typed - sizeIn(cells, cellId);
+    if (!(Math.abs(miss) > SETTLE_MM)) break;
+    u += miss / w.slope;
+    const next = placeAt(root, w, u);
+    const built = build(next);
+    if (!built) break;
+    layout = next;
+    cells = built;
+  }
+  if (!cells) return { error: "The insert can't be built with that size." };
+  const small = [cellId, ...w.resizes].some((id) => sizeIn(cells!, id) < MIN_PART_MM - 1e-6);
+  return small ? { error: rangeText(w) } : { layout };
 }

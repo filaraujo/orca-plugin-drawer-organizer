@@ -10,7 +10,7 @@ import {
   type Design,
   type LayoutNode,
 } from "../src/core/index.js";
-import { canMove, rangeText, resizeTo, sizeAxis, type MovingWall, type SizeAxis } from "../src/app/resize.js";
+import { canMove, rangeText, resizeSettled, resizeTo, sizeAxis, type MovingWall, type SizeAxis } from "../src/app/resize.js";
 import { plainDesign } from "./fixtures.js";
 
 beforeAll(async () => {
@@ -42,8 +42,7 @@ const design = (layout: LayoutNode = LAYOUT): Design => {
 
 /** The Size row of a compartment as the panel builds it: shown sizes from generate(). */
 function row(d: Design, id: string, axis: "x" | "y", prefer?: 0 | 1) {
-  const shown = generate(d).layout.compartments.find((c) => c.id === id)!;
-  return sizeAxis(d.layout, layoutOf(d), shown, id, axis, prefer);
+  return sizeAxis(d.layout, layoutOf(d), generate(d).layout.compartments, id, axis, prefer);
 }
 const moving = (r: SizeAxis | null) => r!.walls[r!.side] as MovingWall;
 const widthOf = (d: Design, id: string) => generate(d).layout.compartments.find((c) => c.id === id)!.w;
@@ -187,7 +186,8 @@ describe("resizeTo", () => {
     const r = row(d, "c1", "x")!;
     // Shrunk by (wall + gap) / 2 = 0.9 beside the seam (T11).
     expect(r.size).toBeCloseTo(59.1);
-    expect(moving(r).max).toBeCloseTo(59.1 + 69.12);
+    // c2 and c3 are shrunk 0.9 beside the seam too: they stop at 5 mm as shown.
+    expect(moving(r).max).toBeCloseTo(59.1 + 69.12 - 0.9);
     d.layout = resizeTo(d.layout, r, 50)!;
     expect(widthOf(d, "c1")).toBeCloseTo(50);
   });
@@ -199,5 +199,62 @@ describe("resizeTo", () => {
     d.layout = resizeTo(d.layout, r, 40)!;
     expect(widthOf(d, "c5")).toBeCloseTo(40);
     expect(widthOf(d, "c1")).toBeCloseTo(40);
+  });
+});
+
+describe("resizeSettled: the typed size as built, seams re-planned (#134 review)", () => {
+  /** Builds as the editor does: the compartments as shown, or null. */
+  const build = (d: Design) => (layout: LayoutNode) => {
+    try {
+      return generate({ ...d, layout }).layout.compartments;
+    } catch {
+      return null;
+    }
+  };
+  const shownW = (d: Design, layout: LayoutNode, id: string) => build(d)(layout)!.find((c) => c.id === id)!.w;
+  const columns = (...at: number[]): LayoutNode => ({
+    kind: "split",
+    axis: "x",
+    children: Array.from({ length: at.length + 1 }, (_, i) => ({ kind: "cell" as const, id: `c${i + 1}` })),
+    dividers: at.map((mm, i) => ({ id: `d${i + 1}`, at: { mm } })),
+  });
+
+  it("lands on the typed size when an auto seam moves with the wall", () => {
+    // 400 × 150 on a 256 bed, four columns, every divider auto: typing 150 into c2 re-plans the seams.
+    const d = plainDesign("t", { w: 400, d: 150, h: 50 }, { w: 256, d: 256 });
+    d.layout = columns(100, 200, 300);
+    const r = row(d, "c2", "x")!;
+    expect(moving(r).dividerId).toBe("d2");
+    const seamsBefore = generate(d).layout.dividers.filter((v) => v.seam).map((v) => v.id);
+    // The one-shot estimate keeps the old shrink, and misses once the seams move.
+    const naive = resizeTo(d.layout, r, 150)!;
+    const seamsAfter = generate({ ...d, layout: naive }).layout.dividers.filter((v) => v.seam).map((v) => v.id);
+    expect(seamsAfter).not.toEqual(seamsBefore);
+    const out = resizeSettled(d.layout, r, "c2", 150, build(d));
+    expect("layout" in out).toBe(true);
+    if ("layout" in out) expect(shownW(d, out.layout, "c2")).toBeCloseTo(150, 2);
+  });
+
+  it("keeps a neighbour beside a seam at 5 mm or more as shown", () => {
+    // 200 × 150, d1 at 60 with a seam, d2 at 100: c3's left wall d2 squeezes c2, shrunk 0.9 beside the seam.
+    const d = design(enableSeam(columns(60, 100), "d1"));
+    const r = row(d, "c3", "x", 0)!;
+    const w = moving(r);
+    expect(w.dividerId).toBe("d2");
+    expect(w.max).toBeCloseTo(125.7);
+    expect(rangeText(w)).toBe("Between 5 and 125.7 mm.");
+    expect(resizeSettled(d.layout, r, "c3", 126.6, build(d))).toEqual({ error: "Between 5 and 125.7 mm." });
+    const out = resizeSettled(d.layout, r, "c3", w.max, build(d));
+    expect("layout" in out).toBe(true);
+    if ("layout" in out) {
+      expect(shownW(d, out.layout, "c2")).toBeGreaterThanOrEqual(5 - 1e-6);
+      expect(shownW(d, out.layout, "c3")).toBeCloseTo(w.max, 2);
+    }
+  });
+
+  it("says so when a size in range doesn't build", () => {
+    const d = design();
+    const r = row(d, "c1", "x")!;
+    expect(resizeSettled(d.layout, r, "c1", 80, () => null)).toEqual({ error: "The insert can't be built with that size." });
   });
 });
