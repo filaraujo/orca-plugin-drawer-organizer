@@ -227,9 +227,15 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
    * A U-shaped notch cutter for a divider `h` tall: `width` wide, `depth` down
    * from its top (bottom corners rounded with radius min(width/2, depth)),
    * centred at `along` on the divider and reaching `half` either side of its
-   * centreline `across`. Runs 1 mm past the top so no skin is left.
+   * centreline `across`. Runs 1 mm past the top so no skin is left. An end
+   * landing right on one of `joints` (where a wall standing against the divider
+   * starts or ends) is drawn in MIN_BAND: the notch's end face would lie on
+   * that wall's face, and the finish in the corner there can leave the tile open.
    */
-  const notchCutter = (width: number, depth: number, h: number, along: number, across: number, half: number, axis: "x" | "y") => {
+  const notchCutter = (width: number, depth: number, h: number, along: number, across: number, half: number, axis: "x" | "y", joints: number[]) => {
+    for (const j of joints) {
+      if (Math.abs(Math.abs(j - along) - width / 2) < MIN_BAND) width = 2 * (Math.abs(j - along) - MIN_BAND);
+    }
     const r = Math.min(width / 2, depth);
     const z0 = h - depth;
     // Turned half a segment so the round has an edge at its bottom, not a vertex: a vertex
@@ -280,6 +286,35 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     // into a compartment; the scoop takes the gap for wall, or its cove would
     // wrap the doubled walls' ends right on the tile edges.
     const seamGaps: ReturnType<typeof roundedRect>[] = [];
+    /** Where the wall pieces within `half` of `across` start and end along a divider on `axis`. */
+    const joints = (axis: "x" | "y", across: number, half: number) =>
+      dividers.flatMap((u) =>
+        (u.pieces ?? [u]).flatMap((r) => {
+          const [a0, a1, b0, b1] = axis === "x" ? [r.x, r.x + r.w, r.y, r.y + r.d] : [r.y, r.y + r.d, r.x, r.x + r.w];
+          return a1 < across - half - 1e-6 || a0 > across + half + 1e-6 ? [] : [b0, b1];
+        }),
+      );
+    /**
+     * The stretches of a wall run [from, to] that a seam doubles, in order, from
+     * the cut spans along it. A stretch ending inside the run ends on a crossing
+     * seam's line, and its end stands in the gap between the two tiles' clips. At
+     * (near) gap 0 the clips lie on that end face and a tile comes out with a sheet
+     * left on it, so there the doubled walls stop MIN_BAND short of the near tile's
+     * edge, and spans that a cross seam split (one ending as the next begins) are
+     * joined first: walls ending face to face on its line leave the same faces.
+     */
+    const pull = gap < 2 * MIN_BAND ? gap / 2 + MIN_BAND : 0;
+    const doubled = (spans: (readonly [number, number])[], from: number, to: number) => {
+      const merged: [number, number][] = [];
+      for (const [a, b] of [...spans].filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0])) {
+        const last = merged[merged.length - 1];
+        if (last && pull > 0 && a <= last[1] + 1e-6) last[1] = Math.max(last[1], b);
+        else merged.push([a, b]);
+      }
+      return merged
+        .map(([a, b]) => [a > from + 1e-6 ? a + pull : a, b < to - 1e-6 ? b - pull : b] as const)
+        .filter(([a, b]) => b > a);
+    };
     const steppedWall = (v: DividerBox, h: number) => {
       const box = (x0: number, x1: number, y0: number, y1: number) =>
         own(own(Manifold.cube([x1 - x0, y1 - y0, h - floor / 2])).translate([x0, y0, floor / 2]));
@@ -314,9 +349,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
         const [b0, b1] = bOf(r);
         const crossing = cuts.some((k) => k.kind === "divider" && k.axis !== v.axis && near(k.position, (b0 + b1) / 2));
         if (a1 - a0 > wall + 1e-6 && !crossing) {
-          for (const k of lineCuts) {
-            const [s0, s1] = [Math.max(b0, k.span[0]), Math.min(b1, k.span[1])];
-            if (s1 <= s0) continue;
+          for (const [s0, s1] of doubled(lineCuts.map((k) => [Math.max(b0, k.span[0]), Math.min(b1, k.span[1])] as const), b0, b1)) {
             const ends = [near(a0, l0) && ([mid - gap / 2 - wall, l0] as const), near(a1, l1) && ([l1, mid + gap / 2 + wall] as const)];
             for (const e of ends) if (e) out.push(v.axis === "x" ? box(e[0], e[1], s0, s1) : box(s0, s1, e[0], e[1]));
           }
@@ -330,11 +363,11 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
         const thin = thinOn(v.axis) ? v.axis : thinOn(other) ? other : null;
         const [u0, u1, s0, s1] = thin === "y" ? [y0, y1, x0, x1] : [x0, x1, y0, y1];
         const c = (u0 + u1) / 2;
-        const cutSpans = cuts
-          .filter((k) => thin && k.kind === "divider" && k.axis === thin && near(k.position, c))
-          .map((k) => [Math.max(s0, k.span[0]), Math.min(s1, k.span[1])] as const)
-          .filter(([a, b]) => b > a)
-          .sort((a, b) => a[0] - b[0]);
+        const cutSpans = doubled(
+          cuts.filter((k) => thin && k.kind === "divider" && k.axis === thin && near(k.position, c)).map((k) => [Math.max(s0, k.span[0]), Math.min(s1, k.span[1])] as const),
+          s0,
+          s1,
+        );
         const part = (a: number, b: number, at: number, t: number) => {
           const p = thin === "y" ? box(a, b, at, at + t) : box(at, at + t, a, b);
           return straight ? p : own(p.intersect(outer));
@@ -365,7 +398,8 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
         return r1 > at - notch.width / 2 && r0 < at + notch.width / 2;
       });
       const reach = Math.max(wall / 2, ...under.flatMap((r) => aOf(r).map((a) => Math.abs(a - mid))));
-      const cutter = notchCutter(notch.width, notch.depth, h, at, mid, reach + wall / 2 + gap / 2 + 1, v.axis);
+      const half = reach + wall / 2 + gap / 2 + 1;
+      const cutter = notchCutter(notch.width, notch.depth, h, at, mid, half, v.axis, joints(v.axis, mid, half));
       cutters.set(v.id, cutter);
       return out.map((p) => own(p.subtract(cutter)));
     };
@@ -385,11 +419,11 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       const straight = c - reach >= cornerRadius && c + reach <= across - cornerRadius;
       const runFrom = straight && near(s0, wall) ? s0 - wall / 2 : s0;
       const runTo = straight && near(s1, along - wall) ? s1 + wall / 2 : s1;
-      const cutSpans = cuts
-        .filter((k) => k.dividerId === v.id)
-        .map((k) => [Math.max(runFrom, k.span[0]), Math.min(runTo, k.span[1])] as const)
-        .filter(([a, b]) => b > a)
-        .sort((a, b) => a[0] - b[0]);
+      const cutSpans = doubled(
+        cuts.filter((k) => k.dividerId === v.id).map((k) => [Math.max(runFrom, k.span[0]), Math.min(runTo, k.span[1])] as const),
+        runFrom,
+        runTo,
+      );
       // A wall piece along the divider from `a` to `b`, `at` across, `t` thick.
       const piece = (a: number, b: number, at: number, t: number) => {
         const p = v.axis === "x" ? cube(at, a, t, b - a) : cube(a, at, b - a, t);
@@ -407,7 +441,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       if (!notch) return out;
       // The notch is cut from this divider's own pieces only, so it never
       // touches the outer walls or a divider that butts against this one.
-      const cutter = notchCutter(notch.width, notch.depth, h, (s0 + s1) / 2, c, wall + gap / 2 + 1, v.axis);
+      const cutter = notchCutter(notch.width, notch.depth, h, (s0 + s1) / 2, c, wall + gap / 2 + 1, v.axis, joints(v.axis, c, wall + gap / 2 + 1));
       cutters.set(v.id, cutter);
       return out.map((p) => own(p.subtract(cutter)));
     });
@@ -708,14 +742,35 @@ function junctionCorners(design: Design, compartments: Compartment[], dividers: 
     const shifted = cut ? (high ? centre + gap / 2 + wall : centre - gap / 2 - wall) : high ? centre - wall / 2 + wall : centre - wall / 2;
     return { h, id: v.id, at: shifted };
   };
+  // Where wall pieces with a face at x = at (axis "x") or y = at start or end along it:
+  // joints between pieces in line (a jog and the divider running on from it), and ends.
+  const joints = (axis: "x" | "y", at: number) =>
+    dividers.flatMap((v) =>
+      (v.pieces ?? [v]).flatMap((r) => {
+        const [lo, len, s0, sLen] = axis === "x" ? [r.x, r.w, r.y, r.d] : [r.y, r.d, r.x, r.w];
+        return near(lo, at) || near(lo + len, at) ? [s0, s0 + sLen] : [];
+      }),
+    );
   const out: JunctionCorner[] = [];
   for (const c of compartments) {
     for (const { x, y, sx, sy, runX, runY } of floorCorners(c)) {
       // Just under half, so finishes in neighbouring corners never touch.
-      const size = Math.min(design.junction.size, 0.45 * Math.min(runX, runY));
+      let size = Math.min(design.junction.size, 0.45 * Math.min(runX, runY));
       const a = face("x", x, y, sy);
       const b = face("y", y, x, sx);
       if (a.id === null && b.id === null) continue;
+      // A leg ending right on a joint of the face it runs along (a jog as long as the
+      // finish, with a divider running on in line from it) leaves its edge on the
+      // joint's, and the union can leave the tile open there: it stops short of it.
+      for (const [from, dir, along] of [
+        [b.at, sy, [...joints("x", x), ...joints("x", a.at)]],
+        [a.at, sx, [...joints("y", y), ...joints("y", b.at)]],
+      ] as const) {
+        for (const j of along) {
+          const reach = (j - from) * dir;
+          if (reach > MIN_BAND && Math.abs(reach - size) < MIN_BAND) size = reach - MIN_BAND;
+        }
+      }
       out.push({
         x: a.at,
         y: b.at,

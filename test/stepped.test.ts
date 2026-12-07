@@ -208,3 +208,45 @@ describe("designs from the review of #157", () => {
     expect(out.tiles).toHaveLength(6);
   });
 });
+
+describe("follow-ups from #157 (#164)", () => {
+  const repro = (name: string) => loadDesign(REPROS.find((r) => r.name === name)!.json);
+
+  it("keeps the chamfer at the jog closed on a bed that takes the whole insert", () => {
+    stls({ ...repro("i164-chamfer"), bed: { w: 600, d: 600 } });
+  });
+
+  it("builds the gap-0 designs with their moved segments cleared, as main did", () => {
+    for (const name of ["i164-gap0-cross", "i164-gap0-jog", "i164-gap0-straight"]) {
+      const d = repro(name);
+      d.layout = JSON.parse(JSON.stringify(d.layout, (k, v) => (k === "segments" ? undefined : v)));
+      expect(tileProblems(d)).toEqual([]);
+    }
+  });
+
+  it("keeps a forced seam 10 mm of tile clear of another forced seam, gaps included", () => {
+    const out = generate(repro("i164-forced"));
+    // Forced seams at y 138 and 148.08 across the same stretch left tiles 9.88 deep.
+    const forced = out.seams.filter((s) => s.kind === "forced" && s.axis === "y");
+    for (const a of forced) {
+      for (const b of forced) {
+        const across = Math.min(a.span[1], b.span[1]) - Math.max(a.span[0], b.span[0]);
+        if (a !== b && across > 1e-6) expect(Math.abs(a.position - b.position)).toBeGreaterThanOrEqual(10 + 0.2);
+      }
+    }
+    expect(Math.min(...out.tiles.map((t) => Math.min(t.footprint.w, t.footprint.d)))).toBeGreaterThanOrEqual(10);
+  });
+
+  it("keeps a finger notch closed whose end lands on the face of a wall meeting the divider, at gap 0", () => {
+    // #159's design: d4's notch (y 100..125) ends on d9's face at y 125, where a round
+    // junction finish sits in the corner. At gap 0 tile r1c2 came out open there.
+    const d = loadDesign(I159);
+    d.tileGap = 0;
+    expect(tileProblems(d)).toEqual([]);
+    stls(d);
+  });
+});
+
+/** The open-tile design of #159. */
+const I159 =
+  '{"schemaVersion":2,"name":"open-tile repro","drawer":{"w":406,"d":307,"h":50},"bed":{"w":180,"d":180},"bedMargin":5,"clearance":{"x":1,"y":1.5,"z":2},"tileGap":0.2,"wall":2,"floor":1.2,"cornerRadius":3,"defaultDividerHeight":null,"dividerDrop":5,"defaultNotch":{"width":25,"depthRatio":0.5},"junction":{"style":"round","size":2},"scoop":4,"topEdge":{"style":"round","size":0.6},"layout":{"kind":"split","axis":"y","children":[{"kind":"cell","id":"c1"},{"kind":"split","axis":"x","children":[{"kind":"split","axis":"x","children":[{"kind":"cell","id":"c2"},{"kind":"cell","id":"c6"},{"kind":"cell","id":"c7"},{"kind":"cell","id":"c8"}],"dividers":[{"id":"d5","at":{"mm":50}},{"id":"d6","at":{"mm":99}},{"id":"d7","at":{"mm":143.5}}]},{"kind":"split","axis":"y","children":[{"kind":"cell","id":"c5"},{"kind":"cell","id":"c9"},{"kind":"cell","id":"c10"}],"dividers":[{"id":"d8","at":{"mm":20.5}},{"id":"d9","at":{"mm":45.5}}]}],"dividers":[{"id":"d4","at":{"mm":198},"notch":{}}]},{"kind":"cell","id":"c3"},{"kind":"cell","id":"c4"}],"dividers":[{"id":"d1","at":{"mm":71.5}},{"id":"d2","at":{"mm":145.5}},{"id":"d3","at":{"mm":220.5}}]}}';
