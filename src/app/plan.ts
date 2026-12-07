@@ -23,15 +23,16 @@ import type { CellColor } from "./cellcolors.js";
 import { INK, TEAL } from "./modelface.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
 import { edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
-import { narrowHint, pressWall, selectedSegment, type WallPick } from "./wallpick.js";
+import { narrowHint, pressWall, runSide, selectedRun, selectedSegment, type PieceOf, type WallPick } from "./wallpick.js";
 import { fillGaps, floorRects, mainPart, notchAxes, onFloor, notchCentre, outlineEdges, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
 import { SEAM_GAP_PX, forcedTicks, roundRect, tilePiece, wallOutlines, type Box, type ForcedSeam } from "./tileshape.js";
 
 /**
  * `piece`: a printed piece picked in the strip (#125), all its compartments selected; `id` is its first.
  * `segment`: one segment of the divider selected (#150), by its `low|high` key; absent, the full wall.
+ * `wallOf`: on a seam divider, the wall of the printed piece holding this compartment (#167).
  */
-export type Selection = { kind: "cell" | "divider"; id: string; piece?: readonly string[]; segment?: string } | null;
+export type Selection = { kind: "cell" | "divider"; id: string; piece?: readonly string[]; segment?: string; wallOf?: string } | null;
 
 /** Whether a compartment is selected: itself, or in the selected piece. */
 export const cellSelected = (sel: Selection, id: string) => sel?.kind === "cell" && (sel.id === id || !!sel.piece?.includes(id));
@@ -51,6 +52,8 @@ export interface PlanInput {
   dividers: GeneratedDivider[];
   /** Every divider's wall segments, as laid out (#148): a selected wall's second click picks one. */
   segments: WallSegment[];
+  /** The printed pieces' compartment ids: a press on a seam divider selects the wall of the piece pressed (#167). */
+  pieces: readonly (readonly string[])[];
   forcedSeams: ForcedSeam[];
   /** Tiles to label (and outline when too large); empty for a single tile that fits. */
   tiles: { id: string; x: number; y: number; w: number; d: number; fits: boolean }[];
@@ -82,8 +85,11 @@ export interface PlanFrame {
 
 export interface PlanEvents {
   select(sel: Selection): void;
-  /** A divider drag begins, or with `segment` a drag of that segment alone (#151); `drag` calls follow until `done`. */
-  dragStart(divider: GeneratedDivider, segment?: WallSegment): void;
+  /**
+   * A divider drag begins, or with `segment` a drag of that segment alone (#151),
+   * or of a piece wall's segments together (#167); `drag` calls follow until `done`.
+   */
+  dragStart(divider: GeneratedDivider, segment?: WallSegment | readonly WallSegment[]): void;
   /** Divider (or segment) moved `deltaMm` along its axis since the drag started. */
   drag(deltaMm: number, done: boolean): void;
   /** Place a divider: `u` is the first part's inner length (mm). */
@@ -421,10 +427,14 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       }
     };
     const pickedSeg = selectedSegment(input.selection, input.segments);
+    const pieceOf: PieceOf = (id) => input!.pieces.find((p) => p.includes(id));
+    const pickedRun = selectedRun(input.selection, input.segments, pieceOf);
     for (const v of input.dividers) {
       const sel = input.selection?.kind === "divider" && input.selection.id === v.id;
       /** One segment of this wall selected (#150): the wall pale teal, the segment solid. */
       const seg = sel && pickedSeg ? pickedSeg : undefined;
+      /** The wall of one printed piece selected on this seam divider (#167): teal on that piece's side only. */
+      const run = sel && v.seam && pickedRun ? pickedRun : undefined;
       const vertical = v.axis === "x";
       const c = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
       const [a, b] = vertical ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
@@ -445,9 +455,9 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       const stepped = !v.seam && v.pieces?.length ? steppedLines(v.pieces, vertical, input!.wall) : undefined;
       /** A stepped seam divider (#152): its moved segments and jogs stand off the seam, single walls drawn like any other. */
       const offSeam = v.seam && v.pieces?.length ? steppedLines(v.pieces, vertical, input!.wall, c).filter((p) => p.off) : [];
-      /** A seam divider's parts on one side of the seam, each on its tile's wall there. */
-      const wallParts = (side: -1 | 1) =>
-        spans
+      /** A seam divider's parts on one side of the seam (of `sp`: all of it), each on its tile's wall there. */
+      const wallParts = (side: -1 | 1, sp: readonly [number, number][] = spans) =>
+        sp
           .flatMap(([p, q]) => ex.pieces(vertical ? { x: side < 0 ? c - 0.01 : c, y: p, w: 0.01, d: q - p } : { x: p, y: side < 0 ? c - 0.01 : c, w: q - p, d: 0.01 }))
           .map((p) => withLine(vertical ? { a: p.y, b: p.y + p.d, dx: p.dx, dy: p.dy } : { a: p.x, b: p.x + p.w, dx: p.dx, dy: p.dy }))
           .map((p) => ({ ...p, l: nudge(p.l, vertical, wallPx(vertical, side)) }));
@@ -456,7 +466,10 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         e.stopPropagation();
         capture(svg, e.pointerId);
         const along = alongOf(e, v.axis);
-        const p = along === null ? { now: { kind: "divider" as const, id: v.id } } : pressWall(input!.selection, input!.segments, v.id, along);
+        // A seam divider: the side pressed picks the printed piece whose wall it selects (#167).
+        const pt = toMm(e);
+        const seam = v.seam && pt ? { side: ((vertical ? pt.x : pt.y) < c ? 0 : 1) as 0 | 1, pieceOf } : undefined;
+        const p = along === null ? { now: { kind: "divider" as const, id: v.id } } : pressWall(input!.selection, input!.segments, v.id, along, seam);
         onClick = p.onClick;
         paintHint(undefined);
         // The segment held, if one is selected: it moves alone (#151), unless it can't move at all.
@@ -464,9 +477,9 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         events.select(p.now);
         if (p.now.segment && !held?.range) return;
         drag = { start: vertical ? e.clientX : e.clientY, axis: v.axis, moved: false };
-        events.dragStart(v, held);
+        events.dragStart(v, held ?? selectedRun(p.now, input!.segments, pieceOf));
       };
-      for (const { l } of offSeam) out.push(s("line", { ...l, stroke: sel && !seg ? TEAL : INK, "stroke-width": DIV_PX }));
+      for (const { l } of offSeam) out.push(s("line", { ...l, stroke: sel && !seg && !run ? TEAL : INK, "stroke-width": DIV_PX }));
       for (const { l } of stepped ?? [...parts, ...offSeam]) {
         if (!v.seam) out.push(s("line", { ...l, stroke: sel && !seg ? TEAL : INK, "stroke-width": DIV_PX }));
         const hit = s("line", { ...l, class: `dv-hit ${v.axis}`, "data-div": v.id });
@@ -494,6 +507,22 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
             s("line", { ...l, stroke: TEAL, "stroke-width": SEG_PX, "stroke-linecap": "square", class: "nohit seg-sel" }),
           );
         }
+      } else if (run) {
+        // A piece wall (#167): teal on that piece's side of the seam only, over its segments; moved ones where they stand.
+        const side = runSide(run, input.selection!.wallOf!) ? 1 : -1;
+        const inLine = run.filter((x) => x.offset === 0);
+        const merged: [number, number][] = [];
+        for (const x of inLine) {
+          const last = merged[merged.length - 1];
+          if (last && x.from - last[1] <= input.wall + 1e-6) last[1] = x.to;
+          else merged.push([x.from, x.to]);
+        }
+        const ps = wallParts(side, merged);
+        for (const { l } of ps) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit" }));
+        for (const x of run.filter((q) => q.offset !== 0)) {
+          for (const l of segmentLines(x)) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit" }));
+        }
+        handles(ps);
       } else if (sel) {
         // Teal, with square handles on its two ends. A seam divider: along the gap's centre; apart, on each tile's wall.
         const lines = !v.seam ? [stepped ?? parts] : split ? [wallParts(-1), wallParts(1)] : [parts];
@@ -762,7 +791,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     overDivider = !!wall;
     const v = wall && input?.dividers.find((x) => x.id === wall.getAttribute("data-div"));
     const along = v ? alongOf(e, v.axis) : null;
-    paintHint(v && along !== null ? narrowHint(input!.selection, input!.segments, v.id, along) : undefined);
+    // A seam divider never narrows to a segment (#167).
+    paintHint(v && !v.seam && along !== null ? narrowHint(input!.selection, input!.segments, v.id, along) : undefined);
     shift = e.shiftKey;
     updatePlacing();
   });
