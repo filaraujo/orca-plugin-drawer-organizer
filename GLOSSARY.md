@@ -1,11 +1,64 @@
 # Glossary
 
-Terms the code, the guide and the issues use. Keep them consistent.
+Terms the code, the guide and the issues use. Keep them consistent. Rules behind each term, and where they live in code, are in [docs/business-logic-inventory.md](docs/business-logic-inventory.md).
+
+## Language
+
+### Design and insert
+
+**Design**: one drawer organizer as saved: drawer and bed sizes, settings and the **layout**, in schema v1 JSON (`src/core/design.ts`).
+
+**Insert**: the printed organizer as a whole, the drawer minus its clearances; its outer shell is the **tray**.
+_Avoid_: organizer (for the geometry), box
+
+**Tray**: the insert's floor and outer walls, a rounded box; the **rim** is the top of its outer walls.
+
+**Bed**: the printer bed the **tiles** must fit. The **usable bed** is the bed minus the bed margin on each side.
+
+### Layout
+
+**Layout**: the tree of **splits** that cuts the tray's inner region into **compartments** (`src/core/layout.ts`).
+
+**Split**: a layout node dividing one compartment along one axis into two or more parts with **dividers** between them. Not the **seam mode** of the same name.
+
+**Divider**: an inner wall between two compartments (`d1`, `d2`…), placed in free space (the length minus the dividers' own thickness) by mm or by ratio.
 
 **Compartment**: a fully enclosed space of the insert, bounded by walls and dividers. One compartment can span several tiles (when a floor seam cuts through it). In the layout tree it is a cell (`c1`, `c2`…). Colour follows the printed piece (#123): compartments joined by a shared wall on one tile share one colour, and compartments a tile seam splits apart get distinct colours, wherever compartments are drawn: plan, 3D view (its floor and the wall faces looking into it; wall tops stay neutral), export mini plan, Home thumbnails, legend and guide pictures (`src/app/cellcolors.ts`). All tiles of a compartment share its colour. A new compartment gets a new colour only when a tile seam parts it from its neighbours (a seam divider, or **Fix** adding a divider on a floor seam); a plain divider on one tile keeps one colour on both sides.
+_Avoid_: cell (code-only name), bin, pocket
 
-**Printed piece**: compartments joined by shared walls on one tile, printed together; what a strip card shows, in its one colour (#125). Compartments a tile seam splits apart are separate pieces (`printedPieces` in `src/app/tilebar.ts`, grouping from `joinedGroups` in `src/app/cellcolors.ts`).
+**Notch**: a U-shaped finger cut-out centred on a divider, its depth a fraction of that divider's height.
+
+### Tiles and seams
 
 **Tile**: a piece of geometry cut by a print seam so it fits the bed; one STL in the export (`r1c1`, `r1c2`…). Tiles are not compartments and get no fill colour of their own where compartments are drawn. Per-tile colours appear only in the assembly map, and as a dot by a tile's id in the Selection tab (`src/app/tiles.ts`). The strip under the plan shows printed pieces, never tiles (#117) or single compartments (#125).
+_Avoid_: part, section
 
 **Seam**: where two tiles meet. A **tile seam** runs along a divider, which becomes two walls back to back, so it lies between two compartments. A **floor seam** (forced) cuts through one compartment's floor, so both sides keep that compartment's colour.
+
+**Seam mode**: a divider's say in tiling: **Auto** (the planner decides), **Split** (always cut there), **Joined** (never cut there). JSON and code write `auto` / `on` / `off`.
+
+**Tile gap**: the space left between two tiles at a seam; each tile loses half of it.
+
+**Printed piece**: compartments joined by shared walls on one tile, printed together; what a strip card shows, in its one colour (#125). Compartments a tile seam splits apart are separate pieces (`printedPieces` in `src/app/tilebar.ts`, grouping from `joinedGroups` in `src/app/cellcolors.ts`).
+_Avoid_: piece alone where a planner rectangle or an exploded part could be meant
+
+### Finishes
+
+**Junction**: the finish (none, chamfer or round) on an inside corner where a divider meets a wall or another divider.
+
+**Scoop**: a cove where the floor meets every wall, divider and junction. The guide and README call it Floor fillet › Scoop.
+_Avoid_: fillet alone
+
+**Top edge**: a chamfer or round band on edges facing open air at the rim and at each divider height.
+
+### Editor and output
+
+**Strip**: the row of **printed piece** cards under the plan, plus an item per problem.
+
+**Problem**: a reason a design does not generate; it blocks generating, unlike a **warning**.
+
+**Warning**: something wrong with a generated design (`oversizeCompartment`, `tileTooLarge`, `seamNotPossible`); it never blocks export. **Fix** on a strip card applies the suggested edit.
+
+**Assembly map**: the exported top-view SVG showing each tile in its tile colour with its id.
+
+**Host**: what stores designs and saves files for the app: the browser (`src/web/host.ts`) or the OrcaSlicer plugin in Python (`host/drawer_insert.py`).
