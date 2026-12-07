@@ -11,7 +11,7 @@ const roundedRect = (w: number, d: number, r: number) => w * d - (4 - Math.PI) *
 
 function design(overrides: Partial<Design> = {}): Design {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     name: "kitchen",
     drawer: { w: 200, d: 150, h: 50 },
     bed: { w: 256, d: 256 },
@@ -103,7 +103,7 @@ describe("generate: design validation", () => {
   };
 
   it("rejects an unknown schema version", () => {
-    rejects({ ...design(), schemaVersion: 2 }, /schemaVersion/);
+    rejects({ ...design(), schemaVersion: 3 }, /schemaVersion/);
   });
 
   it("rejects non-positive drawer and bed sizes", () => {

@@ -1,4 +1,4 @@
-// Design JSON schema v1: what the user edits and what gets saved.
+// Design JSON schema v2: what the user edits and what gets saved.
 import { computeLayout, rootCell, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Rect } from "./layout.js";
 
 /** An edge finish: none, a chamfer or a round. */
@@ -11,7 +11,8 @@ export interface Junction {
 }
 
 export interface Design {
-  schemaVersion: 1;
+  /** 2 since moved wall segments (#148); v1 files migrate unchanged. */
+  schemaVersion: 2;
   name: string;
   /** Drawer inner size, mm. */
   drawer: { w: number; d: number; h: number };
@@ -87,7 +88,7 @@ export function newDesign(
   defaults: UserDefaults = DEFAULTS,
 ): Design {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     name,
     drawer: { ...drawer },
     bed: { ...bed },
@@ -223,7 +224,7 @@ export function validateDesign(input: unknown): Design {
   const ratio = (path: string, value: unknown) =>
     isRatio(value) || (problems.push(`${path} must be more than 0 and less than 1`), false);
 
-  if (d.schemaVersion !== 1) problems.push(`schemaVersion must be 1 (got ${JSON.stringify(d.schemaVersion)})`);
+  if (d.schemaVersion !== 2) problems.push(`schemaVersion must be 2 (got ${JSON.stringify(d.schemaVersion)})`);
   if (typeof d.name !== "string") problems.push("name must be a string");
   const sizesOk = [
     num("drawer.w", d.drawer?.w, "positive"),

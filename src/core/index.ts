@@ -1,6 +1,6 @@
 // Core: pure, deterministic design -> tiles generator. No DOM, no host.
 import Module from "manifold-3d/manifold.js";
-import { dividerHeight, dividerNotch, innerRegion, insertSize, validateDesign, type Design } from "./design.js";
+import { DesignError, dividerHeight, dividerNotch, innerRegion, insertSize, layoutOf, validateDesign, type Design } from "./design.js";
 import { computeLayout, type Compartment, type DividerBox, type EffectiveNotch } from "./layout.js";
 import { encodeStl } from "./stl.js";
 import { planTiles, type Cut } from "./tiles.js";
@@ -26,6 +26,7 @@ export { CURRENT_SCHEMA, loadDefaults, loadDesign, migrateDesign, serializeDesig
 export {
   canRemoveDivider,
   cellWalls,
+  clearSegmentOffsets,
   dividerInfo,
   dividerSlopes,
   dividerRange,
@@ -36,6 +37,7 @@ export {
   setDividerHeight,
   setNotch,
   setSeam,
+  setSegmentOffset,
   splitCell,
   type Axis,
   type Compartment,
@@ -48,7 +50,9 @@ export {
   type Position,
   type Rect,
   type SeamMode,
+  type SegmentOffset,
 } from "./layout.js";
+export { MIN_SEGMENT_ROOM, segmentKey, segmentRange, type WallSegment } from "./segments.js";
 
 export interface Tile {
   id: string;
@@ -164,6 +168,9 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     mark = now;
   };
   const design = validateDesign(input);
+  // Moved wall segments are in the layout model (#148) but not built yet (#149).
+  const moved = [...new Set(layoutOf(design).segments.filter((s) => s.offset !== 0).map((s) => s.dividerId))];
+  if (moved.length) throw new DesignError(moved.map((id) => `divider ${id} has moved segments, which can't be built yet`));
   const { CrossSection, Manifold } = wasm;
   // WASM objects are not garbage collected; free every intermediate.
   const owned: Deletable[] = [];

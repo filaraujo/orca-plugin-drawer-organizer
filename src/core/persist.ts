@@ -5,7 +5,7 @@
 // the current one, and fills fields that newer versions added with defaults.
 import { DEFAULTS, JUNCTION_STYLES, isRatio, type Design, type UserDefaults } from "./design.js";
 
-export const CURRENT_SCHEMA = 1;
+export const CURRENT_SCHEMA = 2;
 
 /** Upgrades a design object from version `from` to `from + 1`. */
 export type Migration = (old: Record<string, any>) => Record<string, any>;
@@ -14,7 +14,12 @@ export type Migration = (old: Record<string, any>) => Record<string, any>;
  * Migrations by the version they upgrade from. Add one here with every
  * schemaVersion bump: MIGRATIONS[1] turns a v1 design into v2, and so on.
  */
-const MIGRATIONS: Record<number, Migration> = {};
+const MIGRATIONS: Record<number, Migration> = {
+  // v2 adds moved wall segments (`segments` on a divider, #148). A v1 layout is
+  // a v2 layout with every segment in line, so nothing changes; the bump makes
+  // an older plugin refuse a v2 file instead of opening it with straight walls.
+  1: (d) => d,
+};
 
 /** Stable, readable JSON for a design (same design → same text). */
 export function serializeDesign(d: Design): string {
@@ -50,7 +55,7 @@ export function migrateDesign(
 export function loadDesign(input: string | unknown): Design {
   const raw = typeof input === "string" ? JSON.parse(input) : input;
   const d = migrateDesign(raw);
-  // Fields added within schema v1, absent from older v1 files.
+  // Fields added within schema v1, absent from older files.
   if (d.defaultDividerHeight === undefined) d.defaultDividerHeight = null;
   // Dividers used to be full height; keep older files as they were.
   if (d.dividerDrop === undefined) d.dividerDrop = 0;
