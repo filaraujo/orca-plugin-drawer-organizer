@@ -17,6 +17,7 @@ import {
   loadDesign,
   moveDivider,
   removeDivider,
+  segmentKey,
   serializeDesign,
   setDividerHeight,
   setNotch,
@@ -57,7 +58,7 @@ const mainCentre = (c: Floor): [number, number] => {
 };
 import { createView } from "./view.js";
 import { wallPicture, type WallState } from "./wallpicture.js";
-import { firstPieceWall, keepPieceWall, keepSegment, segmentMemory, segmentsOf, selectedRun, selectedSegment, type PieceOf } from "./wallpick.js";
+import { firstPieceWall, interiorSegment, keepPieceWall, keepSegment, segmentMemory, segmentsOf, selectedRun, selectedSegment, type PieceOf } from "./wallpick.js";
 import {
   dragOffset,
   hasMovedSegments,
@@ -223,8 +224,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       if (selection && !ids.has(selection.id)) selection = null;
       selection = keepSegment(selection, layoutOf(candidate).segments);
       selection = keepPieceWall(selection, layoutOf(candidate).segments, pieceIds);
-      // A divider that became a seam never holds a segment (#167): its full wall.
-      if (selection?.kind === "divider" && selection.segment && r.layout.dividers.some((v) => v.id === selection!.id && v.seam)) selection = { kind: "divider", id: selection.id };
+      // A divider that became a seam never holds a segment (#167): its full wall. A segment inside one piece stays (#173).
+      const held = selectedSegment(selection, layoutOf(candidate).segments);
+      if (selection?.kind === "divider" && held && !interiorSegment(held, pieceIds) && r.layout.dividers.some((v) => v.id === selection!.id && v.seam)) selection = { kind: "divider", id: selection.id };
       if (exp.picked) exp.picked = new Set(r.tiles.filter((t) => exp.picked!.has(t.id)).map((t) => t.id));
     } catch (e) {
       if (!force) return false;
@@ -552,7 +554,13 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     });
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
     const cell = find("cell", r.layout.compartments);
-    const moving = (resizeMarks()?.moving ?? []).map((m) => r.layout.dividers.find((v) => v.id === m.id)).filter((v): v is GeneratedDivider => !!v);
+    // A wall of moved segments (#173): those segments as built, not the divider.
+    const segs = laid.segments;
+    const moving = (resizeMarks()?.moving ?? []).flatMap((m) =>
+      m.segments
+        ? segs.filter((x) => x.dividerId === m.id && m.segments!.includes(segmentKey(x.cells))).map((x) => x.rect)
+        : r.layout.dividers.filter((v) => v.id === m.id),
+    );
     view.setSelection({ cell, cellId: cell?.id ?? null, divider: find("divider", r.layout.dividers), moving });
     syncStrip();
   }
@@ -575,7 +583,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const rows = sizeRows();
     if (!rows.length) return null;
     const walls = rows.map((row) => ({ axis: row.axis, side: row.side, wall: row.walls[row.side] as MovingWall }));
-    return { moving: walls.map((w) => ({ id: w.wall.dividerId, axis: w.axis, side: w.side })), resized: [...new Set(walls.flatMap((w) => w.wall.resizes))] };
+    return {
+      moving: walls.map((w) => ({ id: w.wall.dividerId, axis: w.axis, side: w.side, ...(w.wall.segments ? { segments: w.wall.segments.map((c) => segmentKey(c)) } : {}) })),
+      resized: [...new Set(walls.flatMap((w) => w.wall.resizes))],
+    };
   }
 
   /** The printed pieces of the design shown (#125). */
@@ -1175,7 +1186,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
    */
   function wallScope(v: GeneratedDivider): HTMLElement | null {
     const all = layoutOf(good!.design).segments;
-    if (v.seam) return pieceWallScope(v, all);
+    // A seam divider picks piece walls (#167); a segment inside one piece is picked like any other (#173).
+    if (v.seam && !(selection?.kind === "divider" && selection.segment)) return pieceWallScope(v, all);
     if (segmentsOf(all, v.id).length < 2 || selection?.kind !== "divider") return null;
     const anchor = lastSegment.anchor(all, v.id);
     return section(
@@ -1300,7 +1312,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return h(
       "div",
       { class: "selp" },
-      panelHead(piece ? `Wall of piece ${piece.name}` : "Piece wall", vertical ? "Front to back" : "Left to right", [`${mm(length)} mm of ${mm(vertical ? v.d : v.w)} mm · tile seam`], [clearBtn()]),
+      panelHead(piece ? `Wall of piece ${piece.name}` : "Piece wall", vertical ? "Front to back" : "Left to right", [`${mm(length)} mm of ${mm(vertical ? v.d : v.w)} mm${run.some((x) => x.offset === 0) ? " · tile seam" : ""}`], [clearBtn()]),
       wallScope(v),
       section("Position", null, ctlRow(pos.el), posErr, lineUp && ctlRow(lineUp), locked && h("p", { class: "lock" }, icon("lock", 14), h("span", {}, locked))),
     );

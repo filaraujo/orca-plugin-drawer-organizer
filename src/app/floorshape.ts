@@ -112,6 +112,13 @@ export function notchAxes(segments: readonly WallSegment[], id: string): Set<Axi
   return new Set(segments.filter((s) => Math.abs(s.offset) > EPS && s.cells.includes(id)).map((s) => s.axis === "x" ? "x" : "y"));
 }
 
+/**
+ * Whether a compartment is outlined by its floor rather than by the dividers'
+ * boxes round it: notched (#152), or bounded by a moved segment, which stands
+ * off its divider's box even when the compartment stays a rectangle (#173).
+ */
+export const outlinedByFloor = (c: Floor & { id: string }, segments: readonly WallSegment[]) => !!c.parts || notchAxes(segments, c.id).size > 0;
+
 /** A length or a range of lengths, mm: "150", "110–150". */
 export const mmRange = ([a, b]: [number, number]) => (mm(a) === mm(b) ? mm(a) : `${mm(a)}–${mm(b)}`);
 
