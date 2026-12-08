@@ -12,7 +12,15 @@
 // smallest tile (no slivers). Fewer tiles wins over shorter forced seams, so a
 // forced seam may run on through compartments that fit the bed.
 // A piece fits if it fits the usable bed either way round.
-import type { Axis, Compartment, DividerBox } from "./layout.js";
+//
+// A divider cut at crossings into parts with settings of their own (#188) has
+// a seam mode per part. A cut along it through a piece follows each part
+// inside the piece: none may be Joined, and it is manual if one is Split. So
+// a part is a cut line of its own only where it runs right across the piece
+// being cut. To bring that about, a piece holding a Split part no cut can
+// follow yet may also be cut along a wall joined across crossings (dividers
+// in line moving as one), which no single divider spans.
+import type { Axis, Compartment, DividerBox, SeamMode } from "./layout.js";
 
 /** Piece of the insert, edges on the outer boundary or on seam centrelines. */
 interface Piece {
@@ -25,6 +33,8 @@ interface Piece {
 export interface Cut {
   /** The divider carrying the seam; null for a forced floor seam. */
   dividerId: string | null;
+  /** Along a wall joined across crossings (#188): every divider of it, in order (`dividerId` the first). */
+  dividerIds?: string[];
   axis: Axis;
   /** Seam centreline in insert coordinates, mm. */
   position: number;
@@ -55,7 +65,12 @@ export interface TilePlan {
   cuts: Cut[];
   /** Dividers set to seam "on" that no guillotine cut could follow. */
   unmet: string[];
+  /** Parts set to seam "on" that no guillotine cut could follow (#188): divider and the part's segment keys. */
+  unmetParts: { dividerId: string; keys: string[] }[];
 }
+
+/** The dividers a cut runs along. */
+export const cutDividers = (c: Pick<Cut, "dividerId" | "dividerIds">): string[] => c.dividerIds ?? (c.dividerId ? [c.dividerId] : []);
 
 interface Plan {
   pieces: Piece[];
@@ -76,7 +91,8 @@ const clean = (v: number) => Math.round(v * 1e6) / 1e6;
 
 export function planTiles(
   insert: { w: number; d: number },
-  layout: { dividers: DividerBox[]; compartments: Compartment[] },
+  /** `joined`: walls joined across crossings, each its dividers in line (two or more). */
+  layout: { dividers: DividerBox[]; compartments: Compartment[]; joined?: string[][] },
   bed: { w: number; d: number },
   wall: number,
   gap: number,
@@ -101,6 +117,21 @@ export function planTiles(
     a.axis !== b.axis ? (a.axis < b.axis ? -1 : 1) : a.axis === "x" ? a.x - b.x : a.y - b.y,
   );
   const centre = (v: DividerBox) => (v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2);
+  /** Along a divider: where it starts and ends. */
+  const extent = (v: DividerBox): [number, number] => (v.axis === "x" ? [v.y, v.y + v.d] : [v.x, v.x + v.w]);
+  /** Along a divider's axis' other one: a piece's inside, past its walls. */
+  const insideOf = (v: DividerBox, p: Piece): [number, number] => (v.axis === "x" ? [p.y0 + wall, p.y1 - wall] : [p.x0 + wall, p.x1 - wall]);
+  /**
+   * What says a divider's seam mode inside a piece: the divider, or each of its
+   * parts (#188) reaching into the piece's inside. `key` names a part's unmet seam.
+   */
+  const units = (v: DividerBox, p: Piece): { mode: SeamMode; part?: string[] }[] => {
+    if (!v.parts) return [{ mode: v.seamMode }];
+    const [b0, b1] = insideOf(v, p);
+    return v.parts.filter((q) => q.to > b0 + EPS && q.from < b1 - EPS).map((q) => ({ mode: q.seamMode, part: q.keys }));
+  };
+  const allows = (v: DividerBox, p: Piece) => units(v, p).every((u) => u.mode !== "off");
+  const forces = (v: DividerBox, p: Piece) => units(v, p).some((u) => u.mode === "on");
   // A divider can carry a seam through a piece only if it spans the piece's
   // whole inside (its ends meet the walls or seams on both sides). A stepped
   // one (#149) can too, as long as every moved segment inside the piece stands
@@ -230,6 +261,44 @@ export function planTiles(
     return out;
   };
 
+  /**
+   * Cuts along walls joined across crossings (#188) that run right across piece
+   * `p`: their dividers in line, straight, end to end but for the walls they
+   * cross, none Joined inside the piece.
+   */
+  const byId = new Map(layout.dividers.map((v) => [v.id, v]));
+  const lineCuts = (p: Piece): Cut[] =>
+    (layout.joined ?? []).flatMap((ids): Cut[] => {
+      const vs = ids.map((id) => byId.get(id)).filter((v): v is DividerBox => !!v && !v.pieces);
+      if (vs.length !== ids.length || vs.length < 2) return [];
+      const v0 = vs[0];
+      const c = centre(v0);
+      if (vs.some((v) => v.axis !== v0.axis || Math.abs(centre(v) - c) > EPS)) return [];
+      const [lo, hi] = v0.axis === "x" ? [p.x0, p.x1] : [p.y0, p.y1];
+      if (c <= lo + EPS || c >= hi - EPS) return [];
+      const [b0, b1] = insideOf(v0, p);
+      const runs = vs.map(extent).filter(([a, b]) => b > b0 + EPS && a < b1 - EPS).sort((x, y) => x[0] - y[0]);
+      if (!runs.length || runs[0][0] > b0 + EPS || runs[runs.length - 1][1] < b1 - EPS) return [];
+      // End to end, but for a crossed wall's thickness between them.
+      if (runs.some((run, k) => k > 0 && run[0] - runs[k - 1][1] > wall + EPS)) return [];
+      const on = vs.filter((v) => {
+        const [a, b] = extent(v);
+        return b > b0 + EPS && a < b1 - EPS;
+      });
+      if (on.length < 2 || !on.every((v) => allows(v, p))) return [];
+      return [
+        {
+          dividerId: on[0].id,
+          dividerIds: on.map((v) => v.id),
+          axis: v0.axis,
+          position: c,
+          span: v0.axis === "x" ? [p.y0, p.y1] : [p.x0, p.x1],
+          kind: "divider",
+          manual: on.some((v) => forces(v, p)),
+        },
+      ];
+    });
+
   const minArea = (pl: Plan) => Math.min(...pl.pieces.map((p) => (p.x1 - p.x0) * (p.y1 - p.y0)));
   const better = (a: Plan, b: Plan) => {
     // A divider split by a cross seam can be uncut in two pieces; count it once.
@@ -249,19 +318,22 @@ export function planTiles(
     const hit = memo.get(key);
     if (hit) return hit;
     const r = rect(p);
-    const unmet = ordered.filter((v) => v.seamMode === "on" && inside(v, p)).map((v) => v.id);
+    // A part's unmet seam is named `id#key` (its first segment's key).
+    const unmet = ordered.flatMap((v) => (inside(v, p) ? units(v, p).filter((u) => u.mode === "on").map((u) => (u.part ? `${v.id}#${u.part[0]}` : v.id)) : []));
     let best: Plan = { pieces: [p], cuts: [], unmet, oversize: fitsAs(r.w, r.d) ? 0 : r.w * r.d, forced: 0, forcedLength: 0 };
     if (best.oversize > 0 || unmet.length) {
       const candidates: Cut[] = ordered
-        .filter((v) => v.seamMode !== "off" && spans(v, p))
+        .filter((v) => allows(v, p) && spans(v, p))
         .map((v) => ({
           dividerId: v.id,
           axis: v.axis,
           position: centre(v),
           span: v.axis === "x" ? [p.y0, p.y1] : [p.x0, p.x1],
           kind: "divider",
-          manual: v.seamMode === "on",
+          manual: forces(v, p),
         }));
+      // A Split part waiting for a piece it runs right across (#188): the walls joined across crossings may make one.
+      if (unmet.some((u) => u.includes("#"))) candidates.push(...lineCuts(p));
       if (best.oversize > 0) candidates.push(...forcedCuts(p));
       for (const cut of candidates) {
         const c = cut.position;
@@ -302,7 +374,18 @@ export function planTiles(
     })
     .sort((a, b) => a.row - b.row || a.col - b.col);
   // An "on" divider cut in some pieces is shown as a seam; only report those cut nowhere.
-  const cutIds = new Set(plan.cuts.map((k) => k.dividerId));
-  const unmet = [...new Set(plan.unmet)].filter((id) => !cutIds.has(id)).sort();
-  return { tiles, cuts: plan.cuts, unmet };
+  // A part (#188) is met where a cut along its divider runs along it.
+  const cutIds = new Set(plan.cuts.flatMap(cutDividers));
+  const all = [...new Set(plan.unmet)];
+  const unmet = all.filter((id) => !id.includes("#") && !cutIds.has(id)).sort();
+  const unmetParts = all
+    .filter((id) => id.includes("#"))
+    .flatMap((id) => {
+      const [dividerId, key] = id.split("#");
+      const part = byId.get(dividerId)?.parts?.find((q) => q.keys[0] === key);
+      if (!part) return [];
+      const met = plan.cuts.some((k) => cutDividers(k).includes(dividerId) && Math.min(k.span[1], part.to) - Math.max(k.span[0], part.from) > EPS);
+      return met ? [] : [{ dividerId, keys: part.keys }];
+    });
+  return { tiles, cuts: plan.cuts, unmet, unmetParts };
 }

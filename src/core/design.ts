@@ -191,29 +191,46 @@ export function addDividerAtSeam(d: Design, cellId: string, axis: Axis, position
   return splitCell(d.layout, cellId, axis, [{ mm: Math.round(u * 1e6) / 1e6 }]);
 }
 
-/** What is wrong with a divider's notch, if anything. */
-function notchProblems(d: Design, v: DividerBox): string[] {
-  const n = v.notch as Record<string, unknown> | undefined;
+/**
+ * What is wrong with a wall's notch, if anything: a divider's, or one part's
+ * of a divider cut at crossings (#188). `name` starts each problem
+ * (`divider d3`, `divider d3 part c2|c5`), `length` is the wall's along it.
+ */
+function notchProblems(d: Design, name: string, height: number | undefined, notch: unknown, length: number): string[] {
+  const n = notch as Record<string, unknown> | undefined;
   if (n === undefined) return [];
-  if (!n || typeof n !== "object") return [`divider ${v.id} notch must be an object`];
+  if (!n || typeof n !== "object") return [`${name} notch must be an object`];
   const out: string[] = [];
   if (n.width !== undefined && !(typeof n.width === "number" && Number.isFinite(n.width) && n.width > 0)) {
-    out.push(`divider ${v.id} notch width must be greater than 0`);
+    out.push(`${name} notch width must be greater than 0`);
   }
   if (n.depthRatio !== undefined && !isRatio(n.depthRatio)) {
-    out.push(`divider ${v.id} notch depth must be more than 0% and less than 100% of its height`);
+    out.push(`${name} notch depth must be more than 0% and less than 100% of its height`);
   }
   if (out.length) return out;
-  const h = dividerHeight(d, v.height);
-  const notch = dividerNotch(d, h, v.notch)!;
-  const length = v.axis === "x" ? v.d : v.w;
-  if (notch.width >= length) {
-    out.push(`divider ${v.id} notch ${notch.width} mm is not narrower than the divider (${+length.toFixed(1)} mm)`);
+  const h = dividerHeight(d, height);
+  const built = dividerNotch(d, h, n as NotchOverride)!;
+  if (built.width >= length) {
+    out.push(`${name} notch ${built.width} mm is not narrower than the ${name.includes(" part ") ? "part" : "divider"} (${+length.toFixed(1)} mm)`);
   }
-  if (h - notch.depth <= d.floor) {
-    out.push(`divider ${v.id} notch reaches the floor: ${+notch.depth.toFixed(1)} mm deep in a ${+h.toFixed(1)} mm divider (floor ${d.floor} mm)`);
+  if (h - built.depth <= d.floor) {
+    out.push(`${name} notch reaches the floor: ${+built.depth.toFixed(1)} mm deep in a ${+h.toFixed(1)} mm divider (floor ${d.floor} mm)`);
   }
   return out;
+}
+
+/**
+ * The walls a divider is built as, for checking: the divider itself, or each
+ * part of one cut at crossings with settings of its own (#188).
+ */
+function builtWalls(v: DividerBox): { name: string; height?: number; notch?: NotchOverride; length: number }[] {
+  if (!v.parts) return [{ name: `divider ${v.id}`, height: v.height, notch: v.notch, length: v.axis === "x" ? v.d : v.w }];
+  // The divider's own notch on the part holding its middle is sized against the whole wall.
+  return v.parts.map((p) =>
+    p.notchOfDivider
+      ? { name: `divider ${v.id}`, height: p.height, notch: p.notch, length: v.axis === "x" ? v.d : v.w }
+      : { name: `divider ${v.id} part ${p.keys[0]}`, height: p.height, notch: p.notch, length: p.to - p.from },
+  );
 }
 
 /** Throws a DesignError listing every problem; returns the design when valid. */
@@ -294,12 +311,14 @@ export function validateDesign(input: unknown): Design {
         const layout = computeLayout(d.layout, innerRegion(d as Design), d.wall);
         problems.push(...layout.problems);
         for (const v of layout.dividers) {
-          if (v.height !== undefined && v.height <= d.floor) {
-            problems.push(`divider ${v.id} height ${v.height} mm is not above the floor (${d.floor} mm)`);
-          }
-          problems.push(...notchProblems(d as Design, v));
-          if (scoopOk && d.scoop > 0 && d.floor + d.scoop >= dividerHeight(d as Design, v.height)) {
-            problems.push(`scoop ${d.scoop} mm reaches the top of divider ${v.id}`);
+          for (const w of builtWalls(v)) {
+            if (w.height !== undefined && w.height <= d.floor) {
+              problems.push(`${w.name} height ${w.height} mm is not above the floor (${d.floor} mm)`);
+            }
+            problems.push(...notchProblems(d as Design, w.name, w.height, w.notch, w.length));
+            if (scoopOk && d.scoop > 0 && d.floor + d.scoop >= dividerHeight(d as Design, w.height)) {
+              problems.push(`scoop ${d.scoop} mm reaches the top of ${w.name}`);
+            }
           }
         }
       }

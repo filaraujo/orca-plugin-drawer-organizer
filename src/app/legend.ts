@@ -12,7 +12,8 @@ export interface MarkInput {
   /** Tiles labelled on the plan (none for a single tile that fits). */
   tiles: unknown[];
   forcedSeams: unknown[];
-  dividers: { effectiveNotch?: unknown; height?: number }[];
+  /** `parts`: a wall cut at crossings with settings per part (#188): those, not the divider's, are drawn. */
+  dividers: { effectiveNotch?: unknown; height?: number; parts?: { effectiveNotch?: unknown; height?: number }[] }[];
   compartments: (Rect & { id: string })[];
   raw: Map<string, Rect>;
 }
@@ -25,8 +26,8 @@ export function planMarks(input: MarkInput): MarkKind[] {
   const shows: Record<MarkKind, boolean> = {
     seam: input.tiles.length > 1,
     forced: input.forcedSeams.length > 0,
-    notch: input.dividers.some((v) => !!v.effectiveNotch),
-    height: input.dividers.some((v) => v.height !== undefined),
+    notch: input.dividers.some((v) => (v.parts ?? [v]).some((q) => !!q.effectiveNotch)),
+    height: input.dividers.some((v) => (v.parts ?? [v]).some((q) => q.height !== undefined)),
     shrunk: input.compartments.some((c) => isShrunk(c, input.raw.get(c.id))),
   };
   return (Object.keys(shows) as MarkKind[]).filter((k) => shows[k]);

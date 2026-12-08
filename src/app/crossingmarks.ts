@@ -4,26 +4,35 @@
 import {
   crossingsOf,
   cycleCrossing,
-  dividerInfo,
   innerRegion,
   joinedWall,
   layoutOf,
   moveDivider,
   moveJoinedWall,
+  notchHolder,
   segmentKey,
+  shiftDivider,
   wallParts,
   type Crossing,
   type Design,
+  type EffectiveNotch,
+  type GeneratedDivider,
+  type NotchOverride,
+  type SeamMode,
   type LayoutNode,
-  type ComputedLayout,
   type Position,
   type WallSegment,
 } from "../core/index.js";
 import { moveRun } from "./segmove.js";
 import type { PlanCrossing } from "./plan.js";
 
-/** The dividers a tile seam runs along, as generated: a crossing on one only joins. */
-export const seamDividers = (dividers: readonly { id: string; seam: boolean }[]): Set<string> => new Set(dividers.filter((v) => v.seam).map((v) => v.id));
+/**
+ * The dividers a tile seam runs along, as generated: a crossing on one only
+ * joins. A divider cut into parts with settings of their own (#188) counts only
+ * when the seam runs along all of them: along one part, its crossing cuts stand.
+ */
+export const seamDividers = (dividers: readonly { id: string; seam: boolean; parts?: readonly { seam: boolean }[] }[]): Set<string> =>
+  new Set(dividers.filter((v) => v.seam && (!v.parts || v.parts.every((q) => q.seam))).map((v) => v.id));
 
 /** A crossing's name on the plan: its divider and the pair meeting it. */
 export const crossingKey = (c: Pick<Crossing, "divider" | "low" | "high">) => `${c.divider}:${c.low}:${c.high}`;
@@ -149,21 +158,61 @@ export function partMove(d: Design, id: string, part: readonly WallSegment[]): P
   return out;
 }
 
-/** A divider moved `delta` mm toward its high side, keeping its mm or ratio kind. */
-function shiftDivider(root: LayoutNode, laid: ComputedLayout, id: string, delta: number): LayoutNode {
-  const b = laid.dividers.find((x) => x.id === id);
-  const was = dividerInfo(root, id)?.at;
-  if (!b || !was) return root;
-  const u = b.u + delta;
-  const plus = "ratio" in was ? (was.plusMm ?? 0) : 0;
-  const pos: Position = "mm" in was ? { mm: Math.round(u * 1e6) / 1e6 } : plus ? { ratio: (u - plus) / b.free, plusMm: plus } : { ratio: u / b.free };
-  return moveDivider(root, id, pos);
-}
-
 /** A part and what is joined to it moved `delta` mm together (toward the high side). */
 export function movePart(d: Design, m: PartMove, delta: number): LayoutNode {
   const laid = layoutOf(d);
   let out = moveRun(d.layout, m.segments, delta);
   for (const id of [...m.dividers, ...m.shifted]) out = shiftDivider(out, laid, id, delta);
   return moveRun(out, m.held, -delta);
+}
+
+/** What a part of a wall cut at a crossing is built with (#188): its own settings, or its divider's. */
+export interface PartSettingsShown {
+  /** Height override (mm), absent: the design default. */
+  height?: number;
+  effectiveHeight: number;
+  /** Finger notch override; present = on. */
+  notch?: NotchOverride;
+  effectiveNotch: EffectiveNotch | null;
+  seamMode: SeamMode;
+  /** A tile seam runs along it. */
+  seam: boolean;
+}
+
+/**
+ * The settings of a part (its segments) of generated divider `v` of design
+ * `d`: its own when it has them, else the divider's. The divider's own notch
+ * is one notch, on the part holding the wall's middle: the others have none.
+ */
+export function partSettings(d: Design, v: GeneratedDivider, part: readonly WallSegment[]): PartSettingsShown {
+  const keys = partKeys(part);
+  const own = v.parts?.find((q) => q.keys.some((k) => keys.includes(k)));
+  const src = own ?? v;
+  const out: PartSettingsShown = { effectiveHeight: src.effectiveHeight, effectiveNotch: src.effectiveNotch, seamMode: src.seamMode, seam: src.seam };
+  if (src.height !== undefined) out.height = src.height;
+  if (src.notch !== undefined) out.notch = src.notch;
+  if (!own && out.notch) {
+    const laid = layoutOf(d);
+    const box = laid.dividers.find((x) => x.id === v.id);
+    const parts = wallParts(d.layout, laid, v.id);
+    const k = parts.findIndex((p) => p.some((s) => keys.includes(segmentKey(s.cells))));
+    if (box && parts.length > 1 && k !== notchHolder(box, parts)) {
+      delete out.notch;
+      out.effectiveNotch = null;
+    }
+  }
+  return out;
+}
+
+/**
+ * Removing a part of a wall cut at a crossing (#188) merges the compartments
+ * either side of it: those two, or why it can't. A part bordering several
+ * compartments on one side would leave the walls between them ending inside
+ * the merged compartment.
+ */
+export function partRemoval(part: readonly WallSegment[]): { cells: [string, string] } | { why: string } {
+  const lows = new Set(part.map((s) => s.cells[0]));
+  const highs = new Set(part.map((s) => s.cells[1]));
+  if (lows.size > 1 || highs.size > 1) return { why: "It borders several compartments on one side: their walls would end inside the merged compartment." };
+  return { cells: [part[0].cells[0], part[0].cells[1]] };
 }

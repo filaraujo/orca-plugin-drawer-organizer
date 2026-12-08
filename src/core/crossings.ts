@@ -28,17 +28,20 @@ import {
   computeLayout,
   dividerInfo,
   dividerRange,
+  mergeCells,
   moveDivider,
   type Axis,
   type Cell,
   type ComputedLayout,
   type DividerBox,
   type LayoutNode,
+  type PartSettings,
   type Position,
   type Rect,
   type Split,
+  type WallPart,
 } from "./layout.js";
-import type { WallSegment } from "./segments.js";
+import { segmentKey, type WallSegment } from "./segments.js";
 
 const EPS = 1e-6;
 
@@ -322,13 +325,46 @@ function dividerIdsOf(node: AbsNode): Set<string> {
 function partOf(div: Divider, id: string, side: AbsNode, notch: boolean): Divider {
   const cells = cellIdsOf(side);
   const divs = dividerIdsOf(side);
-  const { segments, links, cuts, notch: n, ...rest } = div;
+  const { segments, links, cuts, parts, notch: n, ...rest } = div;
   let out: Divider = { ...rest, id };
   const segs = (segments ?? []).filter((s) => cells.has(s.cells[0]) && cells.has(s.cells[1]));
   if (segs.length) out.segments = segs;
+  const own = (parts ?? []).filter((s) => cells.has(s.cells[0]) && cells.has(s.cells[1]));
+  if (own.length) out.parts = own;
   const inside = (l: Pair) => divs.has(l[0]) && divs.has(l[1]);
   out = withPairs(withPairs(out, "links", (links ?? []).filter(inside)), "cuts", (cuts ?? []).filter(inside));
   if (notch && n !== undefined) out.notch = n;
+  return out;
+}
+
+/**
+ * A divider's part settings (#188) made its own, once a flip has left it a
+ * whole wall: the first entry's fields replace the divider's, and the entries go.
+ */
+function ownParts(div: Divider, notch: boolean): Divider {
+  if (!div.parts || div.cuts?.length) return div;
+  const out = withPartSettings(div, div.parts[0]);
+  // A notch of its own goes with it, wherever the wall's middle is.
+  if (div.parts[0].notch === undefined && !notch) delete out.notch;
+  return out;
+}
+
+/** A divider with a part's settings as its own, and no part settings left. */
+function withPartSettings(div: Divider, p: PartSettings | undefined): Divider {
+  const { parts: _p, ...out } = div;
+  if (!p) return out;
+  if (p.height !== undefined) {
+    if (p.height === null) delete out.height;
+    else out.height = p.height;
+  }
+  if (p.notch !== undefined) {
+    if (p.notch === null) delete out.notch;
+    else out.notch = p.notch;
+  }
+  if (p.seam !== undefined) {
+    if (p.seam === "auto") delete out.seam;
+    else out.seam = p.seam;
+  }
   return out;
 }
 
@@ -341,12 +377,14 @@ const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.
  */
 function merged(a: Divider, b: Divider): Divider | undefined {
   if (!sameJson(a.height, b.height) || (a.seam ?? "auto") !== (b.seam ?? "auto")) return undefined;
-  const { segments: _s, links: _l, cuts: _c, notch, ...rest } = a;
+  const { segments: _s, links: _l, cuts: _c, parts: _p, notch, ...rest } = a;
   let out: Divider = rest;
   const n = notch ?? b.notch;
   if (n !== undefined) out.notch = n;
   const segs = [...(a.segments ?? []), ...(b.segments ?? [])];
   if (segs.length) out.segments = segs;
+  const parts = [...(a.parts ?? []), ...(b.parts ?? [])];
+  if (parts.length) out.parts = parts;
   out = withPairs(out, "links", [...(a.links ?? []), ...(b.links ?? [])]);
   return withPairs(out, "cuts", [...(a.cuts ?? []), ...(b.cuts ?? [])]);
 }
@@ -435,8 +473,9 @@ export function flipCrossing(root: LayoutNode, region: Rect, t: number, ref: Cro
     // A notch stays on the part holding the wall's middle.
     const [b0, b1] = along(layout.dividers.find((d) => d.id === c.divider)!, other(n.axis));
     const notchLow = (b0 + b1) / 2 <= left.divs[i].at + t / 2;
-    lowPart.divs.push({ ...through, div: partOf(through.div, through.div.id, lowPart, notchLow) });
-    highPart.divs.push({ ...through, div: partOf(through.div, newId, highPart, !notchLow) });
+    // Each half, a wall of its own now, takes its part's settings (#188).
+    lowPart.divs.push({ ...through, div: ownParts(partOf(through.div, through.div.id, lowPart, notchLow), notchLow) });
+    highPart.divs.push({ ...through, div: ownParts(partOf(through.div, newId, highPart, !notchLow), !notchLow) });
     const flipped: AbsSplit = { kind: "split", axis: left.axis, children: [lowPart, highPart], divs: [{ ...left.divs[i], div: pair }] };
 
     done = true;
@@ -537,6 +576,95 @@ export function wallParts(root: LayoutNode, layout: ComputedLayout, dividerId: s
 }
 
 /**
+ * Remove one part of a divider cut at crossings (#188), its segment keys
+ * `keys`: the compartments either side of it merge (`mergeCells`), and the
+ * rest of the divider stays. Where that leaves the divider one part, that
+ * part's settings become the divider's. Undefined when the part borders
+ * several compartments on one side, or the merged layout has problems.
+ * `keepSegments: false` lines up the merged compartments' moved segments
+ * (mergeCells), for when the design keeping them doesn't generate.
+ */
+export function removeWallPart(
+  root: LayoutNode,
+  region: Rect,
+  t: number,
+  dividerId: string,
+  keys: readonly string[],
+  keepSegments = true,
+): LayoutNode | undefined {
+  const cells = keys.map((k) => k.split("|") as [string, string]);
+  if (!cells.length || new Set(cells.map((c) => c[0])).size > 1 || new Set(cells.map((c) => c[1])).size > 1) return undefined;
+  const out = mergeCells(root, cells[0], t, keepSegments);
+  const laid = computeLayout(out, region, t);
+  if (laid.problems.length) return undefined;
+  const div = dividersById(out).get(dividerId);
+  const left = wallParts(out, laid, dividerId);
+  if (!div?.parts || left.length !== 1) return out;
+  const mine = new Set(left[0].map((s) => segmentKey(s.cells)));
+  const entry = div.parts.find((p) => mine.has(segmentKey(p.cells)));
+  return editDivider(out, dividerId, (d) => withPartSettings(d, entry));
+}
+
+/** The middle of a divider as built, along it: where its own notch is centred. */
+function wallMiddle(box: Rect & { axis: Axis; pieces?: readonly Rect[] }): number {
+  const ends = (box.pieces?.length ? box.pieces : [box]).flatMap((r) => along(r, other(box.axis)));
+  return (Math.min(...ends) + Math.max(...ends)) / 2;
+}
+
+/**
+ * Which of a divider's parts (its segments, in order) holds the middle of the
+ * wall as built: the one the divider's own notch is centred on. Between two
+ * parts (the crossing's stretch), the one before.
+ */
+export function notchHolder(box: Rect & { axis: Axis; pieces?: readonly Rect[] }, parts: readonly (readonly WallSegment[])[]): number {
+  const mid = wallMiddle(box);
+  const k = parts.findIndex((segs) => mid <= Math.max(...segs.map((x) => x.to)) + EPS);
+  return k < 0 ? parts.length - 1 : k;
+}
+
+/**
+ * Fill in `parts` on the laid-out dividers (#188): a divider cut at crossings
+ * whose part settings name one of its parts gets each part with the settings
+ * it is built with. Called by computeLayout once its segments are laid out.
+ */
+export function resolveParts(root: LayoutNode, layout: ComputedLayout): void {
+  const byId = dividersById(root);
+  if (![...byId.values()].some((d) => d.parts?.length)) return;
+  layout.dividers = layout.dividers.map((box) => {
+    const div = byId.get(box.id);
+    if (!div?.parts?.length || !div.cuts?.length) return box;
+    const parts = wallParts(root, layout, box.id);
+    if (parts.length < 2) return box;
+    const entryOf = (segs: WallSegment[]): PartSettings | undefined => {
+      const keys = new Set(segs.map((s) => segmentKey(s.cells)));
+      return div.parts!.find((p) => keys.has(segmentKey(p.cells)));
+    };
+    if (!parts.some(entryOf)) return box;
+    // The divider's own notch stays one notch: on the part holding the wall's middle.
+    const holder = notchHolder(box, parts);
+    const out: WallPart[] = parts.map((segs, k) => {
+      const e = entryOf(segs);
+      const height = e?.height === undefined ? div.height : (e.height ?? undefined);
+      const notch = e?.notch === undefined ? (k === holder ? div.notch : undefined) : (e.notch ?? undefined);
+      const part: WallPart = {
+        keys: segs.map((s) => segmentKey(s.cells)),
+        from: Math.min(...segs.map((s) => s.from)),
+        to: Math.max(...segs.map((s) => s.to)),
+        seamMode: e?.seam ?? div.seam ?? "auto",
+      };
+      if (height !== undefined) part.height = height;
+      if (notch !== undefined) {
+        part.notch = notch;
+        part.notchAt = e?.notch === undefined ? wallMiddle(box) : (part.from + part.to) / 2;
+        if (e?.notch === undefined) part.notchOfDivider = true;
+      }
+      return part;
+    });
+    return { ...box, parts: out };
+  });
+}
+
+/**
  * Move a divider and every divider joined to it by the same distance, so the
  * joined wall moves as one. `at` is in the divider's own free space; each
  * joined one keeps its mm or ratio kind. The caller checks `joinedWallRange`.
@@ -546,16 +674,23 @@ export function moveJoinedWall(root: LayoutNode, layout: ComputedLayout, divider
   if (!box) return root;
   const delta = uIn(at, box.free) - box.u;
   let out = moveDivider(root, dividerId, at);
-  for (const id of joinedWall(root, layout, dividerId)) {
-    if (id === dividerId) continue;
-    const b = layout.dividers.find((d) => d.id === id)!;
-    const was = dividerInfo(root, id)!.at;
-    const u = b.u + delta;
-    const plus = "ratio" in was ? (was.plusMm ?? 0) : 0;
-    const pos: Position = "mm" in was ? { mm: Math.round(u * 1e6) / 1e6 } : plus ? { ratio: (u - plus) / b.free, plusMm: plus } : { ratio: u / b.free };
-    out = moveDivider(out, id, pos);
-  }
+  for (const id of joinedWall(root, layout, dividerId)) if (id !== dividerId) out = shiftDivider(out, layout, id, delta);
   return out;
+}
+
+/**
+ * Divider `id` of `layout` moved `delta` mm toward its high side, keeping its
+ * mm or ratio kind (a ratio keeps its `plusMm`). `root` is the tree to edit;
+ * the divider's position in it is the one `layout` laid out.
+ */
+export function shiftDivider(root: LayoutNode, layout: ComputedLayout, id: string, delta: number): LayoutNode {
+  const b = layout.dividers.find((x) => x.id === id);
+  const was = dividerInfo(root, id)?.at;
+  if (!b || !was) return root;
+  const u = b.u + delta;
+  const plus = "ratio" in was ? (was.plusMm ?? 0) : 0;
+  const pos: Position = "mm" in was ? { mm: Math.round(u * 1e6) / 1e6 } : plus ? { ratio: (u - plus) / b.free, plusMm: plus } : { ratio: u / b.free };
+  return moveDivider(root, id, pos);
 }
 
 /** Where a joined wall can move to (exclusive), in the free space of `dividerId`: inside every member's range. */

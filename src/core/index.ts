@@ -1,9 +1,10 @@
 // Core: pure, deterministic design -> tiles generator. No DOM, no host.
 import Module from "manifold-3d/manifold.js";
 import { dividerHeight, dividerNotch, innerRegion, insertSize, validateDesign, type Design } from "./design.js";
-import { computeLayout, type Compartment, type DividerBox, type EffectiveNotch, type Rect } from "./layout.js";
+import { crossingsOf, joinedWall } from "./crossings.js";
+import { computeLayout, type Compartment, type ComputedLayout, type DividerBox, type EffectiveNotch, type LayoutNode, type Rect, type WallPart } from "./layout.js";
 import { encodeStl } from "./stl.js";
-import { planTiles, type Cut } from "./tiles.js";
+import { cutDividers, planTiles, type Cut } from "./tiles.js";
 
 export {
   DEFAULTS,
@@ -41,6 +42,7 @@ export {
   setDividerHeight,
   setNotch,
   setSeam,
+  setPartSettings,
   setSegmentOffset,
   splitCell,
   type Axis,
@@ -51,10 +53,13 @@ export {
   type EffectiveNotch,
   type NotchOverride,
   type NotchSize,
+  type PartPatch,
+  type PartSettings,
   type Position,
   type Rect,
   type SeamMode,
   type SegmentOffset,
+  type WallPart,
 } from "./layout.js";
 export {
   CROSSING_CYCLE,
@@ -69,7 +74,10 @@ export {
   joinedWall,
   joinedWallRange,
   moveJoinedWall,
+  notchHolder,
+  removeWallPart,
   setCrossingState,
+  shiftDivider,
   wallParts,
   type Crossing,
   type CrossingRef,
@@ -111,12 +119,23 @@ export type Warning =
       /** Every forced seam line through this compartment on this axis, ascending. */
       forcedSeamPositions: number[];
     }
-  | { kind: "seamNotPossible"; dividerId: string };
+  /** `part`: a part of a divider cut at crossings (#188), its segment keys; absent: the divider. */
+  | { kind: "seamNotPossible"; dividerId: string; part?: string[] };
 
-export type GeneratedDivider = DividerBox & {
+/** A part of a divider cut at crossings (#188), as built. */
+export type GeneratedPart = WallPart & {
+  /** A tile seam runs along it. */
   seam: boolean;
   effectiveHeight: number;
   effectiveNotch: EffectiveNotch | null;
+};
+
+export type GeneratedDivider = Omit<DividerBox, "parts"> & {
+  seam: boolean;
+  effectiveHeight: number;
+  effectiveNotch: EffectiveNotch | null;
+  /** Its parts with settings of their own (#188), each built on its own; absent when the divider's hold for all of it. */
+  parts?: GeneratedPart[];
 };
 
 export interface GenerateResult {
@@ -177,8 +196,34 @@ export function tileSeamDividers(design: Design): Set<string> {
   const laid = computeLayout(design.layout, innerRegion(design), design.wall);
   if (laid.problems.length) return new Set();
   const usable = { w: design.bed.w - 2 * design.bedMargin, d: design.bed.d - 2 * design.bedMargin };
-  const { cuts } = planTiles(insertSize(design), laid, usable, design.wall, design.tileGap);
-  return new Set(cuts.flatMap((c) => (c.dividerId ? [c.dividerId] : [])));
+  const { cuts } = planTiles(insertSize(design), { ...laid, joined: joinedWalls(design.layout, laid) }, usable, design.wall, design.tileGap);
+  return throughSeams(laid.dividers, cuts);
+}
+
+/** Walls joined across crossings: each one's dividers in line, two or more (#188, for the tile plan). */
+function joinedWalls(root: LayoutNode, laid: ComputedLayout): string[][] {
+  const seen = new Set<string>();
+  const out: string[][] = [];
+  for (const v of laid.dividers) {
+    if (seen.has(v.id)) continue;
+    const ids = joinedWall(root, laid, v.id);
+    ids.forEach((id) => seen.add(id));
+    if (ids.length > 1) out.push(ids);
+  }
+  return out;
+}
+
+/** Whether a cut runs along a stretch [from, to] of its divider. */
+const alongPart = (k: Cut, from: number, to: number) => Math.min(k.span[1], to) - Math.max(k.span[0], from) > 1e-6;
+
+/**
+ * The dividers a tile seam runs along, as crossings take it: a divider cut at
+ * crossings (#188) counts only when the seam runs along every part of it, so a
+ * seam along one part leaves its crossing cuts standing.
+ */
+function throughSeams(dividers: readonly DividerBox[], cuts: readonly Cut[]): Set<string> {
+  const along = (v: DividerBox) => cuts.filter((k) => cutDividers(k).includes(v.id));
+  return new Set(dividers.filter((v) => along(v).length && (!v.parts || v.parts.every((q) => along(v).some((k) => alongPart(k, q.from, q.to))))).map((v) => v.id));
 }
 
 export async function initGeometry(wasmBinary?: Uint8Array): Promise<void> {
@@ -300,15 +345,40 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     const dividers = laid.dividers.map((v) => ({ ...snapRect(v), ...(v.pieces && { pieces: v.pieces.map(snapRect) }) }));
     const gap = design.tileGap;
     const usable = { w: design.bed.w - 2 * design.bedMargin, d: design.bed.d - 2 * design.bedMargin };
-    const { tiles: planned, cuts, unmet } = planTiles(size, { dividers, compartments }, usable, wall, gap);
-    const seamIds = new Set(cuts.flatMap((c) => (c.dividerId ? [c.dividerId] : [])));
+    const { tiles: planned, cuts, unmet, unmetParts } = planTiles(size, { dividers, compartments, joined: joinedWalls(design.layout, laid) }, usable, wall, gap);
+    const seamIds = new Set(cuts.flatMap(cutDividers));
+    /** Where a cut runs along a divider's part (#188). */
+    const partSeam = (id: string, q: WallPart) => cuts.some((k) => cutDividers(k).includes(id) && alongPart(k, q.from, q.to));
+    // A divider cut into parts with settings of their own (#188) is built part by part.
+    const heightOf = (h: number | undefined) => dividerHeight(design, h);
+    /** How tall a laid-out divider stands at a point along it: its part's height there (#188), or its own. */
+    const heightAt = (v: DividerBox, at: number) => heightOf((v.parts?.find((q) => at >= q.from - wall && at <= q.to + wall) ?? v).height);
+    // Where walls run through a crossing (+, or a pair through a cut), the stretch of the
+    // divider they meet stands as tall as they do: a lower divider would leave a slot in them.
+    const posts = new Map<string, Stretch[]>();
+    for (const c of crossingsOf(design.layout, laid)) {
+      if (c.state === c.axis) continue;
+      const along = c.axis === "x" ? c.y : c.x;
+      const pair = [c.low, c.high].map((id) => laid.dividers.find((q) => q.id === id)!);
+      const through = c.axis === "x" ? c.x : c.y;
+      const height = Math.max(...pair.map((q) => heightAt(q, through)));
+      posts.set(c.divider, [...(posts.get(c.divider) ?? []), { lo: along - wall / 2, hi: along + wall / 2, height }]);
+    }
+    const built = dividers.flatMap((v) => (v.parts || posts.has(v.id) ? (splitWall(v, heightOf, posts.get(v.id) ?? []) ?? [v]) : [v]));
 
     // Dividers stand in the floor at full height: they start halfway down it, so
     // no divider's bottom lies on the tray's (coplanar bottoms leave near-duplicate
     // vertices in the tray's bottom face).
     // Where a seam runs along a divider (a cross seam may leave part of it
     // uncut), it becomes two full walls, one per tile, around the gap.
-    const cutters = new Map<string, Deletable & Parameters<typeof shell.subtract>[0]>();
+    const cutters = new Map<string, (Deletable & Parameters<typeof shell.subtract>[0])[]>();
+    const addCutter = (id: string, c: Deletable & Parameters<typeof shell.subtract>[0]) => {
+      cutters.set(id, [...(cutters.get(id) ?? []), c]);
+      cutterOwner.set(c, building);
+    };
+    /** Which built wall (its index in `built`) a notch cutter was made for. */
+    const cutterOwner = new Map<unknown, number>();
+    let building = -1;
     // A divider with a moved segment (or whose end a jog trimmed) stands as its
     // pieces: segment bands and the jogs joining them, each a box built like a
     // straight divider's (the junction finishes meet their faces exactly).
@@ -351,7 +421,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
         .map(([a, b]) => [a > from + 1e-6 ? a + pull : a, b < to - 1e-6 ? b - pull : b] as const)
         .filter(([a, b]) => b > a);
     };
-    const steppedWall = (v: DividerBox, h: number) => {
+    const steppedWall = (v: DividerBox & { notchAt?: number }, h: number) => {
       const box = (x0: number, x1: number, y0: number, y1: number) =>
         own(own(Manifold.cube([x1 - x0, y1 - y0, h - floor / 2])).translate([x0, y0, floor / 2]));
       const [along, across] = v.axis === "x" ? [size.d, size.w] : [size.w, size.d];
@@ -425,10 +495,10 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       }
       const notch = dividerNotch(design, h, v.notch);
       if (!notch) return out;
-      // Centred on the wall as built (a jog may have trimmed or extended it), and
-      // deep enough across to reach every piece it runs over, jogs included.
+      // Centred on the wall as built (a jog may have trimmed or extended it), or on
+      // its part (#188), and deep enough across to reach every piece it runs over, jogs included.
       const ends = v.pieces!.flatMap(bOf);
-      const at = (Math.min(...ends) + Math.max(...ends)) / 2;
+      const at = v.notchAt ?? (Math.min(...ends) + Math.max(...ends)) / 2;
       const under = v.pieces!.filter((r) => {
         const [r0, r1] = bOf(r);
         return r1 > at - notch.width / 2 && r0 < at + notch.width / 2;
@@ -436,10 +506,11 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       const reach = Math.max(wall / 2, ...under.flatMap((r) => aOf(r).map((a) => Math.abs(a - mid))));
       const half = reach + wall / 2 + gap / 2 + 1;
       const cutter = notchCutter(notch.width, notch.depth, h, at, mid, half, v.axis, joints(v.axis, mid, half));
-      cutters.set(v.id, cutter);
+      addCutter(v.id, cutter);
       return out.map((p) => own(p.subtract(cutter)));
     };
-    const walls = dividers.flatMap((v) => {
+    const wallGroups = built.map((v, i) => {
+      building = i;
       const h = dividerHeight(design, v.height);
       if (v.pieces) return steppedWall(v, h);
       const cube = (x: number, y: number, w: number, d: number) =>
@@ -456,7 +527,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       const runFrom = straight && near(s0, wall) ? s0 - wall / 2 : s0;
       const runTo = straight && near(s1, along - wall) ? s1 + wall / 2 : s1;
       const cutSpans = doubled(
-        cuts.filter((k) => k.dividerId === v.id).map((k) => [Math.max(runFrom, k.span[0]), Math.min(runTo, k.span[1])] as const),
+        cuts.filter((k) => cutDividers(k).includes(v.id)).map((k) => [Math.max(runFrom, k.span[0]), Math.min(runTo, k.span[1])] as const),
         runFrom,
         runTo,
       );
@@ -478,11 +549,24 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       // The notch is cut from this divider's own pieces only, so it never
       // touches the outer walls or a divider that butts against this one.
       const cutter = notchCutter(notch.width, notch.depth, h, (s0 + s1) / 2, c, wall + gap / 2 + 1, v.axis, joints(v.axis, c, wall + gap / 2 + 1));
-      cutters.set(v.id, cutter);
+      addCutter(v.id, cutter);
       return out.map((p) => own(p.subtract(cutter)));
     });
+    // A divider built as several walls (#188) has one notch however it is split: the
+    // divider's own one, centred on its middle, may run on past the stretch it is
+    // made for (the crossing within half a notch of the middle). It is cut through
+    // every stretch of that divider it reaches.
+    const walls = wallGroups.flatMap((group, i) => {
+      const others = (cutters.get(built[i].id) ?? []).filter((c) => cutterOwner.get(c) !== i);
+      if (!others.length) return group;
+      return group.map((p) => {
+        let out = p;
+        for (const c of others) if (overlaps(out.boundingBox(), c.boundingBox())) out = own(out.subtract(c));
+        return out;
+      });
+    });
     lap("walls");
-    const finishes = junctionCorners(design, compartments, dividers, cuts).map(({ x, y, sx, sy, h, size: r, dividerIds }) => {
+    const finishes = junctionCorners(design, compartments, built, cuts).map(({ x, y, sx, sy, h, size: r, dividerIds }) => {
       // Local corner: the compartment is a, b > 0. The finish touches both faces exactly;
       // overlapping them leaves slivers where tops meet.
       // Its edge runs from (r, 0) to (0, r): straight for a chamfer, a concave quarter
@@ -502,8 +586,9 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       // A finger notch in either face cuts the finish too, unless it only touches it (a
       // notch that starts where the finish ends): that cut leaves an edge the union can't close.
       for (const id of dividerIds) {
-        const cutter = cutters.get(id);
-        if (cutter && overlaps(finish.boundingBox(), cutter.boundingBox())) finish = own(finish.subtract(cutter));
+        for (const cutter of cutters.get(id) ?? []) {
+          if (overlaps(finish.boundingBox(), cutter.boundingBox())) finish = own(finish.subtract(cutter));
+        }
       }
       return finish;
     });
@@ -558,7 +643,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     // outer wall) is left alone, so only exposed edges are finished. Done per tile,
     // so the ends of walls at a seam are finished too and no clip runs through a finish.
     const top = design.topEdge;
-    const heights = [...new Set([size.h, ...dividers.map((v) => dividerHeight(design, v.height))].map((z) => +z.toFixed(6)))];
+    const heights = [...new Set([size.h, ...built.map((v) => dividerHeight(design, v.height))].map((z) => +z.toFixed(6)))];
     const finishTop = (solid: typeof tray) => {
       if (top.style === "none" || top.size <= 0) return solid;
       const r = top.size;
@@ -658,6 +743,9 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     for (const id of unmet) {
       warnings.push({ kind: "seamNotPossible", dividerId: id });
     }
+    for (const { dividerId, keys } of unmetParts) {
+      warnings.push({ kind: "seamNotPossible", dividerId, part: keys });
+    }
     for (const t of planned) {
       if (t.fits) continue;
       warnings.push({ kind: "tileTooLarge", tileId: t.id });
@@ -679,15 +767,87 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       layout: tidy({
         // Forced seams cut only the floor; no wall is added beside them.
         compartments: compartments.map((c) => shrinkBesideSeams(c, dividerCuts, wall, gap)),
-        dividers: dividers.map((v) => {
+        dividers: dividers.map((v): GeneratedDivider => {
           const h = dividerHeight(design, v.height);
-          return { ...v, seam: seamIds.has(v.id), effectiveHeight: h, effectiveNotch: dividerNotch(design, h, v.notch) };
+          const { parts, ...rest } = v;
+          const out: GeneratedDivider = { ...rest, seam: seamIds.has(v.id), effectiveHeight: h, effectiveNotch: dividerNotch(design, h, v.notch) };
+          if (parts) {
+            out.parts = parts.map((q) => {
+              const ph = dividerHeight(design, q.height);
+              return { ...q, seam: partSeam(v.id, q), effectiveHeight: ph, effectiveNotch: dividerNotch(design, ph, q.notch) };
+            });
+          }
+          return out;
         }),
       }),
     };
   } finally {
     owned.forEach((o) => o.delete());
   }
+}
+
+/** A stretch of a divider [lo, hi] along it, standing `height` high (mm), with a notch centred at `notchAt` if any. */
+interface Stretch {
+  lo: number;
+  hi: number;
+  height: number;
+  notch?: WallPart["notch"];
+  notchAt?: number;
+}
+
+/**
+ * A divider as the walls it is built as (#188): one per stretch with its own
+ * height and notch, each standing as the divider's pieces over that stretch.
+ * A divider cut into parts with settings of their own has a stretch per part
+ * (the stretch between two parts, where the crossing's walls meet it, going to
+ * the taller one); `posts` raise the stretches where walls running through a
+ * crossing (+, or a pair through a cut) meet it, so the wall running through
+ * has no slot there. Undefined when it stands as one wall.
+ */
+function splitWall(v: DividerBox, heightOf: (h: number | undefined) => number, posts: Stretch[]): (DividerBox & { notchAt?: number })[] | undefined {
+  const bOf = (r: Rect): [number, number] => (v.axis === "x" ? [r.y, r.y + r.d] : [r.x, r.x + r.w]);
+  const rects = v.pieces ?? [{ x: v.x, y: v.y, w: v.w, d: v.d }];
+  let stretches: Stretch[];
+  if (v.parts) {
+    const parts = v.parts;
+    const tall = (q: WallPart) => heightOf(q.height);
+    stretches = parts.map((q, k) => {
+      const prev = parts[k - 1];
+      const next = parts[k + 1];
+      const lo = !prev ? -Infinity : snap(tall(prev) >= tall(q) ? q.from : prev.to);
+      const hi = !next ? Infinity : snap(tall(next) > tall(q) ? q.to : next.from);
+      return { lo, hi, height: tall(q), notch: q.notch, notchAt: q.notchAt ?? (q.from + q.to) / 2 };
+    });
+  } else {
+    const ends = rects.flatMap(bOf);
+    stretches = [{ lo: -Infinity, hi: Infinity, height: heightOf(v.height), notch: v.notch, notchAt: (Math.min(...ends) + Math.max(...ends)) / 2 }];
+  }
+  // A post cuts its stretch out of the lower stretch it stands in.
+  for (const p of posts) {
+    const lo = snap(p.lo);
+    const hi = snap(p.hi);
+    const under = stretches.find((x) => x.lo <= lo + 1e-6 && x.hi >= hi - 1e-6);
+    if (!under || under.height >= p.height - 1e-6) continue;
+    const notchHere = (x: Stretch) => (under.notchAt !== undefined && under.notchAt > x.lo && under.notchAt < x.hi ? { notch: under.notch, notchAt: under.notchAt } : { notch: undefined, notchAt: undefined });
+    const before: Stretch = { lo: under.lo, hi: lo, height: under.height };
+    const after: Stretch = { lo: hi, hi: under.hi, height: under.height };
+    stretches = stretches.flatMap((x) => (x !== under ? [x] : [{ ...before, ...notchHere(before) }, { lo, hi, height: p.height }, { ...after, ...notchHere(after) }]));
+  }
+  if (stretches.length < 2 && !v.parts) return undefined;
+  return stretches.flatMap((x) => {
+    const pieces = rects.flatMap((r) => {
+      const [b0, b1] = bOf(r);
+      const [c0, c1] = [Math.max(b0, x.lo), Math.min(b1, x.hi)];
+      if (c1 - c0 <= 1e-6) return [];
+      return [v.axis === "x" ? { ...r, y: c0, d: c1 - c0 } : { ...r, x: c0, w: c1 - c0 }];
+    });
+    if (!pieces.length) return [];
+    const { parts: _p, height: _h, notch: _n, ...rest } = v;
+    const out: DividerBox & { notchAt?: number } = { ...rest, pieces, height: x.height };
+    if (x.notch !== undefined) out.notch = x.notch;
+    if (x.notchAt !== undefined) out.notchAt = x.notchAt;
+    return [out];
+  });
 }
 
 /** Layers for a finish of size `r` at about `step` each. */

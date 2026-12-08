@@ -2,6 +2,16 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.22.0
+
+### Features
+
+- **editor:** per-part remove, height, notch and tile seam (#188)
+
+### Bug Fixes
+
+- **generator:** where walls run through a crossing (+, or a pair through a cut), the divider's stretch there stands as tall as they are, so a lower divider no longer leaves a slot in them; tiles of designs with such a crossing export a different STL (#188)
+
 ## 0.21.0
 
 ### Features
