@@ -13,6 +13,7 @@ import {
   generate,
   dividerHeight,
   insertSize,
+  canMerge,
   layoutOf,
   loadDesign,
   joinedWallRange,
@@ -1094,21 +1095,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (!good) return null;
     const all = pieces();
     if (new Set(ids.map((id) => pieceOf(all, id)?.id)).size > 1) return "Different printed pieces: set the tile seam between them to Joined first.";
-    // Side by side: each reached from the first across a wall they share.
-    const segs = layoutOf(good.design).segments;
-    const seen = new Set([ids[0]]);
-    for (let grew = true; grew; ) {
-      grew = false;
-      for (const { cells } of segs) {
-        for (const [p, q] of [cells, [cells[1], cells[0]]]) {
-          if (seen.has(p) && !seen.has(q) && ids.includes(q)) {
-            seen.add(q);
-            grew = true;
-          }
-        }
-      }
-    }
-    return seen.size < ids.length ? "Not side by side." : null;
+    // Side by side: the merged layout's floor is one region (across a jog too).
+    return canMerge(good.design, ids) ? null : "Not side by side.";
   }
 
   /** Merge the shift-clicked compartments into one (#182): the walls between them go. */

@@ -1,5 +1,6 @@
 // Design JSON schema v2: what the user edits and what gets saved.
-import { computeLayout, rootCell, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Rect } from "./layout.js";
+import { computeLayout, mergeCells, rootCell, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Rect } from "./layout.js";
+import { MERGED_APART } from "./segments.js";
 
 /** An edge finish: none, a chamfer or a round. */
 export type JunctionStyle = "none" | "chamfer" | "round";
@@ -168,6 +169,16 @@ export function innerRegion(d: Design): Rect {
 }
 
 /** Compartments and dividers as laid out (before any seam shrinks them), tile coordinates. */
+/**
+ * Whether compartments `ids` would merge into one floor (#182): side by side,
+ * across a wall's segment or wherever the merged layout joins them (a jog
+ * included). Their moved segments line up for the check, as a merge may do.
+ */
+export function canMerge(d: Design, ids: readonly string[]): boolean {
+  const merged = computeLayout(mergeCells(d.layout, ids, d.wall, false), innerRegion(d), d.wall);
+  return !merged.problems.some((p) => p.endsWith(MERGED_APART));
+}
+
 export function layoutOf(d: Design) {
   return computeLayout(d.layout, innerRegion(d), d.wall);
 }

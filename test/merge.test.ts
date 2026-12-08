@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  canMerge,
   generate,
   initGeometry,
   loadDesign,
@@ -11,6 +12,7 @@ import {
   setSegmentOffset,
   splitCell,
   type Design,
+  type LayoutNode,
 } from "../src/core/index.js";
 import { layoutOf } from "../src/core/design.js";
 import type { Rect } from "../src/core/layout.js";
@@ -101,7 +103,12 @@ describe("merging compartments (#182)", () => {
     for (const n of [3, 4, 5]) {
       for (let k = 1; k < n; k++) {
         const d = base();
-        d.layout = splitCell(d.layout, "c1", "x", Array.from({ length: n - 1 }, (_, i) => ({ ratio: (i + 1) / n })));
+        d.layout = splitCell(
+          d.layout,
+          "c1",
+          "x",
+          Array.from({ length: n - 1 }, (_, i) => ({ ratio: (i + 1) / n })),
+        );
         const before = layoutOf(d).dividers.map((v) => [v.id, v.x] as const);
         // Merge the parts either side of the k-th divider.
         d.layout = mergeCells(d.layout, [k === 1 ? "c1" : `c${k}`, `c${k + 1}`], 1.6);
@@ -111,7 +118,12 @@ describe("merging compartments (#182)", () => {
         const wide = { ...d, drawer: { ...d.drawer, w: 300 } };
         const fresh = base();
         fresh.drawer = { ...fresh.drawer, w: 300 };
-        fresh.layout = splitCell(fresh.layout, "c1", "x", Array.from({ length: n - 1 }, (_, i) => ({ ratio: (i + 1) / n })));
+        fresh.layout = splitCell(
+          fresh.layout,
+          "c1",
+          "x",
+          Array.from({ length: n - 1 }, (_, i) => ({ ratio: (i + 1) / n })),
+        );
         const want = new Map(layoutOf(fresh).dividers.map((v) => [v.id, v.x]));
         for (const v of layoutOf(wide).dividers) expect(v.x).toBeCloseTo(want.get(v.id)!, 9);
       }
@@ -190,11 +202,71 @@ describe("merging compartments (#182)", () => {
     expect(layoutOf(d).problems).toEqual([]);
   });
 
+  it("removing an unrelated wall keeps a merged compartment's moved segments", () => {
+    // Front row c1 | [c4 in front of c3 | c6], back row c2 | c5; d1 between the rows.
+    const d = base();
+    const cell = (id: string, into?: string): LayoutNode => ({ kind: "cell", id, ...(into ? { into } : {}) });
+    d.layout = {
+      kind: "split",
+      axis: "y",
+      children: [
+        {
+          kind: "split",
+          axis: "x",
+          children: [
+            cell("c1"),
+            {
+              kind: "split",
+              axis: "y",
+              children: [
+                cell("c4"),
+                { kind: "split", axis: "x", children: [cell("c3"), cell("c6")], dividers: [{ id: "d5", at: { mm: 50 } }] },
+              ],
+              dividers: [{ id: "d3", at: { mm: 30 } }],
+            },
+          ],
+          dividers: [{ id: "d2", at: { mm: 60 } }],
+        },
+        { kind: "split", axis: "x", children: [cell("c2"), cell("c5")], dividers: [{ id: "d4", at: { mm: 40 } }] },
+      ],
+      dividers: [{ id: "d1", at: { mm: 60 } }],
+    };
+    d.layout = mergeCells(d.layout, ["c1", "c4", "c2"], 1.6);
+    d.layout = setSegmentOffset(d.layout, "d1", ["c1", "c5"], -3);
+    expect(layoutOf(d).problems).toEqual([]);
+    d.layout = removeDivider(d.layout, "d5", 1.6);
+    const l = layoutOf(d);
+    expect(l.problems).toEqual([]);
+    expect(l.segments.find((x) => x.dividerId === "d1" && x.cells.join("|") === "c1|c5")?.offset).toBe(-3);
+  });
+
   it("survives saving and loading", () => {
     const d = tee();
     d.layout = mergeCells(d.layout, ["c1", "c2"], 1.6);
     const back = loadDesign(serializeDesign(d));
     expect(back.layout).toEqual(d.layout);
+  });
+});
+
+describe("which compartments can merge (#182)", () => {
+  it("side by side across a wall yes, corner to corner no", () => {
+    const d = grid();
+    expect(canMerge(d, ["c1", "c2"])).toBe(true);
+    expect(canMerge(d, ["c1", "c3", "c4"])).toBe(true);
+    expect(canMerge(d, ["c1", "c4"])).toBe(false);
+  });
+
+  it("agrees with the merged layout where a jog stands between them", () => {
+    // d1 front to back; its back stretch (c3|c4) moved 10 mm right: a jog at the crossing.
+    const d = grid();
+    d.layout = setSegmentOffset(d.layout, "d1", ["c3", "c4"], 10);
+    expect(layoutOf(d).problems).toEqual([]);
+    // c2 and c3 meet only at the jog's corner, with d3 between them: no merge, as the layout says.
+    expect(canMerge(d, ["c2", "c3"])).toBe(false);
+    expect(layoutOf({ ...d, layout: mergeCells(d.layout, ["c2", "c3"], 1.6) }).problems.join()).toMatch(/doesn't touch/);
+    // Across the moved stretch itself they still merge.
+    expect(canMerge(d, ["c3", "c4"])).toBe(true);
+    expect(canMerge(d, ["c1", "c2", "c3"])).toBe(true);
   });
 });
 

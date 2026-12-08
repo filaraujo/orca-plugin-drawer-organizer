@@ -21,6 +21,9 @@
 // `segments`, compartment `parts` and divider `pieces`.
 import type { Axis, Compartment, ComputedLayout, DividerBox, Rect, SegmentOffset } from "./layout.js";
 
+/** A merged compartment's problem when its cells' floors don't form one region (#182). */
+export const MERGED_APART = "is merged with a compartment it doesn't touch";
+
 /** Room a moved segment must leave on each side, mm: the same 5 mm the editor keeps between dividers. */
 export const MIN_SEGMENT_ROOM = 5;
 
@@ -359,7 +362,7 @@ export function applySegments(
         const more = extra.get(c.id) ?? [];
         if (own.length === (c.parts ?? [c]).length && !more.length) return c;
         const parts = rectsOf([...own, ...more], []);
-        if (!isConnected(parts)) out.problems.push(`compartment ${c.id} is merged with a compartment it doesn't touch`);
+        if (!isConnected(parts)) out.problems.push(`compartment ${c.id} ${MERGED_APART}`);
         const shaped: Compartment = { id: c.id, ...boundsOf(parts) };
         if (parts.length > 1) shaped.parts = parts;
         return shaped;

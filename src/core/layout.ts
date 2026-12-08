@@ -491,7 +491,9 @@ export function removeDivider(root: LayoutNode, dividerId: string, t = 0): Layou
   let out = pruneLinks(lined);
   // A merged compartment (#182) the removal left as a whole split, or as two cells side by
   // side, becomes one cell: no divider stays hidden inside it.
-  for (const head of [...mergedCells(out).keys()]) out = mergeCells(out, [head], t);
+  // Only the compartment the removal touched, and with every moved segment kept: they are
+  // already named by it, and nothing else changed.
+  if (mergedCells(out).has(top)) out = mergeCells(out, [top], t, true, false);
   return out;
 }
 
@@ -525,10 +527,12 @@ export function mergedCells(root: LayoutNode): Map<string, string[]> {
  * lose their divider, and any cells left name the first (`into`): their walls
  * between them are left out, so an L-shaped result is a notched compartment.
  * The first compartment in the tree keeps its id; moved segments of the others
- * carry over to it (`keepSegments: false` lines them up instead). No other
- * wall moves: `t` is the divider thickness a dropped divider gives back.
+ * carry over to it (`keepSegments: false` lines them up instead), except where
+ * two of them would share one stretch (`lineUpShared: false` keeps those too:
+ * for a compartment merged already). No other wall moves: `t` is the divider
+ * thickness a dropped divider gives back.
  */
-export function mergeCells(root: LayoutNode, ids: readonly string[], t: number, keepSegments = true): LayoutNode {
+export function mergeCells(root: LayoutNode, ids: readonly string[], t: number, keepSegments = true, lineUpShared = true): LayoutNode {
   const all = cellsOf(root);
   const of = (c: Cell) => c.into ?? c.id;
   const pick = new Set(ids);
@@ -583,7 +587,7 @@ export function mergeCells(root: LayoutNode, ids: readonly string[], t: number, 
     });
     return { ...node, dividers, children: node.children.map(lineUp) };
   };
-  const merged = named(collapse(lineUp(root)));
+  const merged = named(collapse(lineUpShared || !keepSegments ? lineUp(root) : root));
   // Moved segments of the merged compartments now belong to the one they make.
   const renamed = mapSegments(merged, (_axis, segs) => {
     const seen = new Set<string>();
