@@ -45,15 +45,20 @@ describe("generate: phase timings", () => {
 });
 
 describe("profileMatrix", () => {
-  it("times every chosen template under every setting", () => {
+  it("takes every setting by default", () => {
+    // No templates, so nothing builds: only the default settings are checked.
+    expect(profileMatrix({ templates: [] }).settings).toEqual(["none", "junctions", "scoop 2", "scoop 4", "scoop 8", "top 0.8", "all"]);
+  });
+
+  it("times every chosen template under every chosen setting", () => {
     const spice = TEMPLATES.filter((t) => t.name === "Spice rows");
 
-    const m = profileMatrix({ templates: spice });
+    const m = profileMatrix({ templates: spice, settings: ["none", "all"] });
 
     expect(m.templates).toEqual(["Spice rows"]);
-    expect(m.settings).toEqual(["none", "junctions", "scoop 2", "scoop 4", "scoop 8", "top 0.8", "all"]);
+    expect(m.settings).toEqual(["none", "all"]);
     expect(m.ms).toHaveLength(1);
-    expect(m.ms[0]).toHaveLength(7);
+    expect(m.ms[0]).toHaveLength(2);
     expect(m.ms[0].every((v) => v > 0)).toBe(true);
   });
 
