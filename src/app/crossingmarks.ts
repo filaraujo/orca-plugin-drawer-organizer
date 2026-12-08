@@ -9,6 +9,7 @@ import {
   layoutOf,
   moveDivider,
   moveJoinedWall,
+  segmentKey,
   wallParts,
   type Crossing,
   type Design,
@@ -63,3 +64,20 @@ export function pressedPart(d: Design, id: string, along: number): WallSegment[]
   const reach = d.wall / 2;
   return parts.find((p) => along >= p[0].from - reach && along <= p[p.length - 1].to + reach);
 }
+
+/**
+ * The part of a divider cut at crossings that a selection names by its
+ * segments' keys, as the layout has it now: the part holding the first key.
+ * Undefined when the divider is no longer cut there, so all of it is selected.
+ */
+export function selectedPart(d: Design, id: string, keys: readonly string[]): WallSegment[] | undefined {
+  const parts = wallParts(d.layout, layoutOf(d), id);
+  if (parts.length < 2) return undefined;
+  return parts.find((p) => p.some((s) => segmentKey(s.cells) === keys[0]));
+}
+
+/** A part's segments' keys: what a selection keeps of it. */
+export const partKeys = (part: readonly WallSegment[]): string[] => part.map((s) => segmentKey(s.cells));
+
+/** A part's length along its divider, mm. */
+export const partLength = (part: readonly WallSegment[]): number => Math.max(...part.map((s) => s.to)) - Math.min(...part.map((s) => s.from));

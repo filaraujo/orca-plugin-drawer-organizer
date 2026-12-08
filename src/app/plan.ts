@@ -33,9 +33,10 @@ import { SEAM_GAP_PX, forcedTicks, outerWallLines, roundRect, tilePiece, wallOut
 
 /**
  * `piece`: a printed piece picked in the strip (#125), all its compartments selected; `id` is its first.
- * A divider is always selected whole (#180).
+ * A divider is selected whole (#180), unless it is cut at a crossing (#181): then `part` is the
+ * part clicked, its segments' keys, a wall of its own.
  */
-export type Selection = { kind: "cell" | "divider"; id: string; piece?: readonly string[] } | null;
+export type Selection = { kind: "cell" | "divider"; id: string; piece?: readonly string[]; part?: readonly string[] } | null;
 
 /**
  * An edge of the selected compartment that can move (#180): on divider `id`
@@ -508,7 +509,10 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     };
     for (const v of input.dividers) {
       // Joined across crossings (#181), it is one wall with the one selected.
-      const sel = input.selection?.kind === "divider" && (input.selection.id === v.id || !!input.joined?.includes(v.id));
+      const picked = input.selection?.kind === "divider" ? input.selection : null;
+      /** A part of this divider selected (#181): only its segments are the wall selected. */
+      const part = picked?.id === v.id ? picked.part : undefined;
+      const sel = !part && !!picked && (picked.id === v.id || !!input.joined?.includes(v.id));
       const vertical = v.axis === "x";
       const c = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
       const [a, b] = vertical ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
@@ -559,6 +563,14 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           ? input.segments.filter((x) => x.dividerId === v.id && m.segments!.includes(segmentKey(x.cells))).flatMap(segmentLines)
           : (stepped ?? parts).map((p) => p.l);
         for (const l of lines) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit moving" }));
+      }
+      if (part) {
+        // A part of a wall cut at a crossing (#181): its segments teal, handles on its ends.
+        const ps = input.segments
+          .filter((x) => x.dividerId === v.id && part.includes(segmentKey(x.cells)))
+          .flatMap((x) => lineParts(vertical, segmentLine(x), x.from, x.to).map((q) => ({ a: q.a, b: q.b, l: lineAt(vertical, segmentLine(x), q.a, q.b, q.dx, q.dy) })));
+        for (const { l } of ps) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit part" }));
+        handles(ps);
       }
       if (sel) {
         // Teal, with square handles on its two ends. A seam divider: along the gap's centre; apart, on each tile's wall.

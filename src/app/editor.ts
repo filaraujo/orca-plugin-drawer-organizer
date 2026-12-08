@@ -40,7 +40,7 @@ import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from 
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { mm } from "./format.js";
 import type { Selection } from "./plan.js";
-import { cycleAt as cycledAt, joinedTo, moveWall as movedWall, planCrossings, pressedPart, seamDividers } from "./crossingmarks.js";
+import { cycleAt as cycledAt, joinedTo, moveWall as movedWall, partKeys, partLength, planCrossings, pressedPart, seamDividers, selectedPart } from "./crossingmarks.js";
 import { mmAfter, properties, times } from "./properties.js";
 import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { glyph } from "./glyphs.js";
@@ -160,6 +160,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       if (part) {
         const range = pieceWallRange(design, part) ?? { min: 0, max: 0 };
         dragStart = { layout: design.layout, divider, run: { segments: part, range }, limit: false };
+        // That part is the wall selected, a wall of its own (#181).
+        selection = { kind: "divider", id: divider.id, part: partKeys(part) };
+        renderPlan();
+        renderInspector();
       } else dragStart = { layout: design.layout, divider, limit: false };
       // A rejected size or position typed earlier is stale once the wall moves.
       posError = sizeError = null;
@@ -556,7 +560,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const { design: d, result: r } = good;
     const laid = layoutOf(d);
     const crossings = planCrossings(d, seamDividers(r.layout.dividers));
-    const joined = selection?.kind === "divider" ? joinedTo(d, selection.id) : [];
+    // A part of a wall cut at a crossing (#181), as the layout groups it now; whole again once it isn't cut.
+    const part = selection?.kind === "divider" && selection.part ? selectedPart(d, selection.id, selection.part) : undefined;
+    if (selection?.kind === "divider" && selection.part) selection = part ? { ...selection, part: partKeys(part) } : { kind: "divider", id: selection.id };
+    const joined = selection?.kind === "divider" && !part ? joinedTo(d, selection.id) : [];
     const raw = new Map<string, Rect & { parts?: Rect[] }>(laid.compartments.map((c) => [c.id, c]));
     const showTiles = r.tiles.length > 1 || r.tiles.some((t) => !t.fits);
     plan.render({
@@ -597,7 +604,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       );
     });
     const v = selection?.kind === "divider" ? r.layout.dividers.find((x) => x.id === selection!.id) : undefined;
-    const divider = v ? { ...v, pieces: dividerFootprint(v, d.wall, d.tileGap) } : null;
+    // A part (#181): only its segments, as an edge is marked.
+    const divider = v ? { ...v, pieces: part ? edgeFootprint(part.map((x) => x.rect), v.axis, null, d.wall, d.tileGap) : dividerFootprint(v, d.wall, d.tileGap) } : null;
     // The dividers joined to it across crossings (#181), teal with it: one wall.
     for (const id of joined) {
       const j = r.layout.dividers.find((x) => x.id === id);
@@ -1249,8 +1257,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const length = vertical ? v.d : v.w;
     // Joined across crossings (#181), the wall reaches from its first divider's start to its last one's end.
     const members = [v, ...joinedTo(d, v.id).flatMap((id) => good?.result.layout.dividers.find((x) => x.id === id) ?? [])];
-    const wallLength =
-      Math.max(...members.map((x) => (vertical ? x.y + x.d : x.x + x.w))) - Math.min(...members.map((x) => (vertical ? x.y : x.x)));
+    /** The part selected, on a wall cut at a crossing (#181): its own length and position. */
+    const part = selection?.kind === "divider" && selection.id === v.id && selection.part ? selectedPart(d, v.id, selection.part) : undefined;
+    const wallLength = part
+      ? partLength(part)
+      : Math.max(...members.map((x) => (vertical ? x.y + x.d : x.x + x.w))) - Math.min(...members.map((x) => (vertical ? x.y : x.x)));
     const pct = (u: number) => String(+((u / v.free) * 100).toFixed(2));
 
     // Position
@@ -1259,10 +1270,27 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const pos = dimField({
       prefix: vertical ? "X" : "Y",
       label: vertical ? "Position from the left" : "Position from the front",
-      value: typedPos?.raw ?? (isMm ? mm(v.u) : pct(v.u)),
+      value: typedPos?.raw ?? (part ? mm(v.u + part[0].offset) : isMm ? mm(v.u) : pct(v.u)),
       onChange: (raw) => {
         if (!design) return;
         const n = parseNum(raw);
+        if (part) {
+          // A part moves on its own, its segments together, in mm (#181).
+          const range = pieceWallRange(design, part);
+          const delta = n - (v.u + part[0].offset);
+          const fits = Number.isFinite(n) && !!range && delta >= range.min - 1e-6 && delta <= range.max + 1e-6;
+          if (!fits || !editLayout(moveRun(design.layout, part, delta), false)) {
+            const at = v.u + part[0].offset;
+            const text = range ? `Between ${mm(at + range.min)} and ${mm(at + range.max)} mm.` : "Between its neighbours.";
+            posError = { id: v.id, raw, text };
+            showErr(posErr, text);
+            pos.el.classList.add("err");
+            return;
+          }
+          posError = sizeError = null;
+          renderInspector();
+          return;
+        }
         const at: Position = isMm ? { mm: n } : { ratio: n / 100 };
         if (!Number.isFinite(n) || !editLayout(moveWall(design.layout, v.id, at), false)) {
           const range = dividerRange(good!.design.layout, good!.result.layout.dividers, v.id);
@@ -1389,7 +1417,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         ),
       );
 
-    const removable = canRemoveDivider(d.layout, v.id);
+    const removable = !part && canRemoveDivider(d.layout, v.id);
     const bin = h(
       "button",
       { type: "button", class: "ib hb", "aria-label": "Remove divider (Del)", title: "Remove divider · Del", disabled: !removable, onClick: () => removeSelected() },
@@ -1402,7 +1430,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       "div",
       { class: "selp" },
       panelHead("Wall", [mm(wallLength), h("small", {}, "mm")], [`${vertical ? "Front to back" : "Left to right"}${v.seam ? " · tile seam" : ""}`, tag && " · ", tag], [bin, clearBtn()]),
-      section("Position", null, ctlRow(pos.el, unit), posErr, lineUpAll),
+      section("Position", null, part ? ctlRow(pos.el) : ctlRow(pos.el, unit), posErr, lineUpAll),
       section("Height", heightBtn, heightBody),
       section("Finger notch", notchBtn, notchBody),
       section(
@@ -1430,7 +1458,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function removeSelected() {
-    if (!design || selection?.kind !== "divider") return;
+    // A part of a wall cut at a crossing can't go on its own (#181).
+    if (!design || selection?.kind !== "divider" || selection.part) return;
     const id = selection.id;
     if (!canRemoveDivider(design.layout, id)) return;
     const v = layoutOf(design).dividers.find((x) => x.id === id);

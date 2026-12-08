@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { crossingsOf, moveDivider, newDesign, setSeam, setCrossingState, splitCell, type Design } from "../src/core/index.js";
 import { innerRegion, layoutOf } from "../src/core/design.js";
-import { crossingKey, cycleAt, joinedTo, moveWall, planCrossings, pressedPart, seamDividers } from "../src/app/crossingmarks.js";
+import { crossingKey, cycleAt, joinedTo, moveWall, partKeys, partLength, planCrossings, pressedPart, seamDividers, selectedPart } from "../src/app/crossingmarks.js";
+import { moveRun } from "../src/app/segmove.js";
 import { CROSSING_MM, crossingLabel } from "../src/app/plan.js";
 
 // Drawer 200×150: inner region x 1.6..196.4, y 1.6..145.4, walls 1.6.
@@ -41,6 +42,19 @@ const line = (d: Design, id: string) => {
   const v = layoutOf(d).dividers.find((x) => x.id === id)!;
   return r(v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2);
 };
+
+/** d5 meets d1 in line with d2, but no tree has d2+d5 as one wall: — is a crossing cut on d1. */
+function cutWall(): Design {
+  let d = base();
+  d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]); // d1
+  d.layout = splitCell(d.layout, "c1", "y", [{ mm: 60 }]); // d2
+  d.layout = splitCell(d.layout, "c2", "y", [{ mm: 100 }]); // d3
+  d.layout = splitCell(d.layout, "c2", "x", [{ mm: 40 }]); // d4
+  d.layout = splitCell(d.layout, "c2", "y", [{ mm: 60 }]); // d5
+  const key = crossingKey({ divider: "d1", low: "d2", high: "d5" });
+  while (planCrossings(d, none).find((m) => m.key === key)!.state !== "y") d = { ...d, layout: cycleAt(d, none, key)!.layout };
+  return d;
+}
 
 describe("crossing marks (#181)", () => {
   it("marks each crossing at its centre with the wall running through", () => {
@@ -158,5 +172,27 @@ describe("crossing marks (#181)", () => {
     expect(pressedPart(x, "d1", 120)?.map((s) => s.cells.join("|"))).toEqual(["c3|c6", "c3|c4"]);
     // The pair runs through: one wall.
     expect(joinedTo(x, "d2")).toEqual(["d5"]);
+  });
+
+  it("a part of a wall cut at a crossing is a wall of its own: selected, sized and moved alone", () => {
+    const x = cutWall();
+    const back = pressedPart(x, "d1", 120)!;
+    const keys = partKeys(back);
+    expect(keys).toEqual(["c3|c6", "c3|c4"]);
+    // Its length: from the crossing to the back wall, not all of d1.
+    const v = layoutOf(x).dividers.find((d) => d.id === "d1")!;
+    expect(r(partLength(back))).toBeLessThan(r(v.d));
+    expect(r(partLength(back) + partLength(pressedPart(x, "d1", 20)!))).toBeLessThanOrEqual(r(v.d));
+    // Still named by its keys once moved: it moves alone, the front part stays.
+    const moved = { ...x, layout: moveRun(x.layout, back, 10) };
+    const again = selectedPart(moved, "d1", keys)!;
+    expect(partKeys(again)).toEqual(keys);
+    expect(again.every((s) => r(s.offset) === 10)).toBe(true);
+    expect(selectedPart(moved, "d1", ["c1|c2"])!.every((s) => s.offset === 0)).toBe(true);
+    // Whole again once the crossing isn't cut.
+    let y = x;
+    const key = crossingKey({ divider: "d1", low: "d2", high: "d5" });
+    y = { ...y, layout: cycleAt(y, none, key)!.layout }; // — → |
+    expect(selectedPart(y, "d1", keys)).toBeUndefined();
   });
 });
