@@ -82,3 +82,7 @@ Click a wall to select all of it, every time; a tile seam selects both its walls
 Drags snap to 0.5 mm, and onto a wall in line within 4 mm (a dashed guide shows it). A drag stops where a compartment would keep less than 5 mm, and says so.
 
 **Line up all segments** puts a wall's moved stretches back in line. Moving the whole wall takes its moved stretches along.
+
+### Crossings
+
+Where two walls meet a third in line, one from each side, or meet across a tile seam, the plan marks the **crossing** with a small white square. A bar through it shows which wall runs through: **—** left to right, **|** front to back, **+** both. Click the square to cycle — → | → +. The wall that runs through is one wall: a click selects all of it and a drag moves all of it; the other is two walls that move on their own. Across a tile seam the seam always runs through, so a click only joins the walls across it (+) or parts them. Changing a crossing never moves a wall, and a crossing keeps its state while you drag its walls apart and back. A new crossing, made by a drag or a split, starts with the wall that stood still running through.

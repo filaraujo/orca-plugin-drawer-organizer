@@ -12,6 +12,7 @@ export {
   addDividerAtSeam,
   defaultsOf,
   dividerHeight,
+  innerRegion,
   insertSize,
   layoutOf,
   newDesign,

@@ -40,6 +40,7 @@ import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from 
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { mm } from "./format.js";
 import type { Selection } from "./plan.js";
+import { cycleAt as cycledAt, joinedTo, moveWall as movedWall, planCrossings, pressedPart, seamDividers } from "./crossingmarks.js";
 import { mmAfter, properties, times } from "./properties.js";
 import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { glyph } from "./glyphs.js";
@@ -151,10 +152,15 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     pickCell(id) {
       if (id) pickCell(id);
     },
-    dragStart(divider) {
+    dragStart(divider, along) {
       cancelAnimationFrame(frame);
       if (!design) return;
-      dragStart = { layout: design.layout, divider, limit: false };
+      // A wall cut at a crossing (#181): the part pressed moves on its own, its segments together.
+      const part = pressedPart(design, divider.id, along);
+      if (part) {
+        const range = pieceWallRange(design, part) ?? { min: 0, max: 0 };
+        dragStart = { layout: design.layout, divider, run: { segments: part, range }, limit: false };
+      } else dragStart = { layout: design.layout, divider, limit: false };
       // A rejected size or position typed earlier is stale once the wall moves.
       posError = sizeError = null;
     },
@@ -178,6 +184,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     drag: (delta, done, snapped) => dragTo(delta, done, !!snapped),
     outerWall() {
       deps.toast("Outer wall · Set in Design › Walls");
+    },
+    crossing(key) {
+      cycleAt(key);
     },
     place(cellId, axis, u) {
       if (!design || !result) return;
@@ -297,7 +306,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       "mm" in was
         ? { mm: snapped ? Math.round(u * 1000) / 1000 : Math.round(u * 2) / 2 }
         : { ratio: snapped ? Math.round((u / v.free) * 1e6) / 1e6 : Math.round((u / v.free) * 200) / 200 };
-    return moveDivider(from, v.id, at);
+    return moveWall(from, v.id, at);
+  }
+  /**
+   * Move a divider to `at`, and every divider joined to it across crossings
+   * (#181) by the same distance: the wall running through moves as one.
+   */
+  function moveWall(from: LayoutNode, id: string, at: Position): LayoutNode {
+    return design ? movedWall({ ...design, layout: from }, id, at) : moveDivider(from, id, at);
   }
   /** The piece wall ranges probed on one layout, by run: the panel, the Size rows (#173) and each drag ask again for the same ones. */
   let rangeMemo: { layout: LayoutNode; ranges: Map<string, ReturnType<typeof runRange>> } | null = null;
@@ -521,10 +537,26 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return c ? previewSplit(c, d.wall, hoverAxis ?? split.axis, splitSpec()) : null;
   }
 
+  /** A click on a crossing's mark (#181): it takes its next state, one undo step. No wall moves. */
+  function cycleAt(key: string) {
+    if (!good || design !== good.design) return;
+    const next = cycledAt(good.design, seamDividers(good.result.layout.dividers), key);
+    if (!next || next.layout === good.design.layout) return;
+    // A flip makes the pair one divider with the low one's id: a selected high one stays selected as it.
+    const was = selection;
+    if (editLayout(next.layout, false) && was?.kind === "divider" && was.id === next.crossing.high && !selection) {
+      selection = { kind: "divider", id: next.crossing.low };
+      renderPlan();
+      renderInspector();
+    }
+  }
+
   function renderPlan() {
     if (!good) return plan.clear();
     const { design: d, result: r } = good;
     const laid = layoutOf(d);
+    const crossings = planCrossings(d, seamDividers(r.layout.dividers));
+    const joined = selection?.kind === "divider" ? joinedTo(d, selection.id) : [];
     const raw = new Map<string, Rect & { parts?: Rect[] }>(laid.compartments.map((c) => [c.id, c]));
     const showTiles = r.tiles.length > 1 || r.tiles.some((t) => !t.fits);
     plan.render({
@@ -543,6 +575,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       preview: splitPreview(d, raw),
       resize: resizeMarks(),
       edges: planEdges(),
+      crossings,
+      joined,
     });
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
     const cell = find("cell", r.layout.compartments);
@@ -564,6 +598,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     });
     const v = selection?.kind === "divider" ? r.layout.dividers.find((x) => x.id === selection!.id) : undefined;
     const divider = v ? { ...v, pieces: dividerFootprint(v, d.wall, d.tileGap) } : null;
+    // The dividers joined to it across crossings (#181), teal with it: one wall.
+    for (const id of joined) {
+      const j = r.layout.dividers.find((x) => x.id === id);
+      if (j) moving.push(...dividerFootprint(j, d.wall, d.tileGap));
+    }
     view.setSelection({ cell, cellId: cell?.id ?? null, divider, moving });
     syncStrip();
   }
@@ -1208,6 +1247,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const isMm = !info || "mm" in info.at;
     const vertical = v.axis === "x";
     const length = vertical ? v.d : v.w;
+    // Joined across crossings (#181), the wall reaches from its first divider's start to its last one's end.
+    const members = [v, ...joinedTo(d, v.id).flatMap((id) => good?.result.layout.dividers.find((x) => x.id === id) ?? [])];
+    const wallLength =
+      Math.max(...members.map((x) => (vertical ? x.y + x.d : x.x + x.w))) - Math.min(...members.map((x) => (vertical ? x.y : x.x)));
     const pct = (u: number) => String(+((u / v.free) * 100).toFixed(2));
 
     // Position
@@ -1221,7 +1264,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         if (!design) return;
         const n = parseNum(raw);
         const at: Position = isMm ? { mm: n } : { ratio: n / 100 };
-        if (!Number.isFinite(n) || !editLayout(moveDivider(design.layout, v.id, at), false)) {
+        if (!Number.isFinite(n) || !editLayout(moveWall(design.layout, v.id, at), false)) {
           const range = dividerRange(good!.design.layout, good!.result.layout.dividers, v.id);
           const text = !range ? "Between its neighbours." : isMm ? `Between ${mm(range.min)} and ${mm(range.max)} mm.` : `Between ${pct(range.min)} and ${pct(range.max)} %.`;
           posError = { id: v.id, raw, text };
@@ -1358,7 +1401,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return h(
       "div",
       { class: "selp" },
-      panelHead("Wall", [mm(length), h("small", {}, "mm")], [`${vertical ? "Front to back" : "Left to right"}${v.seam ? " · tile seam" : ""}`, tag && " · ", tag], [bin, clearBtn()]),
+      panelHead("Wall", [mm(wallLength), h("small", {}, "mm")], [`${vertical ? "Front to back" : "Left to right"}${v.seam ? " · tile seam" : ""}`, tag && " · ", tag], [bin, clearBtn()]),
       section("Position", null, ctlRow(pos.el, unit), posErr, lineUpAll),
       section("Height", heightBtn, heightBody),
       section("Finger notch", notchBtn, notchBody),
