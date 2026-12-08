@@ -113,6 +113,8 @@ interface Seg {
   to: number;
   offset: number;
   lockedBy: Set<string>;
+  /** Between two cells of one merged compartment (#182): no wall there. */
+  open: boolean;
 }
 
 /** Whether a segment is too short to move: under MIN_SEGMENT_LENGTH between the compartments it divides. */
@@ -168,8 +170,18 @@ interface Div {
  * less than MIN_SEGMENT_ROOM on a side, that move two walls at one corner, or
  * that move a segment shorter than MIN_SEGMENT_LENGTH.
  */
-export function applySegments(out: ComputedLayout, sides: Map<string, DividerSides>, t: number, region: Rect): void {
+export function applySegments(
+  out: ComputedLayout,
+  sides: Map<string, DividerSides>,
+  t: number,
+  region: Rect,
+  merged: ReadonlyMap<string, string> = new Map(),
+): void {
   const cellById = new Map(out.compartments.map((c) => [c.id, c]));
+  /** The compartment a cell is part of (#182): itself, or the one it is merged into. */
+  const A = (id: string) => merged.get(id) ?? id;
+  /** A segment as problems name it: by the compartments either side, merged ones by theirs. */
+  const named = (x: { lo: string; hi: string }) => segmentKey([A(x.lo), A(x.hi)]);
   const divs: Div[] = [];
 
   // 1. Segments: every pair of compartments facing each other across a divider.
@@ -193,8 +205,9 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
         const from = Math.max(l.b[0], h.b[0]);
         const to = Math.min(l.b[1], h.b[1]);
         if (to - from <= EPS) continue;
-        const offset = stored.get(segmentKey([l.id, h.id])) ?? 0;
-        segs.push({ lo: l.id, hi: h.id, from, to, offset, lockedBy: new Set() });
+        const open = A(l.id) === A(h.id);
+        const offset = open ? 0 : (stored.get(segmentKey([A(l.id), A(h.id)])) ?? 0);
+        segs.push({ lo: l.id, hi: h.id, from, to, offset, lockedBy: new Set(), open });
       }
     }
     segs.sort((p, q) => p.from - q.from);
@@ -245,7 +258,7 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
       if (!isShort(s)) continue;
       for (const m of meets) if (m.d === d && (m.j.before === s || m.j.after === s)) s.lockedBy.add(m.w.box.id);
       if (s.offset !== 0) {
-        report(`divider ${d.box.id} segment ${segmentKey([s.lo, s.hi])} is ${+len.toFixed(2)} mm long, too short to move (needs ${MIN_SEGMENT_LENGTH} mm)`);
+        report(`divider ${d.box.id} segment ${named(s)} is ${+len.toFixed(2)} mm long, too short to move (needs ${MIN_SEGMENT_LENGTH} mm)`);
       }
       for (const j of d.junctions) {
         const n = j.before === s ? j.after : j.after === s ? j.before : undefined;
@@ -253,7 +266,7 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
         const cell = n.lo === s.lo && n.offset < s.offset - EPS ? s.lo : n.hi === s.hi && n.offset > s.offset + EPS ? s.hi : undefined;
         if (cell) {
           report(
-            `divider ${d.box.id} segment ${segmentKey([n.lo, n.hi])} leaves ${cell} a ${+len.toFixed(2)} mm slot at segment ${segmentKey([s.lo, s.hi])} (needs ${MIN_SEGMENT_LENGTH} mm)`,
+            `divider ${d.box.id} segment ${named(n)} leaves ${A(cell)} a ${+len.toFixed(2)} mm slot at segment ${named(s)} (needs ${MIN_SEGMENT_LENGTH} mm)`,
           );
         }
       }
@@ -265,7 +278,7 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
     // would slide the wall's end along that divider and change the divider's
     // own segments. Moving the whole wall (moveDivider) does that soundly.
     wSeg.lockedBy.add(d.box.id);
-    if (wSeg.offset !== 0) report(`divider ${w.box.id} segment ${segmentKey([wSeg.lo, wSeg.hi])} can't move where it meets divider ${d.box.id}`);
+    if (wSeg.offset !== 0) report(`divider ${w.box.id} segment ${named(wSeg)} can't move where it meets divider ${d.box.id}`);
   }
   // A trimmed wall end stays inside the wall's end segment, MIN_SEGMENT_ROOM short of its other end.
   for (const m of meets) {
@@ -306,20 +319,52 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
     if (!grow.has(c.id) && !cut.has(c.id)) return c;
     const parts = rectsOf([c, ...(grow.get(c.id) ?? [])], cut.get(c.id) ?? []);
     if (!parts.length) {
-      out.problems.push(`compartment ${c.id} is closed off by moved wall segments`);
+      out.problems.push(`compartment ${A(c.id)} is closed off by moved wall segments`);
       return c;
     }
-    if (!isConnected(parts)) out.problems.push(`compartment ${c.id} is split in two by moved wall segments`);
+    if (!isConnected(parts)) out.problems.push(`compartment ${A(c.id)} is split in two by moved wall segments`);
     // Moves of different walls can still pinch it into a slot (a compartment already narrower may stay so).
     const slot = narrowestSlot(parts);
     if (slot < Math.min(MIN_SEGMENT_LENGTH, c.w, c.d) - EPS) {
-      out.problems.push(`compartment ${c.id} is left a ${+slot.toFixed(2)} mm slot by moved wall segments (needs ${MIN_SEGMENT_LENGTH} mm)`);
+      out.problems.push(`compartment ${A(c.id)} is left a ${+slot.toFixed(2)} mm slot by moved wall segments (needs ${MIN_SEGMENT_LENGTH} mm)`);
     }
     const bbox = boundsOf(parts);
     const shaped: Compartment = { id: c.id, ...bbox };
     if (parts.length > 1) shaped.parts = parts;
     return shaped;
   });
+
+  // Merged compartments (#182): the cells' floors, the wall bands between them
+  // and the junctions only they surround, as one floor named by its first cell.
+  /** A junction with no wall left beside it: both its segments open, and the end segment of every wall meeting it. */
+  const loose = (j: Junction) =>
+    j.before.open && j.after.open && meets.every((m) => m.j !== j || (m.lowSide ? m.w.segs[m.w.segs.length - 1] : m.w.segs[0]).open);
+  /** A divider's band over [b0, b1], `offset` off its line. */
+  const bandOf = (d: Div, offset: number, b0: number, b1: number) => d.f.rect(d.at + offset, d.at + offset + t, b0, b1);
+  if (merged.size) {
+    const extra = new Map<string, Rect[]>();
+    for (const d of divs) {
+      d.segs.forEach((s, k) => {
+        if (s.open) push(extra, A(s.lo), bandOf(d, 0, k === 0 ? d.start : s.from, k === d.segs.length - 1 ? d.end : s.to));
+      });
+      for (const j of d.junctions) if (loose(j)) push(extra, A(j.before.lo), bandOf(d, 0, j.from, j.to));
+    }
+    out.cells = out.compartments;
+    const floors = new Map<string, Rect[]>();
+    for (const c of out.compartments) for (const r of c.parts ?? [c]) push(floors, A(c.id), r);
+    out.compartments = out.compartments
+      .filter((c) => !merged.has(c.id))
+      .map((c) => {
+        const own = floors.get(c.id) ?? [];
+        const more = extra.get(c.id) ?? [];
+        if (own.length === (c.parts ?? [c]).length && !more.length) return c;
+        const parts = rectsOf([...own, ...more], []);
+        if (!isConnected(parts)) out.problems.push(`compartment ${c.id} is merged with a compartment it doesn't touch`);
+        const shaped: Compartment = { id: c.id, ...boundsOf(parts) };
+        if (parts.length > 1) shaped.parts = parts;
+        return shaped;
+      });
+  }
 
   // 4. Walls: each divider as its segments and jogs, and each segment's room.
   const shapeOf = new Map(out.compartments.map((c) => [c.id, c.parts ?? [c]]));
@@ -332,15 +377,15 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
       const lo = Math.min(j.before.offset, j.after.offset);
       const hi = Math.max(j.before.offset, j.after.offset);
       const room: { lo?: number; hi?: number } = {};
-      if (j.before.lo === j.after.lo) room.lo = reach(shapeOf.get(j.before.lo) ?? [], d.f, j.from, j.to, d.at + lo, -1);
-      if (j.before.hi === j.after.hi) room.hi = reach(shapeOf.get(j.before.hi) ?? [], d.f, j.from, j.to, d.at + hi + t, 1);
+      if (j.before.lo === j.after.lo) room.lo = reach(shapeOf.get(A(j.before.lo)) ?? [], d.f, j.from, j.to, d.at + lo, -1);
+      if (j.before.hi === j.after.hi) room.hi = reach(shapeOf.get(A(j.before.hi)) ?? [], d.f, j.from, j.to, d.at + hi + t, 1);
       junctionRoom.set(j, room);
       for (const [cell, r, moved] of [
         [j.before.lo, room.lo, lo !== 0],
         [j.before.hi, room.hi, hi !== 0],
       ] as const) {
         if (r !== undefined && moved && r < MIN_SEGMENT_ROOM - EPS) {
-          out.problems.push(`divider ${d.box.id} leaves ${+Math.max(r, 0).toFixed(2)} mm in ${cell} where a wall meets it (needs ${MIN_SEGMENT_ROOM} mm)`);
+          out.problems.push(`divider ${d.box.id} leaves ${+Math.max(r, 0).toFixed(2)} mm in ${A(cell)} where a wall meets it (needs ${MIN_SEGMENT_ROOM} mm)`);
         }
       }
     }
@@ -348,15 +393,16 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
   out.dividers = out.dividers.map((box) => {
     const d = divs.find((x) => x.box === box);
     if (!d) return box;
-    const band = (offset: number, b0: number, b1: number) => d.f.rect(d.at + offset, d.at + offset + t, b0, b1);
+    const band = (offset: number, b0: number, b1: number) => bandOf(d, offset, b0, b1);
     const pieces: Rect[] = [];
     d.segs.forEach((s, k) => {
       const b0 = k === 0 ? d.start : s.from;
       const b1 = k === d.segs.length - 1 ? d.end : s.to;
       const rect = band(s.offset, b0, b1);
-      pieces.push(rect);
+      // An open segment (#182) is no wall, nor is a junction only open ones surround.
+      if (!s.open) pieces.push(rect);
       const j = d.junctions[k];
-      if (j) {
+      if (j && !loose(j)) {
         const lo = Math.min(j.before.offset, j.after.offset);
         const hi = Math.max(j.before.offset, j.after.offset);
         pieces.push(d.f.rect(d.at + lo, d.at + hi + t, j.from, j.to));
@@ -364,8 +410,8 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
       const room: [number, number] =
         b1 - b0 > EPS
           ? [
-              reach(shapeOf.get(s.lo) ?? [], d.f, b0, b1, d.at + s.offset, -1),
-              reach(shapeOf.get(s.hi) ?? [], d.f, b0, b1, d.at + s.offset + t, 1),
+              reach(shapeOf.get(A(s.lo)) ?? [], d.f, b0, b1, d.at + s.offset, -1),
+              reach(shapeOf.get(A(s.hi)) ?? [], d.f, b0, b1, d.at + s.offset + t, 1),
             ]
           : [0, 0];
       // How far it may move: the room each side, and the walls its jogs trim.
@@ -398,10 +444,11 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
       // Where it is now always counts as in range (a compartment may already be under 5 mm).
       min = Math.min(min, s.offset);
       max = Math.max(max, s.offset);
+      if (s.open) return;
       out.segments.push({
         dividerId: box.id,
         axis: box.axis,
-        cells: [s.lo, s.hi],
+        cells: [A(s.lo), A(s.hi)],
         from: b0,
         to: b1,
         offset: s.offset,
@@ -414,20 +461,22 @@ export function applySegments(out: ComputedLayout, sides: Map<string, DividerSid
         room.forEach((r, i) => {
           if (r < MIN_SEGMENT_ROOM - EPS) {
             out.problems.push(
-              `divider ${box.id} segment ${segmentKey([s.lo, s.hi])} leaves ${+Math.max(r, 0).toFixed(2)} mm in ${i ? s.hi : s.lo} (needs ${MIN_SEGMENT_ROOM} mm)`,
+              `divider ${box.id} segment ${named(s)} leaves ${+Math.max(r, 0).toFixed(2)} mm in ${A(i ? s.hi : s.lo)} (needs ${MIN_SEGMENT_ROOM} mm)`,
             );
           }
         });
       }
     });
     const [s0, s1] = d.f.b(box);
-    const straight = d.segs.every((s) => s.offset === 0) && Math.abs(d.start - s0) < EPS && Math.abs(d.end - s1) < EPS;
+    const straight = d.segs.every((s) => s.offset === 0 && !s.open) && Math.abs(d.start - s0) < EPS && Math.abs(d.end - s1) < EPS;
     return straight ? box : { ...box, pieces: mergeRuns(pieces, d.f) };
   });
+  // A divider merging left no wall of (#182) is gone from the insert.
+  out.dividers = out.dividers.filter((v) => !v.pieces || v.pieces.length);
 
   // Whatever the rules above miss: compartments and walls must still fill the
   // region exactly, with nothing overlapping and a wall between any two compartments.
-  if (divs.some((d) => d.segs.some((x) => x.offset !== 0))) {
+  if (divs.some((d) => d.segs.some((x) => x.offset !== 0 || x.open))) {
     if (!tilesExactly(region, [...out.compartments.flatMap((c) => c.parts ?? [c]), ...out.dividers.flatMap((v) => v.pieces ?? [v])])) {
       out.problems.push("layout: moved wall segments overlap or leave a gap");
     }

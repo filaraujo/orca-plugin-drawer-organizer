@@ -5,7 +5,7 @@
 // problem; an invalid design gets one per problem. Each problem carries its short
 // message (all the strip's wording lives here) and, when there is one, its fix as
 // the layout it leads to. Core warnings carry no text of their own (#131).
-import { addDividerAtSeam, insertSize, layoutOf, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
+import { addDividerAtSeam, insertSize, layoutOf, mergedCells, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
 import { joinedGroups, pieceColors, type CellColor } from "./cellcolors.js";
 import { fillGaps, floorRects, notchAxes, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
 import { mm } from "./format.js";
@@ -148,10 +148,11 @@ export function printedPieces(design: Design, result: GenerateResult): Piece[] {
   const raw = laid.compartments;
   const rawById = new Map(raw.map((c) => [c.id, c]));
   const cut = new Map(result.layout.compartments.map((c) => [c.id, c]));
+  const merged = new Set(mergedCells(design.layout).keys());
   const groups = joinedGroups(raw, design.wall, result.tiles.map((t) => t.footprint)).map((ids) => {
     const sorted = [...ids].sort((a, b) => idNum(a) - idNum(b) || a.localeCompare(b));
     const floor = sorted.flatMap((id) => floorRects(cut.get(id) ?? rawById.get(id)!));
-    const notched = new Set(sorted.flatMap((id) => [...notchAxes(laid.segments, id)]));
+    const notched = new Set(sorted.flatMap((id) => [...notchAxes(laid.segments, id, merged)]));
     // Across several compartments, the bands of the walls between them (doubled at a seam) are no line of the piece's own.
     const gap = pieceGap(design.wall, design.tileGap);
     const size = sizeTexts(floor, notched, gap);

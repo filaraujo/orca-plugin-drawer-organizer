@@ -16,6 +16,8 @@ import {
   layoutOf,
   loadDesign,
   joinedWallRange,
+  mergeCells,
+  mergedCells,
   moveDivider,
   removeDivider,
   segmentKey,
@@ -40,7 +42,7 @@ import { allOrNone, exportSummary, miniPlan, miniPlanView } from "./exportpop.js
 import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from "./designsections.js";
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { mm } from "./format.js";
-import type { Selection } from "./plan.js";
+import { selectedCells, type Selection } from "./plan.js";
 import { cycleAt as cycledAt, joinedTo, movePart, moveWall as movedWall, partKeys, partLength, partMove, planCrossings, pressedPart, seamDividers, selectedPart } from "./crossingmarks.js";
 import { mmAfter, properties, times } from "./properties.js";
 import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSplit, type SplitPlan, type SplitSpec } from "./split.js";
@@ -141,7 +143,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   const view = createView(planArea, {
     select(sel) {
-      if (sel?.kind === "cell") return pickCell(sel.id);
+      if (sel?.kind === "cell") return sel.cells ? selectCell(sel, null) : pickCell(sel.id);
       selection = sel;
       posError = sizeError = null;
       if (sel) tab = "sel";
@@ -229,6 +231,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         cells: pieceColoredCells(candidate, r),
       });
       const ids = new Set([...r.layout.compartments, ...r.layout.dividers].map((x) => x.id));
+      if (selection?.cells) {
+        // Shift-clicked compartments (#182): the ones still there.
+        const kept = selection.cells.filter((id) => ids.has(id));
+        selection = kept.length > 1 ? { kind: "cell", id: kept[0], cells: kept } : kept.length ? { kind: "cell", id: kept[0] } : null;
+      }
       if (selection && !ids.has(selection.id)) selection = null;
       if (exp.picked) exp.picked = new Set(r.tiles.filter((t) => exp.picked!.has(t.id)).map((t) => t.id));
     } catch (e) {
@@ -551,6 +558,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   function splitPreview(d: Design, raw: Map<string, Rect>) {
     if (!(inInspector.mouse || inInspector.focus) || tab !== "sel" || selection?.kind !== "cell") return null;
+    // Several compartments, or a merged one (#182): no Split, so no preview.
+    if (selection.cells || mergedCells(d.layout).has(selection.id)) return null;
     const c = raw.get(selection.id);
     return c ? previewSplit(c, d.wall, hoverAxis ?? split.axis, splitSpec()) : null;
   }
@@ -602,9 +611,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       crossings,
       joined,
       joinedSegments,
+      merged: new Set(mergedCells(d.layout).keys()),
     });
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
-    const cell = find("cell", r.layout.compartments);
+    // Shift-clicked compartments (#182) washed in 3D together, as the plan marks them.
+    const cell = selection?.cells ? floorOf(selection.cells) : find("cell", r.layout.compartments);
     // 3D marks what the plan marks (#180): an edge's segments as built, or the whole divider; on a
     // seam both its walls (#177).
     const segs = laid.segments;
@@ -633,14 +644,29 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       const own = joinedSegments.filter((x) => x.dividerId === id);
       moving.push(...edgeFootprint(own.map((x) => x.rect), own[0].axis, null, d.wall, d.tileGap));
     }
-    view.setSelection({ cell, cellId: cell?.id ?? null, divider, moving });
+    view.setSelection({ cell, cellId: selection?.kind === "cell" ? selection.id : null, divider, moving });
     syncStrip();
   }
 
-  /** The selected compartment's Size rows (#134): none for a piece of several compartments. */
+  /** Compartments' floors as one (shift-clicked ones, #182): every part of each, and their box. */
+  function floorOf(ids: readonly string[]): (Rect & { id: string; parts: Rect[] }) | null {
+    const all = good?.result.layout.compartments ?? [];
+    const parts = ids.flatMap((id) => {
+      const c = all.find((x) => x.id === id);
+      return c ? floorRects(c) : [];
+    });
+    if (!parts.length) return null;
+    const x = Math.min(...parts.map((p) => p.x));
+    const y = Math.min(...parts.map((p) => p.y));
+    return { id: ids[0], x, y, w: Math.max(...parts.map((p) => p.x + p.w)) - x, d: Math.max(...parts.map((p) => p.y + p.d)) - y, parts };
+  }
+
+  /** The selected compartment's Size rows (#134): none for a piece of several compartments, or several shift-clicked. */
   function sizeRows(): SizeAxis[] {
-    if (!good || selection?.kind !== "cell" || (selection.piece && selection.piece.length > 1)) return [];
+    if (!good || selection?.kind !== "cell" || (selection.piece && selection.piece.length > 1) || selection.cells) return [];
     const id = selection.id;
+    // A merged compartment (#182): its edges aren't its first cell's walls; none move from here.
+    if (mergedCells(good.design.layout).has(id)) return [];
     const shown = good.result.layout.compartments;
     if (!shown.some((c) => c.id === id)) return [];
     const raw = layoutOf(good.design);
@@ -701,9 +727,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   /** The strip's cards follow the selection (and the floors' outlines with it). */
   function syncStrip() {
     renderHighlight();
-    const on = selection?.kind === "cell" ? pieceKey(selection.id) : null;
+    // Every piece holding a selected compartment (several shift-clicked may span pieces, #182).
+    const on = new Set(selectedCells(selection).map(pieceKey));
     for (const el of tilesBar.querySelectorAll<HTMLElement>(".titem.cell, .titem[data-key^='piece:']")) {
-      const yes = el.dataset.key === on;
+      const yes = !!el.dataset.key && on.has(el.dataset.key);
       el.classList.toggle("on", yes);
       el.querySelector(".ti-main")?.setAttribute("aria-pressed", String(yes));
     }
@@ -775,9 +802,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const cell = sel?.kind === "cell" ? cells.find((c) => c.id === sel.id) : undefined;
     const of = cell && pieceOf(all, cell.id);
     const hover = hoverPiece ? all.find((p) => p.id === hoverPiece) : undefined;
+    // Shift-clicked compartments (#182) by their floors; named only when they are one piece's.
+    const many = sel?.kind === "cell" && sel.cells ? floorOf(sel.cells) : null;
+    const names = many ? [...new Set(sel!.cells!.map((id) => pieceOf(all, id)?.name ?? ""))] : [];
     view.setHighlight({
       // A notched piece (#152) by its region, never its bounding box.
-      selected: cell && of ? { rect: sel?.kind === "cell" && sel.piece ? regionOf(of) : cell, name: of.name } : null,
+      selected: many
+        ? { rect: many, name: names.length === 1 ? names[0] : "" }
+        : cell && of
+          ? { rect: sel?.kind === "cell" && sel.piece ? regionOf(of) : cell, name: of.name }
+          : null,
       hover: hover && hover !== of ? { rect: regionOf(hover), raw: hover.region ? { ...hover.raw, region: hover.region } : hover.raw } : null,
     });
   }
@@ -794,7 +828,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function itemEl(item: BarItem) {
     const bad = item.problems.length > 0;
     const cell = item.kind === "piece";
-    const on = cell ? selection?.kind === "cell" && item.ids.includes(selection.id) : picked === item.key;
+    // A piece card is on while any compartment selected is in it (several shift-clicked may span pieces, #182).
+    const on = cell ? selectedCells(selection).some((id) => item.ids.includes(id)) : picked === item.key;
     const body: Child[] =
       item.kind === "setting"
         ? [h("span", { class: "ti-label" }, item.label), h("b", { class: "ti-value" }, item.value)]
@@ -993,6 +1028,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function selectionTab(): HTMLElement {
     if (!design || !good) return h("div");
     const r = good.result;
+    if (selection?.kind === "cell" && selection.cells) return mergePanel(selection.cells);
     if (selection?.kind === "cell") {
       const c = r.layout.compartments.find((x) => x.id === selection!.id);
       const raw = rawCells(good.design).get(selection.id);
@@ -1053,8 +1089,68 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const errLine = (text = "") => h("p", { class: "errt", hidden: !text }, text);
   const showErr = (el: HTMLElement, text: string) => ((el.textContent = text), (el.hidden = !text));
 
+  /** Why shift-clicked compartments can't merge (#182), or null when they can. */
+  function mergeBlock(ids: readonly string[]): string | null {
+    if (!good) return null;
+    const all = pieces();
+    if (new Set(ids.map((id) => pieceOf(all, id)?.id)).size > 1) return "Different printed pieces: set the tile seam between them to Joined first.";
+    // Side by side: each reached from the first across a wall they share.
+    const segs = layoutOf(good.design).segments;
+    const seen = new Set([ids[0]]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const { cells } of segs) {
+        for (const [p, q] of [cells, [cells[1], cells[0]]]) {
+          if (seen.has(p) && !seen.has(q) && ids.includes(q)) {
+            seen.add(q);
+            grew = true;
+          }
+        }
+      }
+    }
+    return seen.size < ids.length ? "Not side by side." : null;
+  }
+
+  /** Merge the shift-clicked compartments into one (#182): the walls between them go. */
+  function mergeSelected(ids: readonly string[]) {
+    if (!design || mergeBlock(ids)) return;
+    const d = design;
+    // Their moved segments carry over; where the result can't keep them, they line up.
+    if (!editLayout(mergeCells(d.layout, ids, d.wall), false) && !editLayout(mergeCells(d.layout, ids, d.wall, false), false)) {
+      deps.toast("Can't merge these compartments.");
+      return;
+    }
+    const kept = ids.find((id) => result?.layout.compartments.some((c) => c.id === id));
+    selection = kept ? { kind: "cell", id: kept } : null;
+    renderPlan();
+    renderInspector();
+    renderTiles();
+  }
+
+  /** Several compartments shift-clicked on the plan (#182): how many, their pieces, and Merge. */
+  function mergePanel(ids: readonly string[]): HTMLElement {
+    const all = pieces();
+    const colors = pieceColors(good!.design, good!.result);
+    // One dot per printed piece, in its colour, named as in the strip.
+    const shown = [...new Map(ids.map((id) => [pieceOf(all, id)?.id ?? id, { id, name: pieceOf(all, id)?.name ?? "" }])).values()];
+    const why = mergeBlock(ids);
+    const btn = h("button", { type: "button", class: "spl", disabled: !!why, onClick: () => mergeSelected(ids) }, "Merge");
+    return h(
+      "div",
+      { class: "selp" },
+      panelHead(
+        "Compartments",
+        [String(ids.length), h("small", {}, "selected")],
+        shown.flatMap((p) => [h("span", { class: "dot", style: `background:${colors.get(p.id)?.solid ?? "#ccc"}` }), p.name]),
+        [clearBtn()],
+      ),
+      section("Merge", null, ctlRow(btn), why && h("p", { class: "mut merge-why" }, why)),
+    );
+  }
+
   function compartmentPanel(c: Floor & { id: string }, raw: Rect): HTMLElement {
     const d = design!;
+    const merged = mergedCells(d.layout).has(c.id);
     const len = () => (split.axis === "x" ? raw.w : raw.d);
     const err = errLine();
     const doSplit = h("button", { type: "button", class: "spl" }, "Split");
@@ -1140,43 +1236,46 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const panelEl = h(
       "div",
       { class: "selp" },
-      panelHead("Compartment", [sizeTexts(floorRects(c), notchAxes(layoutOf(good!.design).segments, c.id)).join(" × "), h("small", {}, "mm")], [tileTag(...mainCentre(c))], [clearBtn()]),
+      panelHead("Compartment", [sizeTexts(floorRects(c), notchAxes(layoutOf(good!.design).segments, c.id, new Set(mergedCells(d.layout).keys()))).join(" × "), h("small", {}, "mm")], [tileTag(...mainCentre(c))], [clearBtn()]),
       sizeSection(c.id, raw),
-      section(
-        "Split",
-        null,
-        h(
-          "div",
-          { class: "pwrap" },
-          glyphSeg(
-            [
-              { value: "x", label: "Columns", glyph: (on) => glyph("cols", on) },
-              { value: "y", label: "Rows", glyph: (on) => glyph("rows", on) },
-            ],
-            split.axis,
-            (v) => ((split.axis = v as Axis), rerender()),
-            (v) => {
-              if (hoverAxis === v) return;
-              hoverAxis = v as Axis | null;
-              renderPlan();
-            },
+      // A merged compartment (#182) is several cells of the layout: none of them alone splits it.
+      merged
+        ? section("Split", null, h("p", { class: "mut" }, "A merged compartment can't be split."))
+        : section(
+            "Split",
+            null,
+            h(
+              "div",
+              { class: "pwrap" },
+              glyphSeg(
+                [
+                  { value: "x", label: "Columns", glyph: (on) => glyph("cols", on) },
+                  { value: "y", label: "Rows", glyph: (on) => glyph("rows", on) },
+                ],
+                split.axis,
+                (v) => ((split.axis = v as Axis), rerender()),
+                (v) => {
+                  if (hoverAxis === v) return;
+                  hoverAxis = v as Axis | null;
+                  renderPlan();
+                },
+              ),
+            ),
+            ctlRow(
+              selectField({
+                label: "Split method",
+                options: [
+                  { value: "equal", label: "Equal" },
+                  { value: "mm", label: "At mm" },
+                  { value: "ratio", label: "Ratio" },
+                ],
+                current: split.mode,
+                onPick: (v) => ((split.mode = v), rerender()),
+              }),
+            ),
+            ctlRow(controls, doSplit),
+            err,
           ),
-        ),
-        ctlRow(
-          selectField({
-            label: "Split method",
-            options: [
-              { value: "equal", label: "Equal" },
-              { value: "mm", label: "At mm" },
-              { value: "ratio", label: "Ratio" },
-            ],
-            current: split.mode,
-            onPick: (v) => ((split.mode = v), rerender()),
-          }),
-        ),
-        ctlRow(controls, doSplit),
-        err,
-      ),
     );
     refreshLater(refresh);
     return panelEl;
@@ -1487,7 +1586,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const id = selection.id;
     if (!canRemoveDivider(design.layout, id)) return;
     const v = layoutOf(design).dividers.find((x) => x.id === id);
-    if (!editLayout(removeDivider(design.layout, id))) return;
+    if (!editLayout(removeDivider(design.layout, id, design.wall))) return;
     // Select the merged compartment: the one where the divider was.
     const at = v ? { x: v.x + v.w / 2, y: v.y + v.d / 2 } : undefined;
     const merged = at && design && layoutOf(design).compartments.find((c) => at.x >= c.x && at.x <= c.x + c.w && at.y >= c.y && at.y <= c.y + c.d);

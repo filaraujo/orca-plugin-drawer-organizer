@@ -33,6 +33,8 @@ export {
   dividerRange,
   enableSeam,
   equalParts,
+  mergeCells,
+  mergedCells,
   moveDivider,
   removeDivider,
   setDividerHeight,
