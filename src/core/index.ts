@@ -52,6 +52,26 @@ export {
   type SeamMode,
   type SegmentOffset,
 } from "./layout.js";
+export {
+  CROSSING_CYCLE,
+  breakCrossing,
+  cutCrossing,
+  crossingStates,
+  crossingsOf,
+  cycleCrossing,
+  findCrossing,
+  flipCrossing,
+  joinCrossing,
+  joinedWall,
+  joinedWallRange,
+  moveJoinedWall,
+  setCrossingState,
+  wallParts,
+  type Crossing,
+  type CrossingRef,
+  type CrossingState,
+  type SeamDividers,
+} from "./crossings.js";
 export { MIN_SEGMENT_LENGTH, MIN_SEGMENT_ROOM, segmentKey, segmentRange, type WallSegment } from "./segments.js";
 
 export interface Tile {
@@ -145,6 +165,18 @@ const EDGE_OVERSHOOT = 0.05;
  * Load the geometry kernel once. In the browser pass the wasm bytes
  * (the plugin page has no URL to fetch them from); Node finds them itself.
  */
+/**
+ * The dividers a tile seam runs along in a design's tile plan, as generate()
+ * plans it: crossings on them only join (crossingsOf's `seams`).
+ */
+export function tileSeamDividers(design: Design): Set<string> {
+  const laid = computeLayout(design.layout, innerRegion(design), design.wall);
+  if (laid.problems.length) return new Set();
+  const usable = { w: design.bed.w - 2 * design.bedMargin, d: design.bed.d - 2 * design.bedMargin };
+  const { cuts } = planTiles(insertSize(design), laid, usable, design.wall, design.tileGap);
+  return new Set(cuts.flatMap((c) => (c.dividerId ? [c.dividerId] : [])));
+}
+
 export async function initGeometry(wasmBinary?: Uint8Array): Promise<void> {
   if (wasm) return;
   const config = wasmBinary ? ({ wasmBinary } as unknown as Parameters<typeof Module>[0]) : undefined;
