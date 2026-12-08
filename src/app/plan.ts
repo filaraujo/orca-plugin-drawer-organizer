@@ -19,7 +19,7 @@
 // - exploded, the pieces slide apart and everything on a tile moves with it
 // - read-only unless the view is at rest at Top (`editable`)
 // - reports which legend marks it draws; one kind can be highlighted (teal, the rest veiled)
-import { segmentKey, type Axis, type Compartment, type GeneratedDivider, type Rect, type WallSegment } from "../core/index.js";
+import { segmentKey, type Axis, type Compartment, type CrossingState, type GeneratedDivider, type Rect, type WallSegment } from "../core/index.js";
 import { capture, s } from "./dom.js";
 import { mm } from "./format.js";
 import { isShrunk, planMarks, type MarkKind } from "./legend.js";
@@ -33,9 +33,10 @@ import { SEAM_GAP_PX, forcedTicks, outerWallLines, roundRect, tilePiece, wallOut
 
 /**
  * `piece`: a printed piece picked in the strip (#125), all its compartments selected; `id` is its first.
- * A divider is always selected whole (#180).
+ * A divider is selected whole (#180), unless it is cut at a crossing (#181): then `part` is the
+ * part clicked, its segments' keys, a wall of its own.
  */
-export type Selection = { kind: "cell" | "divider"; id: string; piece?: readonly string[] } | null;
+export type Selection = { kind: "cell" | "divider"; id: string; piece?: readonly string[]; part?: readonly string[] } | null;
 
 /**
  * An edge of the selected compartment that can move (#180): on divider `id`
@@ -49,6 +50,35 @@ export interface PlanEdge {
   side: 0 | 1;
   on: boolean;
   segments?: string[];
+}
+
+/**
+ * A crossing on the plan (#181): where walls meet in line from both sides of
+ * a wall, or across a seam. `key` names it to `PlanEvents.crossing`; `state`
+ * the wall running through (`x` front to back, `y` left to right, or both).
+ */
+export interface PlanCrossing {
+  key: string;
+  x: number;
+  y: number;
+  state: CrossingState;
+  /** Across a tile seam: only joined or not. */
+  seam: boolean;
+}
+
+/**
+ * The crossing at a point (mm), if one is there: after a click a flip may
+ * rename it (its dividers regroup), but it stays where it was.
+ */
+export function crossingAt(crossings: readonly PlanCrossing[], x: number, y: number): PlanCrossing | undefined {
+  return crossings.find((c) => Math.abs(c.x - x) < 1e-6 && Math.abs(c.y - y) < 1e-6);
+}
+
+/** A crossing mark's words: which wall runs through, and that a click changes it. */
+export function crossingLabel(c: Pick<PlanCrossing, "state" | "seam">): string {
+  if (c.seam) return c.state === "both" ? "Joined across the tile seam · click to change" : "Tile seam runs through · click to change";
+  const which = c.state === "both" ? "Both walls run" : c.state === "x" ? "Front-to-back wall runs" : "Left-to-right wall runs";
+  return `${which} through · click to change`;
 }
 
 /** Whether a compartment is selected: itself, or in the selected piece. */
@@ -83,6 +113,12 @@ export interface PlanInput {
   resize?: { moving: { id: string; axis: Axis; side: 0 | 1; segments?: string[] }[]; resized: string[] } | null;
   /** The selected compartment's edges that can move (#180): a band along each, dragged to move it. */
   edges?: PlanEdge[];
+  /** Every crossing (#181): a square with a bar along the wall(s) running through, the same selected or not. */
+  crossings?: PlanCrossing[];
+  /** Dividers joined to the selected one across crossings (#181): one wall, teal with it. */
+  joined?: readonly string[];
+  /** Parts of other walls cut at crossings joined to the selected part (#181), their segments: teal with it. */
+  joinedSegments?: readonly WallSegment[];
 }
 
 /** Where and how the view shows the plan. */
@@ -103,8 +139,11 @@ export interface PlanFrame {
 
 export interface PlanEvents {
   select(sel: Selection): void;
-  /** A whole wall's drag begins; `drag` calls follow until `done`. */
-  dragStart(divider: GeneratedDivider): void;
+  /**
+   * A whole wall's drag begins, pressed at `along` mm along it; `drag` calls
+   * follow until `done`. A wall cut at a crossing (#181) moves the part pressed.
+   */
+  dragStart(divider: GeneratedDivider, along: number): void;
   /**
    * A press on the band of the selected compartment's edge (#180): its drag
    * moves only that edge, or the whole wall (`whole`: Alt held).
@@ -117,6 +156,8 @@ export interface PlanEvents {
   drag(deltaMm: number, done: boolean, snapped?: boolean): void;
   /** A click on the drawer's own wall: it can't be picked here (#180). */
   outerWall(): void;
+  /** A click on a crossing's mark (#181): its next state. */
+  crossing(key: string): void;
   /** Place a divider: `u` is the first part's inner length (mm). */
   place(cellId: string, axis: Axis, u: number): void;
 }
@@ -149,6 +190,10 @@ const BAND_PX = 18;
 const OUTLINE_IN = 0.02;
 /** Selected divider's end handles, px. */
 const HANDLE_PX = 8;
+/** A crossing's mark (#181), mm: a white square with an ink border, and a bar this long and thick along each wall running through. */
+export const CROSSING_MM = { square: 9, bar: 13, barWidth: 2.2, border: 1.1, radius: 1.5 };
+/** The fewest px per mm a crossing mark is drawn at, so it stays big enough to click when the plan is small. */
+const CROSSING_MIN_K = 1.4;
 /** Ruler strips (plan front and left edges; the model's height in 3D): gap from the edge and thickness, px. */
 export const STRIP_GAP = 10;
 export const STRIP_PX = 22;
@@ -163,7 +208,7 @@ const clip = (r: Rect, f: Rect): Rect[] => {
 };
 
 /** Elements that are the drawer: dragging on them edits, never orbits. */
-export const DRAWER_SELECTOR = "[data-cell], [data-div], [data-drawer], [data-drawer-wall]";
+export const DRAWER_SELECTOR = "[data-cell], [data-div], [data-drawer], [data-drawer-wall], [data-crossing]";
 
 /** Veil over the plan while a legend row is hovered. */
 const VEIL_OPACITY = 0.6;
@@ -188,6 +233,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   /** The dashed guide of an in-line snap, while a drag holds it. */
   let guide: { axis: Axis; at: number } | null = null;
   let justDragged = false;
+  /** The crossing mark with focus (#181), by where it is (mm): a redraw gives focus to the mark there, so the keyboard can cycle on. */
+  const focusedCrossing = new WeakMap<Element, { x: number; y: number }>();
   /** The compartment whose edge band is pressed: a press that never travels places its ghost divider. */
   let bandPress: string | null = null;
   /**
@@ -473,7 +520,11 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       }
     };
     for (const v of input.dividers) {
-      const sel = input.selection?.kind === "divider" && input.selection.id === v.id;
+      // Joined across crossings (#181), it is one wall with the one selected.
+      const picked = input.selection?.kind === "divider" ? input.selection : null;
+      /** A part of this divider selected (#181): only its segments are the wall selected. */
+      const part = picked?.id === v.id ? picked.part : undefined;
+      const sel = !!picked && ((picked.id === v.id && !part) || !!input.joined?.includes(v.id));
       const vertical = v.axis === "x";
       const c = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
       const [a, b] = vertical ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
@@ -507,7 +558,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         capture(svg, e.pointerId);
         events.select({ kind: "divider", id: v.id });
         beginDrag(e, v.axis, c, snapLines(v.axis, c, (x) => x.dividerId === v.id));
-        events.dragStart(v);
+        const p = toMm(e);
+        events.dragStart(v, p ? (vertical ? p.y : p.x) : NaN);
       };
       for (const { l } of offSeam) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
       for (const { l } of stepped ?? [...parts, ...offSeam]) {
@@ -523,6 +575,15 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           ? input.segments.filter((x) => x.dividerId === v.id && m.segments!.includes(segmentKey(x.cells))).flatMap(segmentLines)
           : (stepped ?? parts).map((p) => p.l);
         for (const l of lines) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit moving" }));
+      }
+      const joinedHere = input.joinedSegments?.filter((x) => x.dividerId === v.id) ?? [];
+      if (part || joinedHere.length) {
+        // A part of a wall cut at a crossing (#181), or one joined to it: its segments teal, handles on its ends.
+        const ps = input.segments
+          .filter((x) => x.dividerId === v.id && (part?.includes(segmentKey(x.cells)) || joinedHere.some((j) => segmentKey(j.cells) === segmentKey(x.cells))))
+          .flatMap((x) => lineParts(vertical, segmentLine(x), x.from, x.to).map((q) => ({ a: q.a, b: q.b, l: lineAt(vertical, segmentLine(x), q.a, q.b, q.dx, q.dy) })));
+        for (const { l } of ps) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit part" }));
+        handles(ps);
       }
       if (sel) {
         // Teal, with square handles on its two ends. A seam divider: along the gap's centre; apart, on each tile's wall.
@@ -621,7 +682,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         overlays.push(s("line", { ...lineAt(vertical, guide.at, q.a, q.b, q.dx, q.dy), stroke: TEAL, "stroke-width": 1.5, "stroke-dasharray": "6 4", class: "nohit snap-guide" }));
       }
     }
-    out.push(...drawerHits, ...outlines, ...overlays, ...heightTags, ...bands, ...hits);
+    out.push(...drawerHits, ...outlines, ...overlays, ...heightTags, ...bands, ...hits, ...crossingMarks());
 
     // Compartment sizes
     labelEls.clear();
@@ -653,9 +714,50 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
 
     out.push(...strips(w, d));
     out.push(hiLayer, ghostLayer);
+    // A crossing mark with focus is replaced: the new one in its place takes it (a flip may rename it).
+    const had = document.activeElement ? focusedCrossing.get(document.activeElement) : undefined;
     svg.replaceChildren(...out);
+    if (had) {
+      const at = crossingAt(input.crossings ?? [], had.x, had.y);
+      if (at) (svg.querySelector(`[data-crossing="${at.key}"]`) as SVGElement | null)?.focus();
+    }
     paintHighlight();
     updatePlacing();
+  }
+
+  /**
+   * A mark on each crossing (#181), over the walls so a click lands on it: a
+   * white square with an ink border, a bar past it along each wall running
+   * through (— left to right, | front to back, + both). The same whatever is
+   * selected. A click (or Enter / Space) cycles it.
+   */
+  function crossingMarks(): SVGElement[] {
+    const u = Math.max(k, CROSSING_MIN_K);
+    const m = CROSSING_MM;
+    const sq = m.square * u;
+    const len = m.bar * u;
+    const bw = m.barWidth * u;
+    return (input?.crossings ?? []).map((c) => {
+      const [dx, dy] = frame!.exploded.offsetAt(c.x, c.y);
+      const cx = X(c.x + dx);
+      const cy = Y(c.y + dy);
+      const label = crossingLabel(c);
+      const g = s(
+        "g",
+        { class: `crossing ${c.state}`, "data-crossing": c.key, tabindex: editable() ? 0 : -1, role: "button", "aria-label": label, transform: `translate(${cx} ${cy})` },
+        s("title", {}, label),
+        s("rect", { class: "ring", x: -sq / 2, y: -sq / 2, width: sq, height: sq, rx: m.radius * u, fill: "#fff", stroke: INK, "stroke-width": m.border * u }),
+      );
+      if (c.state !== "y") g.append(s("rect", { x: -bw / 2, y: -len / 2, width: bw, height: len, fill: INK, class: "bar v" }));
+      if (c.state !== "x") g.append(s("rect", { x: -len / 2, y: -bw / 2, width: len, height: bw, fill: INK, class: "bar h" }));
+      g.addEventListener("keydown", (e) => {
+        if ((e.key !== "Enter" && e.key !== " ") || !editable()) return;
+        e.preventDefault();
+        events.crossing(c.key);
+      });
+      focusedCrossing.set(g, { x: c.x, y: c.y });
+      return g;
+    });
   }
 
   /** The highlighted kind's marks, teal over a veil on everything else. */
@@ -804,7 +906,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     }
     if (!editable()) return;
     lastPointer = toMm(e);
-    overDivider = !!(e.target as Element).closest("[data-div]");
+    overDivider = !!(e.target as Element).closest("[data-div], [data-crossing]");
     shift = e.shiftKey;
     updatePlacing();
   });
@@ -844,6 +946,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     }
     if (!editable()) return;
     const target = e.target as Element;
+    const crossing = target.closest("[data-crossing]")?.getAttribute("data-crossing");
+    if (crossing) return events.crossing(crossing);
     if (target.closest("[data-div]")) return;
     if (target.closest("[data-drawer-wall]")) return events.outerWall();
     const cellId = target.closest("[data-cell]")?.getAttribute("data-cell");
