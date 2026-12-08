@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { edgeZone, inMiddle, placeGhost } from "../src/app/placement.js";
+import { edgeBand, edgeZone, inMiddle, placeGhost } from "../src/app/placement.js";
 
 // A compartment from x = 10 to 110, walls 1.6 mm.
 const cell = { x: 10, y: 0, w: 100, d: 80 };
@@ -78,5 +78,33 @@ describe("inMiddle", () => {
     expect(inMiddle(cell, { x: 50, y: 75 })).toBe(false);
     expect(inMiddle(cell, { x: 15, y: 75 })).toBe(false);
     expect(inMiddle(cell, { x: 200, y: 40 })).toBe(false);
+  });
+});
+
+describe("edgeBand (#180)", () => {
+  const sideOf = { x: ["left", "right"], y: ["front", "back"] } as const;
+  /** Points spread over a band's inside. */
+  const inside = (r: { x: number; y: number; w: number; d: number }) =>
+    [0.02, 0.5, 0.98].flatMap((u) => [0.02, 0.5, 0.98].map((v) => ({ x: r.x + u * r.w, y: r.y + v * r.d })));
+
+  for (const [name, cell, k] of [
+    ["at low zoom: 18 px is over 12 mm", { x: 10, y: 20, w: 200, d: 400 }, 0.6],
+    ["zoomed in: 18 px is under the zone", { x: 10, y: 20, w: 200, d: 400 }, 4],
+    ["a small compartment: its zone is a fifth of it", { x: 0, y: 0, w: 30, d: 20 }, 0.6],
+  ] as const) {
+    it(`${name}: every point of each band is in that side's ghost zone`, () => {
+      for (const axis of ["x", "y"] as const)
+        for (const side of [0, 1] as const) {
+          const band = edgeBand(cell, axis, side, 18 / k);
+          expect(band.w).toBeGreaterThan(0);
+          expect(band.d).toBeGreaterThan(0);
+          for (const p of inside(band)) expect(edgeZone(cell, p)?.side).toBe(sideOf[axis][side]);
+        }
+    });
+  }
+
+  it("as deep as 18 px when that fits in the zone", () => {
+    expect(edgeBand({ x: 0, y: 0, w: 200, d: 400 }, "x", 1, 4.5)).toEqual({ x: 195.5, y: 12, w: 4.5, d: 376 });
+    expect(edgeBand({ x: 0, y: 0, w: 200, d: 400 }, "y", 0, 30)).toEqual({ x: 12, y: 0, w: 176, d: 12 });
   });
 });

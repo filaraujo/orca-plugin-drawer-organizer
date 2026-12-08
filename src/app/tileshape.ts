@@ -169,10 +169,6 @@ function keep(from: number, to: number, open: Span[]): Span[] {
 }
 
 /**
- * The wall's centreline, `stroke` wide just inside `drawn`, clockwise;
- * rounded at the insert's own corners, left out along the open spans.
- */
-/**
  * The drawer's own walls on a tile, px: a line on the wall's centre along each
  * of its outer sides (`outer`), never along a seam; corners square.
  */
@@ -187,6 +183,10 @@ export function outerWallLines(drawn: Box, o: ExplodedTile["outer"], stroke: num
   return out;
 }
 
+/**
+ * The wall's centreline, `stroke` wide just inside `drawn`, clockwise;
+ * rounded at the insert's own corners, left out along the open spans.
+ */
 function wallPath(drawn: Box, o: ExplodedTile["outer"], radius: number, stroke: number, open: Record<keyof ExplodedTile["outer"], Span[]>): string {
   const h = stroke / 2;
   const l = drawn.l + h;

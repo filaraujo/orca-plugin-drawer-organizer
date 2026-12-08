@@ -182,8 +182,8 @@ function drive() {
       const svg = document.querySelector("svg.plan");
       const band = svg.querySelector('.edge-band[data-cell="c1"]');
       const b = band.getBoundingClientRect();
-      // Its middle: inside the 12 mm zone where the ghost shows, clear of the 5 mm minimum.
-      const at = { clientX: b.left + b.width / 2, clientY: b.top + b.height / 2, bubbles: true, pointerId: 1, button: 0, isPrimary: true };
+      // Its inner edge, the furthest from the wall: still in the zone where the ghost shows, at any zoom.
+      const at = { clientX: b.left + 1, clientY: b.top + b.height / 2, bubbles: true, pointerId: 1, button: 0, isPrimary: true };
       svg.dispatchEvent(new PointerEvent("pointermove", at));
       band.dispatchEvent(new PointerEvent("pointerdown", at));
       // The press captured the pointer: release and click land on the plan itself.

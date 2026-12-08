@@ -26,7 +26,7 @@ import { isShrunk, planMarks, type MarkKind } from "./legend.js";
 import type { CellColor } from "./cellcolors.js";
 import { INK, TEAL } from "./modelface.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
-import { edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
+import { edgeBand, edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
 import { fillGaps, floorRects, mainPart, notchAxes, onFloor, notchCentre, outlineEdges, outlinedByFloor, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
 import { DRAG_MM, inlineSnap } from "./wallpick.js";
 import { SEAM_GAP_PX, forcedTicks, outerWallLines, roundRect, tilePiece, wallOutlines, type Box, type ForcedSeam } from "./tileshape.js";
@@ -143,9 +143,8 @@ const NUDGE_MM = 0.01;
 /** Finger notch section of a divider; on a selected divider. */
 const NOTCH = "#C3C9D0";
 const NOTCH_SEL = "#9CCFC9";
-/** The band inside the selected compartment along a wall its Size row moves: px wide, at most this share of the compartment. */
+/** A band along a movable edge of the selected compartment: at most this deep, px (and never past the ghost zone, #180). */
 const BAND_PX = 18;
-const BAND_MAX = 0.4;
 /** A notched compartment's selection outline: this far inside its walls' centre, mm, so a line on a seam stays on its own tile. */
 const OUTLINE_IN = 0.02;
 /** Selected divider's end handles, px. */
@@ -383,12 +382,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     const bands: SVGElement[] = [];
     if (bandCell && bandCellId) {
       for (const edge of input.edges ?? []) {
-        const len = edge.axis === "x" ? bandCell.w : bandCell.d;
-        const t = Math.min(BAND_PX / k, len * BAND_MAX);
-        const band: Rect =
-          edge.axis === "x"
-            ? { ...bandCell, x: edge.side ? bandCell.x + bandCell.w - t : bandCell.x, w: t }
-            : { ...bandCell, y: edge.side ? bandCell.y + bandCell.d - t : bandCell.y, d: t };
+        // Inside the ghost divider's zone on that side (#180): a plain click on it places one.
+        const band = edgeBand(bandCell, edge.axis, edge.side, BAND_PX / k);
         // The edge's own segments, where they stand: a band follows a stepped side (#151).
         const own = input.segments.filter((x) => x.dividerId === edge.id && x.cells.includes(bandCellId));
         const line = own.length ? segmentLine(own[0]) : edge.axis === "x" ? (edge.side ? bandCell.x + bandCell.w : bandCell.x) : edge.side ? bandCell.y + bandCell.d : bandCell.y;
