@@ -13,7 +13,12 @@ import { applySegments, type DividerSides, type WallSegment } from "./segments.j
 
 export type Axis = "x" | "y";
 /** "x": dividers run front-back and positions go left→right. "y": the reverse. */
-export type Position = { mm: number } | { ratio: number };
+/**
+ * `plusMm` adds a fixed length to a ratio: u = ratio × free + plusMm. Only a
+ * crossing flip writes it, when it regroups ratio dividers into a split whose
+ * free space no longer scales the same way (crossings.ts).
+ */
+export type Position = { mm: number } | { ratio: number; plusMm?: number };
 /** Seam override per divider: "auto" lets the splitter decide, "on" forces a seam, "off" forbids one. */
 export type SeamMode = "auto" | "on" | "off";
 export const SEAM_MODES: readonly SeamMode[] = ["auto", "on", "off"];
@@ -61,6 +66,7 @@ export interface Split {
   /** `notch`: present = finger notch on; its fields override the design's defaultNotch. */
   /** `segments`: moved segments; absent or empty = a straight wall (schema v2). */
   /** `links`: crossing links, pairs [low, high] of dividers meeting this one in line from either side, joined into one wall across it (crossings.ts). */
+  /** `cuts`: crossing cuts, pairs [low, high] joined into one wall running through this one, which is cut there into parts that move on their own (crossings.ts). */
   dividers: {
     id: string;
     at: Position;
@@ -69,6 +75,7 @@ export interface Split {
     notch?: NotchOverride;
     segments?: SegmentOffset[];
     links?: [string, string][];
+    cuts?: [string, string][];
   }[];
 }
 
@@ -152,8 +159,9 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
     const cuts: number[] = [];
     for (const div of node.dividers) {
       claim(div.id, "divider");
-      const at = div.at as Partial<{ mm: number; ratio: number }>;
-      const u = typeof at?.mm === "number" ? at.mm : typeof at?.ratio === "number" ? at.ratio * free : NaN;
+      const at = div.at as Partial<{ mm: number; ratio: number; plusMm: unknown }>;
+      const plus = at?.plusMm === undefined ? 0 : typeof at.plusMm === "number" ? at.plusMm : NaN;
+      const u = typeof at?.mm === "number" ? at.mm : typeof at?.ratio === "number" ? at.ratio * free + plus : NaN;
       if (!Number.isFinite(u) || u <= prev || u >= free) {
         const shown = Number.isFinite(u) ? `${+u.toFixed(2)} mm` : "an invalid position";
         out.problems.push(
@@ -168,7 +176,7 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
         out.problems.push(`divider ${div.id} seam must be auto, on or off (got ${JSON.stringify(div.seam)})`);
       }
       out.problems.push(...segmentOffsetProblems(div.id, div.segments));
-      out.problems.push(...linkProblems(div.id, div.links));
+      out.problems.push(...linkProblems(div.id, div.links, div.cuts));
       cuts.push(u);
       prev = u;
     }
@@ -204,6 +212,7 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
   };
 
   walk(root, region);
+  if (!out.problems.length) out.problems.push(...unknownLinkProblems(root, new Set(out.dividers.map((d) => d.id))));
   if (!out.problems.length) applySegments(out, sides, t, region);
   return out;
 }
@@ -228,21 +237,44 @@ function segmentOffsetProblems(id: string, segments: unknown): string[] {
   return out;
 }
 
-/** What is wrong with a divider's stored crossing links, if anything. */
-function linkProblems(id: string, links: unknown): string[] {
-  if (links === undefined) return [];
-  if (!Array.isArray(links)) return [`divider ${id} links must be a list`];
+/** What is wrong with a divider's stored crossing links and cuts, if anything (a pair either way round counts once). */
+function linkProblems(id: string, links: unknown, cuts: unknown): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
-  for (const l of links as unknown[]) {
-    if (!Array.isArray(l) || l.length !== 2 || l.some((x) => typeof x !== "string") || l[0] === l[1]) {
-      out.push(`divider ${id} links: each needs two different divider ids`);
+  for (const [name, list] of [["links", links], ["cuts", cuts]] as const) {
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) {
+      out.push(`divider ${id} ${name} must be a list`);
       continue;
     }
-    const key = `${l[0]}|${l[1]}`;
-    if (seen.has(key)) out.push(`divider ${id} link ${key} is listed twice`);
-    seen.add(key);
+    for (const l of list as unknown[]) {
+      if (!Array.isArray(l) || l.length !== 2 || l.some((x) => typeof x !== "string") || l[0] === l[1]) {
+        out.push(`divider ${id} ${name}: each needs two different divider ids`);
+        continue;
+      }
+      const key = [...l].sort().join("|");
+      if (seen.has(key)) out.push(`divider ${id} crossing ${l[0]}|${l[1]} is listed twice`);
+      seen.add(key);
+    }
   }
+  return out;
+}
+
+/** Crossing links and cuts naming a divider that isn't in the tree. */
+function unknownLinkProblems(root: LayoutNode, ids: Set<string>): string[] {
+  const out: string[] = [];
+  const visit = (node: LayoutNode) => {
+    if (node?.kind !== "split" || !Array.isArray(node.children) || !Array.isArray(node.dividers)) return;
+    for (const d of node.dividers) {
+      for (const l of [...(Array.isArray(d?.links) ? d.links : []), ...(Array.isArray(d?.cuts) ? d.cuts : [])]) {
+        for (const x of Array.isArray(l) ? l : []) {
+          if (typeof x === "string" && !ids.has(x)) out.push(`divider ${d.id} names divider ${x} at a crossing, which isn't in the layout`);
+        }
+      }
+    }
+    node.children.forEach(visit);
+  };
+  visit(root);
   return out;
 }
 
@@ -425,7 +457,7 @@ export function removeDivider(root: LayoutNode, dividerId: string): LayoutNode {
   return pruneLinks(lined);
 }
 
-/** Drop crossing links that name a divider no longer in the tree. */
+/** Drop crossing links and cuts that name a divider no longer in the tree. */
 function pruneLinks(root: LayoutNode): LayoutNode {
   const ids = new Set<string>();
   const collect = (node: LayoutNode) => {
@@ -436,11 +468,17 @@ function pruneLinks(root: LayoutNode): LayoutNode {
   collect(root);
   const visit = (node: LayoutNode): LayoutNode => {
     if (node.kind !== "split") return node;
+    const known = (l: [string, string]) => ids.has(l[0]) && ids.has(l[1]);
     const dividers = node.dividers.map((d) => {
-      if (!d.links || d.links.every((l) => ids.has(l[0]) && ids.has(l[1]))) return d;
-      const { links, ...rest } = d;
-      const kept = links.filter((l) => ids.has(l[0]) && ids.has(l[1]));
-      return kept.length ? { ...rest, links: kept } : rest;
+      let out = d;
+      for (const key of ["links", "cuts"] as const) {
+        const list = out[key];
+        if (!list || list.every(known)) continue;
+        const { [key]: _old, ...rest } = out;
+        const kept = list.filter(known);
+        out = kept.length ? { ...rest, [key]: kept } : rest;
+      }
+      return out;
     });
     return { ...node, dividers, children: node.children.map(visit) };
   };

@@ -1,17 +1,29 @@
 // Crossings: where two walls meet a third in line, one from each side.
 //
 // The layout tree (layout.ts) lets one wall run through a crossing: the
-// divider higher in the tree, the one the other two end at. The pair can be
-// **joined** across it, a crossing link stored on the through divider
-// (`links: [[low, high]]`): the two still end at it in the tree, but they move
-// as one wall, so both walls run through (+). **Flipping** a crossing swaps
-// which divider is the parent there: the pair becomes one divider and the old
-// through divider is cut in two, so the other wall runs through.
+// divider higher in the tree, the one the other two end at. Each crossing
+// takes one of three states (#178):
 //
-// A link is kept while its walls move apart and is ignored until they are back
-// in line, the way a moved segment is ignored while its compartments don't face
-// each other. A link rides on its divider, so dragging the wall it sits on
-// carries it along.
+// - | or —, the divider's own axis: it runs through; the pair are two walls.
+// - +, both: the pair is **joined** by a crossing link on the divider
+//   (`links: [[low, high]]`). They still end at it in the tree but move as one.
+// - the other axis: the pair runs through and the divider is two walls there.
+//   Where the tree can regroup, a **flip** makes it so: the pair becomes one
+//   divider and the old one is cut in two. Where it can't (the walls don't
+//   form nested splits that way, or a segment moved beside the crossing
+//   would end up at a wall's end), a **crossing cut** on the divider
+//   (`cuts: [[low, high]]`) says so instead: the pair moves as one, and the
+//   divider's parts either side of the cut move on their own as groups of
+//   its segments (`wallParts`). An in-line crossing never locks the segments
+//   beside it, so they can.
+//
+// Across a tile seam (a divider set to Split, or one the tile plan cuts) the
+// seam always runs through: such a crossing is only joined or not.
+//
+// Links and cuts are kept while their walls move apart and are ignored until
+// they are back in line, the way a moved segment is ignored while its
+// compartments don't face each other. They ride on their divider, so dragging
+// the wall they sit on carries them along.
 import {
   computeLayout,
   dividerInfo,
@@ -26,6 +38,7 @@ import {
   type Rect,
   type Split,
 } from "./layout.js";
+import type { WallSegment } from "./segments.js";
 
 const EPS = 1e-6;
 
@@ -36,7 +49,7 @@ export type CrossingState = Axis | "both";
 export const CROSSING_CYCLE: readonly CrossingState[] = ["y", "x", "both"];
 
 export interface Crossing {
-  /** The divider the other two end at: the one running through in the tree. */
+  /** The divider the other two end at in the tree. */
   divider: string;
   /** Its axis: "x" runs front to back, "y" left to right. */
   axis: Axis;
@@ -46,20 +59,29 @@ export interface Crossing {
   /** Centre of the crossing, tile coordinates (mm). */
   x: number;
   y: number;
-  /** The divider's axis, or "both" when the pair is joined across it. */
+  /** The axis of the wall running through, or "both" when the pair is joined across the divider. */
   state: CrossingState;
-  /** The divider has its tile seam set to Split: the pair can only join across it, not run through it. */
+  /**
+   * The divider is a tile seam: set to Split, or cut by the tile plan passed
+   * in. The pair can only join across it, not run through it.
+   */
   seam: boolean;
 }
 
 /** Which dividers a crossing names, enough to find it again after an edit. */
 export type CrossingRef = Pick<Crossing, "divider" | "low" | "high">;
 
+/** Divider ids a tile seam runs along (the tile plan's divider cuts). */
+export type SeamDividers = ReadonlySet<string>;
+
 type Divider = Split["dividers"][number];
+type Pair = [string, string];
 
 const along = (r: Rect, axis: Axis): [number, number] => (axis === "x" ? [r.x, r.x + r.w] : [r.y, r.y + r.d]);
 const other = (axis: Axis): Axis => (axis === "x" ? "y" : "x");
-const sameLink = (l: readonly [string, string], low: string, high: string) => l[0] === low && l[1] === high;
+/** The same pair, either way round. */
+const samePair = (l: readonly [string, string], low: string, high: string) =>
+  (l[0] === low && l[1] === high) || (l[0] === high && l[1] === low);
 
 /** Every divider in the tree, by id. */
 function dividersById(root: LayoutNode): Map<string, Divider> {
@@ -76,8 +98,9 @@ function dividersById(root: LayoutNode): Map<string, Divider> {
 /**
  * Every crossing of a laid-out tree: a divider with two perpendicular ones
  * ending at it in line, one on each side. Empty when the layout has problems.
+ * `seams`: dividers the tile plan cuts along, beyond those set to Split.
  */
-export function crossingsOf(root: LayoutNode, layout: ComputedLayout): Crossing[] {
+export function crossingsOf(root: LayoutNode, layout: ComputedLayout, seams?: SeamDividers): Crossing[] {
   if (layout.problems.length) return [];
   const byId = dividersById(root);
   const out: Crossing[] = [];
@@ -94,12 +117,16 @@ export function crossingsOf(root: LayoutNode, layout: ComputedLayout): Crossing[
         return Math.abs(along(q, a)[end] - face) < EPS && q0 > b0 - EPS && q0 + t < b1 + EPS;
       });
     const highs = meeting(face1, 0);
+    const div = byId.get(p.id);
     for (const lo of meeting(face0, 1)) {
       const at = along(lo, b)[0];
       const hi = highs.find((q) => Math.abs(along(q, b)[0] - at) < EPS);
       if (!hi) continue;
-      const links = byId.get(p.id)?.links ?? [];
       const mid = [face0 + t / 2, at + t / 2];
+      const seam = p.seamMode === "on" || !!seams?.has(p.id);
+      const linked = (div?.links ?? []).some((l) => samePair(l, lo.id, hi.id));
+      // A cut across a seam can't stand: the seam runs through.
+      const cut = !seam && (div?.cuts ?? []).some((l) => samePair(l, lo.id, hi.id));
       out.push({
         divider: p.id,
         axis: a,
@@ -107,8 +134,8 @@ export function crossingsOf(root: LayoutNode, layout: ComputedLayout): Crossing[
         high: hi.id,
         x: a === "x" ? mid[0] : mid[1],
         y: a === "x" ? mid[1] : mid[0],
-        state: links.some((l) => sameLink(l, lo.id, hi.id)) ? "both" : a,
-        seam: p.seamMode === "on",
+        state: linked ? "both" : cut ? b : a,
+        seam,
       });
     }
   }
@@ -116,8 +143,8 @@ export function crossingsOf(root: LayoutNode, layout: ComputedLayout): Crossing[
 }
 
 /** The crossing `ref` names, if it is one in this layout. */
-export function findCrossing(root: LayoutNode, layout: ComputedLayout, ref: CrossingRef): Crossing | undefined {
-  return crossingsOf(root, layout).find((c) => c.divider === ref.divider && c.low === ref.low && c.high === ref.high);
+export function findCrossing(root: LayoutNode, layout: ComputedLayout, ref: CrossingRef, seams?: SeamDividers): Crossing | undefined {
+  return crossingsOf(root, layout, seams).find((c) => c.divider === ref.divider && c.low === ref.low && c.high === ref.high);
 }
 
 /** Rewrite one divider's fields; the tree is otherwise shared. */
@@ -130,35 +157,48 @@ function editDivider(root: LayoutNode, id: string, fn: (d: Divider) => Divider):
   };
 }
 
-const withLinks = (d: Divider, links: [string, string][]): Divider => {
-  const { links: _old, ...rest } = d;
-  return links.length ? { ...rest, links } : rest;
+/** A divider with its `links` or `cuts` set; an empty list drops the field. */
+const withPairs = (d: Divider, key: "links" | "cuts", pairs: Pair[]): Divider => {
+  const { [key]: _old, ...rest } = d;
+  return pairs.length ? { ...rest, [key]: pairs } : rest;
 };
 
-/** Join the pair across a crossing: both walls run through (+). The walls don't move. */
-export function joinCrossing(root: LayoutNode, c: CrossingRef): LayoutNode {
+/** Drop the pair from a divider's links and cuts: its plain state, the divider running through. */
+function plain(root: LayoutNode, c: CrossingRef): LayoutNode {
   return editDivider(root, c.divider, (d) => {
-    const links = (d.links ?? []).filter((l) => !sameLink(l, c.low, c.high));
-    return withLinks(d, [...links, [c.low, c.high]]);
+    const without = (key: "links" | "cuts") => (d[key] ?? []).filter((l) => !samePair(l, c.low, c.high));
+    return withPairs(withPairs(d, "links", without("links")), "cuts", without("cuts"));
   });
 }
 
-/** Break the pair's link across a crossing: the crossing's divider alone runs through. */
-export function breakCrossing(root: LayoutNode, c: CrossingRef): LayoutNode {
-  return editDivider(root, c.divider, (d) => withLinks(d, (d.links ?? []).filter((l) => !sameLink(l, c.low, c.high))));
+/** Join the pair across a crossing: both walls run through (+). The walls don't move. */
+export function joinCrossing(root: LayoutNode, c: CrossingRef): LayoutNode {
+  return editDivider(plain(root, c), c.divider, (d) => withPairs(d, "links", [...(d.links ?? []), [c.low, c.high]]));
+}
+
+/** Break the pair apart across a crossing: the crossing's divider alone runs through. */
+export const breakCrossing = plain;
+
+/** Store a crossing cut: the pair runs through, the divider is two walls there. No wall moves. */
+export function cutCrossing(root: LayoutNode, c: CrossingRef): LayoutNode {
+  return editDivider(plain(root, c), c.divider, (d) => withPairs(d, "cuts", [...(d.cuts ?? []), [c.low, c.high]]));
 }
 
 // --------------------------------------------------------------------------- //
 // Flipping: the tree in absolute coordinates, regrouped, and back.
 // --------------------------------------------------------------------------- //
 
+// Every position in a tree is affine in the size of the region it is laid out
+// in. Laying it out in a second, larger region too tells each divider's
+// position apart into a part that scales with its split's free space and a
+// fixed part, so a regrouped divider keeps doing what it did on a resize.
+const GROW = { w: 97.3, d: 61.7 };
+
 interface AbsDivider {
   div: Divider;
-  /** Low face, tile coordinates. */
+  /** Low face, tile coordinates, in the region and in the grown region. */
   at: number;
-  /** Where it sat in its split's free space before, to keep `at` untouched when nothing changed. */
-  u0: number;
-  free0: number;
+  at2: number;
 }
 
 interface AbsSplit {
@@ -170,42 +210,71 @@ interface AbsSplit {
 
 type AbsNode = Cell | AbsSplit;
 
-function toAbs(node: LayoutNode, r: Rect, t: number): AbsNode {
-  if (node.kind === "cell") return node;
-  const [r0, r1] = along(r, node.axis);
-  const n = node.children.length;
-  const free = r1 - r0 - (n - 1) * t;
-  const us = node.dividers.map((d) => {
-    const at = d.at as Partial<{ mm: number; ratio: number }>;
-    return typeof at.mm === "number" ? at.mm : at.ratio! * free;
-  });
-  const edges = [0, ...us, free];
-  const children = node.children.map((child, k) => {
-    const start = r0 + edges[k] + k * t;
-    const size = edges[k + 1] - edges[k];
-    const cr = node.axis === "x" ? { x: start, y: r.y, w: size, d: r.d } : { x: r.x, y: start, w: r.w, d: size };
-    return toAbs(child, cr, t);
-  });
-  const divs = node.dividers.map((div, k) => ({ div, at: r0 + us[k] + k * t, u0: us[k], free0: free }));
-  return { kind: "split", axis: node.axis, children, divs };
+const grown = (r: Rect): Rect => ({ x: r.x, y: r.y, w: r.w + GROW.w, d: r.d + GROW.d });
+const sub = (r: Rect, axis: Axis, start: number, end: number): Rect =>
+  axis === "x" ? { x: start, y: r.y, w: end - start, d: r.d } : { x: r.x, y: start, w: r.w, d: end - start };
+
+function uIn(at: Position, free: number): number {
+  const p = at as Partial<{ mm: number; ratio: number; plusMm: number }>;
+  return typeof p.mm === "number" ? p.mm : p.ratio! * free + (p.plusMm ?? 0);
 }
 
-function fromAbs(node: AbsNode, r: Rect, t: number): LayoutNode {
+function toAbs(node: LayoutNode, r: Rect, r2: Rect, t: number): AbsNode {
   if (node.kind === "cell") return node;
-  const [r0, r1] = along(r, node.axis);
   const n = node.children.length;
-  const free = r1 - r0 - (n - 1) * t;
-  const dividers = node.divs.map(({ div, at, u0, free0 }, k): Divider => {
-    const u = at - r0 - k * t;
-    if (Math.abs(u - u0) < 1e-9 && Math.abs(free - free0) < 1e-9) return div;
-    const pos: Position = "ratio" in div.at && !("mm" in div.at) ? { ratio: u / free } : { mm: Math.round(u * 1e6) / 1e6 };
-    return { ...div, at: pos };
+  const lay = (rect: Rect) => {
+    const [r0, r1] = along(rect, node.axis);
+    const free = r1 - r0 - (n - 1) * t;
+    const us = node.dividers.map((d) => uIn(d.at, free));
+    const edges = [0, ...us, free];
+    return {
+      at: us.map((u, k) => r0 + u + k * t),
+      kids: node.children.map((_, k) => sub(rect, node.axis, r0 + edges[k] + k * t, r0 + edges[k + 1] + k * t)),
+    };
+  };
+  const [one, two] = [lay(r), lay(r2)];
+  return {
+    kind: "split",
+    axis: node.axis,
+    children: node.children.map((child, k) => toAbs(child, one.kids[k], two.kids[k], t)),
+    divs: node.dividers.map((div, k) => ({ div, at: one.at[k], at2: two.at[k] })),
+  };
+}
+
+/** A position for u = α × free + β, the divider's own `at` when that is what it already says. */
+function positionOf(was: Position, alpha: number, beta: number): Position {
+  const w = was as Partial<{ mm: number; ratio: number; plusMm: number }>;
+  const [a0, b0] = typeof w.mm === "number" ? [0, w.mm] : [w.ratio!, w.plusMm ?? 0];
+  if (Math.abs(alpha - a0) < 1e-9 && Math.abs(beta - b0) < 1e-6) return was;
+  const mm = Math.round(beta * 1e9) / 1e9;
+  if (Math.abs(alpha) < 1e-9) return { mm };
+  return Math.abs(beta) < 1e-6 ? { ratio: alpha } : { ratio: alpha, plusMm: mm };
+}
+
+function fromAbs(node: AbsNode, r: Rect, r2: Rect, t: number): LayoutNode {
+  if (node.kind === "cell") return node;
+  const n = node.children.length;
+  const frees = [r, r2].map((rect) => {
+    const [r0, r1] = along(rect, node.axis);
+    return { r0, r1, free: r1 - r0 - (n - 1) * t };
+  });
+  const [f1, f2] = frees;
+  const dividers = node.divs.map(({ div, at, at2 }, k): Divider => {
+    const u = at - f1.r0 - k * t;
+    const u2 = at2 - f2.r0 - k * t;
+    const df = f2.free - f1.free;
+    const alpha = Math.abs(df) < 1e-9 ? 0 : (u2 - u) / df;
+    const pos = positionOf(div.at, alpha, u - alpha * f1.free);
+    return pos === div.at ? div : { ...div, at: pos };
   });
   const children = node.children.map((child, k) => {
-    const start = k === 0 ? r0 : node.divs[k - 1].at + t;
-    const end = k === n - 1 ? r1 : node.divs[k].at;
-    const cr = node.axis === "x" ? { x: start, y: r.y, w: end - start, d: r.d } : { x: r.x, y: start, w: r.w, d: end - start };
-    return fromAbs(child, cr, t);
+    const bounds = (f: { r0: number; r1: number }, key: "at" | "at2") => [
+      k === 0 ? f.r0 : node.divs[k - 1][key] + t,
+      k === n - 1 ? f.r1 : node.divs[k][key],
+    ];
+    const [s1, e1] = bounds(f1, "at");
+    const [s2, e2] = bounds(f2, "at2");
+    return fromAbs(child, sub(r, node.axis, s1, e1), sub(r2, node.axis, s2, e2), t);
   });
   return { kind: "split", axis: node.axis, children, dividers };
 }
@@ -249,39 +318,50 @@ function dividerIdsOf(node: AbsNode): Set<string> {
   return out;
 }
 
-/** Keep a divider's segments and links that belong to the part `side` (by its compartments and dividers). */
+/** Keep a divider's segments, links and cuts that belong to the part `side` (by its compartments and dividers). */
 function partOf(div: Divider, id: string, side: AbsNode, notch: boolean): Divider {
   const cells = cellIdsOf(side);
   const divs = dividerIdsOf(side);
-  const { segments, links, notch: n, ...rest } = div;
-  const out: Divider = { ...rest, id };
+  const { segments, links, cuts, notch: n, ...rest } = div;
+  let out: Divider = { ...rest, id };
   const segs = (segments ?? []).filter((s) => cells.has(s.cells[0]) && cells.has(s.cells[1]));
   if (segs.length) out.segments = segs;
-  const ls = (links ?? []).filter((l) => divs.has(l[0]) && divs.has(l[1]));
-  if (ls.length) out.links = ls;
+  const inside = (l: Pair) => divs.has(l[0]) && divs.has(l[1]);
+  out = withPairs(withPairs(out, "links", (links ?? []).filter(inside)), "cuts", (cuts ?? []).filter(inside));
   if (notch && n !== undefined) out.notch = n;
   return out;
 }
 
-/** Two dividers in line as one: the first one's settings, both one's segments and links. */
-function merged(a: Divider, b: Divider): Divider {
-  const { segments: _s, links: _l, ...rest } = a;
-  const out: Divider = rest;
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/**
+ * Two dividers in line as one: the first one's id, both one's segments, links
+ * and cuts, and a notch if either has one. Undefined when their heights or
+ * tile seams differ: one wall can't have two.
+ */
+function merged(a: Divider, b: Divider): Divider | undefined {
+  if (!sameJson(a.height, b.height) || (a.seam ?? "auto") !== (b.seam ?? "auto")) return undefined;
+  const { segments: _s, links: _l, cuts: _c, notch, ...rest } = a;
+  let out: Divider = rest;
+  const n = notch ?? b.notch;
+  if (n !== undefined) out.notch = n;
   const segs = [...(a.segments ?? []), ...(b.segments ?? [])];
   if (segs.length) out.segments = segs;
-  const links = [...(a.links ?? []), ...(b.links ?? [])];
-  if (links.length) out.links = links;
-  return out;
+  out = withPairs(out, "links", [...(a.links ?? []), ...(b.links ?? [])]);
+  return withPairs(out, "cuts", [...(a.cuts ?? []), ...(b.cuts ?? [])]);
 }
 
-function renameInLinks(root: LayoutNode, from: string, to: string): LayoutNode {
+/** Rename a divider in the links and cuts of `where` dividers (all when omitted). */
+function renamePairs(root: LayoutNode, from: string, to: string, where?: Set<string>): LayoutNode {
   if (root.kind !== "split") return root;
-  const dividers = root.dividers.map((d) =>
-    d.links?.some((l) => l.includes(from))
-      ? { ...d, links: d.links.map((l) => l.map((id) => (id === from ? to : id)) as [string, string]) }
-      : d,
-  );
-  return { ...root, dividers, children: root.children.map((c) => renameInLinks(c, from, to)) };
+  const swap = (l: Pair) => l.map((id) => (id === from ? to : id)) as Pair;
+  const dividers = root.dividers.map((d) => {
+    if (where && !where.has(d.id)) return d;
+    let out = d;
+    for (const key of ["links", "cuts"] as const) if (out[key]?.some((l) => l.includes(from))) out = { ...out, [key]: out[key]!.map(swap) };
+    return out;
+  });
+  return { ...root, dividers, children: root.children.map((c) => renamePairs(c, from, to, where)) };
 }
 
 function nextDividerId(root: LayoutNode): string {
@@ -293,15 +373,17 @@ function nextDividerId(root: LayoutNode): string {
 /**
  * Flip a crossing: its pair becomes one divider running through it, and the
  * crossing's divider is cut in two there (the low part keeps its id, the high
- * part takes a new one). No wall moves. Any link between the pair is dropped.
- * Undefined when the tree can't be regrouped that way, when the divider's
- * tile seam is set to Split, or when a segment moved beside the crossing
- * would become a wall's end segment (those stay in line).
+ * part takes a new one). No wall moves. The pair's link or cut is dropped.
+ * Undefined when the crossing is across a tile seam, when the tree can't be
+ * regrouped that way, when the pair's heights or seams differ, or when a
+ * segment moved beside the crossing would become a wall's end segment (those
+ * stay in line). `setCrossingState` falls back to a crossing cut then.
  */
-export function flipCrossing(root: LayoutNode, region: Rect, t: number, ref: CrossingRef): LayoutNode | undefined {
+export function flipCrossing(root: LayoutNode, region: Rect, t: number, ref: CrossingRef, seams?: SeamDividers): LayoutNode | undefined {
   const layout = computeLayout(root, region, t);
-  const c = findCrossing(root, layout, ref);
+  const c = findCrossing(root, layout, ref, seams);
   if (!c || c.seam) return undefined;
+  root = plain(root, c);
   const newId = nextDividerId(root);
   let done = false;
 
@@ -319,9 +401,8 @@ export function flipCrossing(root: LayoutNode, region: Rect, t: number, ref: Cro
     }
     // Neighbours split the same way as this split are part of it.
     let n = node;
-    for (const side of [k, k + 1]) {
-      const at = n.divs.findIndex((d) => d.div.id === c.divider);
-      const i = side === k ? at : at + 1;
+    for (const after of [0, 1]) {
+      const i = n.divs.findIndex((d) => d.div.id === c.divider) + after;
       const child = n.children[i];
       if (child.kind === "split" && child.axis === n.axis) {
         const flat = flatten(child);
@@ -340,22 +421,23 @@ export function flipCrossing(root: LayoutNode, region: Rect, t: number, ref: Cro
     const i = left.divs.findIndex((d) => d.div.id === c.low);
     const j = right.divs.findIndex((d) => d.div.id === c.high);
     if (i < 0 || j < 0) return undefined;
+    const pair = merged(left.divs[i].div, right.divs[j].div);
+    if (!pair) return undefined;
 
     const through = n.divs[k];
-    const lowPart = { kind: "split" as const, axis: n.axis, children: [slice(left, 0, i), slice(right, 0, j)], divs: [] as AbsDivider[] };
-    const highPart = {
-      kind: "split" as const,
+    const lowPart: AbsSplit = { kind: "split", axis: n.axis, children: [slice(left, 0, i), slice(right, 0, j)], divs: [] };
+    const highPart: AbsSplit = {
+      kind: "split",
       axis: n.axis,
       children: [slice(left, i + 1, left.children.length - 1), slice(right, j + 1, right.children.length - 1)],
-      divs: [] as AbsDivider[],
+      divs: [],
     };
     // A notch stays on the part holding the wall's middle.
     const [b0, b1] = along(layout.dividers.find((d) => d.id === c.divider)!, other(n.axis));
     const notchLow = (b0 + b1) / 2 <= left.divs[i].at + t / 2;
     lowPart.divs.push({ ...through, div: partOf(through.div, through.div.id, lowPart, notchLow) });
     highPart.divs.push({ ...through, div: partOf(through.div, newId, highPart, !notchLow) });
-    const joined: AbsDivider = { ...left.divs[i], div: merged(left.divs[i].div, right.divs[j].div) };
-    const flipped: AbsSplit = { kind: "split", axis: left.axis, children: [lowPart, highPart], divs: [joined] };
+    const flipped: AbsSplit = { kind: "split", axis: left.axis, children: [lowPart, highPart], divs: [{ ...left.divs[i], div: pair }] };
 
     done = true;
     const children = [...n.children.slice(0, k), flipped, ...n.children.slice(k + 2)];
@@ -363,39 +445,27 @@ export function flipCrossing(root: LayoutNode, region: Rect, t: number, ref: Cro
     return { ...n, children, divs: n.divs.filter((_, x) => x !== k) };
   };
 
-  const abs = visit(toAbs(root, region, t));
+  const abs = visit(toAbs(root, region, grown(region), t));
   if (!abs || !done) return undefined;
-  let out = renameInLinks(fromAbs(abs, region, t), c.high, c.low);
-  // Links naming the cut divider at its far end now belong to its high part.
-  const after = computeLayout(out, region, t);
-  const valid = new Set(crossingsOf(out, after).map((x) => `${x.divider}|${x.low}|${x.high}`));
-  const fix = (node: LayoutNode): LayoutNode => {
-    if (node.kind !== "split") return node;
-    const dividers = node.dividers.map((d) => {
-      if (!d.links?.some((l) => l.includes(c.divider))) return d;
-      const links = d.links.map((l): [string, string] => {
-        if (!l.includes(c.divider) || valid.has(`${d.id}|${l[0]}|${l[1]}`)) return l;
-        const alt = l.map((id) => (id === c.divider ? newId : id)) as [string, string];
-        return valid.has(`${d.id}|${alt[0]}|${alt[1]}`) ? alt : l;
-      });
-      return { ...d, links };
-    });
-    return { ...node, dividers, children: node.children.map(fix) };
-  };
-  out = fix(out);
-  // A moved segment beside the crossing would end up as a wall's end segment, which must stay in line.
+  let out = renamePairs(fromAbs(abs, region, grown(region), t), c.high, c.low);
+  // Links and cuts naming the cut divider on the wall at its high end, apart
+  // or in line, now name its high part.
+  const p = layout.dividers.find((d) => d.id === c.divider)!;
+  const pEnd = along(p, other(p.axis))[1];
+  const atHighEnd = new Set(layout.dividers.filter((z) => z.axis !== p.axis && Math.abs(along(z, z.axis)[0] - pEnd) < EPS).map((z) => z.id));
+  out = renamePairs(out, c.divider, newId, atHighEnd);
   return computeLayout(out, region, t).problems.length ? undefined : out;
 }
 
-/** The states a crossing can take, in CROSSING_CYCLE order. */
-export function crossingStates(root: LayoutNode, region: Rect, t: number, c: Crossing): CrossingState[] {
-  const flips = flipCrossing(root, region, t, c) !== undefined;
-  return CROSSING_CYCLE.filter((s) => s === "both" || s === c.axis || flips);
+/** The states a crossing can take, in CROSSING_CYCLE order: all three, or across a tile seam joined or not. */
+export function crossingStates(c: Crossing): CrossingState[] {
+  return CROSSING_CYCLE.filter((s) => !c.seam || s !== other(c.axis));
 }
 
 /**
- * Set which wall runs through a crossing: its divider's axis, the other axis
- * (a flip), or both (a link). Undefined when that state can't be reached.
+ * Set which wall runs through a crossing: the divider's own axis, both (a
+ * link), or the other axis (a flip where the tree can regroup, else a
+ * crossing cut). Undefined only across a tile seam asked to run the other way.
  */
 export function setCrossingState(
   root: LayoutNode,
@@ -403,29 +473,41 @@ export function setCrossingState(
   t: number,
   c: Crossing,
   state: CrossingState,
+  seams?: SeamDividers,
 ): LayoutNode | undefined {
   if (state === c.state) return root;
   if (state === "both") return joinCrossing(root, c);
-  if (state === c.axis) return breakCrossing(root, c);
-  return flipCrossing(breakCrossing(root, c), region, t, c);
+  if (state === c.axis) return plain(root, c);
+  if (c.seam) return undefined;
+  return flipCrossing(root, region, t, c, seams) ?? cutCrossing(root, c);
 }
 
 /** The next state in CROSSING_CYCLE a crossing can take, and the tree in it. */
-export function cycleCrossing(root: LayoutNode, region: Rect, t: number, c: Crossing): { state: CrossingState; layout: LayoutNode } {
-  const states = crossingStates(root, region, t, c);
+export function cycleCrossing(
+  root: LayoutNode,
+  region: Rect,
+  t: number,
+  c: Crossing,
+  seams?: SeamDividers,
+): { state: CrossingState; layout: LayoutNode } {
+  const states = crossingStates(c);
   const next = states[(states.indexOf(c.state) + 1) % states.length];
-  return { state: next, layout: setCrossingState(root, region, t, c, next) ?? root };
+  const layout = setCrossingState(root, region, t, c, next, seams);
+  return layout ? { state: next, layout } : { state: c.state, layout: root };
 }
 
 // --------------------------------------------------------------------------- //
-// Joined walls: dividers linked across crossings move as one.
+// Joined walls and wall parts.
 // --------------------------------------------------------------------------- //
 
-/** A divider and every divider joined to it across crossings in line now, in layout order. */
+/**
+ * A divider and every divider joined to it across crossings in line now (+,
+ * or a pair running through a cut), in layout order.
+ */
 export function joinedWall(root: LayoutNode, layout: ComputedLayout, dividerId: string): string[] {
   const next = new Map<string, string[]>();
   for (const c of crossingsOf(root, layout)) {
-    if (c.state !== "both") continue;
+    if (c.state === c.axis) continue;
     next.set(c.low, [...(next.get(c.low) ?? []), c.high]);
     next.set(c.high, [...(next.get(c.high) ?? []), c.low]);
   }
@@ -435,7 +517,24 @@ export function joinedWall(root: LayoutNode, layout: ComputedLayout, dividerId: 
   return layout.dividers.filter((d) => seen.has(d.id)).map((d) => d.id);
 }
 
-const uOf = (at: Position, box: DividerBox) => ("mm" in at ? at.mm : at.ratio * box.free);
+/**
+ * A divider's parts: its segments in order, grouped between the crossing cuts
+ * along it. One part (all its segments) when it has none. Move a part with
+ * `setSegmentOffset` on each of its segments, all by the same offset.
+ */
+export function wallParts(root: LayoutNode, layout: ComputedLayout, dividerId: string): WallSegment[][] {
+  const segs = layout.segments.filter((s) => s.dividerId === dividerId);
+  const cuts = crossingsOf(root, layout)
+    .filter((c) => c.divider === dividerId && c.state === other(c.axis))
+    .map((c) => (c.axis === "x" ? c.y : c.x));
+  const parts: WallSegment[][] = [];
+  for (const s of segs) {
+    const mid = (s.from + s.to) / 2;
+    const k = cuts.filter((at) => at < mid).length;
+    (parts[k] ??= []).push(s);
+  }
+  return parts.filter(Boolean);
+}
 
 /**
  * Move a divider and every divider joined to it by the same distance, so the
@@ -445,14 +544,16 @@ const uOf = (at: Position, box: DividerBox) => ("mm" in at ? at.mm : at.ratio * 
 export function moveJoinedWall(root: LayoutNode, layout: ComputedLayout, dividerId: string, at: Position): LayoutNode {
   const box = layout.dividers.find((d) => d.id === dividerId);
   if (!box) return root;
-  const delta = uOf(at, box) - box.u;
+  const delta = uIn(at, box.free) - box.u;
   let out = moveDivider(root, dividerId, at);
   for (const id of joinedWall(root, layout, dividerId)) {
     if (id === dividerId) continue;
     const b = layout.dividers.find((d) => d.id === id)!;
     const was = dividerInfo(root, id)!.at;
     const u = b.u + delta;
-    out = moveDivider(out, id, "mm" in was ? { mm: Math.round(u * 1e6) / 1e6 } : { ratio: u / b.free });
+    const plus = "ratio" in was ? (was.plusMm ?? 0) : 0;
+    const pos: Position = "mm" in was ? { mm: Math.round(u * 1e6) / 1e6 } : plus ? { ratio: (u - plus) / b.free, plusMm: plus } : { ratio: u / b.free };
+    out = moveDivider(out, id, pos);
   }
   return out;
 }
