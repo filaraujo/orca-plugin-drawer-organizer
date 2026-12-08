@@ -33,10 +33,14 @@ export function pieceRun(segments: readonly WallSegment[], dividerId: string, pi
  * wall of its printed piece on its side (#167); elsewhere the segments
  * bordering it. Empty when it doesn't border the divider.
  */
-export function edgeRun(segments: readonly WallSegment[], dividerId: string, cellId: string, seam: boolean, pieceOf: PieceOf): WallSegment[] {
-  const own = segmentsOf(segments, dividerId).filter((s) => s.cells.includes(cellId));
+export function edgeRun(segments: readonly WallSegment[], dividerId: string, cellId: string, seam: boolean, pieceOf: PieceOf, wallSide?: 0 | 1): WallSegment[] {
+  // `wallSide` (#199): the divider is the compartment's left / front wall (0) or right / back
+  // wall (1), for a merged compartment beside it on both sides; the compartment's own
+  // segments on that side only.
+  const at = wallSide === undefined ? undefined : wallSide === 1 ? 0 : 1;
+  const own = segmentsOf(segments, dividerId).filter((s) => (at === undefined ? s.cells.includes(cellId) : s.cells[at] === cellId));
   if (!seam || !own.length) return own;
-  const side = own[0].cells[0] === cellId ? 0 : 1;
+  const side = at ?? (own[0].cells[0] === cellId ? 0 : 1);
   const run = pieceRun(segments, dividerId, pieceOf(cellId) ?? [cellId], side);
   // The compartment's own segments always move with it.
   return run.some((s) => own.includes(s)) ? run : own;

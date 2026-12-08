@@ -186,7 +186,8 @@ type LayoutDivider = Split["dividers"][number];
  * the compartment and the other a compartment of its own: the part that keeps
  * the compartment whole, and where both do, the one whose loss adds no wall
  * between them (the far side of an arm comes off clean). Null when neither
- * keeps it whole (a U cut at the strip joining its arms). Moved segments and
+ * keeps it whole (a U cut at the strip joining its arms); a split that fails
+ * for another reason comes back with its problems, as `splitCell`'s would. Moved segments and
  * part settings naming the compartment or the cell follow the stretch of wall
  * they stood on. Otherwise as `splitCell`.
  */
@@ -206,15 +207,23 @@ export function splitAt(d: Design, cellId: string, axis: Axis, positions: Positi
     { layout: carry(split), alone: added },
     { layout: carry(regroupSplit(split, head, cellId, added)), alone: cellId === head ? added : cellId },
   ];
-  const cost = (o: (typeof options)[number]) => {
+  // Best first: one that lays out, then one that puts up no new wall between them, then one
+  // keeping more moved segments. One that fails only for another reason (a divider cut too short,
+  // a slot) is still the split asked for: it comes back, problems and all, as a plain split does.
+  const rank = (o: (typeof options)[number]) => {
     const l = computeLayout(o.layout, innerRegion(d), d.wall);
-    if (l.problems.length) return Infinity;
-    // A wall between them besides the new divider: one the split put up where the floor was open.
-    return l.segments.some((s) => !fresh.has(s.dividerId) && s.cells.includes(head) && s.cells.includes(o.alone)) ? 1 : 0;
+    const apart = l.problems.some((p) => p.endsWith(MERGED_APART));
+    const wall = l.segments.some((s) => !fresh.has(s.dividerId) && s.cells.includes(head) && s.cells.includes(o.alone)) ? 1 : 0;
+    const moved = l.segments.filter((s) => s.offset !== 0).length;
+    return { apart, key: [apart ? 2 : l.problems.length ? 1 : 0, wall, -moved] };
   };
-  const costs = options.map(cost);
-  if (costs[0] === Infinity && costs[1] === Infinity) return null;
-  return costs[1] < costs[0] ? options[1].layout : options[0].layout;
+  const ranked = options.map((o) => ({ o, ...rank(o) }));
+  if (ranked.every((r) => r.apart)) return null;
+  const better = (a: number[], b: number[]) => {
+    const i = a.findIndex((x, k) => x !== b[k]);
+    return i >= 0 && a[i] < b[i];
+  };
+  return better(ranked[1].key, ranked[0].key) ? options[1].layout : options[0].layout;
 }
 
 /**
@@ -267,11 +276,12 @@ function carrySegments(d: Design, touched: ReadonlySet<string>) {
       const parts = carry(was.parts, div.parts);
       return { ...rest, ...(segments.length && { segments }), ...(parts.length && { parts }) };
     });
-    // A stretch the split left unable to move (now an end segment, say) lines up again.
+    // A stretch the split left unable to move at all (now an end segment, or too short) lines up
+    // again. One that could move but not this far (a slot, no room) stays: the split is refused.
     let out = carried;
     for (let round = 0; round < 4; round++) {
       const bad = computeLayout(out, region, d.wall)
-        .problems.map((p) => /^divider (\S+) segment (\S+) /.exec(p))
+        .problems.map((p) => /^divider (\S+) segment (\S+) (?:can't move where|is [\d.]+ mm long, too short to move)/.exec(p))
         .filter((m): m is RegExpExecArray => !!m);
       if (!bad.length) break;
       const drop = (id: string, key: string) => bad.some((m) => m[1] === id && m[2] === key);

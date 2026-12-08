@@ -7,6 +7,7 @@ import {
   mergedCells,
   newDesign,
   setPartSettings,
+  setSeam,
   setSegmentOffset,
   splitAt,
   splitCell,
@@ -15,6 +16,8 @@ import {
   type LayoutNode,
   type Position,
 } from "../src/core/index.js";
+import { printedPieces } from "../src/app/tilebar.js";
+import { edgeRun } from "../src/app/wallpick.js";
 import { canMove, extentAt, resizeSettled, sizeAxis, type MovingWall } from "../src/app/resize.js";
 
 // Drawer 200×150: inner region x 1.6..196.4, y 1.6..145.4, walls 1.6.
@@ -289,5 +292,58 @@ describe("a U and an S (#199 review)", () => {
     expect(out).toHaveProperty("layout");
     if (!("layout" in out)) return;
     expect(sizeAxis(out.layout, layoutOf({ ...d, layout: out.layout }), shown({ ...d, layout: out.layout }), "c3", "x", 1)!.size).toBeCloseTo(110, 6);
+  });
+});
+
+describe("refusals and seams (#199 review, round 3)", () => {
+  it("a split refused for another reason says that reason, not that it cuts the compartment in two", () => {
+    const d = ell();
+    d.layout = setSegmentOffset(d.layout, "d1", ["c1", "c3"], 10);
+    // 10 mm into the arm, where d1's stretch under c3 steps back: d2 is left no length.
+    const layout = splitAt(d, "c2", "y", [{ mm: 10 }]);
+    expect(layout).not.toBeNull();
+    const problems = layoutOf({ ...d, layout: layout! }).problems;
+    expect(problems.some((p) => p.includes("divider d2 is cut to"))).toBe(true);
+    expect(problems.some((p) => p.includes("merged with a compartment it doesn't touch"))).toBe(false);
+  });
+
+  it("keeps a moved wall the new divider leaves too little room by, and refuses, rather than lining it up", () => {
+    const d = ell();
+    d.layout = setSegmentOffset(d.layout, "d1", ["c1", "c3"], -10);
+    const layout = splitAt(d, "c1", "x", [{ mm: 95 }]);
+    expect(layout).not.toBeNull();
+    const l = layoutOf({ ...d, layout: layout! });
+    expect(l.segments.some((s) => s.dividerId === "d1" && s.offset === -10)).toBe(true);
+    expect(l.problems.some((p) => p.includes("slot"))).toBe(true);
+  });
+
+  it("moves a printed piece's whole wall when a merged compartment's edge is on a seam (#167)", () => {
+    // Left piece: a front strip (c1, 100 deep) and the back cut at 50 (c3 | c4); c1 and c3 merged.
+    // d1 (the seam) borders the L in front and c4 behind: one wall of the piece.
+    const d = base();
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
+    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 100 }]);
+    d.layout = splitCell(d.layout, "c3", "x", [{ mm: 50 }]);
+    d.layout = setSeam(d.layout, "d1", "on");
+    d.layout = mergeCells(d.layout, ["c1", "c3"], d.wall);
+    const g = generate(d);
+    const pieces = printedPieces(d, g);
+    const pieceOf = (id: string) => pieces.find((p) => p.ids.includes(id))?.ids;
+    const edge = (c: string, v: string, side?: 0 | 1) => edgeRun(layoutOf(d).segments, v, c, g.layout.dividers.some((x) => x.id === v && x.seam), pieceOf, side);
+    const w = sizeAxis(d.layout, layoutOf(d), g.layout.compartments, "c1", "x", 1, undefined, edge)!;
+    const wall = w.walls[1] as MovingWall;
+    expect(wall.dividerId).toBe("d1");
+    // The whole divider moves: c4's stretch with the L's, not a step between them.
+    expect(wall.segments).toBeUndefined();
+    expect(wall.resizes).toEqual(["c4", "c2"]);
+  });
+
+  it("takes a seam edge's side from the side asked, for an S beside it on both sides", () => {
+    const d = ess();
+    const segs = layoutOf(d).segments;
+    const keys = (r: readonly { cells: [string, string] }[]) => r.map((s) => s.cells.join("|"));
+    const alone = (id: string) => [id];
+    expect(keys(edgeRun(segs, "d1", "c3", true, alone, 0))).toEqual(["c1|c3"]);
+    expect(keys(edgeRun(segs, "d1", "c3", true, alone, 1))).toEqual(["c3|c4"]);
   });
 });

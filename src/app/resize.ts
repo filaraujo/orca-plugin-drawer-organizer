@@ -124,7 +124,8 @@ function mergedAxis(
   const sides = ([0, 1] as const).map((side) => {
     const id = bounds[side];
     if (!id) return { wall: { stop: "drawer" } as WallStop, size: len(own, axis) };
-    const run = sideRun(raw, cellId, id, side, edge);
+    // Its own stretch of the edge, where its size is measured (piece-mates beside it on a seam move too).
+    const run = sideRun(raw, cellId, id, side, edge).filter((s) => s.cells[1 - side] === cellId);
     if (!run.length) return { wall: { stop: "room" } as WallStop, size: len(own, axis) };
     // The wall's face on the compartment's side: its low face for a right / back wall.
     const faces = run.map((s) => (axis === "x" ? (side ? s.rect.x : s.rect.x + s.rect.w) : side ? s.rect.y : s.rect.y + s.rect.d));
@@ -160,8 +161,9 @@ export function mergedWalls(segments: readonly WallSegment[], cellId: string, ax
  * the divider on both sides (an S) has an edge each way.
  */
 function sideRun(raw: ComputedLayout, cellId: string, dividerId: string, side: WallSide, edge?: EdgeOf): WallSegment[] {
-  const run = edge ? edge(cellId, dividerId) : raw.segments.filter((s) => s.dividerId === dividerId);
-  return run.filter((s) => s.cells[1 - side] === cellId);
+  // On a seam, `edge` gives the printed piece's wall on that side (#167), piece-mates included.
+  if (edge) return [...edge(cellId, dividerId, side)];
+  return raw.segments.filter((s) => s.dividerId === dividerId && s.cells[1 - side] === cellId);
 }
 
 /** Along-axis gap that still joins two floor parts, mm. */
@@ -255,7 +257,7 @@ function movingWall(
  * divider or stand moved off its line (#173). Undefined when the edge is the
  * whole divider in line: the divider itself moves.
  */
-export type EdgeOf = (cellId: string, dividerId: string) => readonly WallSegment[];
+export type EdgeOf = (cellId: string, dividerId: string, side?: WallSide) => readonly WallSegment[];
 
 function edgeSegments(raw: ComputedLayout, cellId: string, dividerId: string, edge?: EdgeOf, side?: WallSide) {
   const all = raw.segments.filter((s) => s.dividerId === dividerId);

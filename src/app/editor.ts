@@ -698,10 +698,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   /** A compartment's edge on a divider (#180): its segments, or on a seam its printed piece's wall (#167). */
-  const edgeOf = (cellId: string, dividerId: string) => {
+  const edgeOf = (cellId: string, dividerId: string, side?: WallSide) => {
     if (!good) return [];
     const seam = good.result.layout.dividers.some((v) => v.id === dividerId && v.seam);
-    return edgeRun(layoutOf(good.design).segments, dividerId, cellId, seam, pieceIds);
+    return edgeRun(layoutOf(good.design).segments, dividerId, cellId, seam, pieceIds, side);
   };
 
   /** The selected compartment's edges that can move (#180): a band along each on the plan. */
