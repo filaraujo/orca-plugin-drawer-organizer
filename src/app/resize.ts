@@ -29,6 +29,8 @@ export interface MovingWall {
    * offset, `u`, instead of the whole divider.
    */
   segments?: [string, string][];
+  /** Those segments' offsets now, in `segments` order: a move shifts each by the same amount. */
+  offsets?: number[];
 }
 
 /** One Size row: the compartment's shown size on `axis` and the wall that moves. */
@@ -64,6 +66,7 @@ export function sizeAxis(
   axis: Axis,
   prefer?: WallSide,
   probe?: RunProbe,
+  edge?: EdgeOf,
 ): SizeAxis | null {
   const bounds = cellWalls(root, cellId)?.[axis];
   const cell = raw.compartments.find((c) => c.id === cellId);
@@ -74,7 +77,7 @@ export function sizeAxis(
   const shrinks = new Map(raw.compartments.map((c) => [c.id, len(c, axis) - len(shown.find((x) => x.id === c.id) ?? c, axis)]));
   const wall = (id: string | null): MovingWall | WallStop => {
     if (!id) return { stop: "drawer" };
-    return movingWall(root, raw, cellId, axis, id, size, shrinks, probe);
+    return movingWall(root, raw, cellId, axis, id, size, shrinks, probe, edge);
   };
   const walls: SizeAxis["walls"] = [wall(bounds[0]), wall(bounds[1])];
   if (!canMove(walls[0]) && !canMove(walls[1])) return null;
@@ -91,10 +94,11 @@ function movingWall(
   size: number,
   shrinks: Map<string, number>,
   probe?: RunProbe,
+  edge?: EdgeOf,
 ): MovingWall | WallStop {
   const box = raw.dividers.find((v) => v.id === dividerId);
   if (!box) return { stop: "room" };
-  const run = movedRun(raw, cellId, dividerId);
+  const run = edgeSegments(raw, cellId, dividerId, edge);
   if (run) return runWall(cellId, run, size, shrinks, probe);
   const slopes = dividerSlopes(root, dividerId);
   const slope = slopes.get(cellId)?.[axis === "x" ? "w" : "d"] ?? 0;
@@ -121,14 +125,19 @@ function movingWall(
 }
 
 /**
- * The segments of `dividerId` bordering compartment `cellId`, when every one
- * of them stands moved off the line by the same offset: its wall there is
- * those segments, not the divider (#173). Undefined otherwise.
+ * The compartment's edge on a divider (#180), from `edge` (default: the
+ * segments bordering it): only those move, when they are less than the whole
+ * divider or stand moved off its line (#173). Undefined when the edge is the
+ * whole divider in line: the divider itself moves.
  */
-function movedRun(raw: ComputedLayout, cellId: string, dividerId: string) {
-  const run = raw.segments.filter((s) => s.dividerId === dividerId && s.cells.includes(cellId));
-  if (!run.length || Math.abs(run[0].offset) < EPS) return undefined;
-  return run.every((s) => Math.abs(s.offset - run[0].offset) < 1e-6) ? run : undefined;
+export type EdgeOf = (cellId: string, dividerId: string) => readonly WallSegment[];
+
+function edgeSegments(raw: ComputedLayout, cellId: string, dividerId: string, edge?: EdgeOf) {
+  const all = raw.segments.filter((s) => s.dividerId === dividerId);
+  const run = edge ? [...edge(cellId, dividerId)] : all.filter((s) => s.cells.includes(cellId));
+  if (!run.length) return undefined;
+  const moved = run.some((s) => Math.abs(s.offset) > EPS);
+  return moved || run.length < all.length ? run : undefined;
 }
 
 /**
@@ -144,10 +153,11 @@ export type RunProbe = (run: readonly WallSegment[]) => { min: number; max: numb
  * as `probe` finds (without one, inside every segment's own range), and resize
  * only the compartments across them.
  */
-function runWall(cellId: string, run: WallSegment[], size: number, shrinks: Map<string, number>, probe?: RunProbe): MovingWall | WallStop {
+function runWall(cellId: string, run: readonly WallSegment[], size: number, shrinks: Map<string, number>, probe?: RunProbe): MovingWall | WallStop {
   const u = run[0].offset;
-  // The compartment on the low side grows as the offset rises.
-  const slope = run[0].cells[0] === cellId ? 1 : -1;
+  // The compartment on the low side grows as the offset rises (a piece wall's run: its side).
+  const own = run.find((s) => s.cells.includes(cellId)) ?? run[0];
+  const slope = own.cells[0] === cellId ? 1 : -1;
   let lo = -Infinity;
   let hi = Infinity;
   if (probe) {
@@ -158,8 +168,8 @@ function runWall(cellId: string, run: WallSegment[], size: number, shrinks: Map<
   } else {
     for (const s of run) {
       if (!s.range) return { stop: "room" };
-      lo = Math.max(lo, s.range.min);
-      hi = Math.min(hi, s.range.max);
+      lo = Math.max(lo, u + s.range.min - s.offset);
+      hi = Math.min(hi, u + s.range.max - s.offset);
     }
   }
   // Every compartment either side keeps ≥ 5 mm across each segment as shown.
@@ -171,13 +181,14 @@ function runWall(cellId: string, run: WallSegment[], size: number, shrinks: Map<
       else hi = Math.min(hi, at);
     }
   }
-  const resizes = [...new Set(run.map((s) => s.cells[s.cells[0] === cellId ? 1 : 0]))];
+  const side = slope > 0 ? 0 : 1;
+  const resizes = [...new Set(run.map((s) => s.cells[1 - side]))];
   if (!(hi > lo)) return { stop: "room" };
   const ends = [size + slope * (lo - u), size + slope * (hi - u)];
   const min = Math.min(...ends);
   const max = Math.max(...ends);
   if (max - min < 0.05) return { stop: "room" };
-  return { dividerId: run[0].dividerId, u, slope, min, max, resizes, segments: run.map((s) => s.cells) };
+  return { dividerId: run[0].dividerId, u, slope, min, max, resizes, segments: run.map((s) => s.cells), offsets: run.map((s) => s.offset) };
 }
 
 /** The range a typed size must fall in, as the error line says it (rounded inwards to 0.1 mm). */
@@ -199,8 +210,9 @@ export function resizeTo(root: LayoutNode, row: SizeAxis, typed: number): Layout
 
 const placeAt = (root: LayoutNode, w: MovingWall, u: number) => {
   const at = Math.round(u * 1000) / 1000;
-  // Moved segments (#173) take the offset together; otherwise the divider moves.
-  return w.segments ? w.segments.reduce((l, cells) => setSegmentOffset(l, w.dividerId, cells, at), root) : moveDivider(root, w.dividerId, { mm: at });
+  // An edge's segments (#173, #180) move together, each by the same amount; otherwise the divider moves.
+  if (!w.segments) return moveDivider(root, w.dividerId, { mm: at });
+  return w.segments.reduce((l, cells, i) => setSegmentOffset(l, w.dividerId, cells, Math.round(((w.offsets?.[i] ?? w.u) + u - w.u) * 1000) / 1000), root);
 };
 
 /** The compartments as shown after building `layout` (seams re-planned), or null when it doesn't build. */

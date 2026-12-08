@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, layoutOf, setSeam, splitCell, type Design } from "../src/core/index.js";
 import { moveRun } from "../src/app/segmove.js";
 import { printedPieces } from "../src/app/tilebar.js";
-import { keepPieceWall, pressWall, selectedRun, sidePressed } from "../src/app/wallpick.js";
+import { edgeRun } from "../src/app/wallpick.js";
 import { plainDesign } from "./fixtures.js";
 
 beforeAll(async () => {
@@ -27,23 +27,18 @@ const lookup = (d: Design) => {
 };
 
 describe("C's wall after it moved (#167)", () => {
-  const cWall = { kind: "divider" as const, id: "d1", wallOf: "c3" };
   for (const delta of [20, -20]) {
-    it(`moved ${delta} mm: still C's wall, and a press on C's side picks it again`, () => {
+    it(`moved ${delta} mm: still C's edge, all four segments together`, () => {
       const d = design();
-      const run = selectedRun(cWall, layoutOf(d).segments, lookup(d))!;
+      const run = edgeRun(layoutOf(d).segments, "d1", "c3", true, lookup(d));
       expect(run).toHaveLength(4);
       const moved = { ...d, layout: moveRun(d.layout, run, delta) };
-      const segs = layoutOf(moved).segments;
       const pieceOf = lookup(moved);
       // Moved off the seam, C's wall joins C and E into one printed piece: still C's wall.
       expect(pieceOf("c3")).toContain("c2");
-      expect(keepPieceWall(cWall, segs, pieceOf)).toEqual(cWall);
-      // Just C's side of the wall where it stands now, off the seam's line (y 202 to 204 before the move).
-      const side = sidePressed(segs, "d1", 380, 203 + delta - 1.5, 203);
-      expect(side).toBe(0);
-      expect(pressWall(null, segs, "d1", 380, { side, pieceOf })).toEqual({ now: cWall });
-      expect(sidePressed(segs, "d1", 380, 203 + delta + 1.5, 203)).toBe(1);
+      const after = edgeRun(layoutOf(moved).segments, "d1", "c5", true, pieceOf);
+      expect(after.map((s) => s.cells[0])).toEqual(["c3", "c4", "c5", "c6"]);
+      expect(after.every((s) => s.offset === delta)).toBe(true);
     });
   }
 });

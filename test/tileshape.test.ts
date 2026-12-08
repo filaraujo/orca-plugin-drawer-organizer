@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { explodeLayout } from "../src/app/pieces.js";
-import { forcedTicks, tilePiece, wallOutline, wallOutlines } from "../src/app/tileshape.js";
+import { forcedTicks, outerWallLines, tilePiece, wallOutline, wallOutlines } from "../src/app/tileshape.js";
 
 const size = { w: 450, d: 500 };
 // Plan px at 1 px/mm, front at the bottom.
@@ -124,5 +124,25 @@ describe("wallOutline", () => {
       "M10 1.5H221V498.5H10A8.5 8.5 0 0 1 1.5 490V10A8.5 8.5 0 0 1 10 1.5Z",
       "M229 1.5H440A8.5 8.5 0 0 1 448.5 10V490A8.5 8.5 0 0 1 440 498.5H229V1.5Z",
     ]);
+  });
+});
+
+describe("outerWallLines (#180)", () => {
+  it("runs on the drawer's own walls only, never along a seam", () => {
+    const [a1, a2] = explodeLayout(two, size, 0.4, 0).tiles;
+    const lines = (t: typeof a1) => outerWallLines(tilePiece(t, [], X, Y, opts).drawn, t.outer, 3);
+    // A1: back, front and left; its right side is the seam.
+    expect(lines(a1)).toEqual([
+      { x1: 1.5, y1: 1.5, x2: 221, y2: 1.5 },
+      { x1: 1.5, y1: 498.5, x2: 221, y2: 498.5 },
+      { x1: 1.5, y1: 1.5, x2: 1.5, y2: 498.5 },
+    ]);
+    // No line anywhere near the seam at x 225.
+    for (const l of [...lines(a1), ...lines(a2)]) expect(l.x1 === l.x2 && Math.abs(l.x1 - 225) < 10).toBe(false);
+  });
+
+  it("one tile: all four sides", () => {
+    const [t] = explodeLayout([{ id: "A1", x: 0, y: 0, w: 450, d: 500 }], size, 0.4, 0).tiles;
+    expect(outerWallLines(tilePiece(t, [], X, Y, opts).drawn, t.outer, 3)).toHaveLength(4);
   });
 });

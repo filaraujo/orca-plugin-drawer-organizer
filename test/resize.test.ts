@@ -101,10 +101,24 @@ describe("sizeAxis: which wall moves", () => {
     expect(moving(row(design(), "c1", "x", 0)).dividerId).toBe("d1");
   });
 
-  it("lists the other compartments the divider resizes (hatched in the plan)", () => {
-    expect(moving(row(design(), "c2", "x")).resizes).toEqual(["c3", "c4"]);
-    expect(moving(row(design(), "c2", "x", 0)).resizes).toEqual(["c1", "c3"]);
+  it("lists the other compartments the wall resizes (hatched in the plan)", () => {
+    // c2's right and left edges are only part of d2 and d1 (d3 meets them): only those move (#180).
+    expect(moving(row(design(), "c2", "x")).resizes).toEqual(["c4"]);
+    expect(moving(row(design(), "c2", "x", 0)).resizes).toEqual(["c1"]);
     expect(moving(row(design(), "c2", "y")).resizes).toEqual(["c3"]);
+    // c1's right edge is all of d1: the divider moves, resizing both beside it.
+    expect(moving(row(design(), "c1", "x")).resizes).toEqual(["c2", "c3"]);
+  });
+
+  it("moves only the compartment's edge where it is part of a wall (#180)", () => {
+    const w = moving(row(design(), "c2", "x"));
+    expect(w.segments).toEqual([["c2", "c4"]]);
+    const d = design();
+    d.layout = resizeTo(d.layout, row(d, "c2", "x")!, 80)!;
+    expect(widthOf(d, "c2")).toBeCloseTo(80);
+    // c3, below it across d3, keeps its width: d2 steps.
+    expect(widthOf(d, "c3")).toBeCloseTo(74.12);
+    expect(layoutOf(d).segments.filter((x) => x.dividerId === "d2").map((x) => x.offset)).toEqual([5.88, 0]);
   });
 
   it("keeps every part it resizes at 5 mm or more (L7, L8)", () => {
@@ -164,7 +178,8 @@ describe("resizeTo", () => {
 
   it("fixes a ratio divider in mm, and leaves other ratio dividers alone", () => {
     const d = design();
-    d.layout = resizeTo(d.layout, row(d, "c2", "x")!, 80)!;
+    // c4's left edge is all of d2, placed by ratio.
+    d.layout = resizeTo(d.layout, row(d, "c4", "x", 0)!, 51.6)!;
     const root = d.layout as Extract<LayoutNode, { kind: "split" }>;
     expect(root.dividers[1].at).toEqual({ mm: 140 });
     expect(root.dividers[0].at).toEqual({ mm: 60 });

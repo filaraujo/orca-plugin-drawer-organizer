@@ -169,6 +169,21 @@ function keep(from: number, to: number, open: Span[]): Span[] {
 }
 
 /**
+ * The drawer's own walls on a tile, px: a line on the wall's centre along each
+ * of its outer sides (`outer`), never along a seam; corners square.
+ */
+export function outerWallLines(drawn: Box, o: ExplodedTile["outer"], stroke: number): { x1: number; y1: number; x2: number; y2: number }[] {
+  const h = stroke / 2;
+  const [l, t, r, b] = [drawn.l + h, drawn.t + h, drawn.r - h, drawn.b - h];
+  const out: { x1: number; y1: number; x2: number; y2: number }[] = [];
+  if (o.back) out.push({ x1: l, y1: t, x2: r, y2: t });
+  if (o.right) out.push({ x1: r, y1: t, x2: r, y2: b });
+  if (o.front) out.push({ x1: l, y1: b, x2: r, y2: b });
+  if (o.left) out.push({ x1: l, y1: t, x2: l, y2: b });
+  return out;
+}
+
+/**
  * The wall's centreline, `stroke` wide just inside `drawn`, clockwise;
  * rounded at the insert's own corners, left out along the open spans.
  */

@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { splitCell, type LayoutNode } from "../src/core/index.js";
+import { splitCell, type GeneratedDivider, type LayoutNode } from "../src/core/index.js";
 import { computeLayout } from "../src/core/layout.js";
-import { glyphMarkup } from "../src/app/glyphs.js";
-import { firstPieceWall, keepPieceWall, keepSegment, narrowHint, pressWall, segmentAt, segmentMemory, segmentsOf, selectedRun, selectedSegment } from "../src/app/wallpick.js";
+import { DRAG_MM, INLINE_SNAP_MM, dividerFootprint, edgeRun, inlineSnap, segmentsOf, wallFootprint } from "../src/app/wallpick.js";
 import { moveRun, runDelta, runRange } from "../src/app/segmove.js";
 
 // The #146 prototype's layout (as in segments.test.ts): d1 runs left-right at
 // y 150..152 with four segments, c1|c2 0..108, c3|c2 110..198, c4|c6 200..286,
-// c5|c6 288..400; d4 is met by nothing, one segment.
+// c5|c6 288..400.
 function rows(): LayoutNode {
   let l: LayoutNode = { kind: "cell", id: "c1" };
   l = splitCell(l, "c1", "y", [{ mm: 150 }]);
@@ -16,121 +15,25 @@ function rows(): LayoutNode {
   return l;
 }
 const segs = computeLayout(rows(), { x: 0, y: 0, w: 400, d: 300 }, 2).segments;
-const full = { kind: "divider" as const, id: "d1" };
+const alone = (id: string) => [id];
+const keys = (run: readonly { cells: readonly string[] }[]) => run.map((s) => s.cells.join("|"));
 
-describe("segment under the pointer (#150)", () => {
-  it("is the segment spanning the point along the wall", () => {
-    expect(segmentAt(segs, "d1", 50)?.cells).toEqual(["c1", "c2"]);
-    expect(segmentAt(segs, "d1", 250)?.cells).toEqual(["c4", "c6"]);
-    expect(segmentAt(segs, "d1", 400)?.cells).toEqual(["c5", "c6"]);
+describe("a compartment's edge (#180)", () => {
+  it("is the stretch of the wall bordering it, never the rest of the wall", () => {
+    expect(keys(edgeRun(segs, "d1", "c2", false, alone))).toEqual(["c1|c2", "c3|c2"]);
+    expect(keys(edgeRun(segs, "d1", "c4", false, alone))).toEqual(["c4|c6"]);
+    expect(segmentsOf(segs, "d1")).toHaveLength(4);
   });
 
-  it("over a junction where a wall meets it, the nearest segment", () => {
-    expect(segmentAt(segs, "d1", 108.5)?.cells).toEqual(["c1", "c2"]);
-    expect(segmentAt(segs, "d1", 109.8)?.cells).toEqual(["c3", "c2"]);
-  });
-
-  it("is none on a wall that isn't there", () => {
-    expect(segmentAt(segs, "d9", 50)).toBeUndefined();
-  });
-});
-
-describe("clicking a wall, variant B (#150)", () => {
-  it("first click selects the full wall, as before", () => {
-    expect(pressWall(null, segs, "d1", 250)).toEqual({ now: full });
-    expect(pressWall({ kind: "cell", id: "c4" }, segs, "d1", 250)).toEqual({ now: full });
-    expect(pressWall({ kind: "divider", id: "d2" }, segs, "d1", 250)).toEqual({ now: full });
-  });
-
-  it("a second click on the selected full wall narrows to the segment under the pointer", () => {
-    // Held as the full wall until the press ends: a drag moves the whole wall.
-    expect(pressWall(full, segs, "d1", 250)).toEqual({ now: full, onClick: { ...full, segment: "c4|c6" } });
-    expect(pressWall(full, segs, "d1", 20)).toEqual({ now: full, onClick: { ...full, segment: "c1|c2" } });
-  });
-
-  it("a click on the selected segment keeps it", () => {
-    const one = { ...full, segment: "c4|c6" };
-    expect(pressWall(one, segs, "d1", 260)).toEqual({ now: one });
-  });
-
-  it("a click on another segment of a narrowed wall goes back to the full wall", () => {
-    expect(pressWall({ ...full, segment: "c4|c6" }, segs, "d1", 20)).toEqual({ now: full });
-  });
-
-  it("locked segments (range null) select all the same: selecting never moves anything", () => {
-    const locked = segs.map((x) => ({ ...x, range: null, lockedBy: ["d9"] }));
-    expect(pressWall(full, locked, "d1", 250)).toEqual({ now: full, onClick: { ...full, segment: "c4|c6" } });
-    expect(narrowHint(full, locked, "d1", 20)?.cells).toEqual(["c1", "c2"]);
-    expect(selectedSegment({ ...full, segment: "c4|c6" }, locked)?.range).toBeNull();
-  });
-
-  it("a wall with one segment never narrows", () => {
-    const d4 = { kind: "divider" as const, id: "d4" };
-    expect(pressWall(d4, segs, "d4", 70)).toEqual({ now: d4 });
-  });
-
-  it("hints the segment a click would narrow to, only over the selected full wall", () => {
-    expect(narrowHint(full, segs, "d1", 250)?.cells).toEqual(["c4", "c6"]);
-    expect(narrowHint(null, segs, "d1", 250)).toBeUndefined();
-    expect(narrowHint({ ...full, segment: "c1|c2" }, segs, "d1", 250)).toBeUndefined();
-    expect(narrowHint({ kind: "divider", id: "d4" }, segs, "d4", 70)).toBeUndefined();
-  });
-});
-
-describe("a selected segment after an edit (#150)", () => {
-  it("stays while the segment is there", () => {
-    const one = { ...full, segment: "c3|c2" };
-    expect(keepSegment(one, segs)).toBe(one);
-    expect(selectedSegment(one, segs)?.from).toBe(110);
-  });
-
-  it("widens to its full wall once the segment is gone", () => {
-    expect(keepSegment({ ...full, segment: "c3|c9" }, segs)).toEqual(full);
-    expect(selectedSegment({ ...full, segment: "c3|c9" }, segs)).toBeUndefined();
-  });
-
-  it("leaves other selections alone", () => {
-    expect(keepSegment(null, segs)).toBeNull();
-    expect(keepSegment({ kind: "cell", id: "c1" }, segs)).toEqual({ kind: "cell", id: "c1" });
-    expect(keepSegment(full, segs)).toBe(full);
-  });
-});
-
-describe("the segment Segment goes back to (#150)", () => {
-  it("is the last one picked on that wall, else its first", () => {
-    const m = segmentMemory();
-    expect(m.anchor(segs, "d1")).toBe("c1|c2");
-    m.remember({ ...full, segment: "c4|c6" });
-    m.remember({ kind: "cell", id: "c4" });
-    expect(m.anchor(segs, "d1")).toBe("c4|c6");
-  });
-
-  it("falls back to the first once the picked one is gone", () => {
-    const m = segmentMemory();
-    m.remember({ ...full, segment: "c4|c9" });
-    expect(m.anchor(segs, "d1")).toBe("c1|c2");
-  });
-
-  it("is forgotten when another design opens: its ids mean other walls", () => {
-    const m = segmentMemory();
-    m.remember({ ...full, segment: "c4|c6" });
-    m.forget();
-    expect(m.anchor(segs, "d1")).toBe("c1|c2");
-  });
-});
-
-describe("Segment / Full wall glyphs (#150)", () => {
-  it("Segment accents one piece between the meeting walls, Full wall the whole run", () => {
-    expect(glyphMarkup("wallSegment", true)).toContain('<path d="M26 22H42" stroke="currentColor"');
-    expect(glyphMarkup("wallFull", true)).toContain('<path d="M4 22H60" stroke="currentColor"');
-    expect(glyphMarkup("wallFull", true)).not.toContain("M26 22H42");
+  it("is empty on a wall it doesn't border", () => {
+    expect(edgeRun(segs, "d2", "c6", false, alone)).toEqual([]);
   });
 });
 
 // #167: piece C (c3..c6, three inner walls) sits under piece E (c2) with a
 // seam between them on d1; piece B (c1) is left of C across another seam.
 // d1: c1|c2 0..100 (B), c3|c2, c4|c2, c5|c2, c6|c2 102..400 (C).
-describe("a seam divider selects the wall of the printed piece pressed (#167)", () => {
+describe("a compartment's edge on a seam: its printed piece's wall (#167, #180)", () => {
   let l: LayoutNode = { kind: "cell", id: "c1" };
   l = splitCell(l, "c1", "y", [{ mm: 200 }]);
   l = splitCell(l, "c1", "x", [{ mm: 100 }]);
@@ -139,29 +42,20 @@ describe("a seam divider selects the wall of the printed piece pressed (#167)", 
   const seamSegs = computeLayout(l, region, 2).segments;
   const pieces = [["c1"], ["c2"], ["c3", "c4", "c5", "c6"]];
   const pieceOf = (id: string) => pieces.find((p) => p.includes(id));
-  const below = { side: 0 as const, pieceOf };
-  const cWall = { kind: "divider" as const, id: "d1", wallOf: "c3" };
 
-  it("every click on C's side, anywhere along it, selects C's whole wall, never a segment", () => {
-    expect(pressWall(null, seamSegs, "d1", 380, below)).toEqual({ now: cWall });
-    expect(pressWall(cWall, seamSegs, "d1", 380, below)).toEqual({ now: cWall });
-    expect(pressWall(cWall, seamSegs, "d1", 150, below)).toEqual({ now: cWall });
-    expect(pressWall({ kind: "divider", id: "d1" }, seamSegs, "d1", 380, below)).toEqual({ now: cWall });
-    expect(selectedRun(cWall, seamSegs, pieceOf)?.map((s) => s.cells)).toEqual([
-      ["c3", "c2"],
-      ["c4", "c2"],
-      ["c5", "c2"],
-      ["c6", "c2"],
-    ]);
+  it("any compartment of C: all of C's wall on the seam", () => {
+    for (const id of ["c3", "c5"]) expect(keys(edgeRun(seamSegs, "d1", id, true, pieceOf))).toEqual(["c3|c2", "c4|c2", "c5|c2", "c6|c2"]);
+    expect(keys(edgeRun(seamSegs, "d1", "c1", true, pieceOf))).toEqual(["c1|c2"]);
+    // E borders all of it: its edge is the whole wall.
+    expect(edgeRun(seamSegs, "d1", "c2", true, pieceOf)).toHaveLength(5);
   });
 
-  it("B's side selects B's wall; E's side, bordering all of it, the full wall", () => {
-    expect(pressWall(null, seamSegs, "d1", 50, below)).toEqual({ now: { kind: "divider", id: "d1", wallOf: "c1" } });
-    expect(pressWall(cWall, seamSegs, "d1", 380, { side: 1, pieceOf })).toEqual({ now: { kind: "divider", id: "d1" } });
+  it("the same wall, no seam: only the compartment's own stretch", () => {
+    expect(keys(edgeRun(seamSegs, "d1", "c5", false, pieceOf))).toEqual(["c5|c2"]);
   });
 
   it("C's wall moves as one: every segment by the same offset, the layout taking it", () => {
-    const run = selectedRun(cWall, seamSegs, pieceOf)!;
+    const run = edgeRun(seamSegs, "d1", "c3", true, pieceOf);
     const moved = computeLayout(moveRun(l, run, 20), region, 2);
     expect(moved.problems).toEqual([]);
     expect(segmentsOf(moved.segments, "d1").map((s) => s.offset)).toEqual([0, 20, 20, 20, 20]);
@@ -171,19 +65,58 @@ describe("a seam divider selects the wall of the printed piece pressed (#167)", 
     expect(runDelta(0, range, 20.2)).toBe(20);
     expect(runDelta(0, range, 1000)).toBe(range.max);
   });
+});
 
-  it("an inner wall still narrows to the segment under the pointer", () => {
-    // d1 is no seam here: the same layout as one piece.
-    const one = () => ["c1", "c2", "c3", "c4", "c5", "c6"];
-    const full1 = { kind: "divider" as const, id: "d1" };
-    expect(pressWall(full1, seamSegs, "d1", 380)).toEqual({ now: full1, onClick: { ...full1, segment: "c6|c2" } });
-    expect(narrowHint(full1, seamSegs, "d1", 380)?.cells).toEqual(["c6", "c2"]);
-    expect(keepPieceWall(cWall, seamSegs, one)).toEqual(full1);
+describe("dragging snaps to a wall in line (#180)", () => {
+  it("within 4 mm: exactly onto it", () => {
+    expect(INLINE_SNAP_MM).toBe(4);
+    expect(inlineSnap(100, 17.2, [120, 60])).toEqual({ delta: 20, snapped: true });
+    expect(inlineSnap(100, -37, [120, 60])).toEqual({ delta: -40, snapped: true });
   });
 
-  it("a piece wall stays after an edit while its piece borders part of the wall", () => {
-    expect(keepPieceWall({ ...cWall, wallOf: "c5" }, seamSegs, pieceOf)).toEqual(cWall);
-    expect(firstPieceWall(seamSegs, "d1", pieceOf)).toEqual({ kind: "divider", id: "d1", wallOf: "c1" });
-    expect(firstPieceWall(seamSegs, "d1", pieceOf, "c3")).toEqual(cWall);
+  it("further than that, as dragged", () => {
+    expect(inlineSnap(100, 15.9, [120])).toEqual({ delta: 15.9, snapped: false });
+    expect(inlineSnap(100, 5, [])).toEqual({ delta: 5, snapped: false });
+  });
+
+  it("the nearer of two", () => {
+    expect(inlineSnap(0, 10, [7, 12])).toEqual({ delta: 12, snapped: true });
+  });
+
+  it("a press moves nothing until it has travelled 2.5 mm", () => {
+    expect(DRAG_MM).toBe(2.5);
+  });
+});
+
+describe("a wall's footprint in 3D, as the plan marks it (#177, #180)", () => {
+  const wall = 1.6;
+  const gap = 0.4;
+  const divider = (seam: boolean, pieces?: GeneratedDivider["pieces"]) =>
+    ({ id: "d1", axis: "x", x: 99.2, y: 0, w: 1.6, d: 200, u: 99.2, free: 300, seamMode: "auto", seam, pieces }) as unknown as GeneratedDivider;
+
+  it("an inner wall: its box", () => {
+    expect(dividerFootprint(divider(false), wall, gap)).toEqual([{ ...divider(false) }]);
+  });
+
+  it("a seam: both its walls back to back, across the gap", () => {
+    const [r] = dividerFootprint(divider(true), wall, gap);
+    expect(r.x).toBeCloseTo(100 - 0.2 - 1.6);
+    expect(r.w).toBeCloseTo(2 * (0.2 + 1.6));
+    expect([r.y, r.d]).toEqual([0, 200]);
+  });
+
+  it("a stepped seam: its pieces on the seam widened, a moved one and the jogs as they stand", () => {
+    const onSeam = { x: 99.2, y: 0, w: 1.6, d: 100 };
+    const jog = { x: 99.2, y: 99.2, w: 21.6, d: 1.6 };
+    const moved = { x: 119.2, y: 100, w: 1.6, d: 100 };
+    const out = dividerFootprint(divider(true, [onSeam, jog, moved]), wall, gap);
+    expect(out[0].w).toBeCloseTo(3.6);
+    expect(out.slice(1)).toEqual([jog, moved]);
+  });
+
+  it("left-to-right walls widen front to back", () => {
+    const [r] = wallFootprint([{ x: 0, y: 49.2, w: 80, d: 1.6 }], "y", 50, wall, gap);
+    expect(r.y).toBeCloseTo(48.2);
+    expect(r.d).toBeCloseTo(3.6);
   });
 });

@@ -22,7 +22,6 @@ import {
   setDividerHeight,
   setNotch,
   setSeam,
-  setSegmentOffset,
   splitCell,
   type Axis,
   type Design,
@@ -58,21 +57,9 @@ const mainCentre = (c: Floor): [number, number] => {
 };
 import { createView } from "./view.js";
 import { wallPicture, type WallState } from "./wallpicture.js";
-import { firstPieceWall, keepPieceWall, ownSegment, keepSegment, runSpans, segmentMemory, segmentsOf, selectedRun, selectedSegment, type PieceOf } from "./wallpick.js";
-import {
-  dragOffset,
-  hasMovedSegments,
-  lineUpRun,
-  lockReason,
-  moveRun,
-  runDelta,
-  runRange,
-  segmentMover,
-  segmentPosition,
-  segmentSizeRows,
-  typedOffset,
-  type SegmentSide,
-} from "./segmove.js";
+import { dividerFootprint, edgeFootprint, edgeRun, type PieceOf } from "./wallpick.js";
+import { hasMovedSegments, moveRun, runDelta, runRange } from "./segmove.js";
+import type { PlanEdge } from "./plan.js";
 import { canMove, resizeSettled, sizeAxis, type MovingWall, type SizeAxis, type WallSide } from "./resize.js";
 
 export interface EditorDeps {
@@ -146,10 +133,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let sizeError: { id: string; axis: Axis; raw: string; text: string } | null = null;
   /** The wall picked to move, per compartment and axis (`c3:x`), for the session (#134); else the right / back one. */
   const wallPick = new Map<string, WallSide>();
-  /** The segment last picked on each wall (#150): Segment in the Selection tab goes back to it. */
-  const lastSegment = segmentMemory();
-  /** The piece wall last picked on each seam divider (#167), by its `wallOf`: Piece wall in the Selection tab goes back to it. */
-  const lastPieceWall = new Map<string, string>();
   let renaming = false;
   /** The export popover. `mapPref`: the map choice a normal opening starts with (a tiles-bar opening starts without the map). */
   const exp = { open: false, picked: null as Set<string> | null, fromTile: false, map: true, mapPref: true, json: false };
@@ -158,8 +141,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     select(sel) {
       if (sel?.kind === "cell") return pickCell(sel.id);
       selection = sel;
-      lastSegment.remember(sel);
-      if (sel?.kind === "divider" && sel.wallOf) lastPieceWall.set(sel.id, sel.wallOf);
       posError = sizeError = null;
       if (sel) tab = "sel";
       if (picked?.startsWith("piece:")) picked = null;
@@ -170,20 +151,34 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     pickCell(id) {
       if (id) pickCell(id);
     },
-    dragStart(divider, segment) {
+    dragStart(divider) {
       cancelAnimationFrame(frame);
       if (!design) return;
-      if (Array.isArray(segment)) {
-        // A piece wall (#167): how far its segments may go together, probed on the layout as it is.
-        // One held in place doesn't drag at all (as a locked segment): never the whole divider.
-        const run = segment as readonly WallSegment[];
-        const range = pieceWallRange(design, run);
-        dragStart = range ? { layout: design.layout, divider, run: { segments: run, range } } : null;
-      } else dragStart = { layout: design.layout, divider, segment: segment as WallSegment | undefined };
+      dragStart = { layout: design.layout, divider, limit: false };
       // A rejected size or position typed earlier is stale once the wall moves.
       posError = sizeError = null;
     },
-    drag: (delta, done) => dragTo(delta, done),
+    edgeStart(cellId, edge, whole) {
+      cancelAnimationFrame(frame);
+      if (!design || !good) return;
+      const divider = good.result.layout.dividers.find((v) => v.id === edge.id);
+      if (!divider) return;
+      // The edge pressed is the one its Size row moves from now on (#134).
+      wallPick.set(`${cellId}:${edge.axis}`, edge.side);
+      posError = sizeError = null;
+      if (whole || !edge.segments) {
+        dragStart = { layout: design.layout, divider, limit: false };
+        return;
+      }
+      // Only this edge (#180): its segments together, as far as the layout takes them.
+      const run = layoutOf(design).segments.filter((x) => x.dividerId === edge.id && edge.segments!.includes(segmentKey(x.cells)));
+      const range = pieceWallRange(design, run) ?? { min: 0, max: 0 };
+      dragStart = { layout: design.layout, divider, run: { segments: run, range }, limit: false };
+    },
+    drag: (delta, done, snapped) => dragTo(delta, done, !!snapped),
+    outerWall() {
+      deps.toast("Outer wall · Set in Design › Walls");
+    },
     place(cellId, axis, u) {
       if (!design || !result) return;
       const before = new Set(result.layout.dividers.map((v) => v.id));
@@ -222,11 +217,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       });
       const ids = new Set([...r.layout.compartments, ...r.layout.dividers].map((x) => x.id));
       if (selection && !ids.has(selection.id)) selection = null;
-      selection = keepSegment(selection, layoutOf(candidate).segments);
-      selection = keepPieceWall(selection, layoutOf(candidate).segments, pieceIds);
-      // A divider that became a seam never holds a segment (#167): its full wall. A segment inside one piece stays (#173).
-      const held = selectedSegment(selection, layoutOf(candidate).segments);
-      if (selection?.kind === "divider" && held && !ownSegment(layoutOf(candidate).segments, held, pieceIds) && r.layout.dividers.some((v) => v.id === selection!.id && v.seam)) selection = { kind: "divider", id: selection.id };
       if (exp.picked) exp.picked = new Set(r.tiles.filter((t) => exp.picked!.has(t.id)).map((t) => t.id));
     } catch (e) {
       if (!force) return false;
@@ -253,53 +243,61 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   // Dragging: positions snap to 0.5 mm (mm dividers) or 0.5 % (ratio dividers).
   /**
-   * `segment`: one segment dragged on its own (#151), as it was when the drag started; `run`: a piece
-   * wall's segments dragged together (#167) and how far they may go; else the whole divider.
+   * `run`: a compartment's edge dragged on its own (#180), its segments together, and how far they
+   * may go; else the whole divider. `limit`: the last frame stopped short of where it was dragged.
    */
   let dragStart: {
     layout: LayoutNode;
     divider: GeneratedDivider;
-    segment?: WallSegment;
     run?: { segments: readonly WallSegment[]; range: { min: number; max: number } };
+    limit: boolean;
   } | null = null;
   let frame = 0;
   /** The preview shows a rough (unfinished) frame of the drag. */
   let rough = false;
-  function dragTo(deltaMm: number, done: boolean) {
+  function dragTo(deltaMm: number, done: boolean, snapped = false) {
     if (!dragStart || !design) return;
-    const { layout: from, divider: v, segment: seg, run } = dragStart;
+    const drag = dragStart;
+    const { layout: from, divider: v, run } = drag;
     const info = dividerInfo(from, v.id);
     if (!info) return;
-    const next = deltaMm === 0 ? from : run ? runDragged(from, run, deltaMm) : seg ? segmentDragged(from, v, seg, deltaMm) : dividerDragged(from, v, info.at, deltaMm);
+    let next = from;
+    if (deltaMm !== 0 && run) {
+      const r = runDragged(from, run, deltaMm, snapped);
+      next = r.layout;
+      drag.limit = r.held;
+    } else if (deltaMm !== 0) next = dividerDragged(from, v, info.at, deltaMm, snapped);
     cancelAnimationFrame(frame);
     const base = design;
     if (done) {
       dragStart = null;
       const wasRough = rough;
       rough = false;
-      // Release: the full pass, finishes included; else the last good frame, finished.
+      // Release: the full pass, finishes included; else the last good frame (stopped at the limit), finished.
       const refused = (base.layout !== next || wasRough) && !apply({ ...base, layout: next }, false);
       if (refused && wasRough) apply(base, false);
-      // A segment that couldn't go where it was dragged snaps back (#151); say why.
-      if (refused && (seg || run) && base.layout !== next) deps.toast(`Can't move the ${run ? "wall" : "segment"} there: ${whyRefused({ ...base, layout: next }) ?? "the insert can't be built"}.`, "err");
+      if ((refused && base.layout !== next) || drag.limit) deps.toast("Can't move it further: a compartment would be under 5 mm.", "err");
       commit();
+      // A press that didn't move anything: the edge it picked shows (#134).
+      if (deltaMm === 0) setTimeout(() => (renderPlan(), renderInspector()));
     } else if (base.layout !== next) {
       frame = requestAnimationFrame(() => {
         const slow = base.scoop > 0 || base.topEdge.style !== "none";
-        if (apply({ ...base, layout: next }, false, slow) && slow) rough = true;
+        const ok = apply({ ...base, layout: next }, false, slow);
+        // Refused: the drag stays at the last frame that built, the limit (#180).
+        if (!run) drag.limit = !ok;
+        if (ok && slow) rough = true;
       });
-    }
+    } else if (!run) drag.limit = false;
   }
-  /** A divider dragged `deltaMm`: snapped to 0.5 mm or 0.5 %. */
-  function dividerDragged(from: LayoutNode, v: GeneratedDivider, was: Position, deltaMm: number) {
+  /** A divider dragged `deltaMm`: snapped to 0.5 mm or 0.5 %; lined up with another wall (`snapped`), exactly. */
+  function dividerDragged(from: LayoutNode, v: GeneratedDivider, was: Position, deltaMm: number, snapped: boolean) {
     const u = v.u + deltaMm;
-    const at: Position = "mm" in was ? { mm: Math.round(u * 2) / 2 } : { ratio: Math.round((u / v.free) * 200) / 200 };
+    const at: Position =
+      "mm" in was
+        ? { mm: snapped ? Math.round(u * 1000) / 1000 : Math.round(u * 2) / 2 }
+        : { ratio: snapped ? Math.round((u / v.free) * 1e6) / 1e6 : Math.round((u / v.free) * 200) / 200 };
     return moveDivider(from, v.id, at);
-  }
-  /** One segment dragged `deltaMm` (#151): its offset snapped to 0.5 mm and held in its range; where it was if it can't move. */
-  function segmentDragged(from: LayoutNode, v: GeneratedDivider, seg: WallSegment, deltaMm: number) {
-    const offset = dragOffset(seg, deltaMm);
-    return offset === null || offset === seg.offset ? from : setSegmentOffset(from, v.id, seg.cells, offset);
   }
   /** The piece wall ranges probed on one layout, by run: the panel, the Size rows (#173) and each drag ask again for the same ones. */
   let rangeMemo: { layout: LayoutNode; ranges: Map<string, ReturnType<typeof runRange>> } | null = null;
@@ -313,10 +311,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     rangeMemo.ranges.set(key, range);
     return range;
   }
-  /** A piece wall dragged `deltaMm` (#167): all its segments by one move, snapped to 0.5 mm and held in its range. */
-  function runDragged(from: LayoutNode, run: NonNullable<NonNullable<typeof dragStart>["run"]>, deltaMm: number) {
-    const delta = runDelta(run.segments[0].offset, run.range, deltaMm);
-    return delta === 0 ? from : moveRun(from, run.segments, delta);
+  /**
+   * An edge dragged `deltaMm` (#180): all its segments by one move, snapped to 0.5 mm (or lined up
+   * with another wall, `snapped`) and held in its range; `held` when the range stopped it.
+   */
+  function runDragged(from: LayoutNode, run: NonNullable<NonNullable<typeof dragStart>["run"]>, deltaMm: number, snapped: boolean) {
+    const want = snapped ? Math.round(deltaMm * 1000) / 1000 : runDelta(run.segments[0].offset, { min: -Infinity, max: Infinity }, deltaMm);
+    const delta = Math.min(run.range.max, Math.max(run.range.min, want));
+    return { layout: delta === 0 ? from : moveRun(from, run.segments, delta), held: Math.abs(delta - want) > 1e-6 };
   }
   /** The compartments as shown after building a layout (seams re-planned; finishes left out: they don't move seams), or null. */
   const shownCells =
@@ -328,17 +330,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         return null;
       }
     };
-  /** Why a candidate design doesn't build: its first problem, or null when it does. */
-  function whyRefused(candidate: Design): string | null {
-    try {
-      const first = layoutOf(candidate).problems[0];
-      if (first) return first;
-      generate({ ...candidate, scoop: 0, topEdge: { ...candidate.topEdge, style: "none" } });
-      return null;
-    } catch (e) {
-      return e instanceof DesignError ? (e.problems[0] ?? null) : (e as Error).message;
-    }
-  }
   function stopDrag() {
     cancelAnimationFrame(frame);
     dragStart = null;
@@ -546,26 +537,33 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       colors: pieceColors(d, r),
       dividers: r.layout.dividers,
       segments: laid.segments,
-      pieces: pieces().map((p) => p.ids),
       forcedSeams: r.seams.filter((s) => s.kind === "forced"),
       tiles: showTiles ? r.tiles.map((t) => ({ id: t.id, ...t.footprint, fits: t.fits })) : [],
       selection: withPiece(selection),
       preview: splitPreview(d, raw),
       resize: resizeMarks(),
+      edges: planEdges(),
     });
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
     const cell = find("cell", r.layout.compartments);
-    // A wall of moved segments (#173): those segments as built, not the divider.
+    // 3D marks what the plan marks (#180): an edge's segments as built, or the whole divider; on a
+    // seam both its walls (#177).
     const segs = laid.segments;
-    const moving = (resizeMarks()?.moving ?? []).flatMap((m) =>
-      m.segments
-        ? segs.filter((x) => x.dividerId === m.id && m.segments!.includes(segmentKey(x.cells))).map((x) => x.rect)
-        : r.layout.dividers.filter((v) => v.id === m.id),
-    );
-    // A piece wall (#167): its segments where they stand, never the jogs at a moved segment's ends (#175).
-    const run = selectedRun(selection, segs, pieceIds);
-    const v = find("divider", r.layout.dividers);
-    const divider = v && run ? { ...v, pieces: runSpans(run, d.wall).map((x) => x.rect) } : v;
+    const moving = (resizeMarks()?.moving ?? []).flatMap((m) => {
+      const v = r.layout.dividers.find((x) => x.id === m.id);
+      if (!v) return [];
+      if (!m.segments) return dividerFootprint(v, d.wall, d.tileGap);
+      const line = v.seam ? (v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2) : null;
+      return edgeFootprint(
+        segs.filter((x) => x.dividerId === m.id && m.segments!.includes(segmentKey(x.cells))).map((x) => x.rect),
+        v.axis,
+        line,
+        d.wall,
+        d.tileGap,
+      );
+    });
+    const v = selection?.kind === "divider" ? r.layout.dividers.find((x) => x.id === selection!.id) : undefined;
+    const divider = v ? { ...v, pieces: dividerFootprint(v, d.wall, d.tileGap) } : null;
     view.setSelection({ cell, cellId: cell?.id ?? null, divider, moving });
     syncStrip();
   }
@@ -578,8 +576,27 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (!shown.some((c) => c.id === id)) return [];
     const raw = layoutOf(good.design);
     return (["x", "y"] as const)
-      .map((axis) => sizeAxis(good!.design.layout, raw, shown, id, axis, wallPick.get(`${id}:${axis}`), (run) => pieceWallRange(good!.design, run)))
+      .map((axis) => sizeAxis(good!.design.layout, raw, shown, id, axis, wallPick.get(`${id}:${axis}`), (run) => pieceWallRange(good!.design, run), edgeOf))
       .filter((row): row is SizeAxis => !!row);
+  }
+
+  /** A compartment's edge on a divider (#180): its segments, or on a seam its printed piece's wall (#167). */
+  const edgeOf = (cellId: string, dividerId: string) => {
+    if (!good) return [];
+    const seam = good.result.layout.dividers.some((v) => v.id === dividerId && v.seam);
+    return edgeRun(layoutOf(good.design).segments, dividerId, cellId, seam, pieceIds);
+  };
+
+  /** The selected compartment's edges that can move (#180): a band along each on the plan. */
+  function planEdges(): PlanEdge[] {
+    if (tab !== "sel") return [];
+    return sizeRows().flatMap((row) =>
+      ([0, 1] as const).flatMap((side) => {
+        const w = row.walls[side];
+        if (!canMove(w)) return [];
+        return [{ id: w.dividerId, axis: row.axis, side, on: side === row.side, ...(w.segments ? { segments: w.segments.map((c) => segmentKey(c)) } : {}) }];
+      }),
+    );
   }
 
   /** What the plan marks for the Size rows: the dividers that move and the other compartments they resize. */
@@ -916,7 +933,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       const v = r.layout.dividers.find((x) => x.id === selection!.id);
       if (v) return dividerPanel(v);
     }
-    return h("div", { class: "empty" }, icon("empty", 40, 1.5), h("span", {}, "Nothing selected"));
+    return h("div", { class: "empty" }, icon("empty", 40, 1.5), h("span", {}, "Nothing selected"), h("span", { class: "mut" }, "Click a compartment or a wall."));
   }
 
   const clearBtn = () =>
@@ -1185,253 +1202,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   /** Run after the panel is in the DOM (refresh re-renders the plan). */
   const refreshLater = (fn: () => void) => queueMicrotask(fn);
 
-  /**
-   * Segment or Full wall (#150), on a wall that meets other walls: a click on
-   * the selected wall narrows to a segment, and this goes either way.
-   */
-  function wallScope(v: GeneratedDivider): HTMLElement | null {
-    const all = layoutOf(good!.design).segments;
-    // A seam divider picks piece walls (#167); a segment inside one piece is picked like any other (#173).
-    if (v.seam && !(selection?.kind === "divider" && selection.segment)) return pieceWallScope(v, all);
-    if (segmentsOf(all, v.id).length < 2 || selection?.kind !== "divider") return null;
-    const anchor = lastSegment.anchor(all, v.id);
-    return section(
-      "Select",
-      null,
-      h(
-        "div",
-        { class: "pwrap" },
-        glyphSeg(
-          [
-            { value: "segment", label: "Segment", glyph: (on) => glyph("wallSegment", on) },
-            { value: "full", label: "Full wall", glyph: (on) => glyph("wallFull", on) },
-          ],
-          selection.segment ? "segment" : "full",
-          (scope) => {
-            const next: Selection = scope === "full" ? { kind: "divider", id: v.id } : { kind: "divider", id: v.id, segment: selection?.kind === "divider" && selection.segment ? selection.segment : anchor };
-            lastSegment.remember(next);
-            selection = next;
-            renderPlan();
-            renderInspector();
-          },
-        ),
-      ),
-    );
-  }
-
-  /**
-   * Piece wall or Full wall (#167), on a seam divider more than one printed
-   * piece borders on a side: a click selects the wall of the piece pressed,
-   * and this goes either way. A seam divider never narrows to a segment.
-   */
-  function pieceWallScope(v: GeneratedDivider, all: WallSegment[]): HTMLElement | null {
-    if (selection?.kind !== "divider") return null;
-    const anchor = selection.wallOf ? undefined : firstPieceWall(all, v.id, pieceIds, lastPieceWall.get(v.id));
-    if (!selection.wallOf && !anchor) return null;
-    return section(
-      "Select",
-      null,
-      h(
-        "div",
-        { class: "pwrap" },
-        glyphSeg(
-          [
-            { value: "piece", label: "Piece wall", glyph: (on) => glyph("wallSegment", on) },
-            { value: "full", label: "Full wall", glyph: (on) => glyph("wallFull", on) },
-          ],
-          selection.wallOf ? "piece" : "full",
-          (scope) => {
-            const next: Selection = scope === "full" ? { kind: "divider", id: v.id } : selection?.kind === "divider" && selection.wallOf ? selection : anchor!;
-            if (next?.kind === "divider" && next.wallOf) lastPieceWall.set(v.id, next.wallOf);
-            selection = next;
-            renderPlan();
-            renderInspector();
-          },
-        ),
-      ),
-    );
-  }
-
-  /**
-   * The wall of one printed piece on a seam divider (#167): its length, the
-   * Piece wall / Full wall switch, and moving all its segments together: its
-   * Position, "Line up with wall" once it's moved, or why it can't move.
-   */
-  function pieceWallPanel(v: GeneratedDivider, run: readonly WallSegment[], wallOf: string): HTMLElement {
-    const vertical = v.axis === "x";
-    const key = `${v.id}:wall:${wallOf}`;
-    const range = pieceWallRange(good!.design, run);
-    const at = v.u + run[0].offset;
-    const locked = range ? null : "Held where other walls meet it. Move the full wall instead.";
-    const refusal = (layout: LayoutNode) => {
-      const why = design && whyRefused({ ...design, layout });
-      return why ? `Can't move it there: ${why}.` : "The insert can't be built with that size.";
-    };
-    const typedPos = posError?.id === key ? posError : null;
-    const posErr = errLine(typedPos?.text);
-    const pos = dimField({
-      prefix: vertical ? "X" : "Y",
-      unit: "mm",
-      label: vertical ? "Wall position from the left" : "Wall position from the front",
-      value: typedPos?.raw ?? mm(at),
-      onChange: (raw) => {
-        if (!design || !range) return;
-        const n = parseNum(raw);
-        const lo = Math.ceil((at + range.min) * 10 - 1e-6) / 10;
-        const hi = Math.floor((at + range.max) * 10 + 1e-6) / 10;
-        const delta = Math.round((n - at) * 1000) / 1000;
-        const placed = moveRun(design.layout, run, delta);
-        const fail = !Number.isFinite(n) || n < lo - 1e-6 || n > hi + 1e-6 ? `Between ${mm(lo)} and ${mm(hi)} mm.` : editLayout(placed, false) ? null : refusal(placed);
-        if (fail) {
-          posError = { id: key, raw, text: fail };
-          showErr(posErr, fail);
-          pos.el.classList.add("err");
-          return;
-        }
-        posError = sizeError = null;
-        renderInspector();
-      },
-    });
-    pos.el.classList.add("w-wide");
-    pos.el.classList.toggle("err", !!typedPos);
-    pos.input.disabled = !!locked;
-    const lineUp =
-      run.some((x) => x.offset !== 0) &&
-      h(
-        "button",
-        {
-          type: "button",
-          class: "btn lineup",
-          onClick: () => {
-            if (!design) return;
-            const placed = lineUpRun(design.layout, run);
-            if (!editLayout(placed, false)) return deps.toast(refusal(placed), "err");
-            posError = sizeError = null;
-            renderInspector();
-          },
-        },
-        "Line up with wall",
-      );
-    const piece = pieceOf(pieces(), wallOf);
-    const length = run[run.length - 1].to - run[0].from;
-    return h(
-      "div",
-      { class: "selp" },
-      panelHead(piece ? `Wall of piece ${piece.name}` : "Piece wall", vertical ? "Front to back" : "Left to right", [`${mm(length)} mm of ${mm(vertical ? v.d : v.w)} mm${run.some((x) => x.offset === 0) ? " · tile seam" : ""}`], [clearBtn()]),
-      wallScope(v),
-      section("Position", null, ctlRow(pos.el), posErr, lineUp && ctlRow(lineUp), locked && h("p", { class: "lock" }, icon("lock", 14), h("span", {}, locked))),
-    );
-  }
-
-  /**
-   * One segment of a wall selected (#150): its length, the Segment / Full wall
-   * switch, and moving it alone (#151): its Position, the Size of the
-   * compartment either side (typing one moves only this segment), "Line up
-   * with wall" once it's moved, or why it can't move.
-   */
-  function segmentPanel(v: GeneratedDivider, seg: WallSegment): HTMLElement {
-    const vertical = v.axis === "x";
-    const key = `${v.id}:${seg.cells[0]}|${seg.cells[1]}`;
-    const locked = lockReason(seg);
-    /** Put the segment at `offset`; false (and nothing changed) when the layout refuses it. */
-    const moveTo = (offset: number) => !!design && editLayout(setSegmentOffset(design.layout, v.id, seg.cells, offset), false);
-    /** Why a move the range allows was refused anyway (the layout's own problem, #162), for the error line. */
-    const refusal = (layout: LayoutNode) => {
-      const why = design && whyRefused({ ...design, layout });
-      return why ? `Can't move it there: ${why}.` : "The insert can't be built with that size.";
-    };
-    const placed = (offset: number) => setSegmentOffset(design!.layout, v.id, seg.cells, offset);
-
-    // Position: where the segment sits, as the full wall's Position (mm in its split's free space).
-    const typedPos = posError?.id === key ? posError : null;
-    const posErr = errLine(typedPos?.text);
-    const pos = dimField({
-      prefix: vertical ? "X" : "Y",
-      unit: "mm",
-      label: vertical ? "Segment position from the left" : "Segment position from the front",
-      value: typedPos?.raw ?? mm(segmentPosition(seg, v.u)),
-      onChange: (raw) => {
-        const out = typedOffset(seg, v.u, parseNum(raw));
-        const fail = "error" in out ? out.error : moveTo(out.offset) ? null : refusal(placed(out.offset));
-        if (fail) {
-          posError = { id: key, raw, text: fail };
-          showErr(posErr, fail);
-          pos.el.classList.add("err");
-          return;
-        }
-        posError = sizeError = null;
-        renderInspector();
-      },
-    });
-    pos.el.classList.add("w-wide");
-    pos.el.classList.toggle("err", !!typedPos);
-    pos.input.disabled = !!locked;
-    const lineUp =
-      seg.offset !== 0 &&
-      h(
-        "button",
-        {
-          type: "button",
-          class: "btn lineup",
-          onClick: () => {
-            if (!moveTo(0)) return deps.toast(refusal(placed(0)), "err");
-            posError = sizeError = null;
-            renderInspector();
-          },
-        },
-        "Line up with wall",
-      );
-
-    // Size: the compartment on each side, across this segment, as the plan shows it (after a seam's shrink).
-    const sideName = (side: SegmentSide) => (vertical ? (side ? "right" : "left") : side ? "back" : "front");
-    const sizeRow = ({ side, cell, row }: ReturnType<typeof segmentSizeRows>[number]): Child[] => {
-      const typed = sizeError?.id === key && sizeError.axis === (side ? "y" : "x") ? sizeError : null;
-      const err = errLine(typed?.text);
-      const f = dimField({
-        prefix: vertical ? "W" : "D",
-        unit: "mm",
-        label: `${vertical ? "Width" : "Depth"} of the compartment ${sideName(side)} of the segment`,
-        value: typed?.raw ?? mm(row.size),
-        onChange: (raw) => {
-          if (!design || !good) return;
-          const base = good.design;
-          // As #134's rows: seams re-planned as it moves, the typed size the one shown after.
-          const mover = segmentMover(seg, base.layout, (layout) => layoutOf({ ...base, layout }));
-          const out = locked ? { error: locked } : resizeSettled(base.layout, row, cell, parseNum(raw), shownCells(base), mover);
-          const fail = "error" in out ? out.error : editLayout(out.layout, false) ? null : refusal(out.layout);
-          if (fail) {
-            // sizeError's axis is only a slot here: x the low side, y the high one.
-            sizeError = { id: key, axis: side ? "y" : "x", raw, text: fail };
-            showErr(err, fail);
-            f.el.classList.add("err");
-            return;
-          }
-          posError = sizeError = null;
-          renderInspector();
-        },
-      });
-      f.el.classList.add("w-size");
-      f.el.classList.toggle("err", !!typed);
-      f.input.disabled = !!locked;
-      return [ctlRow(f.el, h("span", { class: "side" }, sideName(side))), err];
-    };
-
-    return h(
-      "div",
-      { class: "selp" },
-      panelHead("Wall segment", vertical ? "Front to back" : "Left to right", [`${mm(seg.to - seg.from)} mm of ${mm(vertical ? v.d : v.w)} mm`], [clearBtn()]),
-      wallScope(v),
-      section("Position", null, ctlRow(pos.el), posErr, lineUp && ctlRow(lineUp), locked && h("p", { class: "lock" }, icon("lock", 14), h("span", {}, locked))),
-      section("Size", null, segmentSizeRows(seg, layoutOf(good!.design), good!.result.layout.compartments).map(sizeRow)),
-    );
-  }
-
   function dividerPanel(v: GeneratedDivider): HTMLElement {
     const d = design!;
-    const seg = selectedSegment(selection, layoutOf(d).segments);
-    if (seg) return segmentPanel(v, seg);
-    const run = selectedRun(selection, layoutOf(d).segments, pieceIds);
-    if (run && selection?.kind === "divider" && selection.wallOf) return pieceWallPanel(v, run, selection.wallOf);
     const info = dividerInfo(d.layout, v.id);
     const isMm = !info || "mm" in info.at;
     const vertical = v.axis === "x";
@@ -1586,10 +1358,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return h(
       "div",
       { class: "selp" },
-      panelHead("Divider", vertical ? "Front to back" : "Left to right", [`${mm(length)} mm${v.seam ? " · tile seam" : ""}`, tag && " · ", tag],
-        [bin, clearBtn()],
-      ),
-      wallScope(v),
+      panelHead("Wall", [mm(length), h("small", {}, "mm")], [`${vertical ? "Front to back" : "Left to right"}${v.seam ? " · tile seam" : ""}`, tag && " · ", tag], [bin, clearBtn()]),
       section("Position", null, ctlRow(pos.el, unit), posErr, lineUpAll),
       section("Height", heightBtn, heightBody),
       section("Finger notch", notchBtn, notchBody),
@@ -1864,7 +1633,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       else if (selection) clearSelection();
     }
     // Read-only unless at Top in Plan mode.
-    if ((e.key === "Delete" || e.key === "Backspace") && selection?.kind === "divider" && !selection.segment && !selection.wallOf && view.editable()) {
+    if ((e.key === "Delete" || e.key === "Backspace") && selection?.kind === "divider" && view.editable()) {
       e.preventDefault();
       removeSelected();
     }
@@ -1896,8 +1665,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       posError = sizeError = null;
       // Wall picks are per design: ids repeat across designs.
       wallPick.clear();
-      lastSegment.forget();
-      lastPieceWall.clear();
       renaming = false;
       exp.open = false;
       exp.picked = null;

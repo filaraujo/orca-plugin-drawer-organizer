@@ -17,10 +17,10 @@ The **plan** shows the drawer from above, front at the bottom.
 - **Add a divider**: drag in from an edge, or select a compartment and use **Split**.
 - **Move**: drag it or type its **Position**. **Remove**: Del.
 - **Resize a compartment**: select it and type its **W** or **D** under **Size**. Its right (or back) wall moves, or the one you pick in the picture beside the boxes; the compartments on the other side of that wall, hatched in the plan, give up or take the difference.
-- **Move part of a wall**: click a selected wall again to select just the stretch under the pointer, between two walls that meet it. Drag it or type its **Position**; the compartment it moves into gets a step. See [Per wall segment](settings.md#per-wall-segment).
+- **Move one edge of a compartment**: select the compartment and drag the teal band along that edge. Only that edge moves; where other walls meet the wall, it steps. Alt-drag moves the whole wall. See [Per compartment](settings.md#per-compartment).
 - **Undo / redo**: Ctrl+Z / Ctrl+Y (⌘ on Mac).
 
-Select a divider (the full wall) to set its height, **Finger notch** and **Tile seam**.
+Select a wall (a click always takes all of it) to set its height, **Finger notch** and **Tile seam**.
 
 ![Plan of the cutlery tray: compartments joined by a shared wall in one colour, those split by a seam in different colours](img/plan-cutlery-tray.svg)
 

@@ -52,6 +52,23 @@ function nearSides(cell: Rect, pointer: { x: number; y: number }, zoneMm: number
   return (Object.keys(near) as EdgeSide[]).filter((k) => near[k]);
 }
 
+/**
+ * The band of an edge of `cell` that can move (#180), mm: on `axis` ("x" its
+ * left / right side, "y" its front / back), `side` 0 the low one. It lies
+ * inside that side's edge zone, short of the corners and at most `depth` mm
+ * deep, so a click anywhere on it is where the ghost divider from that wall
+ * shows (`edgeZone`), at any zoom.
+ */
+export function edgeBand(cell: Rect, axis: Axis, side: 0 | 1, depth: number, zoneMm = 12): Rect {
+  const z = zoneDepths(cell, zoneMm);
+  if (axis === "x") {
+    const t = Math.min(depth, z.x);
+    return { x: side ? cell.x + cell.w - t : cell.x, y: cell.y + z.y, w: t, d: cell.d - 2 * z.y };
+  }
+  const t = Math.min(depth, z.y);
+  return { x: cell.x + z.x, y: side ? cell.y + cell.d - t : cell.y, w: cell.w - 2 * z.x, d: t };
+}
+
 /** The pointer (mm) is in `cell` and in none of its edge zones. */
 export function inMiddle(cell: Rect, pointer: { x: number; y: number }, zoneMm = 12): boolean {
   const inside = pointer.x >= cell.x && pointer.x <= cell.x + cell.w && pointer.y >= cell.y && pointer.y <= cell.y + cell.d;

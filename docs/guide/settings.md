@@ -71,24 +71,14 @@ A divider's own panel overrides height and notch.
 
 ## Per compartment
 
-Select a compartment to set its **Size**: **W** and **D**, shown when a wall can move. The right (or back) wall moves; to move another, click its side of the picture beside the boxes. Every compartment keeps at least 5 mm. A size that would move a tile seam so another compartment drops under 5 mm, or that the seams keep moving away from, is refused with a message. The wall that moves is teal, with a teal band along it inside the compartment on the plan, and the compartments that change with it are hatched. Beside a tile seam the size is the one inside the seam's double wall, dotted as in the plan. A divider placed by % gets a fixed mm position when you type a size.
+Select a compartment to set its **Size**: **W** and **D**, shown when a wall can move. The right (or back) edge moves; to move another, click its side of the picture beside the boxes. Every compartment keeps at least 5 mm. A size that would move a tile seam so another compartment drops under 5 mm, or that the seams keep moving away from, is refused with a message. Beside a tile seam the size is the one inside the seam's double wall, dotted as in the plan. A divider placed by % gets a fixed mm position when you type a size.
 
-## Per divider
+A selected compartment shows a teal band along each edge that can move; the one **W** or **D** moves is stronger, its wall teal, and the compartments that change with it are hatched. Drag a band to move only that edge: where other walls meet the wall, it steps around the compartment (a moved stretch), and the compartment it moves into is notched, sized as a range (`200 × 108–148`). On a tile seam the band moves only that printed piece's wall. Hold **Alt** while you drag to move the whole wall instead. A press moves nothing until it has travelled 2.5 mm, so a plain click on a band only selects (or places a divider there).
 
-Select a divider to set its **Position** (mm or %), **Height**, **Finger notch**, and **Tile seam**: **Auto**, **Split** (always cut here) or **Joined** (never). See [Where the tiles are cut](how-it-works.md#where-the-tiles-are-cut).
+## Per wall
 
-## Per wall segment
+Click a wall to select all of it, every time; a tile seam selects both its walls. Drag it to move all of it. The panel shows its length, which way it runs (*Front to back* or *Left to right*, plus *· tile seam*), and its **Position** (mm or %), **Height**, **Finger notch**, and **Tile seam**: **Auto**, **Split** (always cut here) or **Joined** (never). See [Where the tiles are cut](how-it-works.md#where-the-tiles-are-cut). The bin, or **Del**, removes it. The drawer's own walls can't be picked: they're set in **Design › Walls**.
 
-A wall segment is the stretch of a divider between two walls that meet it, so it has one compartment on each side. Click a divider to select the full wall, then click it again to select the segment under the pointer; while the full wall is selected, the segment a click would pick is hinted. **Select**: **Segment** / **Full wall** in the Selection tab switches between them, and so does a click on another segment of the wall.
+Drags snap to 0.5 mm, and onto a wall in line within 4 mm (a dashed guide shows it). A drag stops where a compartment would keep less than 5 mm, and says so.
 
-A tile seam divider (two walls back to back between printed pieces) never narrows to a segment. A click on it selects the wall of the piece on the side you click, all of that piece's stretch of the divider, and dragging it or typing its **Position** moves that whole stretch together. **Select**: **Piece wall** / **Full wall** switches to the full divider, for its height, notch, seam or removal.
-
-A selected segment moves on its own: drag it, or type its **Position** or the **Size** across it of the compartment on either side. The divider steps around it, and the compartment it moves into is notched, sized as a range (`200 × 108–148`). Moves stop where a compartment would keep less than 5 mm; outside that the field says the range (*Between a and b mm*).
-
-Some segments can't move, and the panel says why and points to the full wall:
-
-- **Held in line where other walls meet it**: it is a wall's end where that wall meets another divider, or walls meet it from both sides out of line.
-- **Too short to move on its own**: it is under 5 mm long. The segments beside it can't step away from it either.
-- **No room to move**: any move would leave a compartment under 5 mm.
-
-**Line up with wall** puts a segment back in line; on the full wall, **Line up all segments** puts every one back. Moving the full wall takes its moved segments along.
+**Line up all segments** puts a wall's moved stretches back in line. Moving the whole wall takes its moved stretches along.
