@@ -11,12 +11,18 @@ beforeAll(async () => {
 const cutlery = () => loadDesign(TEMPLATES.find((t) => t.name === "Cutlery tray")!.text);
 
 describe("generate: phase timings", () => {
-  it("reports each phase once, and the per-tile ones once per tile, in build order", () => {
+  // One plain build and one timed build of the same design, shared by both tests.
+  const phases: [Phase, number][] = [];
+  let plain: ReturnType<typeof generate>;
+  let timed: ReturnType<typeof generate>;
+  beforeAll(() => {
     const d = { ...cutlery(), scoop: 2, topEdge: { style: "round" as const, size: 0.8 } };
-    const phases: [Phase, number][] = [];
+    plain = generate(d);
+    timed = generate(d, { onPhase: (name, ms) => phases.push([name, ms]) });
+  });
 
-    const { tiles } = generate(d, { onPhase: (name, ms) => phases.push([name, ms]) });
-
+  it("reports each phase once, and the per-tile ones once per tile, in build order", () => {
+    const { tiles } = timed;
     expect(tiles.length).toBeGreaterThan(1);
     expect(phases.map(([name]) => name)).toEqual([
       "walls",
@@ -33,14 +39,11 @@ describe("generate: phase timings", () => {
   it("builds the same tiles with or without the hook", () => {
     // Timing builds each phase's solids as it ends, which can order triangles
     // differently, so compare the shapes, not the bytes.
-    const d = { ...cutlery(), scoop: 2, topEdge: { style: "round" as const, size: 0.8 } };
     const shape = (stl: Uint8Array) => {
       const s = readStl(stl);
       return { volume: +s.volume.toFixed(1), bbox: s.bbox.max.map((v) => +v.toFixed(3)) };
     };
-    const plain = generate(d).tiles.map((t) => shape(t.stl));
-    const timed = generate(d, { onPhase: () => {} }).tiles.map((t) => shape(t.stl));
-    expect(timed).toEqual(plain);
+    expect(timed.tiles.map((t) => shape(t.stl))).toEqual(plain.tiles.map((t) => shape(t.stl)));
   });
 });
 
