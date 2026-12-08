@@ -270,8 +270,9 @@ export function createPreview(host: HTMLElement) {
     },
     /** Show the plan's selection (no regenerating); whether it changed. */
     setSelection(next: PreviewSelection): boolean {
-      const a = next.moving ?? [];
-      const b = selection.moving ?? [];
+      // Footprints, not boxes: a piece wall (#175) and its full wall share one box.
+      const a = [...(next.divider ? footprint(next.divider) : []), ...(next.moving ?? [])];
+      const b = [...(selection.divider ? footprint(selection.divider) : []), ...(selection.moving ?? [])];
       const dividerChanged = !sameRect(next.divider, selection.divider) || a.length !== b.length || a.some((r, i) => !sameRect(r, b[i]));
       const cellChanged = !sameRect(next.cell, selection.cell);
       selection = next;

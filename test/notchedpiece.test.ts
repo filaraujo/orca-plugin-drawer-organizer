@@ -10,8 +10,9 @@ import { pieceColors } from "../src/app/cellcolors.js";
 import { canMove, resizeSettled, sizeAxis, type MovingWall, type RunProbe } from "../src/app/resize.js";
 import { moveRun, runRange } from "../src/app/segmove.js";
 import { barItems, printedPieces, tileNames } from "../src/app/tilebar.js";
-import { pieceRun, pressWall, selectedRun, sidePressed } from "../src/app/wallpick.js";
-import type { WallSegment } from "../src/core/index.js";
+import { pieceRun, pressWall, runSpans, selectedRun, sidePressed } from "../src/app/wallpick.js";
+import { FACE, faceKinds, splitAtCells, toDrawer } from "../src/app/modelface.js";
+import type { Rect, WallSegment } from "../src/core/index.js";
 import { plainDesign } from "./fixtures.js";
 
 beforeAll(async () => {
@@ -227,4 +228,75 @@ describe("the model's grid", () => {
     const { xs } = cellsOf([{ x: 0, y: 0, w: 2, d: 2 }], [1, 1.0008, 1.0016, 1.0024]);
     expect(xs).toEqual([0, 1, 1.0016, 2]);
   });
+});
+
+describe("a selected piece wall's highlight leaves the jog out (#175)", () => {
+  /** A tile's STL as a non-indexed mesh with flat normals, as the 3D view colours it. */
+  function readMesh(stl: Uint8Array) {
+    const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+    const n = view.getUint32(80, true);
+    const position = new Float32Array(n * 9);
+    const normal = new Float32Array(n * 9);
+    for (let t = 0; t < n; t++) {
+      const p = [0, 1, 2].map((v) => [0, 1, 2].map((k) => view.getFloat32(84 + t * 50 + 12 + v * 12 + k * 4, true)));
+      const u = p[1].map((c, k) => c - p[0][k]);
+      const w = p[2].map((c, k) => c - p[0][k]);
+      const cr = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      const len = Math.hypot(...cr) || 1;
+      for (let v = 0; v < 3; v++) for (let k = 0; k < 3; k++) (position[t * 9 + v * 3 + k] = p[v][k]), (normal[t * 9 + v * 3 + k] = cr[k] / len);
+    }
+    return { position, normal };
+  }
+  const SEL: number[] = [FACE.selTop, FACE.selY, FACE.selX];
+  /** Wall faces teal in 3D with `divider` selected: each triangle's centre, in the drawer. */
+  function teal(d: Design, divider: Parameters<typeof faceKinds>[4]) {
+    const r = generate(d);
+    const cells = r.layout.compartments.map((c) => ({ x: c.x, y: c.y, w: c.w, d: c.d, ...(c.parts ? { parts: c.parts } : {}) }));
+    return r.tiles.flatMap((tile) => {
+      const m = readMesh(tile.stl);
+      const { position, normal } = splitAtCells(m.position, m.normal, tile, cells);
+      const kinds = faceKinds(position, normal, tile, { floor: d.floor, scoop: d.scoop }, divider);
+      const out: [number, number][] = [];
+      kinds.forEach((k, t) => {
+        if (!SEL.includes(k)) return;
+        const cs = [0, 3, 6].map((o) => toDrawer(tile, position[t * 9 + o], position[t * 9 + o + 1]));
+        out.push([(cs[0][0] + cs[1][0] + cs[2][0]) / 3, (cs[0][1] + cs[1][1] + cs[2][1]) / 3]);
+      });
+      return out;
+    });
+  }
+  /** d1's jog, where the moved wall steps back to the seam: the piece wider than the wall. */
+  const jogOf = (d: Design) => {
+    const v = generate(d).layout.dividers.find((x) => x.id === "d1")!;
+    return v.pieces!.find((p) => p.w <= d.wall + 1e-6)!;
+  };
+  /** In a rect, short of its ends along y (a jog's ends meet the walls it joins). */
+  const inJog = (j: Rect, [x, y]: [number, number]) => x > j.x - 1e-3 && x < j.x + j.w + 1e-3 && y > j.y + j.w && y < j.y + j.d - j.w;
+
+  for (const [name, along, side, cells] of [
+    ["B's moved wall, from c3", 260, 0, ["c3|c5", "c3|c6", "c3|c7"]],
+    ["B's seam stub, from c5", 170, 1, ["c1|c5"]],
+  ] as const) {
+    it(`${name}: its segments alone, on the plan and in 3D`, () => {
+      const d = notched();
+      const segs = layoutOf(d).segments;
+      const pieceOf = lookup(d);
+      const { now } = pressWall(null, segs, "d1", along, { side, pieceOf });
+      const run = selectedRun(now, segs, pieceOf)!;
+      expect(run.map((s) => s.cells.join("|"))).toEqual(cells);
+      const spans = runSpans(run, d.wall);
+      // One stretch, the segments joined across their junctions, ending where the jog starts.
+      expect(spans).toHaveLength(1);
+      const jog = jogOf(d);
+      const [s] = spans;
+      expect(s.from >= jog.x + jog.w - 1e-6 || s.to <= jog.x + 1e-6).toBe(true);
+      // 3D: the run's footprint marks its wall, and nothing on the jog.
+      const v = generate(d).layout.dividers.find((x) => x.id === "d1")!;
+      const marked = teal(d, spans.map((x) => x.rect));
+      expect(marked.filter((p) => inJog(jog, p))).toEqual([]);
+      if (s.offset) expect(marked.length).toBeGreaterThan(0);
+      // The whole divider, as before #175, marks the jog: the check above sees it.
+      expect(teal(d, v.pieces!).filter((p) => inJog(jog, p)).length).toBeGreaterThan(0);
+    });
+  }
 });
