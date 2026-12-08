@@ -42,7 +42,23 @@ export interface SizeAxis {
   walls: [MovingWall | WallStop, MovingWall | WallStop];
   /** The side that moves. */
   side: WallSide;
+  /**
+   * A merged compartment (#199): the moving edge, where its size is measured:
+   * its stretch across the axis and the wall face it stands at along it (tile
+   * coordinates, as laid out now). Its size there is the floor's length from
+   * that edge, not its box: an L is wider at one arm than the other.
+   */
+  edge?: MergedEdge;
 }
+
+/** A merged compartment's moving edge (#199): see `SizeAxis.edge`. */
+export interface MergedEdge {
+  span: [number, number];
+  line: number;
+}
+
+/** A compartment as shown: its box, and its floor's parts when it is notched. */
+type Shown = Rect & { id: string; parts?: readonly Rect[] };
 
 /** A side that can't move: the drawer's wall, a divider with no room to move, or one that doesn't change this size (its part is fixed in mm further down). */
 export type WallStop = { stop: "drawer" | "room" | "fixed" };
@@ -61,13 +77,14 @@ const len = (r: Rect, axis: Axis) => (axis === "x" ? r.w : r.d);
 export function sizeAxis(
   root: LayoutNode,
   raw: ComputedLayout,
-  shown: readonly (Rect & { id: string })[],
+  shown: readonly Shown[],
   cellId: string,
   axis: Axis,
   prefer?: WallSide,
   probe?: RunProbe,
   edge?: EdgeOf,
 ): SizeAxis | null {
+  if (mergedCells(root).has(cellId)) return mergedAxis(root, raw, shown, cellId, axis, prefer, probe, edge);
   const bounds = cellWalls(root, cellId)?.[axis];
   const cell = raw.compartments.find((c) => c.id === cellId);
   const own = shown.find((c) => c.id === cellId);
@@ -85,6 +102,104 @@ export function sizeAxis(
   return { axis, size, walls, side };
 }
 
+/**
+ * A merged compartment's Size row (#199): its walls on each side are the
+ * dividers it borders there (the longest, where it borders several, as an L's
+ * notch does), and its size is measured beside the edge that moves.
+ */
+function mergedAxis(
+  root: LayoutNode,
+  raw: ComputedLayout,
+  shown: readonly Shown[],
+  cellId: string,
+  axis: Axis,
+  prefer?: WallSide,
+  probe?: RunProbe,
+  edge?: EdgeOf,
+): SizeAxis | null {
+  const own = shown.find((c) => c.id === cellId);
+  if (!own) return null;
+  const shrinks = new Map(raw.compartments.map((c) => [c.id, len(c, axis) - len(shown.find((x) => x.id === c.id) ?? c, axis)]));
+  const bounds = mergedWalls(raw.segments, cellId, axis);
+  const sides = ([0, 1] as const).map((side) => {
+    const id = bounds[side];
+    if (!id) return { wall: { stop: "drawer" } as WallStop, size: len(own, axis) };
+    // Its own stretch of the edge, where its size is measured (piece-mates beside it on a seam move too).
+    const run = sideRun(raw, cellId, id, side, edge).filter((s) => s.cells[1 - side] === cellId);
+    if (!run.length) return { wall: { stop: "room" } as WallStop, size: len(own, axis) };
+    // The wall's face on the compartment's side: its low face for a right / back wall.
+    const faces = run.map((s) => (axis === "x" ? (side ? s.rect.x : s.rect.x + s.rect.w) : side ? s.rect.y : s.rect.y + s.rect.d));
+    const at: MergedEdge = { span: [Math.min(...run.map((s) => s.from)), Math.max(...run.map((s) => s.to))], line: side ? Math.min(...faces) : Math.max(...faces) };
+    const size = extentAt(own, axis, at, side);
+    return { wall: movingWall(root, raw, cellId, axis, id, size, shrinks, probe, edge, side), size, edge: at };
+  });
+  const walls: SizeAxis["walls"] = [sides[0].wall, sides[1].wall];
+  if (!canMove(walls[0]) && !canMove(walls[1])) return null;
+  const side: WallSide = prefer !== undefined && canMove(walls[prefer]) ? prefer : canMove(walls[1]) ? 1 : 0;
+  const { size, edge: at } = sides[side];
+  return { axis, size, walls, side, ...(at && { edge: at }) };
+}
+
+/**
+ * The divider a merged compartment borders on each side along `axis` (null:
+ * the drawer's wall only), from its segments: the one with the longest stretch
+ * of it, when there are several.
+ */
+export function mergedWalls(segments: readonly WallSegment[], cellId: string, axis: Axis): [string | null, string | null] {
+  const pick = (side: WallSide) => {
+    const lengths = new Map<string, number>();
+    // Its wall on the low side has it on the segment's high side, and the other way round.
+    for (const s of segments) if (s.axis === axis && s.cells[1 - side] === cellId) lengths.set(s.dividerId, (lengths.get(s.dividerId) ?? 0) + s.to - s.from);
+    return [...lengths].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  };
+  return [pick(0), pick(1)];
+}
+
+/**
+ * A merged compartment's segments on divider `dividerId` that are its edge on
+ * `side` (#199): those with it across them on the other side. One that touches
+ * the divider on both sides (an S) has an edge each way.
+ */
+function sideRun(raw: ComputedLayout, cellId: string, dividerId: string, side: WallSide, edge?: EdgeOf): WallSegment[] {
+  // On a seam, `edge` gives the printed piece's wall on that side (#167), piece-mates included.
+  if (edge) return [...edge(cellId, dividerId, side)];
+  return raw.segments.filter((s) => s.dividerId === dividerId && s.cells[1 - side] === cellId);
+}
+
+/** Along-axis gap that still joins two floor parts, mm. */
+const TOUCH_MM = 1e-3;
+
+/**
+ * A notched compartment's length on `axis` from its edge `at` (#199): the
+ * floor parts across from that edge's stretch, starting at the one nearest the
+ * edge's face (on the compartment's side `side` of it: 1, the edge is its right
+ * / back) and on through parts joined to it end to end. A U's arm, never its
+ * notch and the other arm. Its box's length when it has no parts there.
+ */
+export function extentAt(c: Rect & { parts?: readonly Rect[] }, axis: Axis, at: MergedEdge, side: WallSide): number {
+  const lo = (p: Rect) => (axis === "x" ? p.x : p.y);
+  const hi = (p: Rect) => (axis === "x" ? p.x + p.w : p.y + p.d);
+  const across = (c.parts ?? [c]).filter((p) => {
+    const [a, b] = axis === "x" ? [p.y, p.y + p.d] : [p.x, p.x + p.w];
+    return Math.min(b, at.span[1]) - Math.max(a, at.span[0]) > 1e-6;
+  });
+  if (!across.length) return len(c, axis);
+  const gap = (p: Rect) => Math.abs((side ? hi(p) : lo(p)) - at.line);
+  const seed = across.reduce((a, b) => (gap(b) < gap(a) ? b : a));
+  const reached = new Set([seed]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const p of across) {
+      if (reached.has(p)) continue;
+      if ([...reached].some((q) => Math.abs(lo(p) - hi(q)) <= TOUCH_MM || Math.abs(lo(q) - hi(p)) <= TOUCH_MM)) {
+        reached.add(p);
+        grew = true;
+      }
+    }
+  }
+  return Math.max(...[...reached].map(hi)) - Math.min(...[...reached].map(lo));
+}
+
 function movingWall(
   root: LayoutNode,
   raw: ComputedLayout,
@@ -95,13 +210,21 @@ function movingWall(
   shrinks: Map<string, number>,
   probe?: RunProbe,
   edge?: EdgeOf,
+  side?: WallSide,
 ): MovingWall | WallStop {
   const box = raw.dividers.find((v) => v.id === dividerId);
   if (!box) return { stop: "room" };
-  const run = edgeSegments(raw, cellId, dividerId, edge);
+  const group = mergedCells(root).get(cellId);
+  const run = edgeSegments(raw, cellId, dividerId, edge, group ? side : undefined);
   if (run) return runWall(cellId, run, size, shrinks, probe);
   const slopes = dividerSlopes(root, dividerId);
-  const slope = slopes.get(cellId)?.[axis === "x" ? "w" : "d"] ?? 0;
+  const key = axis === "x" ? "w" : "d";
+  // A merged compartment (#199) grows with the cell of it beside the wall: on its right /
+  // back wall the one that grows as the wall moves right / back, on its left / front the
+  // one that shrinks.
+  const slope = group
+    ? (side === 1 ? Math.max : Math.min)(0, ...group.map((c) => slopes.get(c)?.[key] ?? 0))
+    : (slopes.get(cellId)?.[key] ?? 0);
   if (Math.abs(slope) < EPS) return { stop: "fixed" };
   // Every part it resizes stays ≥ 5 mm as shown (with its shrink beside a seam now).
   let lo = -Infinity;
@@ -134,11 +257,12 @@ function movingWall(
  * divider or stand moved off its line (#173). Undefined when the edge is the
  * whole divider in line: the divider itself moves.
  */
-export type EdgeOf = (cellId: string, dividerId: string) => readonly WallSegment[];
+export type EdgeOf = (cellId: string, dividerId: string, side?: WallSide) => readonly WallSegment[];
 
-function edgeSegments(raw: ComputedLayout, cellId: string, dividerId: string, edge?: EdgeOf) {
+function edgeSegments(raw: ComputedLayout, cellId: string, dividerId: string, edge?: EdgeOf, side?: WallSide) {
   const all = raw.segments.filter((s) => s.dividerId === dividerId);
-  const run = edge ? [...edge(cellId, dividerId)] : all.filter((s) => s.cells.includes(cellId));
+  // A merged compartment (#199) may touch the divider on both sides: only its edge on `side`.
+  const run = side === undefined ? (edge ? [...edge(cellId, dividerId)] : all.filter((s) => s.cells.includes(cellId))) : sideRun(raw, cellId, dividerId, side, edge);
   if (!run.length) return undefined;
   const moved = run.some((s) => Math.abs(s.offset) > EPS);
   return moved || run.length < all.length ? run : undefined;
@@ -220,7 +344,7 @@ const placeAt = (root: LayoutNode, w: MovingWall, u: number) => {
 };
 
 /** The compartments as shown after building `layout` (seams re-planned), or null when it doesn't build. */
-export type Build = (layout: LayoutNode) => readonly (Rect & { id: string })[] | null;
+export type Build = (layout: LayoutNode) => readonly Shown[] | null;
 
 export type Resized = { layout: LayoutNode } | { error: string };
 
@@ -262,15 +386,21 @@ const HOLD_MM = 0.05;
 export function resizeSettled(root: LayoutNode, row: SizeAxis, cellId: string, typed: number, build: Build, mover?: Mover): Resized {
   const w = row.walls[row.side];
   if (!canMove(w) || !Number.isFinite(typed) || typed < w.min - 1e-6 || typed > w.max + 1e-6) return { error: canMove(w) ? rangeText(w) : "This wall can't move." };
-  const sizeIn = (cells: readonly (Rect & { id: string })[], id: string, axis: Axis = row.axis) => {
+  const sizeIn = (cells: readonly Shown[], id: string, axis: Axis = row.axis) => {
     const c = cells.find((x) => x.id === id);
-    return c ? len(c, axis) : NaN;
+    // A merged compartment (#199) by its length beside the edge that moves.
+    if (!c) return NaN;
+    if (id !== cellId || !row.edge) return len(c, axis);
+    // A merged compartment (#199) by its length from the edge, which has moved with the wall.
+    return extentAt(c, axis, { span: row.edge.span, line: row.edge.line + (uAt - w.u) }, row.side);
   };
   const place = mover ? mover.place : (u: number) => placeAt(root, w, u);
-  const sizeOf = mover ? (cells: readonly (Rect & { id: string })[], id: string) => mover.sizeOf(layout, cells, id) : sizeIn;
+  const sizeOf = mover ? (cells: readonly Shown[], id: string) => mover.sizeOf(layout, cells, id) : sizeIn;
   let u = w.u + (typed - row.size) / w.slope;
   let layout = place(u);
   let cells = build(layout);
+  /** Where the wall stands in `layout`. */
+  let uAt = u;
   for (let step = 1; cells && step < SETTLE_STEPS; step++) {
     const miss = typed - sizeOf(cells, cellId);
     if (!(Math.abs(miss) > SETTLE_MM)) break;
@@ -280,6 +410,7 @@ export function resizeSettled(root: LayoutNode, row: SizeAxis, cellId: string, t
     if (!built) break;
     layout = next;
     cells = built;
+    uAt = u;
   }
   if (!cells) return { error: "The insert can't be built with that size." };
   const small = (c: Rect & { id: string }) => c.w < MIN_PART_MM - BUILT_TOL || c.d < MIN_PART_MM - BUILT_TOL;

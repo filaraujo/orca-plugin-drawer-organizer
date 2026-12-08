@@ -430,6 +430,33 @@ export function splitCell(root: LayoutNode, cellId: string, axis: Axis, position
 }
 
 /**
+ * A merged compartment's cell `low` just split in two (#199), its other part
+ * `high`: `high` stays in the merged compartment, `low` leaves it. When `low`
+ * named the compartment, the two swap ids, so the compartment keeps its id.
+ * Moved segments and part settings keep their names: the caller renames those
+ * by where they stand (`splitAt`).
+ */
+export function regroupSplit(root: LayoutNode, head: string, low: string, high: string): LayoutNode {
+  if (low !== head) {
+    return map(root, (node) => {
+      if (node.kind !== "cell" || (node.id !== low && node.id !== high)) return undefined;
+      const { into: _old, ...cell } = node;
+      return node.id === high ? { ...cell, into: head } : cell;
+    });
+  }
+  return map(root, (node) => {
+    if (node.kind !== "cell" || (node.id !== low && node.id !== high)) return undefined;
+    return { kind: "cell", id: node.id === low ? high : low };
+  });
+}
+
+/** Every divider of the tree through `fn` (its split's axis given). */
+export function mapDividers(root: LayoutNode, fn: (div: Split["dividers"][number], axis: Axis) => Split["dividers"][number]): LayoutNode {
+  if (root.kind !== "split") return root;
+  return { ...root, dividers: root.dividers.map((d) => fn(d, root.axis)), children: root.children.map((c) => mapDividers(c, fn)) };
+}
+
+/**
  * Rewrite every divider's segment offsets (given its split axis); empty lists
  * drop the field. Part settings (#188) are named by a segment too, so they
  * follow the same edit (with `parts`, their own rewrite).
