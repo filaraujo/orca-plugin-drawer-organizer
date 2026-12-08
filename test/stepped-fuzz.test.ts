@@ -2,24 +2,29 @@
 // movable segment moved, and seeded random layouts with moved segments, wall 1.6
 // and ratio positions included (their faces land a float apart). Every tile must
 // come out a closed mesh with a real footprint, and no seam may run along a wall.
+// npm test runs a sample; FUZZ_FULL=1 runs the full sweep (see fuzz.ts).
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
 import { initGeometry, layoutOf, loadDesign, newDesign, setNotch, setSegmentOffset, splitCell, type Design, type LayoutNode } from "../src/core/index.js";
+import { FUZZ_FULL, fuzzCount } from "./fuzz.js";
 import { tileProblems } from "./tile-check.js";
 
 beforeAll(async () => {
   await initGeometry();
 });
 
+// By default each segment moves 10 mm one way; FUZZ_FULL=1 moves it both ways.
+const offsets = FUZZ_FULL ? [10, -10] : [10];
+
 describe("stepped walls in the shipped templates", () => {
-  it("builds every template with each movable segment moved 10 mm either way", { timeout: 120_000 }, () => {
+  it(`builds every template with each movable segment moved 10 mm ${FUZZ_FULL ? "either way" : "one way"}`, { timeout: 120_000 }, () => {
     const bad: string[] = [];
     let tried = 0;
     for (const t of TEMPLATES) {
       const base = loadDesign(t.text);
       for (const s of layoutOf(base).segments) {
         if (!s.range) continue;
-        for (const offset of [10, -10]) {
+        for (const offset of offsets) {
           const o = Math.max(s.range.min, Math.min(s.range.max, offset));
           if (Math.abs(o) < 1e-9) continue;
           const d = { ...base, layout: setSegmentOffset(base.layout, s.dividerId, s.cells, o) };
@@ -81,12 +86,15 @@ function randomDesign(random: () => number): Design | null {
   return d;
 }
 
+// 8 designs by default, 40 under FUZZ_FULL=1: the first 8 are the same either way.
+const designs = fuzzCount(8, 40);
+
 describe("stepped walls in random designs", () => {
-  it("builds 40 seeded random designs with moved segments", { timeout: 120_000 }, () => {
+  it(`builds ${designs} seeded random designs with moved segments`, { timeout: 120_000 }, () => {
     const random = rng(149);
     const bad: string[] = [];
     let n = 0;
-    while (n < 40) {
+    while (n < designs) {
       const d = randomDesign(random);
       if (!d) continue;
       n++;
