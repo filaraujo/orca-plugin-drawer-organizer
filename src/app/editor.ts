@@ -29,6 +29,7 @@ import {
   setNotch,
   setPartSettings,
   setSeam,
+  splitAt,
   splitCell,
   type Axis,
   type Design,
@@ -215,7 +216,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     place(cellId, axis, u) {
       if (!design || !result) return;
       const before = new Set(result.layout.dividers.map((v) => v.id));
-      if (editLayout(splitCell(design.layout, cellId, axis, [{ mm: Math.round(u * 1000) / 1000 }]))) {
+      // Across one cell of a merged compartment too (#199): one part stays in it.
+      if (editLayout(splitAt(design, cellId, axis, [{ mm: Math.round(u * 1000) / 1000 }]))) {
         const added = result.layout.dividers.find((v) => !before.has(v.id));
         if (added) selection = { kind: "divider", id: added.id };
         renderPlan();
@@ -630,6 +632,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       joined,
       joinedSegments,
       merged: new Set(mergedCells(d.layout).keys()),
+      mergedParts: new Map([...mergedCells(d.layout)].map(([id, cells]) => [id, (laid.cells ?? []).filter((c) => cells.includes(c.id))])),
     });
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
     // Shift-clicked compartments (#182) washed in 3D together, as the plan marks them.
@@ -683,8 +686,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function sizeRows(): SizeAxis[] {
     if (!good || selection?.kind !== "cell" || (selection.piece && selection.piece.length > 1) || selection.cells) return [];
     const id = selection.id;
-    // A merged compartment (#182): its edges aren't its first cell's walls; none move from here.
-    if (mergedCells(good.design.layout).has(id)) return [];
     const shown = good.result.layout.compartments;
     if (!shown.some((c) => c.id === id)) return [];
     const raw = layoutOf(good.design);
@@ -1243,9 +1244,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       { class: "selp" },
       panelHead("Compartment", [sizeTexts(floorRects(c), notchAxes(layoutOf(good!.design).segments, c.id, new Set(mergedCells(d.layout).keys()))).join(" × "), h("small", {}, "mm")], [tileTag(...mainCentre(c))], [clearBtn()]),
       sizeSection(c.id, raw),
-      // A merged compartment (#182) is several cells of the layout: none of them alone splits it.
+      // A merged compartment (#182) is several cells of the layout: Split can't say which to cut;
+      // the ghost divider on the plan goes across the one under the pointer (#199).
       merged
-        ? section("Split", null, h("p", { class: "mut" }, "A merged compartment can't be split."))
+        ? section("Split", null, h("p", { class: "mut" }, "Click in it on the plan to place a divider."))
         : section(
             "Split",
             null,

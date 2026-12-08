@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.23.0
+
+### Features
+
+- **editor:** merged compartment: Size rows and split (#199)
+
 ## 0.22.0
 
 ### Features

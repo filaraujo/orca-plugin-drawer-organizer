@@ -1,5 +1,5 @@
 // Design JSON schema v2: what the user edits and what gets saved.
-import { computeLayout, mergeCells, rootCell, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Rect } from "./layout.js";
+import { computeLayout, mergeCells, mergedCells, regroupSplit, rootCell, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Position, type Rect } from "./layout.js";
 import { MERGED_APART } from "./segments.js";
 
 /** An edge finish: none, a chamfer or a round. */
@@ -176,6 +176,39 @@ export function innerRegion(d: Design): Rect {
 export function canMerge(d: Design, ids: readonly string[]): boolean {
   const merged = computeLayout(mergeCells(d.layout, ids, d.wall, false), innerRegion(d), d.wall);
   return !merged.problems.some((p) => p.endsWith(MERGED_APART));
+}
+
+/**
+ * Split cell `cellId` (#199): of a merged compartment too (#182), whose cells
+ * the tree keeps apart. One divider across one of its cells leaves one part in
+ * the compartment and the other a compartment of its own: the part that keeps
+ * the compartment whole, and where both do, the one whose loss adds no wall
+ * between them (the far side of an arm comes off clean). Otherwise as
+ * `splitCell`.
+ */
+export function splitAt(d: Design, cellId: string, axis: Axis, positions: Position[]): LayoutNode {
+  const split = splitCell(d.layout, cellId, axis, positions);
+  const head = [...mergedCells(d.layout)].find(([, cells]) => cells.includes(cellId))?.[0];
+  if (!head || positions.length !== 1) return split;
+  const ids = (n: LayoutNode): string[] => (n.kind === "cell" ? [n.id] : n.children.flatMap(ids));
+  const had = new Set(ids(d.layout));
+  const added = ids(split).find((id) => !had.has(id));
+  if (!added) return split;
+  const dividers = (n: LayoutNode): string[] => (n.kind === "cell" ? [] : [...n.dividers.map((v) => v.id), ...n.children.flatMap(dividers)]);
+  const fresh = new Set(dividers(split).filter((id) => !dividers(d.layout).includes(id)));
+  // The compartment of its own in each: the new cell, or the old one leaving (renamed when it was the head).
+  const options = [
+    { layout: split, alone: added },
+    { layout: regroupSplit(split, head, cellId, added), alone: cellId === head ? added : cellId },
+  ];
+  const cost = (o: (typeof options)[number]) => {
+    const l = computeLayout(o.layout, innerRegion(d), d.wall);
+    if (l.problems.length) return Infinity;
+    // A wall between them besides the new divider: one the split put up where the floor was open.
+    return l.segments.some((s) => !fresh.has(s.dividerId) && s.cells.includes(head) && s.cells.includes(o.alone)) ? 1 : 0;
+  };
+  const costs = options.map(cost);
+  return costs[1] < costs[0] ? options[1].layout : split;
 }
 
 /** Compartments and dividers as laid out (before any seam shrinks them), tile coordinates. */

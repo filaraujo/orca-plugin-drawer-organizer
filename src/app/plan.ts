@@ -137,8 +137,10 @@ export interface PlanInput {
   joined?: readonly string[];
   /** Parts of other walls cut at crossings joined to the selected part (#181), their segments: teal with it. */
   joinedSegments?: readonly WallSegment[];
-  /** Merged compartments (#182): no divider is placed in one. */
+  /** Merged compartments (#182), by id. */
   merged?: ReadonlySet<string>;
+  /** The cells of each merged compartment, as laid out (#199): a divider is placed across the one under the pointer. */
+  mergedParts?: ReadonlyMap<string, readonly (Rect & { id: string })[]>;
 }
 
 /** Where and how the view shows the plan. */
@@ -178,7 +180,7 @@ export interface PlanEvents {
   outerWall(): void;
   /** A click on a crossing's mark (#181): its next state. */
   crossing(key: string): void;
-  /** Place a divider: `u` is the first part's inner length (mm). */
+  /** Place a divider: `u` is the first part's inner length (mm). `cellId` is a layout cell: of a merged compartment, the one it goes across (#199). */
   place(cellId: string, axis: Axis, u: number): void;
 }
 
@@ -261,7 +263,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
    * Placing a divider in the selected compartment, from where the pointer is:
    * in its middle a hint (no ghost), near a wall a ghost. Null elsewhere.
    */
-  let placing: { cellId: string; cell: Rect; pointer: { x: number; y: number }; ghost: { axis: Axis; side: EdgeSide; g: Ghost } | null } | null = null;
+  /** `part`: the cell of a merged compartment the divider goes across (#199). */
+  let placing: { cellId: string; part?: string; cell: Rect; pointer: { x: number; y: number }; ghost: { axis: Axis; side: EdgeSide; g: Ghost } | null } | null = null;
   let lastPointer: { x: number; y: number } | null = null;
   let overDivider = false;
   let flip = false;
@@ -463,8 +466,16 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           bandPress = bandCellId;
           events.edgeStart(bandCellId, edge, whole);
         };
+        // A merged compartment's edge (#199) is a wall of its notch, inside its box: the band runs
+        // along that edge's segments, not the box's side.
+        const w = BAND_PX / k;
+        const along = input.merged?.has(bandCellId)
+          ? own.filter(moving).map(({ rect: r }) =>
+              edge.axis === "x" ? { x: edge.side ? r.x - w : r.x + r.w, y: r.y, w, d: r.d } : { x: r.x, y: edge.side ? r.y - w : r.y + r.d, w: r.w, d: w },
+            )
+          : [band];
         // On a notched compartment's floor only (#152), never across a neighbour's part inside its box.
-        for (const p of floorRects(bandCell).flatMap((f) => clip(band, f)).flatMap((r) => ex.pieces(r))) {
+        for (const p of floorRects(bandCell).flatMap((f) => along.flatMap((b) => clip(b, f))).flatMap((r) => ex.pieces(r))) {
           const el = s("rect", {
             x: X(p.x + p.dx),
             y: Y(p.y + p.d + p.dy),
@@ -827,16 +838,20 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     placing = null;
     const sel = input?.selection;
     const p = lastPointer;
-    if (input && sel?.kind === "cell" && !sel.cells && !input.merged?.has(sel.id) && p && editable() && !overDivider) {
-      const c = input.raw.get(sel.id);
+    if (input && sel?.kind === "cell" && !sel.cells && p && editable() && !overDivider) {
+      // A merged compartment (#182) by its cell under the pointer: a divider goes across that one (#199).
+      const parts = input.mergedParts?.get(sel.id);
+      const under = parts?.find((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.d);
+      const c = parts ? under : input.raw.get(sel.id);
+      const part = under && { part: under.id };
       if (c && onFloor(c, p.x, p.y)) {
         const zone = edgeZone(c, p);
         if (zone) {
           const axis: Axis = flip ? (zone.axis === "x" ? "y" : "x") : zone.axis;
           const snaps = input.dividers.filter((v) => v.axis === axis).map((v) => (axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2));
           const g = placeGhost(c, axis, axis === "x" ? p.x : p.y, snaps, input.wall);
-          placing = { cellId: sel.id, cell: c, pointer: p, ghost: { axis, side: zone.side, g } };
-        } else if (inMiddle(c, p)) placing = { cellId: sel.id, cell: c, pointer: p, ghost: null };
+          placing = { cellId: sel.id, ...part, cell: c, pointer: p, ghost: { axis, side: zone.side, g } };
+        } else if (inMiddle(c, p)) placing = { cellId: sel.id, ...part, cell: c, pointer: p, ghost: null };
       }
     }
     if (was || placing) drawPlacing();
@@ -968,7 +983,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       if (sel?.kind === "cell") events.select(toggleCell(sel, band));
     } else if (band && !moved && e.type === "pointerup") {
       const gh = placing?.cellId === band ? placing.ghost : null;
-      if (gh?.g.ok) events.place(band, gh.axis, gh.g.u);
+      if (gh?.g.ok) events.place(placing!.part ?? band, gh.axis, gh.g.u);
     }
   };
   // A drag released off the plan gets no click: the next press starts clean.
@@ -996,7 +1011,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     // On the selected compartment with a ghost: place it (if it may go there).
     const gh = placing?.cellId === cellId ? placing.ghost : null;
     if (gh) {
-      if (gh.g.ok) events.place(cellId, gh.axis, gh.g.u);
+      if (gh.g.ok) events.place(placing!.part ?? cellId, gh.axis, gh.g.u);
       return;
     }
     events.select({ kind: "cell", id: cellId });

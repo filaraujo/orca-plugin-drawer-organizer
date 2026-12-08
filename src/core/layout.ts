@@ -430,6 +430,28 @@ export function splitCell(root: LayoutNode, cellId: string, axis: Axis, position
 }
 
 /**
+ * A merged compartment's cell `low` just split in two (#199), its other part
+ * `high`: `high` stays in the merged compartment, `low` leaves it. When `low`
+ * named the compartment, the two swap ids, so the compartment keeps its id,
+ * and moved segments either side line up again (their names no longer say
+ * which part they bordered).
+ */
+export function regroupSplit(root: LayoutNode, head: string, low: string, high: string): LayoutNode {
+  if (low !== head) {
+    return map(root, (node) => {
+      if (node.kind !== "cell" || (node.id !== low && node.id !== high)) return undefined;
+      const { into: _old, ...cell } = node;
+      return node.id === high ? { ...cell, into: head } : cell;
+    });
+  }
+  const swapped = map(root, (node) => {
+    if (node.kind !== "cell" || (node.id !== low && node.id !== high)) return undefined;
+    return { kind: "cell", id: node.id === low ? high : low };
+  });
+  return mapSegments(swapped, (_axis, segs) => segs.filter((s) => !s.cells.some((c) => c === low || c === high)));
+}
+
+/**
  * Rewrite every divider's segment offsets (given its split axis); empty lists
  * drop the field. Part settings (#188) are named by a segment too, so they
  * follow the same edit (with `parts`, their own rewrite).
