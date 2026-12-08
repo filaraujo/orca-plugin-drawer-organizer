@@ -389,8 +389,43 @@ describe("review fixes (#188, PR #200)", () => {
     expect(() => generate(d)).not.toThrow();
     const k = holder(d);
     const x = with_(d, setPartSettings(d.layout, "d1", partKeys(partsOf(d)[1 - k]), { height: 25 }));
-    if (k === 1) expect(() => generate(x)).not.toThrow();
-    else expect(() => generate(x)).toThrow(/not narrower than the part/);
+    // Either way round: the divider's notch is one notch on the whole wall, not the holder's.
+    expect(() => generate(x)).not.toThrow();
+    const y = with_(d, setPartSettings(d.layout, "d1", partKeys(partsOf(d)[k]), { height: 25 }));
+    expect(() => generate(y)).not.toThrow();
+    expect(tileProblems(x)).toEqual([]);
+  });
+
+  it("the divider's notch is cut through every stretch it reaches, across the crossing", () => {
+    // d2/d5 at 70: the crossing is 2 mm from d1's middle, inside the 25 mm notch.
+    let d = base();
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]); // d1
+    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 70 }]); // d2
+    d.layout = splitCell(d.layout, "c2", "y", [{ mm: 100 }]); // d3
+    d.layout = splitCell(d.layout, "c2", "x", [{ mm: 40 }]); // d4
+    d.layout = splitCell(d.layout, "c2", "y", [{ mm: 70 }]); // d5
+    const key = crossingKey({ divider: "d1", low: "d2", high: "d5" });
+    while (planCrossings(d, none).find((m) => m.key === key)!.state !== "y") d = with_(d, cycleAt(d, none, key)!.layout);
+    d.layout = setNotch(d.layout, "d1", {});
+    const plainVol = readStl(generate(d).tiles[0].stl).volume;
+    const x = with_(d, setPartSettings(d.layout, "d1", front(d), { height: 25 }));
+    const parts = d1(x).parts!;
+    const withNotch = parts.find((p) => p.notch)!;
+    expect(parts.filter((p) => p.notch)).toHaveLength(1);
+    const v = d1(x);
+    expect(withNotch.notchAt!).toBeCloseTo(v.y + v.d / 2, 6);
+    // The notch reaches across the crossing into the front stretch.
+    expect(withNotch.notchAt! - 12.5).toBeLessThan(parts[0].to);
+    const g = generate(x);
+    const stl = readStl(g.tiles[0].stl);
+    expect(stl.closed).toBe(true);
+    expect(tileProblems(x)).toEqual([]);
+    // No stub of the front stretch left standing inside the notch: no top face at 25 mm there. The
+    // notch's round bottom (radius 12.5 from 21.5 mm up) is about 2 × 8.67 mm wide at 25 mm.
+    const span: [number, number] = [withNotch.notchAt! - 8, withNotch.notchAt! + 8];
+    const stub = topFaces(g.tiles[0].stl, 25).filter(([x0, x1, y0, y1]) => x0 > v.x - 0.01 && x1 < v.x + v.w + 0.01 && y1 > span[0] && y0 < span[1]);
+    expect(stub).toEqual([]);
+    expect(stl.volume).toBeLessThan(plainVol);
   });
 
   it("the panel shows the divider's notch on the holding part only; removing it there leaves none", () => {
@@ -443,3 +478,19 @@ describe("review fixes (#188, PR #200)", () => {
     expect(layoutOf(with_(d, lined!)).problems).toEqual([]);
   });
 });
+
+/** Extents [x0, x1, y0, y1] of a binary STL's flat triangles at height `z`. */
+function topFaces(bytes: Uint8Array, z: number): [number, number, number, number][] {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const n = view.getUint32(80, true);
+  const out: [number, number, number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const o = 84 + i * 50 + 12;
+    const p = [0, 1, 2].map((k) => [0, 1, 2].map((c) => view.getFloat32(o + k * 12 + c * 4, true)));
+    if (!p.every((q) => Math.abs(q[2] - z) < 1e-3)) continue;
+    const xs = p.map((q) => q[0]);
+    const ys = p.map((q) => q[1]);
+    out.push([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]);
+  }
+  return out;
+}

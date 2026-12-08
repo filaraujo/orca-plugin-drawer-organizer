@@ -161,6 +161,8 @@ export interface WallPart {
   notch?: NotchOverride;
   /** Where its notch is centred, along the divider: the part's middle, or for the divider's own notch the wall's. */
   notchAt?: number;
+  /** Its notch is the divider's own, on the part holding the wall's middle: one notch on the whole wall, sized against all of it. */
+  notchOfDivider?: boolean;
   seamMode: SeamMode;
 }
 

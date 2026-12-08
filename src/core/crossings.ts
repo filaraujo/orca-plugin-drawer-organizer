@@ -656,6 +656,7 @@ export function resolveParts(root: LayoutNode, layout: ComputedLayout): void {
       if (notch !== undefined) {
         part.notch = notch;
         part.notchAt = e?.notch === undefined ? wallMiddle(box) : (part.from + part.to) / 2;
+        if (e?.notch === undefined) part.notchOfDivider = true;
       }
       return part;
     });

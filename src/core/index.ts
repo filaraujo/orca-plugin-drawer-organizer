@@ -372,7 +372,13 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     // Where a seam runs along a divider (a cross seam may leave part of it
     // uncut), it becomes two full walls, one per tile, around the gap.
     const cutters = new Map<string, (Deletable & Parameters<typeof shell.subtract>[0])[]>();
-    const addCutter = (id: string, c: Deletable & Parameters<typeof shell.subtract>[0]) => cutters.set(id, [...(cutters.get(id) ?? []), c]);
+    const addCutter = (id: string, c: Deletable & Parameters<typeof shell.subtract>[0]) => {
+      cutters.set(id, [...(cutters.get(id) ?? []), c]);
+      cutterOwner.set(c, building);
+    };
+    /** Which built wall (its index in `built`) a notch cutter was made for. */
+    const cutterOwner = new Map<unknown, number>();
+    let building = -1;
     // A divider with a moved segment (or whose end a jog trimmed) stands as its
     // pieces: segment bands and the jogs joining them, each a box built like a
     // straight divider's (the junction finishes meet their faces exactly).
@@ -503,7 +509,8 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       addCutter(v.id, cutter);
       return out.map((p) => own(p.subtract(cutter)));
     };
-    const walls = built.flatMap((v) => {
+    const wallGroups = built.map((v, i) => {
+      building = i;
       const h = dividerHeight(design, v.height);
       if (v.pieces) return steppedWall(v, h);
       const cube = (x: number, y: number, w: number, d: number) =>
@@ -544,6 +551,19 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       const cutter = notchCutter(notch.width, notch.depth, h, (s0 + s1) / 2, c, wall + gap / 2 + 1, v.axis, joints(v.axis, c, wall + gap / 2 + 1));
       addCutter(v.id, cutter);
       return out.map((p) => own(p.subtract(cutter)));
+    });
+    // A divider built as several walls (#188) has one notch however it is split: the
+    // divider's own one, centred on its middle, may run on past the stretch it is
+    // made for (the crossing within half a notch of the middle). It is cut through
+    // every stretch of that divider it reaches.
+    const walls = wallGroups.flatMap((group, i) => {
+      const others = (cutters.get(built[i].id) ?? []).filter((c) => cutterOwner.get(c) !== i);
+      if (!others.length) return group;
+      return group.map((p) => {
+        let out = p;
+        for (const c of others) if (overlaps(out.boundingBox(), c.boundingBox())) out = own(out.subtract(c));
+        return out;
+      });
     });
     lap("walls");
     const finishes = junctionCorners(design, compartments, built, cuts).map(({ x, y, sx, sy, h, size: r, dividerIds }) => {

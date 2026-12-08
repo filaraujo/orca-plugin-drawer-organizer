@@ -225,7 +225,12 @@ function notchProblems(d: Design, name: string, height: number | undefined, notc
  */
 function builtWalls(v: DividerBox): { name: string; height?: number; notch?: NotchOverride; length: number }[] {
   if (!v.parts) return [{ name: `divider ${v.id}`, height: v.height, notch: v.notch, length: v.axis === "x" ? v.d : v.w }];
-  return v.parts.map((p) => ({ name: `divider ${v.id} part ${p.keys[0]}`, height: p.height, notch: p.notch, length: p.to - p.from }));
+  // The divider's own notch on the part holding its middle is sized against the whole wall.
+  return v.parts.map((p) =>
+    p.notchOfDivider
+      ? { name: `divider ${v.id}`, height: p.height, notch: p.notch, length: v.axis === "x" ? v.d : v.w }
+      : { name: `divider ${v.id} part ${p.keys[0]}`, height: p.height, notch: p.notch, length: p.to - p.from },
+  );
 }
 
 /** Throws a DesignError listing every problem; returns the design when valid. */
