@@ -18,6 +18,7 @@ import { TEMPLATES } from "../src/app/templates.js";
 import { computeLayout } from "../src/core/layout.js";
 import { isConnected, narrowestSlot, rectsOf, tilesExactly, touchingCompartments, type WallSegment } from "../src/core/segments.js";
 import { plainDesign } from "./fixtures.js";
+import { fuzzCount } from "./fuzz.js";
 
 // A 400 × 300 inner region with 2 mm walls, laid out like the #146 prototype:
 // d1 runs left-right at y 150..152. In front of it c1 | c3 | c4 | c5 (walls d2
@@ -408,7 +409,10 @@ describe("wall segments: compartments and walls fill the region exactly", () => 
     return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
   };
 
-  it("over randomized layouts, for moves inside segmentRange", () => {
+  // 500 layouts by default, the full 3000 under FUZZ_FULL=1: the first 500 are the same either way.
+  const layouts = fuzzCount(500, 3000);
+
+  it(`over ${layouts} randomized layouts, for moves inside segmentRange`, () => {
     const random = rng(148);
     const pick = <T>(xs: T[]) => xs[Math.floor(random() * xs.length)];
     const stats = { layouts: 0, moves: 0, endpoints: 0, refused: 0, broken: 0, touching: 0, split: 0, splitRefused: 0, badRange: 0, slot: 0, slotRefused: 0 };
@@ -444,7 +448,7 @@ describe("wall segments: compartments and walls fill the region exactly", () => 
       }
       return out;
     };
-    for (let n = 0; n < 3000; n++) {
+    for (let n = 0; n < layouts; n++) {
       let l: LayoutNode = { kind: "cell", id: "c1" };
       for (let k = 0, splits = 2 + Math.floor(random() * 6); k < splits; k++) {
         const out = lay(l);
@@ -484,8 +488,9 @@ describe("wall segments: compartments and walls fill the region exactly", () => 
     }
     expect(failures.slice(0, 3)).toEqual([]);
     expect(stats).toMatchObject({ refused: 0, broken: 0, touching: 0, split: 0, badRange: 0, slot: 0 });
-    expect(stats.layouts).toBeGreaterThan(2500);
-    expect(stats.moves).toBeGreaterThan(5000);
+    // At least 5/6 of the layouts kept, and 5/3 moves a layout (2500 and 5000 of 3000).
+    expect(stats.layouts).toBeGreaterThan((layouts * 5) / 6);
+    expect(stats.moves).toBeGreaterThan((layouts * 5) / 3);
     console.log("segment fuzz", stats);
   }, 60_000);
 });
