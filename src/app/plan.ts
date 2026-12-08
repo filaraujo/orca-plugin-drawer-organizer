@@ -141,7 +141,12 @@ export interface PlanInput {
   merged?: ReadonlySet<string>;
   /** The cells of each merged compartment, as laid out (#199): a divider is placed across the one under the pointer. */
   mergedParts?: ReadonlyMap<string, readonly (Rect & { id: string })[]>;
+  /** Whether a divider across cell `cellId` of a merged compartment at `u` can go (#199): one side must keep it whole. */
+  splits?: (cellId: string, axis: Axis, u: number) => boolean;
 }
+
+/** The ghost refused because neither side would keep a merged compartment in one piece (#199). */
+export const SPLITS_MERGE = "Would cut it in two";
 
 /** Where and how the view shows the plan. */
 export interface PlanFrame {
@@ -264,7 +269,15 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
    * in its middle a hint (no ghost), near a wall a ghost. Null elsewhere.
    */
   /** `part`: the cell of a merged compartment the divider goes across (#199). */
-  let placing: { cellId: string; part?: string; cell: Rect; pointer: { x: number; y: number }; ghost: { axis: Axis; side: EdgeSide; g: Ghost } | null } | null = null;
+  let placing: { cellId: string; part?: string; cell: Rect; pointer: { x: number; y: number }; ghost: { axis: Axis; side: EdgeSide; g: Ghost; apart?: boolean } | null } | null = null;
+  /** The last answer of `input.splits`, for a pointer that stays put. */
+  let splitsLast: { input: PlanInput; key: string; ok: boolean } | null = null;
+  const splitsMemo = (cellId: string, axis: Axis, u: number) => {
+    if (!input?.splits) return true;
+    const key = `${cellId}:${axis}:${Math.round(u * 1000)}`;
+    if (splitsLast?.input !== input || splitsLast.key !== key) splitsLast = { input, key, ok: input.splits(cellId, axis, u) };
+    return splitsLast.ok;
+  };
   let lastPointer: { x: number; y: number } | null = null;
   let overDivider = false;
   let flip = false;
@@ -455,7 +468,11 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         // Inside the ghost divider's zone on that side (#180): a plain click on it places one.
         const band = edgeBand(bandCell, edge.axis, edge.side, BAND_PX / k);
         // The edge's own segments, where they stand: a band follows a stepped side (#151).
-        const own = input.segments.filter((x) => x.dividerId === edge.id && x.cells.includes(bandCellId));
+        // A merged compartment touching the divider on both sides (#199): only its edge on this side.
+        const merged = !!input.merged?.has(bandCellId);
+        const own = input.segments.filter(
+          (x) => x.dividerId === edge.id && (merged ? x.cells[1 - edge.side] === bandCellId : x.cells.includes(bandCellId)),
+        );
         const line = own.length ? segmentLine(own[0]) : edge.axis === "x" ? (edge.side ? bandCell.x + bandCell.w : bandCell.x) : edge.side ? bandCell.y + bandCell.d : bandCell.y;
         const moving = (x: WallSegment) => x.dividerId === edge.id && (!edge.segments || edge.segments.includes(segmentKey(x.cells)));
         const press = (e: PointerEvent) => {
@@ -469,7 +486,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         // A merged compartment's edge (#199) is a wall of its notch, inside its box: the band runs
         // along that edge's segments, not the box's side.
         const w = BAND_PX / k;
-        const along = input.merged?.has(bandCellId)
+        const along = merged
           ? own.filter(moving).map(({ rect: r }) =>
               edge.axis === "x" ? { x: edge.side ? r.x - w : r.x + r.w, y: r.y, w, d: r.d } : { x: r.x, y: edge.side ? r.y - w : r.y + r.d, w: r.w, d: w },
             )
@@ -849,8 +866,11 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         if (zone) {
           const axis: Axis = flip ? (zone.axis === "x" ? "y" : "x") : zone.axis;
           const snaps = input.dividers.filter((v) => v.axis === axis).map((v) => (axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2));
-          const g = placeGhost(c, axis, axis === "x" ? p.x : p.y, snaps, input.wall);
-          placing = { cellId: sel.id, ...part, cell: c, pointer: p, ghost: { axis, side: zone.side, g } };
+          let g = placeGhost(c, axis, axis === "x" ? p.x : p.y, snaps, input.wall);
+          // Across a merged compartment's cell (#199): refused where neither side keeps it whole.
+          const apart = !!under && g.ok && !splitsMemo(under.id, axis, g.u);
+          if (apart) g = { ...g, ok: false };
+          placing = { cellId: sel.id, ...part, cell: c, pointer: p, ghost: { axis, side: zone.side, g, ...(apart && { apart }) } };
         } else if (inMiddle(c, p)) placing = { cellId: sel.id, ...part, cell: c, pointer: p, ghost: null };
       }
     }
@@ -927,7 +947,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     if (g.ok) {
       ghostLayer.append(s("text", { ...beside(-1), class: "ghost-size" }, mm(g.parts[0])), s("text", { ...beside(1), class: "ghost-size" }, mm(g.parts[1])));
     } else {
-      ghostLayer.append(s("text", { ...beside(g.parts[1] >= g.parts[0] ? 1 : -1), class: "ghost-size bad" }, "Too close to a wall"));
+      ghostLayer.append(s("text", { ...beside(g.parts[1] >= g.parts[0] ? 1 : -1), class: "ghost-size bad" }, gh.apart ? SPLITS_MERGE : "Too close to a wall"));
     }
   }
 

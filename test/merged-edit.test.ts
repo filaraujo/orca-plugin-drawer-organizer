@@ -1,5 +1,20 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, layoutOf, mergeCells, mergedCells, newDesign, splitAt, splitCell, type Design } from "../src/core/index.js";
+import {
+  generate,
+  initGeometry,
+  layoutOf,
+  mergeCells,
+  mergedCells,
+  newDesign,
+  setPartSettings,
+  setSegmentOffset,
+  splitAt,
+  splitCell,
+  type Axis,
+  type Design,
+  type LayoutNode,
+  type Position,
+} from "../src/core/index.js";
 import { canMove, extentAt, resizeSettled, sizeAxis, type MovingWall } from "../src/app/resize.js";
 
 // Drawer 200×150: inner region x 1.6..196.4, y 1.6..145.4, walls 1.6.
@@ -23,6 +38,40 @@ function gridEll(): Design {
   d.layout = mergeCells(d.layout, ["c1", "c2", "c3"], d.wall);
   return d;
 }
+
+/**
+ * A front strip (c1) and a back row cut in three at 60 and 120 mm (c2 | c3 | c4), c1, c2 and c4 merged:
+ * a U, c3 in its notch. Left arm 60 wide, notch 60, right arm 71.6.
+ */
+function you(): Design {
+  const d = base();
+  d.layout = splitCell(d.layout, "c1", "y", [{ mm: 60 }]);
+  d.layout = splitCell(d.layout, "c2", "x", [{ mm: 60 }, { mm: 120 }]);
+  d.layout = mergeCells(d.layout, ["c1", "c2", "c4"], d.wall);
+  return d;
+}
+
+/**
+ * Two columns (d1 at 100), the left cut at 60 mm (c1 | c3), the right at 90 (c2 | c4); c3 (back left)
+ * and c2 (front right) merged, head c3: an S, beside d1 on its left behind and on its right in front.
+ */
+function ess(): Design {
+  const d = base();
+  d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
+  d.layout = splitCell(d.layout, "c1", "y", [{ mm: 60 }]);
+  d.layout = splitCell(d.layout, "c2", "y", [{ mm: 90 }]);
+  d.layout = mergeCells(d.layout, ["c3", "c2"], d.wall);
+  return d;
+}
+
+/** A split that must go. */
+function split(d: Design, cellId: string, axis: Axis, at: Position[]): LayoutNode {
+  const out = splitAt(d, cellId, axis, at);
+  expect(out).not.toBeNull();
+  return out!;
+}
+const offsetOf = (d: Design, dividerId: string, cells: [string, string]) =>
+  layoutOf(d).segments.find((s) => s.dividerId === dividerId && s.cells[0] === cells[0] && s.cells[1] === cells[1])?.offset;
 
 const shown = (d: Design) => generate(d).layout.compartments;
 const row = (d: Design, axis: "x" | "y", prefer?: 0 | 1) => sizeAxis(d.layout, layoutOf(d), shown(d), "c1", axis, prefer);
@@ -60,7 +109,7 @@ describe("a merged compartment's Size rows (#199)", () => {
     expect(box(next, "c3").w).toBeCloseTo(c3 - 20, 6);
     expect(row(next, "x")!.size).toBeCloseTo(120, 6);
     // The front row is still the drawer's full width.
-    expect(extentAt(box(next, "c1"), "x", [1.6, 61.6])).toBeCloseTo(194.8, 6);
+    expect(extentAt(box(next, "c1"), "x", { span: [1.6, 61.6], line: 196.4 }, 1)).toBeCloseTo(194.8, 6);
 
     const deeper = resizeSettled(next.layout, row(next, "y")!, "c1", 80, build(next));
     expect("layout" in deeper).toBe(true);
@@ -99,7 +148,7 @@ describe("splitting a merged compartment (#199)", () => {
   it("across its arm: the far part is a compartment of its own, the L stays merged", () => {
     const d = ell();
     // Across the back arm (c2's cell), left to right: the back of the arm comes off.
-    const layout = splitAt(d, "c2", "y", [{ mm: 40 }]);
+    const layout = split(d, "c2", "y", [{ mm: 40 }]);
     const next = { ...d, layout };
     const l = layoutOf(next);
     expect(l.problems).toEqual([]);
@@ -115,7 +164,7 @@ describe("splitting a merged compartment (#199)", () => {
   it("across the cell naming it: the part that keeps it whole stays, under the same id", () => {
     const d = ell();
     // Across the front row (c1's cell), front to back: the front strip comes off.
-    const layout = splitAt(d, "c1", "y", [{ mm: 20 }]);
+    const layout = split(d, "c1", "y", [{ mm: 20 }]);
     const next = { ...d, layout };
     const l = layoutOf(next);
     expect(l.problems).toEqual([]);
@@ -133,7 +182,7 @@ describe("splitting a merged compartment (#199)", () => {
   it("across an arm where either part keeps it whole: the part beside the rest stays in it", () => {
     const d = ell();
     // Across the front row, left to right at 150: the right part comes off, beside c3 only.
-    const layout = splitAt(d, "c1", "x", [{ mm: 150 }]);
+    const layout = split(d, "c1", "x", [{ mm: 150 }]);
     const next = { ...d, layout };
     const l = layoutOf(next);
     expect(l.problems).toEqual([]);
@@ -150,7 +199,7 @@ describe("splitting a merged compartment (#199)", () => {
     d.layout = splitCell(d.layout, "c2", "x", [{ mm: 100 }]);
     d.layout = mergeCells(d.layout, ["c1", "c3"], d.wall);
     // Across the front row at 90: its left part is beside c2 only, so it leaves.
-    const layout = splitAt(d, "c1", "x", [{ mm: 90 }]);
+    const layout = split(d, "c1", "x", [{ mm: 90 }]);
     const next = { ...d, layout };
     const l = layoutOf(next);
     expect(l.problems).toEqual([]);
@@ -160,5 +209,85 @@ describe("splitting a merged compartment (#199)", () => {
     expect(box(next, "c1").x).toBeCloseTo(1.6 + 90 + 1.6, 6);
     expect(mergedCells(layout).get("c1")?.length).toBe(2);
     expect(() => generate(next)).not.toThrow();
+  });
+
+  it("refuses a divider that leaves neither side whole: a U cut at the strip joining its arms", () => {
+    const d = you();
+    // Across the front strip below the notch: either part keeps one arm only.
+    expect(splitAt(d, "c1", "x", [{ mm: 90 }])).toBeNull();
+  });
+
+  it("keeps a moved wall of the compartment far from the divider when the cell naming it leaves", () => {
+    const d = ell();
+    // d1's stretch under c3, moved 10 mm into the front row.
+    d.layout = setSegmentOffset(d.layout, "d1", ["c1", "c3"], -10);
+    d.layout = setPartSettings(d.layout, "d1", ["c1|c3"], { height: 30 });
+    expect(offsetOf(d, "d1", ["c1", "c3"])).toBe(-10);
+    const next = { ...d, layout: split(d, "c1", "y", [{ mm: 20 }]) };
+    expect(layoutOf(next).problems).toEqual([]);
+    expect(offsetOf(next, "d1", ["c1", "c3"])).toBe(-10);
+    const d1 = JSON.stringify(next.layout);
+    expect(d1).toContain('"parts":[{"cells":["c1","c3"],"height":30}]');
+  });
+
+  it("keeps a moved wall of the compartment on a split elsewhere in it, on each part it now borders", () => {
+    const d = ell();
+    // c3 in the notch cut front / back (c3 | c4): d2 beside the arm is two stretches; the back one moved 10 mm into the arm.
+    d.layout = splitCell(d.layout, "c3", "y", [{ mm: 40 }]);
+    d.layout = setSegmentOffset(d.layout, "d2", ["c1", "c4"], -10);
+    expect(layoutOf(d).problems).toEqual([]);
+    // Across the front row (c1's cell): d2 isn't touched.
+    const front = { ...d, layout: split(d, "c1", "x", [{ mm: 60 }]) };
+    expect(layoutOf(front).problems).toEqual([]);
+    expect(offsetOf(front, "d2", ["c1", "c4"])).toBe(-10);
+    // Across the arm at 40: the back of the arm comes off, and the moved stretch is beside it now.
+    const arm = { ...d, layout: split(d, "c2", "y", [{ mm: 40 }]) };
+    expect(layoutOf(arm).problems).toEqual([]);
+    expect(offsetOf(arm, "d2", ["c5", "c4"])).toBe(-10);
+    // At 60, across the moved stretch: both parts keep the move.
+    const across = { ...d, layout: split(d, "c2", "y", [{ mm: 60 }]) };
+    expect(layoutOf(across).problems).toEqual([]);
+    expect(offsetOf(across, "d2", ["c1", "c4"])).toBe(-10);
+    expect(offsetOf(across, "d2", ["c5", "c4"])).toBe(-10);
+  });
+});
+
+describe("a U and an S (#199 review)", () => {
+  it("measures a U's arm, not across its notch, and resizes it", () => {
+    const d = you();
+    const w = row(d, "x")!;
+    expect((w.walls[1] as MovingWall).dividerId).toBe("d2");
+    expect(w.size).toBeCloseTo(60, 6);
+    // The notch (60) gives 55 at most.
+    expect((w.walls[1] as MovingWall).max).toBeCloseTo(115, 6);
+    const out = resizeSettled(d.layout, w, "c1", 80, build(d));
+    expect(out).toHaveProperty("layout");
+    if (!("layout" in out)) return;
+    const next = { ...d, layout: out.layout };
+    expect(row(next, "x")!.size).toBeCloseTo(80, 6);
+    expect(box(next, "c3").w).toBeCloseTo(40, 6);
+    // The right arm, from its left wall.
+    const left = row(d, "x", 0)!;
+    expect((left.walls[0] as MovingWall).dividerId).toBe("d3");
+    expect(left.size).toBeCloseTo(71.6, 6);
+  });
+
+  it("takes an S's edge on the side asked, where it is beside one divider on both sides", () => {
+    const d = ess();
+    const sz = (prefer: 0 | 1) => sizeAxis(d.layout, layoutOf(d), shown(d), "c3", "x", prefer)!;
+    const right = sz(1);
+    const r = right.walls[1] as MovingWall;
+    expect(r.dividerId).toBe("d1");
+    expect(r.segments).toEqual([["c3", "c4"]]);
+    expect(right.size).toBeCloseTo(100, 6);
+    const left = sz(0);
+    const l = left.walls[0] as MovingWall;
+    expect(l.dividerId).toBe("d1");
+    expect(l.segments).toEqual([["c1", "c3"]]);
+    expect(left.size).toBeCloseTo(93.2, 6);
+    const out = resizeSettled(d.layout, right, "c3", 110, (layout) => shown({ ...d, layout }));
+    expect(out).toHaveProperty("layout");
+    if (!("layout" in out)) return;
+    expect(sizeAxis(out.layout, layoutOf({ ...d, layout: out.layout }), shown({ ...d, layout: out.layout }), "c3", "x", 1)!.size).toBeCloseTo(110, 6);
   });
 });

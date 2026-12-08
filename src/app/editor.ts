@@ -83,7 +83,7 @@ import { wallPicture, type WallState } from "./wallpicture.js";
 import { dividerFootprint, edgeFootprint, edgeRun, type PieceOf } from "./wallpick.js";
 import { hasMovedSegments, moveRun, runDelta, runRange } from "./segmove.js";
 import type { PlanEdge } from "./plan.js";
-import { canMove, resizeSettled, sizeAxis, type MovingWall, type SizeAxis, type WallSide } from "./resize.js";
+import { canMove, extentAt, mergedWalls, resizeSettled, sizeAxis, type MovingWall, type SizeAxis, type WallSide } from "./resize.js";
 
 export interface EditorDeps {
   host: boolean;
@@ -216,8 +216,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     place(cellId, axis, u) {
       if (!design || !result) return;
       const before = new Set(result.layout.dividers.map((v) => v.id));
-      // Across one cell of a merged compartment too (#199): one part stays in it.
-      if (editLayout(splitAt(design, cellId, axis, [{ mm: Math.round(u * 1000) / 1000 }]))) {
+      // Across one cell of a merged compartment too (#199): one part stays in it. None when
+      // neither part keeps it whole (the ghost shows that, refused).
+      const next = splitAt(design, cellId, axis, [{ mm: Math.round(u * 1000) / 1000 }]);
+      if (next && editLayout(next)) {
         const added = result.layout.dividers.find((v) => !before.has(v.id));
         if (added) selection = { kind: "divider", id: added.id };
         renderPlan();
@@ -573,7 +575,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     r.tiles.find((t) => x >= t.footprint.x && x <= t.footprint.x + t.footprint.w && y >= t.footprint.y && y <= t.footprint.y + t.footprint.d)?.id;
 
   function rawCells(d: Design) {
-    return new Map<string, Rect>(layoutOf(d).compartments.map((c) => [c.id, c]));
+    return new Map<string, Rect & { parts?: Rect[] }>(layoutOf(d).compartments.map((c) => [c.id, c]));
   }
 
   function splitPreview(d: Design, raw: Map<string, Rect>) {
@@ -633,6 +635,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       joinedSegments,
       merged: new Set(mergedCells(d.layout).keys()),
       mergedParts: new Map([...mergedCells(d.layout)].map(([id, cells]) => [id, (laid.cells ?? []).filter((c) => cells.includes(c.id))])),
+      splits: (cellId, axis, u) => splitAt(d, cellId, axis, [{ mm: Math.round(u * 1000) / 1000 }]) !== null,
     });
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
     // Shift-clicked compartments (#182) washed in 3D together, as the plan marks them.
@@ -1154,7 +1157,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     );
   }
 
-  function compartmentPanel(c: Floor & { id: string }, raw: Rect): HTMLElement {
+  function compartmentPanel(c: Floor & { id: string }, raw: Rect & { parts?: Rect[] }): HTMLElement {
     const d = design!;
     const merged = mergedCells(d.layout).has(c.id);
     const len = () => (split.axis === "x" ? raw.w : raw.d);
@@ -1289,11 +1292,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   /** The Size section (#134): a W and a D row, each only when one of that axis's walls can move. */
-  function sizeSection(id: string, raw: Rect): HTMLElement | null {
+  function sizeSection(id: string, raw: Rect & { parts?: Rect[] }): HTMLElement | null {
     const rows = sizeRows();
     if (!rows.length) return null;
     const d = good!.design;
-    const bounds = cellWalls(d.layout, id);
+    // A merged compartment's walls (#199) are those of its edges, not its first cell's.
+    const bounds = mergedCells(d.layout).has(id) ? { x: mergedWalls(layoutOf(d).segments, id, "x"), y: mergedWalls(layoutOf(d).segments, id, "y") } : cellWalls(d.layout, id);
     const state = (axis: Axis, side: WallSide): WallState => {
       const row = rows.find((r) => r.axis === axis);
       if (!row) return bounds?.[axis][side] ? "fixed" : "drawer";
@@ -1324,7 +1328,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     );
   }
 
-  function sizeRow(id: string, raw: Rect, row: SizeAxis): Child[] {
+  function sizeRow(id: string, raw: Rect & { parts?: Rect[] }, row: SizeAxis): Child[] {
     const width = row.axis === "x";
     const typed = sizeError?.id === id && sizeError.axis === row.axis ? sizeError : null;
     const err = errLine(typed?.text);
@@ -1353,7 +1357,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     f.el.classList.add("w-size");
     f.el.classList.toggle("err", !!typed);
     // Shrunk beside a seam (T11): underlined as the plan's label is.
-    const before = width ? raw.w : raw.d;
+    // A merged compartment (#199) by its length from the moving edge, as the row measures it.
+    const before = row.edge ? extentAt(raw, row.axis, row.edge, row.side) : width ? raw.w : raw.d;
     if (Math.abs(before - row.size) > 1e-6) {
       f.input.classList.add("shr");
       f.el.title = `${mm(before)} mm before the seam wall`;

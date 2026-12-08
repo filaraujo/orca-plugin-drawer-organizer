@@ -1,5 +1,5 @@
 // Design JSON schema v2: what the user edits and what gets saved.
-import { computeLayout, mergeCells, mergedCells, regroupSplit, rootCell, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Position, type Rect } from "./layout.js";
+import { computeLayout, mapDividers, mergeCells, mergedCells, regroupSplit, type Split, rootCell, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Position, type Rect } from "./layout.js";
 import { MERGED_APART } from "./segments.js";
 
 /** An edge finish: none, a chamfer or a round. */
@@ -178,15 +178,19 @@ export function canMerge(d: Design, ids: readonly string[]): boolean {
   return !merged.problems.some((p) => p.endsWith(MERGED_APART));
 }
 
+type LayoutDivider = Split["dividers"][number];
+
 /**
  * Split cell `cellId` (#199): of a merged compartment too (#182), whose cells
  * the tree keeps apart. One divider across one of its cells leaves one part in
  * the compartment and the other a compartment of its own: the part that keeps
  * the compartment whole, and where both do, the one whose loss adds no wall
- * between them (the far side of an arm comes off clean). Otherwise as
- * `splitCell`.
+ * between them (the far side of an arm comes off clean). Null when neither
+ * keeps it whole (a U cut at the strip joining its arms). Moved segments and
+ * part settings naming the compartment or the cell follow the stretch of wall
+ * they stood on. Otherwise as `splitCell`.
  */
-export function splitAt(d: Design, cellId: string, axis: Axis, positions: Position[]): LayoutNode {
+export function splitAt(d: Design, cellId: string, axis: Axis, positions: Position[]): LayoutNode | null {
   const split = splitCell(d.layout, cellId, axis, positions);
   const head = [...mergedCells(d.layout)].find(([, cells]) => cells.includes(cellId))?.[0];
   if (!head || positions.length !== 1) return split;
@@ -196,10 +200,11 @@ export function splitAt(d: Design, cellId: string, axis: Axis, positions: Positi
   if (!added) return split;
   const dividers = (n: LayoutNode): string[] => (n.kind === "cell" ? [] : [...n.dividers.map((v) => v.id), ...n.children.flatMap(dividers)]);
   const fresh = new Set(dividers(split).filter((id) => !dividers(d.layout).includes(id)));
+  const carry = carrySegments(d, new Set([head, cellId, added]));
   // The compartment of its own in each: the new cell, or the old one leaving (renamed when it was the head).
   const options = [
-    { layout: split, alone: added },
-    { layout: regroupSplit(split, head, cellId, added), alone: cellId === head ? added : cellId },
+    { layout: carry(split), alone: added },
+    { layout: carry(regroupSplit(split, head, cellId, added)), alone: cellId === head ? added : cellId },
   ];
   const cost = (o: (typeof options)[number]) => {
     const l = computeLayout(o.layout, innerRegion(d), d.wall);
@@ -208,7 +213,77 @@ export function splitAt(d: Design, cellId: string, axis: Axis, positions: Positi
     return l.segments.some((s) => !fresh.has(s.dividerId) && s.cells.includes(head) && s.cells.includes(o.alone)) ? 1 : 0;
   };
   const costs = options.map(cost);
-  return costs[1] < costs[0] ? options[1].layout : split;
+  if (costs[0] === Infinity && costs[1] === Infinity) return null;
+  return costs[1] < costs[0] ? options[1].layout : options[0].layout;
+}
+
+/**
+ * Moved segments and part settings (#188) naming any of `touched` in `d`, put
+ * back on a split of it by where they stood: each goes to the compartments
+ * either side of the stretch of its divider it covered (one entry per pair
+ * found there, none when the stretch is gone). The others are kept as they were.
+ */
+function carrySegments(d: Design, touched: ReadonlySet<string>) {
+  const region = innerRegion(d);
+  const before = computeLayout(d.layout, region, d.wall).segments;
+  const stored = new Map<string, LayoutDivider>();
+  mapDividers(d.layout, (div) => (stored.set(div.id, div), div));
+  const touches = (e: { cells: [string, string] }) => e.cells.some((c) => touched.has(c));
+  return (root: LayoutNode): LayoutNode => {
+    // The split laid out with only the entries that keep their names: where each stretch now stands.
+    const kept = mapDividers(root, (div) => {
+      const was = stored.get(div.id);
+      const { segments: _s, parts: _p, ...rest } = div;
+      const segments = (was?.segments ?? []).filter((e) => !touches(e));
+      const parts = (was?.parts ?? []).filter((e) => !touches(e));
+      return { ...rest, ...(segments.length && { segments }), ...(parts.length && { parts }) };
+    });
+    const after = computeLayout(kept, region, d.wall).segments;
+    const pairsFor = (dividerId: string, cells: [string, string]) => {
+      const key = cells.join("|");
+      const stretches = before.filter((s) => s.dividerId === dividerId && s.cells.join("|") === key);
+      return [
+        ...new Set(
+          after
+            .filter((s) => s.dividerId === dividerId && stretches.some((o) => Math.min(o.to, s.to) - Math.max(o.from, s.from) > d.wall + 1e-6))
+            .map((s) => s.cells.join("|")),
+        ),
+      ].map((k) => k.split("|") as [string, string]);
+    };
+    const carried = mapDividers(kept, (div) => {
+      const was = stored.get(div.id);
+      if (!was) return div;
+      const carry = <T extends { cells: [string, string] }>(list: readonly T[] | undefined, own: readonly T[] | undefined) => {
+        const out = [...(own ?? [])];
+        for (const e of (list ?? []).filter(touches)) {
+          for (const cells of pairsFor(div.id, e.cells)) {
+            if (!out.some((o) => o.cells[0] === cells[0] && o.cells[1] === cells[1])) out.push({ ...e, cells });
+          }
+        }
+        return out;
+      };
+      const { segments: _s, parts: _p, ...rest } = div;
+      const segments = carry(was.segments, div.segments);
+      const parts = carry(was.parts, div.parts);
+      return { ...rest, ...(segments.length && { segments }), ...(parts.length && { parts }) };
+    });
+    // A stretch the split left unable to move (now an end segment, say) lines up again.
+    let out = carried;
+    for (let round = 0; round < 4; round++) {
+      const bad = computeLayout(out, region, d.wall)
+        .problems.map((p) => /^divider (\S+) segment (\S+) /.exec(p))
+        .filter((m): m is RegExpExecArray => !!m);
+      if (!bad.length) break;
+      const drop = (id: string, key: string) => bad.some((m) => m[1] === id && m[2] === key);
+      out = mapDividers(out, (div) => {
+        if (!div.segments?.some((e) => drop(div.id, e.cells.join("|")))) return div;
+        const { segments, ...rest } = div;
+        const left = segments.filter((e) => !drop(div.id, e.cells.join("|")));
+        return left.length ? { ...rest, segments: left } : rest;
+      });
+    }
+    return out;
+  };
 }
 
 /** Compartments and dividers as laid out (before any seam shrinks them), tile coordinates. */
