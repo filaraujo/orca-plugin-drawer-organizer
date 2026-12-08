@@ -60,7 +60,16 @@ export interface Split {
   /** `height`: override from the tray bottom, mm; absent uses the design default. */
   /** `notch`: present = finger notch on; its fields override the design's defaultNotch. */
   /** `segments`: moved segments; absent or empty = a straight wall (schema v2). */
-  dividers: { id: string; at: Position; seam?: SeamMode; height?: number; notch?: NotchOverride; segments?: SegmentOffset[] }[];
+  /** `links`: crossing links, pairs [low, high] of dividers meeting this one in line from either side, joined into one wall across it (crossings.ts). */
+  dividers: {
+    id: string;
+    at: Position;
+    seam?: SeamMode;
+    height?: number;
+    notch?: NotchOverride;
+    segments?: SegmentOffset[];
+    links?: [string, string][];
+  }[];
 }
 
 export type LayoutNode = Cell | Split;
@@ -159,6 +168,7 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
         out.problems.push(`divider ${div.id} seam must be auto, on or off (got ${JSON.stringify(div.seam)})`);
       }
       out.problems.push(...segmentOffsetProblems(div.id, div.segments));
+      out.problems.push(...linkProblems(div.id, div.links));
       cuts.push(u);
       prev = u;
     }
@@ -213,6 +223,24 @@ function segmentOffsetProblems(id: string, segments: unknown): string[] {
     const key = `${cells[0]}|${cells[1]}`;
     if (typeof s.offset !== "number" || !Number.isFinite(s.offset)) out.push(`divider ${id} segment ${key} offset must be a number`);
     if (seen.has(key)) out.push(`divider ${id} segment ${key} is listed twice`);
+    seen.add(key);
+  }
+  return out;
+}
+
+/** What is wrong with a divider's stored crossing links, if anything. */
+function linkProblems(id: string, links: unknown): string[] {
+  if (links === undefined) return [];
+  if (!Array.isArray(links)) return [`divider ${id} links must be a list`];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const l of links as unknown[]) {
+    if (!Array.isArray(l) || l.length !== 2 || l.some((x) => typeof x !== "string") || l[0] === l[1]) {
+      out.push(`divider ${id} links: each needs two different divider ids`);
+      continue;
+    }
+    const key = `${l[0]}|${l[1]}`;
+    if (seen.has(key)) out.push(`divider ${id} link ${key} is listed twice`);
     seen.add(key);
   }
   return out;
@@ -392,7 +420,31 @@ export function removeDivider(root: LayoutNode, dividerId: string): LayoutNode {
   if (!mergedId) return removed;
   // Segments beside the merged compartments line up again: two of them may
   // have become one, and the tree can't tell which offset it should keep.
-  return mapSegments(removed, (_axis, segs) => segs.filter((s) => !s.cells.some((c) => gone.has(c))));
+  const lined = mapSegments(removed, (_axis, segs) => segs.filter((s) => !s.cells.some((c) => gone.has(c))));
+  // Crossing links to dividers that are gone go too.
+  return pruneLinks(lined);
+}
+
+/** Drop crossing links that name a divider no longer in the tree. */
+function pruneLinks(root: LayoutNode): LayoutNode {
+  const ids = new Set<string>();
+  const collect = (node: LayoutNode) => {
+    if (node.kind !== "split") return;
+    node.dividers.forEach((d) => ids.add(d.id));
+    node.children.forEach(collect);
+  };
+  collect(root);
+  const visit = (node: LayoutNode): LayoutNode => {
+    if (node.kind !== "split") return node;
+    const dividers = node.dividers.map((d) => {
+      if (!d.links || d.links.every((l) => ids.has(l[0]) && ids.has(l[1]))) return d;
+      const { links, ...rest } = d;
+      const kept = links.filter((l) => ids.has(l[0]) && ids.has(l[1]));
+      return kept.length ? { ...rest, links: kept } : rest;
+    });
+    return { ...node, dividers, children: node.children.map(visit) };
+  };
+  return visit(root);
 }
 
 /**

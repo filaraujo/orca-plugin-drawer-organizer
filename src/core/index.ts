@@ -52,6 +52,23 @@ export {
   type SeamMode,
   type SegmentOffset,
 } from "./layout.js";
+export {
+  CROSSING_CYCLE,
+  breakCrossing,
+  crossingStates,
+  crossingsOf,
+  cycleCrossing,
+  findCrossing,
+  flipCrossing,
+  joinCrossing,
+  joinedWall,
+  joinedWallRange,
+  moveJoinedWall,
+  setCrossingState,
+  type Crossing,
+  type CrossingRef,
+  type CrossingState,
+} from "./crossings.js";
 export { MIN_SEGMENT_LENGTH, MIN_SEGMENT_ROOM, segmentKey, segmentRange, type WallSegment } from "./segments.js";
 
 export interface Tile {
