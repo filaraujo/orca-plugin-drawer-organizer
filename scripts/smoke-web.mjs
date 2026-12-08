@@ -176,6 +176,27 @@ function drive() {
       moving: document.querySelectorAll("svg.plan .edge-band.on").length,
       hatched: document.querySelectorAll("svg.plan .resized").length,
     };
+    // A plain click on an edge band (#180): no drag, so it places the ghost divider showing
+    // there, as a click elsewhere in the compartment does; then undo it and pick c1 again.
+    {
+      const svg = document.querySelector("svg.plan");
+      const band = svg.querySelector('.edge-band[data-cell="c1"]');
+      const b = band.getBoundingClientRect();
+      // Its middle: inside the 12 mm zone where the ghost shows, clear of the 5 mm minimum.
+      const at = { clientX: b.left + b.width / 2, clientY: b.top + b.height / 2, bubbles: true, pointerId: 1, button: 0, isPrimary: true };
+      svg.dispatchEvent(new PointerEvent("pointermove", at));
+      band.dispatchEvent(new PointerEvent("pointerdown", at));
+      // The press captured the pointer: release and click land on the plan itself.
+      svg.dispatchEvent(new PointerEvent("pointerup", at));
+      svg.dispatchEvent(new MouseEvent("click", at));
+      const cells = () => new Set([...document.querySelectorAll("svg.plan rect.cmp")].map((e) => e.getAttribute("data-cell"))).size;
+      await until(() => cells() === 3, 5000).catch(() => {});
+      out.bandClick = cells();
+      document.querySelector('[aria-label="Undo"]').click();
+      await until(() => cells() === 2);
+      document.querySelector('svg.plan rect.cmp[data-cell="c1"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await until(() => document.querySelector('svg.plan rect.cmp.selected[data-cell="c1"]'));
+    }
     // The strip: one card per compartment, named by grid position, never one per tile; both
     // columns are deeper than the bed (red). The one selected on the plan is on, its popover
     // open; a click on the other card selects that one (#117).
@@ -374,6 +395,7 @@ for (const mode of ["web", "plugin"]) {
     !r.guideBack && "the guide's Back did not return to the design",
     !(r.size?.rows.join() === "Width" && r.size.picture === "x1" && r.size.moving > 0 && r.size.hatched > 0) &&
       `the selected column's Size showed ${JSON.stringify(r.size)}, expected a Width row, the picture's right wall teal, a teal band and the other column hatched (#134)`,
+    r.bandClick !== 3 && `a plain click on the selected column's edge band left ${r.bandClick} compartments, expected the ghost divider placed: 3 (#180)`,
     !(r.downloads.length === 1 && r.downloads[0].endsWith(".zip")) && `expected one zip download, got ${JSON.stringify(r.downloads)}`,
     ...r.errors,
   ].filter(Boolean);

@@ -29,7 +29,7 @@ import type { Exploded, ExplodedTile } from "./pieces.js";
 import { edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
 import { fillGaps, floorRects, mainPart, notchAxes, onFloor, notchCentre, outlineEdges, outlinedByFloor, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
 import { DRAG_MM, inlineSnap } from "./wallpick.js";
-import { SEAM_GAP_PX, forcedTicks, roundRect, tilePiece, wallOutlines, type Box, type ForcedSeam } from "./tileshape.js";
+import { SEAM_GAP_PX, forcedTicks, outerWallLines, roundRect, tilePiece, wallOutlines, type Box, type ForcedSeam } from "./tileshape.js";
 
 /**
  * `piece`: a printed piece picked in the strip (#125), all its compartments selected; `id` is its first.
@@ -189,6 +189,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   /** The dashed guide of an in-line snap, while a drag holds it. */
   let guide: { axis: Axis; at: number } | null = null;
   let justDragged = false;
+  /** The compartment whose edge band is pressed: a press that never travels places its ghost divider. */
+  let bandPress: string | null = null;
   /**
    * Placing a divider in the selected compartment, from where the pointer is:
    * in its middle a hint (no ghost), near a wall a ghost. Null elsewhere.
@@ -396,6 +398,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           capture(svg, e.pointerId);
           const whole = e.altKey;
           beginDrag(e, edge.axis, line, snapLines(edge.axis, line, (x) => (whole ? x.dividerId === edge.id : moving(x))));
+          bandPress = bandCellId;
           events.edgeStart(bandCellId, edge, whole);
         };
         // On a notched compartment's floor only (#152), never across a neighbour's part inside its box.
@@ -581,7 +584,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     }
     for (const p of pieces) out.push(s("path", { d: p.wall, fill: "none", stroke: INK, "stroke-width": DIV_PX, class: "nohit" }));
     // The drawer's walls answer a click (#180): they can't be picked, and say where they're set.
-    const drawerHits = pieces.map((p) => s("path", { d: p.wall, class: "drawer-hit", "data-drawer-wall": "" }));
+    // Only the drawer's outer sides, never a tile's wall along a seam (#180).
+    const drawerHits = pieces.flatMap((p) => outerWallLines(p.drawn, p.t.outer, DIV_PX).map((l) => s("line", { ...l, class: "drawer-hit", "data-drawer-wall": "" })));
     // Forced floor seams: open edges; assembled, a tick across the gap at each end.
     for (const f of input.forcedSeams) {
       const vertical = f.axis === "x";
@@ -820,10 +824,18 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     drag = null;
     const hadGuide = !!guide;
     guide = null;
+    const band = bandPress;
+    bandPress = null;
     events.drag(delta, true, snapped);
     if (hadGuide) draw();
-    // A press that never travelled is a click: on a band it goes on to the compartment.
-    justDragged = moved || !(e.target as Element).closest?.(".edge-band");
+    // The press captured the pointer, so its click lands on the plan itself: never let it
+    // clear the selection. A band press that never travelled is a click on its compartment:
+    // it places the ghost divider showing there, as a click anywhere else in it does.
+    justDragged = true;
+    if (band && !moved && e.type === "pointerup") {
+      const gh = placing?.cellId === band ? placing.ghost : null;
+      if (gh?.g.ok) events.place(band, gh.axis, gh.g.u);
+    }
   };
   // A drag released off the plan gets no click: the next press starts clean.
   svg.addEventListener("pointerdown", () => (justDragged = false), true);
