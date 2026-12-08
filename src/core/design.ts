@@ -168,7 +168,6 @@ export function innerRegion(d: Design): Rect {
   return { x: d.wall, y: d.wall, w: size.w - 2 * d.wall, d: size.d - 2 * d.wall };
 }
 
-/** Compartments and dividers as laid out (before any seam shrinks them), tile coordinates. */
 /**
  * Whether compartments `ids` would merge into one floor (#182): side by side,
  * across a wall's segment or wherever the merged layout joins them (a jog
@@ -179,6 +178,7 @@ export function canMerge(d: Design, ids: readonly string[]): boolean {
   return !merged.problems.some((p) => p.endsWith(MERGED_APART));
 }
 
+/** Compartments and dividers as laid out (before any seam shrinks them), tile coordinates. */
 export function layoutOf(d: Design) {
   return computeLayout(d.layout, innerRegion(d), d.wall);
 }
