@@ -80,6 +80,7 @@ import {
 import { mmAfter, properties, times } from "./properties.js";
 import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { glyph } from "./glyphs.js";
+import { dragBase } from "./dragstart.js";
 import { ACTION_ICONS, actionTray, pillButtons, placePill, type Action } from "./actionbar.js";
 import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
@@ -202,16 +203,18 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         }
       }
       // An auto seam (#202) dragged becomes a seam, then moves as a whole.
-      const layout = divider.seam && divider.seamMode !== "on" ? setSeam(d.layout, divider.id, "on") : d.layout;
+      // Only once the drag moves: a tap leaves the plan and the undo stack alone.
+      const prepare = divider.seam && divider.seamMode !== "on" ? (l: LayoutNode) => setSeam(l, divider.id, "on") : undefined;
+      const layout = d.layout;
       // A wall cut at a crossing (#181): the part pressed moves on its own, its segments together.
       const part = pressedPart(d, divider.id, along);
       if (part) {
-        dragStart = { layout, divider, run: partRun({ ...d, layout }, divider.id, part), limit: false };
+        dragStart = { layout, prepare, divider, run: partRun({ ...d, layout: prepare ? prepare(layout) : layout }, divider.id, part), limit: false };
         // That part is the wall selected, a wall of its own (#181).
         selection = { kind: "divider", id: divider.id, part: partKeys(part) };
         renderPlan();
         renderInspector();
-      } else dragStart = { layout, divider, limit: false };
+      } else dragStart = { layout, prepare, divider, limit: false };
     },
     forcedStart(index) {
       cancelAnimationFrame(frame);
@@ -296,6 +299,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
    */
   let dragStart: {
     layout: LayoutNode;
+    /** Applied to `layout` once the drag moves (#202): an auto seam becomes a seam. */
+    prepare?: (l: LayoutNode) => LayoutNode;
     divider: GeneratedDivider;
     run?: { segments: readonly WallSegment[]; range: { min: number; max: number }; move?: (root: LayoutNode, delta: number) => LayoutNode };
     /** A piece's wall on a seam (#202), moving alone: its compartments, which wall, its line and how far it may go. */
@@ -308,7 +313,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function dragTo(deltaMm: number, done: boolean, snapped = false) {
     if (!dragStart || !design) return;
     const drag = dragStart;
-    const { layout: from, divider: v, run } = drag;
+    const { divider: v, run } = drag;
+    const from = dragBase(drag.layout, drag.prepare, deltaMm);
     const info = dividerInfo(from, v.id);
     if (!info) return;
     let next = from;
@@ -1177,7 +1183,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       if (!("why" in removal)) {
         cells = removal.cells;
         const tryPart = (keep: boolean) => removeWallPart(d.layout, region, d.wall, v.id, partKeys(part), keep) ?? null;
-        const ok = (l: LayoutNode | null) => !!l && !layoutOf({ ...d, layout: l }).compartments.some((c) => c.parts);
+        // No compartment newly notched: one already notched (an older design's) is left as it was.
+        const notched = new Set(layoutOf(d).compartments.filter((c) => c.parts).map((c) => c.id));
+        const ok = (l: LayoutNode | null) => !!l && !layoutOf({ ...d, layout: l }).compartments.some((c) => c.parts && !notched.has(c.id));
         next = [tryPart(true), tryPart(false)].find(ok) ?? null;
       }
     } else {

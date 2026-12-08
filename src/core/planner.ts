@@ -7,6 +7,7 @@
 // mean to move where it stands (`pinLayout`): the compartments along a moved
 // wall resize, nothing else does.
 import {
+  canRemoveDivider,
   computeLayout,
   removeDivider,
   setPartSettings,
@@ -133,21 +134,27 @@ export function planPieces(laid: ComputedLayout): PlanPiece[] {
   });
 }
 
+/** What breaks the plan-of-pieces rules in a laid-out tree: pieces that aren't rectangles, and seams inside one piece (by key). */
+function violations(laid: ComputedLayout): Set<string> {
+  const out = new Set<string>();
+  const pieces = planPieces(laid);
+  for (const p of pieces) if (!p.rectangular) out.add(`piece:${[...p.ids].sort().join("+")}`);
+  const of = new Map(pieces.flatMap((p, i) => p.ids.map((id) => [id, i] as const)));
+  for (const s of laid.segments) {
+    if (!seamAt(laid, s.dividerId, segmentKey(s.cells))) continue;
+    const [a, b] = s.cells.map((c) => of.get(c));
+    if (a !== undefined && a === b) out.add(`seam:${s.dividerId}:${segmentKey(s.cells)}`);
+  }
+  return out;
+}
+
 /**
  * Whether a tree is a plan of pieces: it lays out, every piece is a
  * rectangle, and every seam parts two pieces (or a piece and a gap).
  */
 export function allRectangular(root: LayoutNode, region: Rect, t: number): boolean {
   const laid = computeLayout(root, region, t);
-  if (laid.problems.length) return false;
-  const pieces = planPieces(laid);
-  if (!pieces.every((p) => p.rectangular)) return false;
-  const of = new Map(pieces.flatMap((p, i) => p.ids.map((id) => [id, i] as const)));
-  return laid.segments.every((s) => {
-    if (!seamAt(laid, s.dividerId, segmentKey(s.cells))) return true;
-    const [a, b] = s.cells.map((c) => of.get(c));
-    return a === undefined || b === undefined || a !== b;
-  });
+  return !laid.problems.length && violations(laid).size === 0;
 }
 
 // --------------------------------------------------------------------------- //
@@ -227,9 +234,17 @@ function grouped(root: LayoutNode, ids: readonly string[]): LayoutNode | null {
   return out;
 }
 
-/** A finished edit: laid out without problems, every piece a rectangle. */
-function checked(root: LayoutNode, region: Rect, t: number): LayoutNode | null {
-  return allRectangular(root, region, t) ? root : null;
+/**
+ * A finished edit of `before`: it lays out, and breaks no rule that `before`
+ * kept. A piece or seam that already broke one (an L-shaped compartment or a
+ * stepped wall from an older design) stays as it was and blocks nothing else.
+ */
+function checked(root: LayoutNode, region: Rect, t: number, before: LayoutNode): LayoutNode | null {
+  const after = computeLayout(root, region, t);
+  if (after.problems.length) return null;
+  const was = violations(computeLayout(before, region, t));
+  for (const v of violations(after)) if (!was.has(v)) return null;
+  return root;
 }
 
 // --------------------------------------------------------------------------- //
@@ -287,10 +302,10 @@ export function movePieceWall(root: LayoutNode, region: Rect, t: number, ids: re
       const dividers = parent!.dividers.filter((d) => d !== between);
       const next: LayoutNode = children.length === 1 ? children[0] : { ...parent!, children, dividers };
       pins.delete(between.id);
-      return checked(pinLayout(replaceNode(tree, parent!, next), region, t, pins), region, t);
+      return checked(pinLayout(replaceNode(tree, parent!, next), region, t, pins), region, t, root);
     }
     pins.set(between.id, to);
-    return checked(pinLayout(tree, region, t, pins), region, t);
+    return checked(pinLayout(tree, region, t, pins), region, t, root);
   }
   // Against a neighbour or the drawer: it can only come off it, leaving a gap at least MIN_GAP wide.
   if (!shrinking) return null;
@@ -313,7 +328,7 @@ export function movePieceWall(root: LayoutNode, region: Rect, t: number, ids: re
     next = replaceNode(tree, node, split);
   }
   pins.set(divId, to);
-  return checked(pinLayout(next, region, t, pins), region, t);
+  return checked(pinLayout(next, region, t, pins), region, t, root);
 }
 
 /**
@@ -414,27 +429,36 @@ export function joinSeam(root: LayoutNode, region: Rect, t: number, dividerId: s
   let next = setSeam(root, dividerId, "auto");
   // Parts with a seam of their own (#188) join too.
   for (const q of v.parts ?? []) next = setPartSettings(next, dividerId, q.keys, { seam: undefined });
-  return checked(next, region, t);
+  return checked(next, region, t, root);
 }
 
 /** Make a divider a seam (#202): the pieces either side each a rectangle. A part of a wall cut at crossings by its keys. */
 export function separateAt(root: LayoutNode, region: Rect, t: number, dividerId: string, keys?: readonly string[]): LayoutNode | null {
   const next = keys?.length ? setPartSettings(root, dividerId, keys, { seam: "on" }) : setSeam(root, dividerId, "on");
-  return checked(next, region, t);
+  return checked(next, region, t, root);
 }
 
 /**
  * Remove a divider (#202), merging the compartments either side: only where
- * each side is one compartment, so the merged one is a rectangle.
+ * each side is one compartment and the merged one is a rectangle. Beside a
+ * compartment that is already notched (merged or stepped in an older design)
+ * it still goes, the notched one taking the other in, as it always did.
  */
 export function mergeAt(root: LayoutNode, region: Rect, t: number, dividerId: string): LayoutNode | null {
   const laid = computeLayout(root, region, t);
   const sides = laid.segments.filter((s) => s.dividerId === dividerId);
-  if (sides.length !== 1) return null;
+  if (!sides.length || !canRemoveDivider(root, dividerId)) return null;
+  const touched = new Set(sides.flatMap((s) => s.cells));
+  const notched = new Set(laid.compartments.filter((c) => c.parts).map((c) => c.id));
+  const legacy = [...touched].some((id) => notched.has(id));
+  if (sides.length !== 1 && !legacy) return null;
   const next = removeDivider(root, dividerId, t);
   const after = computeLayout(next, region, t);
-  if (after.problems.length || after.compartments.some((c) => c.parts)) return null;
-  return checked(next, region, t);
+  if (after.problems.length) return null;
+  // No compartment is newly notched, except the one a notched side merges into.
+  const merged = after.compartments.find((c) => touched.has(c.id));
+  if (after.compartments.some((c) => c.parts && !notched.has(c.id) && !(legacy && c === merged))) return null;
+  return checked(next, region, t, root);
 }
 
 /** Set a seam's lock (#202): its pieces' walls move together. */

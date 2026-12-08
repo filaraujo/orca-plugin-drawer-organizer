@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   MIN_GAP,
+  allRectangular,
   fillGap,
   generate,
   growOptions,
@@ -13,6 +14,7 @@ import {
   layoutOf,
   lineCrossings,
   lineLocked,
+  mergeCells,
   mergeAt,
   movePieceWall,
   newDesign,
@@ -231,5 +233,56 @@ describe("a line's lock", () => {
     const broken = { ...d, layout: setLineLock(d.layout, col, ["d1"], "x", false) };
     const after = lineCrossings(broken.layout, layoutOf(broken), ["d1"]);
     expect(lineLocked(after, "x")).toBe(false);
+  });
+});
+
+describe("an older design's notched compartment (#202 review)", () => {
+  /** Left column: an L-shaped compartment (c1 merged with c3) round c4; right column c2 and c5, front and back. */
+  const legacy = () => {
+    const d = base();
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
+    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 120 }]);
+    d.layout = splitCell(d.layout, "c3", "x", [{ mm: 70 }]);
+    d.layout = mergeCells(d.layout, ["c1", "c3"], t);
+    d.layout = splitCell(d.layout, "c2", "y", [{ mm: 100 }]);
+    // A Split seam inside the L's piece (c1 and c4 stay joined across d3): it breaks the rules already.
+    d.layout = setSeam(d.layout, "d2", "on");
+    expect(layoutOf(d).problems).toEqual([]);
+    expect(allRectangular(d.layout, innerRegion(d), t)).toBe(false);
+    expect(layoutOf(d).compartments.find((c) => c.id === "c1")!.parts).toBeDefined();
+    return d;
+  };
+  const idOf = (d: Design, a: string, b: string) => layoutOf(d).segments.find((s) => s.cells.includes(a) && s.cells.includes(b))!.dividerId;
+
+  it("doesn't block Merge, Separate, Join and piece drags elsewhere", () => {
+    const d = legacy();
+    const region = innerRegion(d);
+    // d4 parts c2 and c5 on the right; d1 is the column's wall.
+    expect(mergeAt(d.layout, region, t, idOf(d, "c2", "c5"))).not.toBeNull();
+    const col = idOf(d, "c1", "c2");
+    const parted = withLayout(d, separateAt(d.layout, region, t, col));
+    expect(joinSeam(parted.layout, region, t, col)).not.toBeNull();
+    const ids = planPieces(layoutOf(parted)).find((p) => p.ids.includes("c2"))!.ids;
+    const moved = withLayout(parted, movePieceWall(parted.layout, region, t, ids, { axis: "x", high: false }, line(parted, col) + 40));
+    const gap = layoutOf(moved).compartments.find((c) => c.empty)!;
+    expect(growOptions(moved.layout, region, t, gap.id)).not.toHaveLength(0);
+  });
+
+  it("still deletes a divider beside it", () => {
+    const d = legacy();
+    // d3 stands between c3 (merged into c1) and c4.
+    const next = withLayout(d, mergeAt(d.layout, innerRegion(d), t, "d3"));
+    expect(layoutOf(next).compartments.some((c) => c.id === "c4")).toBe(false);
+  });
+});
+
+describe("a tap on an auto seam (#202 review)", () => {
+  it("changes nothing until the drag moves", async () => {
+    const { dragBase } = await import("../src/app/dragstart.js");
+    const d = three();
+    const prepare = (l: LayoutNode) => setSeam(l, "d2", "auto");
+    expect(dragBase(d.layout, prepare, 0)).toBe(d.layout);
+    expect(dragBase(d.layout, prepare, 1.5)).not.toBe(d.layout);
+    expect(dragBase(d.layout, undefined, 1.5)).toBe(d.layout);
   });
 });
