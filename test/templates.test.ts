@@ -13,17 +13,14 @@ describe("example templates", () => {
     expect(TEMPLATES.map((t) => t.name)).toEqual(["Cutlery tray", "Junk drawer", "Spice rows", "Bits and drivers", "Desk stationery"]);
   });
 
-  it.each(TEMPLATES.map((t) => [t.name, t] as const))("%s generates with every tile on the bed and no warnings", (_, t) => {
-    const r = generate(loadDesign(t.text));
+  it.each(TEMPLATES.map((t) => [t.name, t] as const))("%s generates with every tile on the bed, no warnings and dividers below the outer wall top", (_, t) => {
+    const d = loadDesign(t.text);
+    const r = generate(d);
     expect(r.warnings).toEqual([]);
     expect(r.tiles.every((x) => x.fits)).toBe(true);
     expect(r.layout.dividers.length).toBeGreaterThan(1);
-  });
-
-  it.each(TEMPLATES.map((t) => [t.name, t] as const))("%s has dividers below the outer wall top", (_, t) => {
-    const d = loadDesign(t.text);
     const rim = insertSize(d).h;
-    expect(generate(d).layout.dividers.every((v) => v.effectiveHeight < rim)).toBe(true);
+    expect(r.layout.dividers.every((v) => v.effectiveHeight < rim)).toBe(true);
   });
 
   describe.each(TEMPLATES.map((t) => [t.name, t] as const))("%s", (_, t) => {
