@@ -66,6 +66,14 @@ export interface PlanCrossing {
   seam: boolean;
 }
 
+/**
+ * The crossing at a point (mm), if one is there: after a click a flip may
+ * rename it (its dividers regroup), but it stays where it was.
+ */
+export function crossingAt(crossings: readonly PlanCrossing[], x: number, y: number): PlanCrossing | undefined {
+  return crossings.find((c) => Math.abs(c.x - x) < 1e-6 && Math.abs(c.y - y) < 1e-6);
+}
+
 /** A crossing mark's words: which wall runs through, and that a click changes it. */
 export function crossingLabel(c: Pick<PlanCrossing, "state" | "seam">): string {
   if (c.seam) return c.state === "both" ? "Joined across the tile seam · click to change" : "Tile seam runs through · click to change";
@@ -109,6 +117,8 @@ export interface PlanInput {
   crossings?: PlanCrossing[];
   /** Dividers joined to the selected one across crossings (#181): one wall, teal with it. */
   joined?: readonly string[];
+  /** Parts of other walls cut at crossings joined to the selected part (#181), their segments: teal with it. */
+  joinedSegments?: readonly WallSegment[];
 }
 
 /** Where and how the view shows the plan. */
@@ -223,6 +233,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   /** The dashed guide of an in-line snap, while a drag holds it. */
   let guide: { axis: Axis; at: number } | null = null;
   let justDragged = false;
+  /** The crossing mark with focus (#181), by where it is (mm): a redraw gives focus to the mark there, so the keyboard can cycle on. */
+  const focusedCrossing = new WeakMap<Element, { x: number; y: number }>();
   /** The compartment whose edge band is pressed: a press that never travels places its ghost divider. */
   let bandPress: string | null = null;
   /**
@@ -512,7 +524,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       const picked = input.selection?.kind === "divider" ? input.selection : null;
       /** A part of this divider selected (#181): only its segments are the wall selected. */
       const part = picked?.id === v.id ? picked.part : undefined;
-      const sel = !part && !!picked && (picked.id === v.id || !!input.joined?.includes(v.id));
+      const sel = !!picked && ((picked.id === v.id && !part) || !!input.joined?.includes(v.id));
       const vertical = v.axis === "x";
       const c = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
       const [a, b] = vertical ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
@@ -564,10 +576,11 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           : (stepped ?? parts).map((p) => p.l);
         for (const l of lines) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit moving" }));
       }
-      if (part) {
-        // A part of a wall cut at a crossing (#181): its segments teal, handles on its ends.
+      const joinedHere = input.joinedSegments?.filter((x) => x.dividerId === v.id) ?? [];
+      if (part || joinedHere.length) {
+        // A part of a wall cut at a crossing (#181), or one joined to it: its segments teal, handles on its ends.
         const ps = input.segments
-          .filter((x) => x.dividerId === v.id && part.includes(segmentKey(x.cells)))
+          .filter((x) => x.dividerId === v.id && (part?.includes(segmentKey(x.cells)) || joinedHere.some((j) => segmentKey(j.cells) === segmentKey(x.cells))))
           .flatMap((x) => lineParts(vertical, segmentLine(x), x.from, x.to).map((q) => ({ a: q.a, b: q.b, l: lineAt(vertical, segmentLine(x), q.a, q.b, q.dx, q.dy) })));
         for (const { l } of ps) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit part" }));
         handles(ps);
@@ -701,7 +714,13 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
 
     out.push(...strips(w, d));
     out.push(hiLayer, ghostLayer);
+    // A crossing mark with focus is replaced: the new one in its place takes it (a flip may rename it).
+    const had = document.activeElement ? focusedCrossing.get(document.activeElement) : undefined;
     svg.replaceChildren(...out);
+    if (had) {
+      const at = crossingAt(input.crossings ?? [], had.x, had.y);
+      if (at) (svg.querySelector(`[data-crossing="${at.key}"]`) as SVGElement | null)?.focus();
+    }
     paintHighlight();
     updatePlacing();
   }
@@ -736,6 +755,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         e.preventDefault();
         events.crossing(c.key);
       });
+      focusedCrossing.set(g, { x: c.x, y: c.y });
       return g;
     });
   }

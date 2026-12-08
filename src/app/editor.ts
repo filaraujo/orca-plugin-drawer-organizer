@@ -15,6 +15,7 @@ import {
   insertSize,
   layoutOf,
   loadDesign,
+  joinedWallRange,
   moveDivider,
   removeDivider,
   segmentKey,
@@ -40,7 +41,7 @@ import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from 
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { mm } from "./format.js";
 import type { Selection } from "./plan.js";
-import { cycleAt as cycledAt, joinedTo, moveWall as movedWall, partKeys, partLength, planCrossings, pressedPart, seamDividers, selectedPart } from "./crossingmarks.js";
+import { cycleAt as cycledAt, joinedTo, movePart, moveWall as movedWall, partKeys, partLength, partMove, planCrossings, pressedPart, seamDividers, selectedPart } from "./crossingmarks.js";
 import { mmAfter, properties, times } from "./properties.js";
 import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { glyph } from "./glyphs.js";
@@ -158,8 +159,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       // A wall cut at a crossing (#181): the part pressed moves on its own, its segments together.
       const part = pressedPart(design, divider.id, along);
       if (part) {
-        const range = pieceWallRange(design, part) ?? { min: 0, max: 0 };
-        dragStart = { layout: design.layout, divider, run: { segments: part, range }, limit: false };
+        dragStart = { layout: design.layout, divider, run: partRun(design, divider.id, part), limit: false };
         // That part is the wall selected, a wall of its own (#181).
         selection = { kind: "divider", id: divider.id, part: partKeys(part) };
         renderPlan();
@@ -262,7 +262,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let dragStart: {
     layout: LayoutNode;
     divider: GeneratedDivider;
-    run?: { segments: readonly WallSegment[]; range: { min: number; max: number } };
+    run?: { segments: readonly WallSegment[]; range: { min: number; max: number }; move?: (root: LayoutNode, delta: number) => LayoutNode };
     limit: boolean;
   } | null = null;
   let frame = 0;
@@ -338,7 +338,21 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function runDragged(from: LayoutNode, run: NonNullable<NonNullable<typeof dragStart>["run"]>, deltaMm: number, snapped: boolean) {
     const want = snapped ? Math.round(deltaMm * 1000) / 1000 : runDelta(run.segments[0].offset, { min: -Infinity, max: Infinity }, deltaMm);
     const delta = Math.min(run.range.max, Math.max(run.range.min, want));
-    return { layout: delta === 0 ? from : moveRun(from, run.segments, delta), held: Math.abs(delta - want) > 1e-6 };
+    const moved = run.move ?? ((root: LayoutNode, by: number) => moveRun(root, run.segments, by));
+    return { layout: delta === 0 ? from : moved(from, delta), held: Math.abs(delta - want) > 1e-6 };
+  }
+  /**
+   * A part of a wall cut at a crossing as a drag or a typed Position moves it (#181): with
+   * whatever is joined to it across other crossings, so the wall running through moves as one;
+   * how far that may go, probed on the layout.
+   */
+  function partRun(base: Design, id: string, part: readonly WallSegment[]) {
+    const m = partMove(base, id, part);
+    if (m.segments.length === part.length && !m.dividers.length && !m.shifted.length) return { segments: part, range: pieceWallRange(base, part) ?? { min: 0, max: 0 } };
+    const move = (root: LayoutNode, delta: number) => movePart({ ...base, layout: root }, m, delta);
+    const reach = Math.max(base.drawer.w, base.drawer.d);
+    const range = runRange((delta) => layoutOf({ ...base, layout: move(base.layout, delta) }).problems.length === 0, reach) ?? { min: 0, max: 0 };
+    return { segments: part, range, move };
   }
   /** The compartments as shown after building a layout (seams re-planned; finishes left out: they don't move seams), or null. */
   const shownCells =
@@ -563,7 +577,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     // A part of a wall cut at a crossing (#181), as the layout groups it now; whole again once it isn't cut.
     const part = selection?.kind === "divider" && selection.part ? selectedPart(d, selection.id, selection.part) : undefined;
     if (selection?.kind === "divider" && selection.part) selection = part ? { ...selection, part: partKeys(part) } : { kind: "divider", id: selection.id };
-    const joined = selection?.kind === "divider" && !part ? joinedTo(d, selection.id) : [];
+    // Joined across crossings, one wall: the selected divider's partners, or a part's (#181).
+    const withPart = part && selection?.kind === "divider" ? partMove(d, selection.id, part) : undefined;
+    const joined = selection?.kind === "divider" ? (withPart ? withPart.dividers : joinedTo(d, selection.id)) : [];
+    const joinedSegments = withPart?.joinedParts ?? [];
     const raw = new Map<string, Rect & { parts?: Rect[] }>(laid.compartments.map((c) => [c.id, c]));
     const showTiles = r.tiles.length > 1 || r.tiles.some((t) => !t.fits);
     plan.render({
@@ -584,6 +601,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       edges: planEdges(),
       crossings,
       joined,
+      joinedSegments,
     });
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
     const cell = find("cell", r.layout.compartments);
@@ -610,6 +628,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     for (const id of joined) {
       const j = r.layout.dividers.find((x) => x.id === id);
       if (j) moving.push(...dividerFootprint(j, d.wall, d.tileGap));
+    }
+    for (const id of new Set(joinedSegments.map((x) => x.dividerId))) {
+      const own = joinedSegments.filter((x) => x.dividerId === id);
+      moving.push(...edgeFootprint(own.map((x) => x.rect), own[0].axis, null, d.wall, d.tileGap));
     }
     view.setSelection({ cell, cellId: cell?.id ?? null, divider, moving });
     syncStrip();
@@ -1276,10 +1298,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         const n = parseNum(raw);
         if (part) {
           // A part moves on its own, its segments together, in mm (#181).
-          const range = pieceWallRange(design, part);
+          const { range, move } = partRun(design, v.id, part);
           const delta = n - (v.u + part[0].offset);
           const fits = Number.isFinite(n) && !!range && delta >= range.min - 1e-6 && delta <= range.max + 1e-6;
-          if (!fits || !editLayout(moveRun(design.layout, part, delta), false)) {
+          if (!fits || !editLayout(move ? move(design.layout, delta) : moveRun(design.layout, part, delta), false)) {
             const at = v.u + part[0].offset;
             const text = range ? `Between ${mm(at + range.min)} and ${mm(at + range.max)} mm.` : "Between its neighbours.";
             posError = { id: v.id, raw, text };
@@ -1293,7 +1315,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         }
         const at: Position = isMm ? { mm: n } : { ratio: n / 100 };
         if (!Number.isFinite(n) || !editLayout(moveWall(design.layout, v.id, at), false)) {
-          const range = dividerRange(good!.design.layout, good!.result.layout.dividers, v.id);
+          // Joined across crossings, the whole wall's range: inside every member's (#181).
+          const g = good!.design;
+          const range = joinedTo(g, v.id).length ? joinedWallRange(g.layout, layoutOf(g), v.id) : dividerRange(g.layout, good!.result.layout.dividers, v.id);
           const text = !range ? "Between its neighbours." : isMm ? `Between ${mm(range.min)} and ${mm(range.max)} mm.` : `Between ${pct(range.min)} and ${pct(range.max)} %.`;
           posError = { id: v.id, raw, text };
           showErr(posErr, text);

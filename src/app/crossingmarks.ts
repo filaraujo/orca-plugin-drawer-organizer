@@ -4,6 +4,7 @@
 import {
   crossingsOf,
   cycleCrossing,
+  dividerInfo,
   innerRegion,
   joinedWall,
   layoutOf,
@@ -14,9 +15,11 @@ import {
   type Crossing,
   type Design,
   type LayoutNode,
+  type ComputedLayout,
   type Position,
   type WallSegment,
 } from "../core/index.js";
+import { moveRun } from "./segmove.js";
 import type { PlanCrossing } from "./plan.js";
 
 /** The dividers a tile seam runs along, as generated: a crossing on one only joins. */
@@ -61,8 +64,7 @@ export function moveWall(d: Design, id: string, at: Position): LayoutNode {
 export function pressedPart(d: Design, id: string, along: number): WallSegment[] | undefined {
   const parts = wallParts(d.layout, layoutOf(d), id);
   if (parts.length < 2) return undefined;
-  const reach = d.wall / 2;
-  return parts.find((p) => along >= p[0].from - reach && along <= p[p.length - 1].to + reach);
+  return parts.find((p) => near(p, along, d.wall / 2));
 }
 
 /**
@@ -81,3 +83,87 @@ export const partKeys = (part: readonly WallSegment[]): string[] => part.map((s)
 
 /** A part's length along its divider, mm. */
 export const partLength = (part: readonly WallSegment[]): number => Math.max(...part.map((s) => s.to)) - Math.min(...part.map((s) => s.from));
+
+/** Whether a point `along` a divider lies on a part, or within `reach` of its ends. */
+const near = (part: readonly WallSegment[], along: number, reach: number) =>
+  along >= Math.min(...part.map((s) => s.from)) - reach && along <= Math.max(...part.map((s) => s.to)) + reach;
+
+/**
+ * What moves with a part of a wall cut at a crossing: its own segments, and
+ * whatever is joined to it in line across other crossings (+, or a pair
+ * running through a cut): the part of a cut divider there, or a whole
+ * divider (`dividers`), and on from those. The wall running through moves as
+ * one, even when it is a part.
+ *
+ * `segments` move by their offsets. A part joined at its divider's end can't
+ * (the end segment is held where it meets the crossing's divider), so its
+ * divider moves (`shifted`) and its other parts move back (`held`): the same
+ * walls, moved the same way.
+ */
+export interface PartMove {
+  segments: WallSegment[];
+  dividers: string[];
+  shifted: string[];
+  held: WallSegment[];
+  /** The parts of other cut dividers joined to it: highlighted with it. */
+  joinedParts: WallSegment[];
+}
+
+/** A part and what is joined to it (see `PartMove`). */
+export function partMove(d: Design, id: string, part: readonly WallSegment[]): PartMove {
+  const laid = layoutOf(d);
+  const joins = crossingsOf(d.layout, laid).filter((c) => c.state !== c.axis);
+  const out: PartMove = { segments: [], dividers: [], shifted: [], held: [], joinedParts: [] };
+  const seen = new Set([id]);
+  const todo: [string, readonly WallSegment[] | null][] = [[id, part]];
+  while (todo.length) {
+    const [div, segs] = todo.pop()!;
+    let joinedAtEnd = false;
+    for (const c of joins) {
+      if (c.low !== div && c.high !== div) continue;
+      // Along the pair, where they meet the crossing's divider.
+      const at = c.axis === "x" ? c.x : c.y;
+      if (segs && !near(segs, at, d.wall)) continue;
+      joinedAtEnd = true;
+      const other = c.low === div ? c.high : c.low;
+      if (seen.has(other)) continue;
+      seen.add(other);
+      const parts = wallParts(d.layout, laid, other);
+      const op = parts.length > 1 ? parts.find((p) => near(p, at, d.wall)) : undefined;
+      if (op) {
+        out.joinedParts.push(...op);
+        todo.push([other, op]);
+      }
+      else {
+        out.dividers.push(other);
+        todo.push([other, null]);
+      }
+    }
+    if (!segs) continue;
+    if (joinedAtEnd) {
+      const own = new Set(segs.map((x) => segmentKey(x.cells)));
+      out.shifted.push(div);
+      out.held.push(...laid.segments.filter((x) => x.dividerId === div && !own.has(segmentKey(x.cells))));
+    } else out.segments.push(...segs);
+  }
+  return out;
+}
+
+/** A divider moved `delta` mm toward its high side, keeping its mm or ratio kind. */
+function shiftDivider(root: LayoutNode, laid: ComputedLayout, id: string, delta: number): LayoutNode {
+  const b = laid.dividers.find((x) => x.id === id);
+  const was = dividerInfo(root, id)?.at;
+  if (!b || !was) return root;
+  const u = b.u + delta;
+  const plus = "ratio" in was ? (was.plusMm ?? 0) : 0;
+  const pos: Position = "mm" in was ? { mm: Math.round(u * 1e6) / 1e6 } : plus ? { ratio: (u - plus) / b.free, plusMm: plus } : { ratio: u / b.free };
+  return moveDivider(root, id, pos);
+}
+
+/** A part and what is joined to it moved `delta` mm together (toward the high side). */
+export function movePart(d: Design, m: PartMove, delta: number): LayoutNode {
+  const laid = layoutOf(d);
+  let out = moveRun(d.layout, m.segments, delta);
+  for (const id of [...m.dividers, ...m.shifted]) out = shiftDivider(out, laid, id, delta);
+  return moveRun(out, m.held, -delta);
+}
