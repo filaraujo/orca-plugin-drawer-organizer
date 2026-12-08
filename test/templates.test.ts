@@ -23,8 +23,12 @@ describe("example templates", () => {
     expect(r.layout.dividers.every((v) => v.effectiveHeight < rim)).toBe(true);
   });
 
+  // scoop 2 and 4 take the same path as scoop 8 at other sizes, and "all" covers
+  // scoop with a top edge, so those two settings add builds and no coverage.
+  const finishes = SETTINGS.filter((s) => !["scoop 2", "scoop 4"].includes(s.name));
+
   describe.each(TEMPLATES.map((t) => [t.name, t] as const))("%s", (_, t) => {
-    it.each(SETTINGS.map((s) => [s.name, s] as const))("is closed in every tile with finishes: %s", (_, s) => {
+    it.each(finishes.map((s) => [s.name, s] as const))("is closed in every tile with finishes: %s", (_, s) => {
       const stls = generate(s.apply(loadDesign(t.text))).tiles.map((x) => readStl(x.stl));
       expect(stls.map((x) => x.closed)).toEqual(stls.map(() => true));
     });
