@@ -81,7 +81,8 @@ Notes on the Orca platform (v2.5.x, alpha plugin API), from the #71 spike on Win
 
 ```sh
 npm install
-npm test            # vitest: the core in Node
+npm test            # vitest: the core in Node (a sample of the randomized sweeps, no time budgets)
+FUZZ_FULL=1 PERF=1 npm test  # the full suite: every sweep at full size, plus the time budgets (nightly.yml runs it)
 npm run typecheck
 npm run test:host   # Python shim smoke test (stub orca module; PYTHON=… to pick the interpreter)
 npm run build       # → dist/drawer-organizer/drawer-organizer_any.py, the plugin (`-- --app-url <url>` loads the app from elsewhere)
@@ -93,7 +94,7 @@ npm run guide-images  # redraw the user guide's pictures in docs/guide/img (CI c
 npm run profile     # generate() ms per template × finish setting (-- --runs N, -- --phases [setting])
 ```
 
-The profiler's `--phases` table splits each template's time under one setting (`all` unless named, e.g. `-- --phases "scoop 8"`) into the stages of `generate()` (the same breakdown `generate(design, { onPhase })` gives). `profile.test.ts` holds a loose time budget that fails on a large slowdown.
+The profiler's `--phases` table splits each template's time under one setting (`all` unless named, e.g. `-- --phases "scoop 8"`) into the stages of `generate()` (the same breakdown `generate(design, { onPhase })` gives). `profile.test.ts` holds a loose time budget that fails on a large slowdown; it runs only under `PERF=1` (CI runs it in a step of its own).
 
 ### Run in OrcaSlicer against a local app (Windows)
 

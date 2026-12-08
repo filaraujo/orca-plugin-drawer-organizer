@@ -24,6 +24,11 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # Alone, so no other test file competes for the CPU while it times generate().
+      - name: Time budgets
+        run: npx vitest run test/profile.test.ts -t "time budget"
+        env:
+          PERF: "1"
       - name: Guide pictures match the generator
         run: npm run guide-images -- --check
       - run: npm run test:host

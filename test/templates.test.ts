@@ -1,36 +1,31 @@
+import { existsSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
 import { generate, initGeometry, insertSize, loadDesign, serializeDesign } from "../src/core/index.js";
-import { SETTINGS } from "../scripts/profile/matrix.js";
-import { readStl } from "./stl-reader.js";
+import { finishMatrixFile } from "./templates-finishes.js";
 
 beforeAll(async () => {
   await initGeometry();
 });
 
+// Each template's finish matrix is in its own templates-finishes-*.test.ts, so they run in parallel.
 describe("example templates", () => {
   it("are the five shipped examples", () => {
     expect(TEMPLATES.map((t) => t.name)).toEqual(["Cutlery tray", "Junk drawer", "Spice rows", "Bits and drivers", "Desk stationery"]);
   });
 
-  it.each(TEMPLATES.map((t) => [t.name, t] as const))("%s generates with every tile on the bed and no warnings", (_, t) => {
-    const r = generate(loadDesign(t.text));
+  it.each(TEMPLATES.map((t) => [t.name, t] as const))("%s generates with every tile on the bed, no warnings and dividers below the outer wall top", (_, t) => {
+    const d = loadDesign(t.text);
+    const r = generate(d);
     expect(r.warnings).toEqual([]);
     expect(r.tiles.every((x) => x.fits)).toBe(true);
     expect(r.layout.dividers.length).toBeGreaterThan(1);
-  });
-
-  it.each(TEMPLATES.map((t) => [t.name, t] as const))("%s has dividers below the outer wall top", (_, t) => {
-    const d = loadDesign(t.text);
     const rim = insertSize(d).h;
-    expect(generate(d).layout.dividers.every((v) => v.effectiveHeight < rim)).toBe(true);
+    expect(r.layout.dividers.every((v) => v.effectiveHeight < rim)).toBe(true);
   });
 
-  describe.each(TEMPLATES.map((t) => [t.name, t] as const))("%s", (_, t) => {
-    it.each(SETTINGS.map((s) => [s.name, s] as const))("is closed in every tile with finishes: %s", (_, s) => {
-      const stls = generate(s.apply(loadDesign(t.text))).tiles.map((x) => readStl(x.stl));
-      expect(stls.map((x) => x.closed)).toEqual(stls.map(() => true));
-    });
+  it.each(TEMPLATES.map((t) => [t.name, t] as const))("%s has a finish matrix file", (name) => {
+    expect(existsSync(new URL(finishMatrixFile(name), import.meta.url))).toBe(true);
   });
 
   it("opening one gives an independent design", () => {
