@@ -106,9 +106,11 @@ export function extentRange(rects: readonly Rect[], axis: Axis): [number, number
 
 /**
  * The axes along which a compartment is notched: "y" (its depth varies) when a
- * moved segment of a left-right wall borders it, "x" for a front-back wall's.
+ * moved segment of a left-right wall borders it, "x" for a front-back wall's;
+ * both for a merged one (#182, `merged`), its ranges telling which vary.
  */
-export function notchAxes(segments: readonly WallSegment[], id: string): Set<Axis> {
+export function notchAxes(segments: readonly WallSegment[], id: string, merged?: ReadonlySet<string>): Set<Axis> {
+  if (merged?.has(id)) return new Set<Axis>(["x", "y"]);
   return new Set(segments.filter((s) => Math.abs(s.offset) > EPS && s.cells.includes(id)).map((s) => s.axis === "x" ? "x" : "y"));
 }
 

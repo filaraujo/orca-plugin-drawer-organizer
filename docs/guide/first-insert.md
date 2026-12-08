@@ -17,6 +17,7 @@ The **plan** shows the drawer from above, front at the bottom.
 - **Add a divider**: drag in from an edge, or select a compartment and use **Split**.
 - **Move**: drag it or type its **Position**. **Remove**: Del.
 - **Resize a compartment**: select it and type its **W** or **D** under **Size**. Its right (or back) wall moves, or the one you pick in the picture beside the boxes; the compartments on the other side of that wall, hatched in the plan, give up or take the difference.
+- **Merge compartments**: Shift-click them, then press **Merge**. The walls between them go; an L-shaped result is one notched compartment. They must be side by side, on one printed piece (set the tile seam between two pieces to **Joined** first). A merged compartment can't be split.
 - **Move one edge of a compartment**: select the compartment and drag the teal band along that edge. Only that edge moves; where other walls meet the wall, it steps. Alt-drag moves the whole wall. See [Per compartment](settings.md#per-compartment).
 - **Undo / redo**: Ctrl+Z / Ctrl+Y (⌘ on Mac).
 

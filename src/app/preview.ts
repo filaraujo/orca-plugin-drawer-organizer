@@ -56,6 +56,12 @@ const footprint = (v: Wall): readonly Rect[] => v.pieces ?? [v];
 export const NO_SHAPE: PreviewShape = { floor: 0, scoop: 0 };
 
 const sameRect = (a: Rect | null, b: Rect | null) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.d === b.d);
+/** Two floors the same: their boxes, and a notched one's parts. */
+const sameFloor = (a: Floor | null, b: Floor | null) => {
+  if (!sameRect(a, b) || !a || !b) return sameRect(a, b);
+  const [p, q] = [floorRects(a), floorRects(b)];
+  return p.length === q.length && p.every((r, i) => sameRect(r, q[i]));
+};
 
 /**
  * A tile id lying flat (reading along +X, up along +Y), styled as the plan's
@@ -274,7 +280,8 @@ export function createPreview(host: HTMLElement) {
       const a = [...(next.divider ? footprint(next.divider) : []), ...(next.moving ?? [])];
       const b = [...(selection.divider ? footprint(selection.divider) : []), ...(selection.moving ?? [])];
       const dividerChanged = !sameRect(next.divider, selection.divider) || a.length !== b.length || a.some((r, i) => !sameRect(r, b[i]));
-      const cellChanged = !sameRect(next.cell, selection.cell);
+      // By its floor, not its box: a merged compartment (#182) has the box of the two it was made from.
+      const cellChanged = !sameFloor(next.cell, selection.cell);
       selection = next;
       if (dividerChanged || cellChanged) colour();
       if (cellChanged) mark();

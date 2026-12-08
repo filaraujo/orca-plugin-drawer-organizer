@@ -4,7 +4,7 @@
 // position a typed size leads to. Sizes here are the shown ones, shrunk beside
 // a seam (T11); the shrink is added back on commit, so the typed number is the
 // one the plan shows after the rebuild.
-import { cellWalls, dividerSlopes, moveDivider, setSegmentOffset, type Axis, type ComputedLayout, type LayoutNode, type Rect, type WallSegment } from "../core/index.js";
+import { cellWalls, dividerSlopes, mergedCells, moveDivider, setSegmentOffset, type Axis, type ComputedLayout, type LayoutNode, type Rect, type WallSegment } from "../core/index.js";
 import { mm } from "./format.js";
 import { MIN_PART_MM } from "./placement.js";
 
@@ -107,11 +107,15 @@ function movingWall(
   let lo = -Infinity;
   let hi = Infinity;
   const resizes: string[] = [];
-  for (const c of raw.compartments) {
+  // A merged compartment (#182) by each of its cells: none may go under 5 mm, and the
+  // compartment is the one it resizes.
+  const into = new Map([...mergedCells(root)].flatMap(([head, cells]) => cells.map((c) => [c, head] as const)));
+  for (const c of raw.cells ?? raw.compartments) {
     const s = slopes.get(c.id)?.[axis === "x" ? "w" : "d"] ?? 0;
     if (Math.abs(s) < EPS) continue;
-    if (c.id !== cellId) resizes.push(c.id);
-    const need = MIN_PART_MM + (shrinks.get(c.id) ?? 0);
+    const id = into.get(c.id) ?? c.id;
+    if (id !== cellId && !resizes.includes(id)) resizes.push(id);
+    const need = MIN_PART_MM + (shrinks.get(id) ?? 0);
     const at = box.u + (need - len(c, axis)) / s;
     if (s > 0) lo = Math.max(lo, at);
     else hi = Math.min(hi, at);

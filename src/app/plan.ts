@@ -2,7 +2,7 @@
 // the bottom; at Top, plan px are screen px):
 // - click a compartment to select it; then near one of its walls a ghost
 //   divider runs away from that wall (snaps to the centre and to dividers
-//   within 4 mm, Shift flips it, orange when a part would be under 5 mm); a
+//   within 4 mm, Alt flips it, orange when a part would be under 5 mm); a
 //   click places it. In its middle, faint bands and stubs hint at the walls
 // - click a wall to select all of it, every time; drag it to move all of it.
 //   A seam selects both its walls. The drawer's walls can't be picked (#180)
@@ -33,10 +33,28 @@ import { SEAM_GAP_PX, forcedTicks, outerWallLines, roundRect, tilePiece, wallOut
 
 /**
  * `piece`: a printed piece picked in the strip (#125), all its compartments selected; `id` is its first.
+ * `cells`: compartments shift-clicked on the plan (#182), two or more; `id` is the first.
  * A divider is selected whole (#180), unless it is cut at a crossing (#181): then `part` is the
  * part clicked, its segments' keys, a wall of its own.
  */
-export type Selection = { kind: "cell" | "divider"; id: string; piece?: readonly string[]; part?: readonly string[] } | null;
+export type Selection = { kind: "cell" | "divider"; id: string; piece?: readonly string[]; cells?: readonly string[]; part?: readonly string[] } | null;
+
+/** The compartments a selection holds: a piece's, the shift-clicked ones, or the one. */
+export const selectedCells = (sel: Selection): readonly string[] => (sel?.kind === "cell" ? (sel.piece ?? sel.cells ?? [sel.id]) : []);
+
+/**
+ * A shift-click on compartment `id` (#182): added to the compartments selected,
+ * or taken out when it is one of them. Null when the selection is no compartment.
+ */
+export function toggleCell(sel: Selection, id: string): Selection {
+  if (sel?.kind !== "cell") return null;
+  const ids = [...selectedCells(sel)];
+  const at = ids.indexOf(id);
+  if (at >= 0) ids.splice(at, 1);
+  else ids.push(id);
+  if (!ids.length) return null;
+  return ids.length === 1 ? { kind: "cell", id: ids[0] } : { kind: "cell", id: ids[0], cells: ids };
+}
 
 /**
  * An edge of the selected compartment that can move (#180): on divider `id`
@@ -82,7 +100,7 @@ export function crossingLabel(c: Pick<PlanCrossing, "state" | "seam">): string {
 }
 
 /** Whether a compartment is selected: itself, or in the selected piece. */
-export const cellSelected = (sel: Selection, id: string) => sel?.kind === "cell" && (sel.id === id || !!sel.piece?.includes(id));
+export const cellSelected = (sel: Selection, id: string) => selectedCells(sel).includes(id);
 
 export interface PlanInput {
   size: { w: number; d: number };
@@ -119,6 +137,8 @@ export interface PlanInput {
   joined?: readonly string[];
   /** Parts of other walls cut at crossings joined to the selected part (#181), their segments: teal with it. */
   joinedSegments?: readonly WallSegment[];
+  /** Merged compartments (#182): no divider is placed in one. */
+  merged?: ReadonlySet<string>;
 }
 
 /** Where and how the view shows the plan. */
@@ -244,7 +264,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   let placing: { cellId: string; cell: Rect; pointer: { x: number; y: number }; ghost: { axis: Axis; side: EdgeSide; g: Ghost } | null } | null = null;
   let lastPointer: { x: number; y: number } | null = null;
   let overDivider = false;
-  let shift = false;
+  let flip = false;
   const ghostLayer = s("g", { class: "ghost" });
   /** The inspector's split preview: hidden while a ghost shows. */
   const previewLayer = s("g", { class: "nohit" });
@@ -424,7 +444,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     // The selected compartment's edges that can move (#180): a band inside it along each, the
     // one its Size row moves (#134) stronger. Pressed and dragged, it moves that edge; a plain
     // click goes on to the compartment (placing a divider there, as before).
-    const bandCellId = input.selection?.kind === "cell" && !input.selection.piece ? input.selection.id : undefined;
+    const bandCellId = input.selection?.kind === "cell" && !input.selection.piece && !input.selection.cells ? input.selection.id : undefined;
     const bandCell = bandCellId ? input.raw.get(bandCellId) : undefined;
     const bands: SVGElement[] = [];
     if (bandCell && bandCellId) {
@@ -658,11 +678,12 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     const walls = input.dividers.filter((v) => !v.seam);
     outlinesOf = (rect) => wallOutlines(rect, pieces.map((p) => p.t), walls, X, Y, { radius: r, stroke: DIV_PX });
     if (input.selection?.kind === "cell") {
-      const ids = input.selection.piece ?? [input.selection.id];
+      const ids = selectedCells(input.selection);
       const cells = ids.map((id) => input!.raw.get(id)).filter((c): c is NonNullable<typeof c> => !!c);
       const shown = ids.map((id) => input!.compartments.find((c) => c.id === id)).filter((c): c is Compartment => !!c);
       // Notched (#152), or bounded by a moved segment (#173): the walls round it aren't the dividers' boxes.
-      if (shown.some((c) => outlinedByFloor(c, input!.segments))) {
+      // Shift-clicked ones (#182) may lie apart: each group outlined on its own.
+      if (input.selection.cells || shown.some((c) => outlinedByFloor(c, input!.segments))) {
         // The outline of its floor, the walls inside a piece filled, so only its outer walls show.
         const region = fillGaps(shown.flatMap((c) => floorRects(c)), pieceGap(input.wall, input.tileGap));
         out.push(...regionOutline(region, { class: "nohit sel-outline" }));
@@ -690,7 +711,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       const raw = input.raw.get(c.id);
       const sel = cellSelected(input.selection, c.id);
       // A notched compartment (#152): a range along the axis a moved segment notches, in its largest part.
-      const [tw, td] = sizeTexts(floorRects(c), notchAxes(input.segments, c.id));
+      const [tw, td] = sizeTexts(floorRects(c), notchAxes(input.segments, c.id, input.merged));
       const text = `${tw} × ${td}`;
       const m = mainPart(c);
       const [dx, dy] = ex.offsetAt(m.x + m.w / 2, m.y + m.d / 2);
@@ -794,12 +815,12 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     placing = null;
     const sel = input?.selection;
     const p = lastPointer;
-    if (input && sel?.kind === "cell" && p && editable() && !overDivider) {
+    if (input && sel?.kind === "cell" && !sel.cells && !input.merged?.has(sel.id) && p && editable() && !overDivider) {
       const c = input.raw.get(sel.id);
       if (c && onFloor(c, p.x, p.y)) {
         const zone = edgeZone(c, p);
         if (zone) {
-          const axis: Axis = shift ? (zone.axis === "x" ? "y" : "x") : zone.axis;
+          const axis: Axis = flip ? (zone.axis === "x" ? "y" : "x") : zone.axis;
           const snaps = input.dividers.filter((v) => v.axis === axis).map((v) => (axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2));
           const g = placeGhost(c, axis, axis === "x" ? p.x : p.y, snaps, input.wall);
           placing = { cellId: sel.id, cell: c, pointer: p, ghost: { axis, side: zone.side, g } };
@@ -907,7 +928,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     if (!editable()) return;
     lastPointer = toMm(e);
     overDivider = !!(e.target as Element).closest("[data-div], [data-crossing]");
-    shift = e.shiftKey;
+    flip = e.altKey;
     updatePlacing();
   });
   svg.addEventListener("pointerleave", () => {
@@ -929,7 +950,11 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     // clear the selection. A band press that never travelled is a click on its compartment:
     // it places the ghost divider showing there, as a click anywhere else in it does.
     justDragged = true;
-    if (band && !moved && e.type === "pointerup") {
+    if (band && !moved && e.type === "pointerup" && e.shiftKey) {
+      // Shift-click on the band: the compartment's own Shift-click (#182).
+      const sel = input?.selection ?? null;
+      if (sel?.kind === "cell") events.select(toggleCell(sel, band));
+    } else if (band && !moved && e.type === "pointerup") {
       const gh = placing?.cellId === band ? placing.ghost : null;
       if (gh?.g.ok) events.place(band, gh.axis, gh.g.u);
     }
@@ -952,6 +977,10 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     if (target.closest("[data-drawer-wall]")) return events.outerWall();
     const cellId = target.closest("[data-cell]")?.getAttribute("data-cell");
     if (!cellId) return events.select(null);
+    // Shift-click adds a compartment to those selected, or takes it out (#182), even
+    // where a plain click would place a divider.
+    const sel = input?.selection ?? null;
+    if (e.shiftKey && sel?.kind === "cell") return events.select(toggleCell(sel, cellId));
     // On the selected compartment with a ghost: place it (if it may go there).
     const gh = placing?.cellId === cellId ? placing.ghost : null;
     if (gh) {
@@ -960,13 +989,14 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     }
     events.select({ kind: "cell", id: cellId });
   });
-  const onShift = (e: KeyboardEvent) => {
-    if (e.key !== "Shift" || shift === e.shiftKey) return;
-    shift = e.shiftKey;
+  // Alt flips the ghost divider's axis; Shift is for selecting several compartments (#182).
+  const onAlt = (e: KeyboardEvent) => {
+    if (e.key !== "Alt" || flip === e.altKey) return;
+    flip = e.altKey;
     if (placing) updatePlacing();
   };
-  document.addEventListener("keydown", onShift);
-  document.addEventListener("keyup", onShift);
+  document.addEventListener("keydown", onAlt);
+  document.addEventListener("keyup", onAlt);
 
   return {
     /** Show nothing (a design with no layout to draw). */
