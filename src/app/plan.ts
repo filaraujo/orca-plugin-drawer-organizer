@@ -582,6 +582,12 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         events.dragStart(v, p ? (vertical ? p.y : p.x) : NaN);
       };
       for (const { l } of offSeam) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
+      // A seam along some parts of a wall cut at crossings (#188): the others are walls drawn like any other.
+      if (v.seam && v.parts?.some((q) => !q.seam)) {
+        const ps = v.parts;
+        const unseamed = ps.flatMap((q, k): [number, number][] => (q.seam ? [] : [[k === 0 ? a : ps[k - 1].to, k === ps.length - 1 ? b : ps[k + 1].from]]));
+        for (const { l } of unseamed.flatMap(([p, q]) => lineParts(vertical, c, p, q)).map(withLine)) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
+      }
       for (const { l } of stepped ?? [...parts, ...offSeam]) {
         if (!v.seam) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
         const hit = s("line", { ...l, class: `dv-hit ${v.axis}`, "data-div": v.id });
@@ -629,25 +635,31 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         const [dx, dy] = ex.offsetAt(x, y);
         return vertical ? { x: X(cc + dx), y: Y(along + dy) } : { x: X(along + dx), y: Y(cc + dy) };
       };
-      if (v.effectiveNotch) {
-        // The notch section of the wall, light grey; a seam divider's on both tiles' walls.
-        const n = v.effectiveNotch.width * k;
-        for (const side of v.seam ? ([-1, 1] as const) : ([0] as const)) {
-          const m = at(mid, side);
-          const off = side ? wallPx(vertical, side) : 0;
-          const r = vertical ? { x: m.x + off - DIV_PX / 2, y: m.y - n / 2, width: DIV_PX, height: n } : { x: m.x - n / 2, y: m.y + off - DIV_PX / 2, width: n, height: DIV_PX };
-          overlays.push(s("rect", { ...r, fill: sel ? NOTCH_SEL : NOTCH, class: "nohit" }));
-          const ring = { x: r.x - RING_GAP, y: r.y - RING_GAP, width: r.width + 2 * RING_GAP, height: r.height + 2 * RING_GAP };
-          hiMarks.notch.push(s("rect", { ...r, fill: TEAL }), s("rect", { ...ring, rx: RING_GAP, fill: "none", stroke: TEAL, "stroke-width": RING_PX }));
+      // Each part of a wall cut at a crossing with settings of its own (#188): its notch and height, centred on it.
+      const marks = v.parts
+        ? v.parts.map((q) => ({ at: (q.from + q.to) / 2, notch: q.effectiveNotch, seam: q.seam, height: q.height === undefined ? undefined : q.effectiveHeight }))
+        : [{ at: mid, notch: v.effectiveNotch, seam: v.seam, height: v.height === undefined ? undefined : v.effectiveHeight }];
+      for (const mark of marks) {
+        if (mark.notch) {
+          // The notch section of the wall, light grey; a seam divider's on both tiles' walls.
+          const n = mark.notch.width * k;
+          for (const side of mark.seam ? ([-1, 1] as const) : ([0] as const)) {
+            const m = at(mark.at, side);
+            const off = side ? wallPx(vertical, side) : 0;
+            const r = vertical ? { x: m.x + off - DIV_PX / 2, y: m.y - n / 2, width: DIV_PX, height: n } : { x: m.x - n / 2, y: m.y + off - DIV_PX / 2, width: n, height: DIV_PX };
+            overlays.push(s("rect", { ...r, fill: sel ? NOTCH_SEL : NOTCH, class: "nohit" }));
+            const ring = { x: r.x - RING_GAP, y: r.y - RING_GAP, width: r.width + 2 * RING_GAP, height: r.height + 2 * RING_GAP };
+            hiMarks.notch.push(s("rect", { ...r, fill: TEAL }), s("rect", { ...ring, rx: RING_GAP, fill: "none", stroke: TEAL, "stroke-width": RING_PX }));
+          }
         }
-      }
-      if (v.height !== undefined) {
-        // Bare "H40": above a left-to-right divider, right of a front-to-back one; clear of the line and the notch.
-        const m = at(mid);
-        const pos = vertical ? { x: m.x + DIV_PX / 2 + 4.5, y: m.y, "text-anchor": "start" } : { x: m.x, y: m.y - 11, "text-anchor": "middle" };
-        const tag = s("text", { ...pos, class: "hlbl" }, s("tspan", { class: "hlbl-h" }, "H"), s("tspan", { class: "hlbl-v" }, mm(v.effectiveHeight)));
-        heightTags.push(tag);
-        hiMarks.height.push(tag.cloneNode(true) as SVGElement);
+        if (mark.height !== undefined) {
+          // Bare "H40": above a left-to-right divider, right of a front-to-back one; clear of the line and the notch.
+          const m = at(mark.at);
+          const pos = vertical ? { x: m.x + DIV_PX / 2 + 4.5, y: m.y, "text-anchor": "start" } : { x: m.x, y: m.y - 11, "text-anchor": "middle" };
+          const tag = s("text", { ...pos, class: "hlbl" }, s("tspan", { class: "hlbl-h" }, "H"), s("tspan", { class: "hlbl-v" }, mm(mark.height)));
+          heightTags.push(tag);
+          hiMarks.height.push(tag.cloneNode(true) as SVGElement);
+        }
       }
     }
 

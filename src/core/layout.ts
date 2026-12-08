@@ -10,6 +10,7 @@
 // a segment can be moved off the divider's line on its own (`segments` on the
 // divider, see segments.ts), which notches the compartment it moves into.
 import { applySegments, type DividerSides, type WallSegment } from "./segments.js";
+import { resolveParts } from "./crossings.js";
 
 export type Axis = "x" | "y";
 /** "x": dividers run front-back and positions go left→right. "y": the reverse. */
@@ -53,6 +54,22 @@ export interface SegmentOffset {
 }
 
 /**
+ * Settings of one part of a divider cut at crossings (#188): its height, finger
+ * notch and tile seam, stored on the divider and named by one of the part's
+ * segments (`cells`, `[low, high]` as a SegmentOffset names it). The part
+ * holding that segment takes them. A field left out is the divider's own;
+ * `height: null` is the design default and `notch: null` no notch, where the
+ * divider has its own. Entries apply only while the divider is cut into parts:
+ * kept, and ignored, while it isn't, the way crossing cuts are.
+ */
+export interface PartSettings {
+  cells: [string, string];
+  height?: number | null;
+  notch?: NotchOverride | null;
+  seam?: SeamMode;
+}
+
+/**
  * `into`: merged (#182) into the compartment of that cell. The walls between
  * cells of one compartment are left out, so it is one floor, notched when it
  * isn't a rectangle. The compartment is named by the cell all the others name.
@@ -73,6 +90,7 @@ export interface Split {
   /** `segments`: moved segments; absent or empty = a straight wall (schema v2). */
   /** `links`: crossing links, pairs [low, high] of dividers meeting this one in line from either side, joined into one wall across it (crossings.ts). */
   /** `cuts`: crossing cuts, pairs [low, high] joined into one wall running through this one, which is cut there into parts that move on their own (crossings.ts). */
+  /** `parts`: settings of its parts while it is cut at crossings (#188), see PartSettings. */
   dividers: {
     id: string;
     at: Position;
@@ -82,6 +100,7 @@ export interface Split {
     segments?: SegmentOffset[];
     links?: [string, string][];
     cuts?: [string, string][];
+    parts?: PartSettings[];
   }[];
 }
 
@@ -121,6 +140,26 @@ export interface DividerBox extends Rect {
    * this one's end. Segment pieces and the jogs between them, in order along it.
    */
   pieces?: Rect[];
+  /**
+   * Its parts, when it is cut at crossings and one of them has settings of its
+   * own (#188): each built at its own height, with its own notch and tile seam.
+   * Absent otherwise: the divider's settings hold for all of it.
+   */
+  parts?: WallPart[];
+}
+
+/** A part of a divider cut at crossings, with the settings it is built with (#188). */
+export interface WallPart {
+  /** Its segments' keys (`low|high`), in order along the divider. */
+  keys: string[];
+  /** Along the divider (y for an "x" divider, x for a "y" one), tile coordinates: its first segment's start to its last one's end. */
+  from: number;
+  to: number;
+  /** Height override, mm from the tray bottom; absent: the design default. */
+  height?: number;
+  /** Finger notch; present = on. */
+  notch?: NotchOverride;
+  seamMode: SeamMode;
 }
 
 export interface ComputedLayout {
@@ -188,6 +227,7 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
       }
       out.problems.push(...segmentOffsetProblems(div.id, div.segments));
       out.problems.push(...linkProblems(div.id, div.links, div.cuts));
+      out.problems.push(...partSettingsProblems(div.id, div.parts));
       cuts.push(u);
       prev = u;
     }
@@ -232,6 +272,32 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
     } else merged.set(id, to);
   }
   if (!out.problems.length) applySegments(out, sides, t, region, merged);
+  if (!out.problems.length) resolveParts(root, out);
+  return out;
+}
+
+/** What is wrong with a divider's stored part settings (#188), if anything. */
+function partSettingsProblems(id: string, parts: unknown): string[] {
+  if (parts === undefined) return [];
+  if (!Array.isArray(parts)) return [`divider ${id} parts must be a list`];
+  const out: string[] = [];
+  for (const p of parts as Partial<Record<keyof PartSettings, unknown>>[]) {
+    const cells = p?.cells;
+    if (!Array.isArray(cells) || cells.length !== 2 || cells.some((c) => typeof c !== "string") || cells[0] === cells[1]) {
+      out.push(`divider ${id} parts: each needs two different compartment ids`);
+      continue;
+    }
+    const key = `${cells[0]}|${cells[1]}`;
+    if (p.height !== undefined && p.height !== null && (typeof p.height !== "number" || !Number.isFinite(p.height))) {
+      out.push(`divider ${id} part ${key} height must be a number`);
+    }
+    if (p.notch !== undefined && p.notch !== null && (typeof p.notch !== "object" || Array.isArray(p.notch))) {
+      out.push(`divider ${id} part ${key} notch must be an object`);
+    }
+    if (p.seam !== undefined && !SEAM_MODES.includes(p.seam as SeamMode)) {
+      out.push(`divider ${id} part ${key} seam must be auto, on or off (got ${JSON.stringify(p.seam)})`);
+    }
+  }
   return out;
 }
 
@@ -359,17 +425,39 @@ export function splitCell(root: LayoutNode, cellId: string, axis: Axis, position
   );
 }
 
-/** Rewrite every divider's segment offsets (given its split axis); empty lists drop the field. */
-function mapSegments(root: LayoutNode, fn: (axis: Axis, segs: SegmentOffset[]) => SegmentOffset[]): LayoutNode {
+/**
+ * Rewrite every divider's segment offsets (given its split axis); empty lists
+ * drop the field. Part settings (#188) are named by a segment too, so they
+ * follow the same edit (with `parts`, their own rewrite).
+ */
+function mapSegments(
+  root: LayoutNode,
+  fn: (axis: Axis, segs: SegmentOffset[]) => SegmentOffset[],
+  parts: (axis: Axis, list: PartSettings[]) => PartSettings[] = (axis, list) => renamedParts(list, fn(axis, list.map(asOffset))),
+): LayoutNode {
   if (root.kind !== "split") return root;
   const dividers = root.dividers.map((div) => {
-    if (!div.segments) return div;
-    const { segments, ...rest } = div;
-    const next = fn(root.axis, segments);
-    return next.length ? { ...rest, segments: next } : rest;
+    let out = div;
+    if (out.segments) {
+      const { segments, ...rest } = out;
+      const next = fn(root.axis, segments);
+      out = next.length ? { ...rest, segments: next } : rest;
+    }
+    if (out.parts) {
+      const { parts: list, ...rest } = out;
+      const next = parts(root.axis, list);
+      out = next.length ? { ...rest, parts: next } : rest;
+    }
+    return out;
   });
-  return { ...root, dividers, children: root.children.map((child) => mapSegments(child, fn)) };
+  return { ...root, dividers, children: root.children.map((child) => mapSegments(child, fn, parts)) };
 }
+
+/** A part setting as a segment offset, to run it through a segment rewrite: its index stands in the offset. */
+const asOffset = (p: PartSettings, k: number): SegmentOffset => ({ cells: p.cells, offset: k });
+/** Part settings after their stand-ins went through a segment rewrite: each stand-in left names one. */
+const renamedParts = (list: PartSettings[], offsets: SegmentOffset[]): PartSettings[] =>
+  offsets.map((o) => ({ ...list[o.offset], cells: o.cells }));
 
 /**
  * Move one segment of a divider off its line (see SegmentOffset); offset 0
@@ -414,6 +502,40 @@ export function setSeam(root: LayoutNode, dividerId: string, mode: SeamMode): La
       if (d.id !== dividerId) return d;
       const { seam: _old, ...rest } = d;
       return mode === "auto" ? rest : { ...rest, seam: mode };
+    });
+    return { ...node, dividers };
+  });
+}
+
+/** What a part's settings edit (#188) sets: a field given as undefined goes back to the divider's own. */
+export type PartPatch = { [K in Exclude<keyof PartSettings, "cells">]?: PartSettings[K] | undefined };
+
+/**
+ * Set settings of one part of a divider cut at crossings (#188): `keys` are its
+ * segments' keys (`low|high`), as laid out. The part's entries become one,
+ * named by its first segment; a field equal to the divider's own is left out,
+ * and an entry left with none goes.
+ */
+export function setPartSettings(root: LayoutNode, dividerId: string, keys: readonly string[], patch: PartPatch): LayoutNode {
+  if (!keys.length) return root;
+  const mine = new Set(keys);
+  return map(root, (node) => {
+    if (node.kind !== "split" || !node.dividers.some((d) => d.id === dividerId)) return undefined;
+    const dividers = node.dividers.map((d) => {
+      if (d.id !== dividerId) return d;
+      const { parts = [], ...rest } = d;
+      const was = parts.find((p) => mine.has(`${p.cells[0]}|${p.cells[1]}`));
+      const others = parts.filter((p) => !mine.has(`${p.cells[0]}|${p.cells[1]}`));
+      const { cells: _c, ...had } = was ?? {};
+      const merged: Record<string, unknown> = { cells: keys[0].split("|") as [string, string], ...had, ...patch };
+      for (const k of Object.keys(patch) as (keyof PartPatch)[]) if (patch[k] === undefined) delete merged[k];
+      // Equal to the divider's own: no need to say it.
+      if (merged.height !== undefined && (merged.height ?? undefined) === d.height) delete merged.height;
+      if (merged.notch !== undefined && JSON.stringify(merged.notch ?? null) === JSON.stringify(d.notch ?? null)) delete merged.notch;
+      if (merged.seam !== undefined && merged.seam === (d.seam ?? "auto")) delete merged.seam;
+      const entry = merged as unknown as PartSettings;
+      const next = Object.keys(entry).length > 1 ? [...others, entry] : others;
+      return next.length ? { ...rest, parts: next } : rest;
     });
     return { ...node, dividers };
   });

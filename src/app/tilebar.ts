@@ -5,7 +5,7 @@
 // problem; an invalid design gets one per problem. Each problem carries its short
 // message (all the strip's wording lives here) and, when there is one, its fix as
 // the layout it leads to. Core warnings carry no text of their own (#131).
-import { addDividerAtSeam, insertSize, layoutOf, mergedCells, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
+import { addDividerAtSeam, insertSize, layoutOf, mergedCells, setPartSettings, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
 import { joinedGroups, pieceColors, type CellColor } from "./cellcolors.js";
 import { fillGaps, floorRects, notchAxes, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
 import { mm } from "./format.js";
@@ -62,13 +62,25 @@ function tileTooLarge(design: Design, result: GenerateResult, t: Tile): BarProbl
       : f.d > bed.d
         ? `Deeper than the bed: ${mm(f.d)} > ${mm(bed.d)} mm`
         : `Larger than the bed: ${mm(f.w)} × ${mm(f.d)} > ${mm(bed.w)} × ${mm(bed.d)} mm`;
-  const off = result.layout.dividers.filter((v) => {
+  const inTile = (v: Rect) => {
     const cx = v.x + v.w / 2;
     const cy = v.y + v.d / 2;
-    return v.seamMode === "off" && cx > f.x && cx < f.x + f.w && cy > f.y && cy < f.y + f.d;
-  });
-  if (!off.length) return { message };
-  return { message, fix: () => off.reduce((layout, v) => setSeam(layout, v.id, "auto"), design.layout) };
+    return cx > f.x && cx < f.x + f.w && cy > f.y && cy < f.y + f.d;
+  };
+  const off = result.layout.dividers.filter((v) => !v.parts && v.seamMode === "off" && inTile(v));
+  // Parts of walls cut at crossings set to Joined (#188), each on its own.
+  const offParts = result.layout.dividers.flatMap((v) =>
+    (v.parts ?? []).filter((q) => q.seamMode === "off" && inTile(v.axis === "x" ? { ...v, y: q.from, d: q.to - q.from } : { ...v, x: q.from, w: q.to - q.from })).map((q) => ({ id: v.id, keys: q.keys })),
+  );
+  if (!off.length && !offParts.length) return { message };
+  return {
+    message,
+    fix: () =>
+      offParts.reduce(
+        (layout, q) => setPartSettings(layout, q.id, q.keys, { seam: "auto" }),
+        off.reduce((layout, v) => setSeam(layout, v.id, "auto"), design.layout),
+      ),
+  };
 }
 
 /** A compartment larger than the bed: its floor is cut; fixed by a divider at the (first) cut. */
@@ -82,11 +94,17 @@ function oversizeCompartment(design: Design, c: Rect, w: Extract<Warning, { kind
   };
 }
 
-/** A divider set to seam on that doesn't cross a whole tile; fixed by its auto seam. */
-const seamNotPossible = (design: Design, dividerId: string): BarProblem => ({
-  message: "Can't carry a seam: it doesn't cross a whole tile",
-  fix: () => setSeam(design.layout, dividerId, "auto"),
-});
+/** A divider (or a part of one cut at crossings, #188) set to seam on that doesn't cross a whole tile; fixed by its auto seam. */
+const seamNotPossible = (design: Design, dividerId: string, part?: string[]): BarProblem =>
+  part
+    ? {
+        message: "Can't carry a seam: this part doesn't run right across a piece",
+        fix: () => setPartSettings(design.layout, dividerId, part, { seam: "auto" }),
+      }
+    : {
+        message: "Can't carry a seam: it doesn't cross a whole tile",
+        fix: () => setSeam(design.layout, dividerId, "auto"),
+      };
 
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** "cornerRadius" or "topEdge.size" as a label: "Corner radius", "Top edge size". */
@@ -103,6 +121,13 @@ function setting(problem: string, k: number): BarItem {
 const EPS = 0.01;
 const overlaps = (a: Rect, b: Rect) =>
   Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > EPS && Math.min(a.y + a.d, b.y + b.d) - Math.max(a.y, b.y) > EPS;
+
+/** How tall a wall stands at one of its pieces: its part's height on a wall cut at crossings with settings per part (#188). */
+function heightAt(v: GenerateResult["layout"]["dividers"][number], r: Rect): number {
+  if (!v.parts) return v.effectiveHeight;
+  const mid = v.axis === "x" ? r.y + r.d / 2 : r.x + r.w / 2;
+  return (v.parts.find((q) => mid >= q.from - 1e-6 && mid <= q.to + 1e-6) ?? v.parts.find((q) => mid < q.from) ?? v).effectiveHeight;
+}
 
 /** A piece's letter by its index: A…Z, then AA, AB… */
 export const pieceLetter = (i: number): string => (i < 26 ? "" : pieceLetter(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
@@ -253,7 +278,7 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
       const v = result.layout.dividers.find((x) => x.id === w.dividerId);
       if (!v || dividers.has(v.id)) continue;
       const length = v.axis === "x" ? v.d : v.w;
-      dividers.set(v.id, { kind: "divider", key: `divider:${v.id}`, id: v.id, dims: [dim(length)], problems: [seamNotPossible(design, v.id)],
+      dividers.set(v.id, { kind: "divider", key: `divider:${v.id}`, id: v.id, dims: [dim(length)], problems: [seamNotPossible(design, v.id, w.part)],
         model: { kind: "plate", length, h: v.effectiveHeight, colors: problemModelColors } });
     } else {
       const unhandled: never = w; // a new warning kind needs an item here
@@ -272,7 +297,7 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
     const inner = result.layout.dividers.flatMap((v) =>
       wallPieces(v)
         .filter(({ rect }) => mine(rect))
-        .map(({ rect: r, axis }) => ({ x: r.x - o.x, y: r.y - o.y, w: r.w, d: r.d, h: v.effectiveHeight, axis })),
+        .map(({ rect: r, axis }) => ({ x: r.x - o.x, y: r.y - o.y, w: r.w, d: r.d, h: heightAt(v, r), axis })),
     );
     item.model = {
       kind: "tray",

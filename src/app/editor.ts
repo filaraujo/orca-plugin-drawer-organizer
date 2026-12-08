@@ -21,10 +21,13 @@ import {
   mergedCells,
   moveDivider,
   removeDivider,
+  removeWallPart,
+  innerRegion,
   segmentKey,
   serializeDesign,
   setDividerHeight,
   setNotch,
+  setPartSettings,
   setSeam,
   splitCell,
   type Axis,
@@ -44,7 +47,21 @@ import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from 
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { mm } from "./format.js";
 import { selectedCells, type Selection } from "./plan.js";
-import { cycleAt as cycledAt, joinedTo, movePart, moveWall as movedWall, partKeys, partLength, partMove, planCrossings, pressedPart, seamDividers, selectedPart } from "./crossingmarks.js";
+import {
+  cycleAt as cycledAt,
+  joinedTo,
+  movePart,
+  moveWall as movedWall,
+  partKeys,
+  partLength,
+  partMove,
+  partRemoval,
+  partSettings,
+  planCrossings,
+  pressedPart,
+  seamDividers,
+  selectedPart,
+} from "./crossingmarks.js";
 import { mmAfter, properties, times } from "./properties.js";
 import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { glyph } from "./glyphs.js";
@@ -1434,20 +1451,28 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       },
     });
 
+    // Height, finger notch and tile seam: a part's own (#188), or the divider's.
+    const keys = part ? partKeys(part) : [];
+    const ps = part ? partSettings(v, keys) : v;
+    const setHeight = (root: LayoutNode, height: number | undefined) =>
+      part ? setPartSettings(root, v.id, keys, { height: height ?? null }) : setDividerHeight(root, v.id, height);
+    const setNotchOf = (root: LayoutNode, notch: NotchOverride | undefined) =>
+      part ? setPartSettings(root, v.id, keys, { notch: notch ?? null }) : setNotch(root, v.id, notch);
+
     // Height
-    const custom = v.height !== undefined;
+    const custom = ps.height !== undefined;
     const heightErr = errLine();
     const heightBody: Child = custom
       ? (() => {
           const f = dimField({
             prefix: "H",
             unit: "mm",
-            label: "Divider height",
-            value: mm(v.height!),
+            label: part ? "Part height" : "Divider height",
+            value: mm(ps.height!),
             onChange: (raw) => {
               if (!design) return;
               const n = parseNum(raw);
-              if (!Number.isFinite(n) || !editLayout(setDividerHeight(design.layout, v.id, n), false)) {
+              if (!Number.isFinite(n) || !editLayout(setHeight(design.layout, n), false)) {
                 showErr(heightErr, `Above the floor: ${mm(d.floor)} mm.`);
                 f.el.classList.add("err");
                 return;
@@ -1461,24 +1486,25 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       : h("span", { class: "mut" }, `${d.defaultDividerHeight == null ? "Full" : "Default"} · ${mm(dividerHeight(d, undefined))} mm`);
     const heightBtn = addRemove(custom, custom ? "Back to the default height" : "Set a custom height", () => {
       if (!design) return;
-      editLayout(setDividerHeight(design.layout, v.id, custom ? undefined : Math.round(v.effectiveHeight * 10) / 10));
+      editLayout(setHeight(design.layout, custom ? undefined : Math.round(ps.effectiveHeight * 10) / 10));
       renderInspector();
     });
 
     // Finger notch: values not overridden show the Design tab's as grey placeholders.
     const notchErr = errLine();
     let notchBody: Child = null;
-    if (v.notch) {
+    const ownNotch = ps.notch;
+    if (ownNotch) {
       /** A blank box goes back to the Design tab's value; the typed number over `per` is the stored one. */
       const commitNotch = (key: keyof NotchOverride, raw: string, per: number, box: HTMLElement) => {
         if (!design) return;
         const blank = raw.trim() === "";
         const value = parseNum(raw) / per;
-        const next: NotchOverride = { ...v.notch };
+        const next: NotchOverride = { ...ownNotch };
         if (blank) delete next[key];
         else next[key] = value;
-        if ((!blank && Number.isNaN(value)) || !editLayout(setNotch(design.layout, v.id, next), false)) {
-          showErr(notchErr, key === "width" ? `Up to ${mm(length)} mm.` : "Between 1 and 99 %.");
+        if ((!blank && Number.isNaN(value)) || !editLayout(setNotchOf(design.layout, next), false)) {
+          showErr(notchErr, key === "width" ? `Up to ${mm(part ? partLength(part) : length)} mm.` : "Between 1 and 99 %.");
           box.classList.add("err");
           return;
         }
@@ -1488,7 +1514,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         prefix: "W",
         unit: "mm",
         label: "Notch width",
-        value: v.notch.width === undefined ? "" : mm(v.notch.width),
+        value: ownNotch.width === undefined ? "" : mm(ownNotch.width),
         placeholder: mm(d.defaultNotch.width),
         onChange: (raw) => commitNotch("width", raw, 1, w.el),
       });
@@ -1496,7 +1522,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         prefix: "D",
         unit: "%",
         label: "Notch depth",
-        value: v.notch.depthRatio === undefined ? "" : mm(v.notch.depthRatio * 100),
+        value: ownNotch.depthRatio === undefined ? "" : mm(ownNotch.depthRatio * 100),
         placeholder: mm(d.defaultNotch.depthRatio * 100),
         onChange: (raw) => commitNotch("depthRatio", raw, 100, dp.el),
       });
@@ -1504,11 +1530,25 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       dp.el.classList.add("w-notch");
       notchBody = [ctlRow(w.el, dp.el, h("span", { class: "pic sm" }, picture("notch"))), notchErr];
     }
-    const notchBtn = addRemove(!!v.notch, v.notch ? "Remove finger notch" : "Add finger notch", () => {
+    const notchBtn = addRemove(!!ownNotch, ownNotch ? "Remove finger notch" : "Add finger notch", () => {
       if (!design) return;
-      editLayout(setNotch(design.layout, v.id, v.notch ? undefined : {}), true);
+      editLayout(setNotchOf(design.layout, ownNotch ? undefined : {}), true);
       renderInspector();
     });
+
+    // A Split no tile cut can follow: why (#188: a part only where it runs right across a piece).
+    const unmet = good!.result.warnings.some(
+      (w) => w.kind === "seamNotPossible" && w.dividerId === v.id && (part ? !!w.part?.some((k) => keys.includes(k)) : !w.part),
+    );
+    const seamWhy =
+      unmet &&
+      h(
+        "p",
+        { class: "mut merge-why" },
+        part
+          ? "Can't be cut here: a tile seam must run right across the piece being cut, and this part ends at a crossing inside it."
+          : "Can't be cut here: it doesn't cross a whole tile.",
+      );
 
     // Moved segments (#151): all of them back in line at once.
     const lineUpAll =
@@ -1528,10 +1568,21 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         ),
       );
 
-    const removable = !part && canRemoveDivider(d.layout, v.id);
+    // A part goes on its own (#188): the compartments either side merge, unless they can't.
+    const removal = part ? partRemoval(part) : null;
+    const partWhy = removal && ("why" in removal ? removal.why : mergeBlock(removal.cells));
+    const removable = part ? !partWhy : canRemoveDivider(d.layout, v.id);
+    const binLabel = part ? "Remove this part (Del)" : "Remove divider (Del)";
     const bin = h(
       "button",
-      { type: "button", class: "ib hb", "aria-label": "Remove divider (Del)", title: "Remove divider · Del", disabled: !removable, onClick: () => removeSelected() },
+      {
+        type: "button",
+        class: "ib hb",
+        "aria-label": binLabel,
+        title: partWhy ? `Can't remove this part: ${partWhy}` : part ? "Remove this part · Del" : "Remove divider · Del",
+        disabled: !removable,
+        onClick: () => removeSelected(),
+      },
       icon("bin", 16),
     );
 
@@ -1540,7 +1591,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return h(
       "div",
       { class: "selp" },
-      panelHead("Wall", [mm(wallLength), h("small", {}, "mm")], [`${vertical ? "Front to back" : "Left to right"}${v.seam ? " · tile seam" : ""}`, tag && " · ", tag], [bin, clearBtn()]),
+      panelHead("Wall", [mm(wallLength), h("small", {}, "mm")], [`${vertical ? "Front to back" : "Left to right"}${ps.seam ? " · tile seam" : ""}`, tag && " · ", tag], [bin, clearBtn()]),
+      partWhy && h("p", { class: "mut merge-why" }, `Can't remove this part: ${partWhy}`),
       section("Position", null, part ? ctlRow(pos.el) : ctlRow(pos.el, unit), posErr, lineUpAll),
       section("Height", heightBtn, heightBody),
       section("Finger notch", notchBtn, notchBody),
@@ -1556,22 +1608,42 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
               { value: "on", label: "Split", glyph: (on) => glyph("seamSplit", on) },
               { value: "off", label: "Joined", glyph: (on) => glyph("seamJoined", on) },
             ],
-            v.seamMode,
+            ps.seamMode,
             (mode) => {
               if (!design) return;
-              editLayout(mode === "on" ? enableSeam(design.layout, v.id) : setSeam(design.layout, v.id, mode));
+              // A part's seam is its own (#188): the walls its ends meet are left as they are.
+              editLayout(
+                part ? setPartSettings(design.layout, v.id, keys, { seam: mode }) : mode === "on" ? enableSeam(design.layout, v.id) : setSeam(design.layout, v.id, mode),
+              );
               renderInspector();
             },
           ),
         ),
+        seamWhy,
       ),
     );
   }
 
   function removeSelected() {
-    // A part of a wall cut at a crossing can't go on its own (#181).
-    if (!design || selection?.kind !== "divider" || selection.part) return;
+    if (!design || selection?.kind !== "divider") return;
     const id = selection.id;
+    if (selection.part) {
+      // A part of a wall cut at a crossing goes on its own (#188): the compartments either side merge.
+      const part = selectedPart(design, id, selection.part);
+      const removal = part && partRemoval(part);
+      if (!removal || "why" in removal || mergeBlock(removal.cells)) return;
+      const next = removeWallPart(design.layout, innerRegion(design), design.wall, id, partKeys(part));
+      if (!next || !editLayout(next, false)) {
+        deps.toast("Can't remove this part.");
+        return;
+      }
+      const kept = removal.cells.find((c) => result?.layout.compartments.some((x) => x.id === c));
+      selection = kept ? { kind: "cell", id: kept } : null;
+      renderPlan();
+      renderInspector();
+      renderTiles();
+      return;
+    }
     if (!canRemoveDivider(design.layout, id)) return;
     const v = layoutOf(design).dividers.find((x) => x.id === id);
     if (!editLayout(removeDivider(design.layout, id, design.wall))) return;
