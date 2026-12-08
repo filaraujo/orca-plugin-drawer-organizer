@@ -186,7 +186,7 @@ function partBars(v: GeneratedDivider): ThumbInput["dividers"] {
       const hi = Math.min(b1, k === parts.length - 1 ? Infinity : parts[k + 1].from);
       if (hi - lo <= 1e-6) return [];
       const r = vertical ? { ...rect, y: lo, d: hi - lo } : { ...rect, x: lo, w: hi - lo };
-      const mid = (q.from + q.to) / 2;
+      const mid = q.notchAt ?? (q.from + q.to) / 2;
       const notched = !!q.effectiveNotch && lo <= mid && mid <= hi;
       return [{ axis, ...r, seam: q.seam && onLine, notch: notched ? q.effectiveNotch : null, ...(notched ? { notchAt: mid } : {}) }];
     });

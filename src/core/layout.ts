@@ -159,6 +159,8 @@ export interface WallPart {
   height?: number;
   /** Finger notch; present = on. */
   notch?: NotchOverride;
+  /** Where its notch is centred, along the divider: the part's middle, or for the divider's own notch the wall's. */
+  notchAt?: number;
   seamMode: SeamMode;
 }
 
@@ -513,8 +515,9 @@ export type PartPatch = { [K in Exclude<keyof PartSettings, "cells">]?: PartSett
 /**
  * Set settings of one part of a divider cut at crossings (#188): `keys` are its
  * segments' keys (`low|high`), as laid out. The part's entries become one,
- * named by its first segment; a field equal to the divider's own is left out,
- * and an entry left with none goes.
+ * named by its first segment; a height or seam equal to the divider's own is
+ * left out (a notch only when it is "none" on a divider without one), and an
+ * entry left with none goes.
  */
 export function setPartSettings(root: LayoutNode, dividerId: string, keys: readonly string[], patch: PartPatch): LayoutNode {
   if (!keys.length) return root;
@@ -531,7 +534,9 @@ export function setPartSettings(root: LayoutNode, dividerId: string, keys: reado
       for (const k of Object.keys(patch) as (keyof PartPatch)[]) if (patch[k] === undefined) delete merged[k];
       // Equal to the divider's own: no need to say it.
       if (merged.height !== undefined && (merged.height ?? undefined) === d.height) delete merged.height;
-      if (merged.notch !== undefined && JSON.stringify(merged.notch ?? null) === JSON.stringify(d.notch ?? null)) delete merged.notch;
+      // A part's notch: "none" where the divider has none says nothing. One equal to the divider's
+      // is kept: only the part holding the wall's middle inherits the divider's notch.
+      if (merged.notch === null && d.notch === undefined) delete merged.notch;
       if (merged.seam !== undefined && merged.seam === (d.seam ?? "auto")) delete merged.seam;
       const entry = merged as unknown as PartSettings;
       const next = Object.keys(entry).length > 1 ? [...others, entry] : others;

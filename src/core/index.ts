@@ -74,6 +74,7 @@ export {
   joinedWall,
   joinedWallRange,
   moveJoinedWall,
+  notchHolder,
   removeWallPart,
   setCrossingState,
   shiftDivider,
@@ -795,7 +796,7 @@ function splitWall(v: DividerBox, heightOf: (h: number | undefined) => number, p
       const next = parts[k + 1];
       const lo = !prev ? -Infinity : snap(tall(prev) >= tall(q) ? q.from : prev.to);
       const hi = !next ? Infinity : snap(tall(next) > tall(q) ? q.to : next.from);
-      return { lo, hi, height: tall(q), notch: q.notch, notchAt: (q.from + q.to) / 2 };
+      return { lo, hi, height: tall(q), notch: q.notch, notchAt: q.notchAt ?? (q.from + q.to) / 2 };
     });
   } else {
     const ends = rects.flatMap(bOf);

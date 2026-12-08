@@ -1453,7 +1453,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
     // Height, finger notch and tile seam: a part's own (#188), or the divider's.
     const keys = part ? partKeys(part) : [];
-    const ps = part ? partSettings(v, keys) : v;
+    const ps = part ? partSettings(d, v, part) : v;
     const setHeight = (root: LayoutNode, height: number | undefined) =>
       part ? setPartSettings(root, v.id, keys, { height: height ?? null }) : setDividerHeight(root, v.id, height);
     const setNotchOf = (root: LayoutNode, notch: NotchOverride | undefined) =>
@@ -1632,8 +1632,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       const part = selectedPart(design, id, selection.part);
       const removal = part && partRemoval(part);
       if (!removal || "why" in removal || mergeBlock(removal.cells)) return;
-      const next = removeWallPart(design.layout, innerRegion(design), design.wall, id, partKeys(part));
-      if (!next || !editLayout(next, false)) {
+      // Their moved segments carry over; where the result can't keep them, they line up (as Merge does).
+      const d = design;
+      const remove = (keep: boolean) => removeWallPart(d.layout, innerRegion(d), d.wall, id, partKeys(part), keep);
+      const tryEdit = (next: LayoutNode | undefined) => !!next && editLayout(next, false);
+      if (!tryEdit(remove(true)) && !tryEdit(remove(false))) {
         deps.toast("Can't remove this part.");
         return;
       }

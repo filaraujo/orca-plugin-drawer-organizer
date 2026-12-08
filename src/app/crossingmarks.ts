@@ -9,6 +9,7 @@ import {
   layoutOf,
   moveDivider,
   moveJoinedWall,
+  notchHolder,
   segmentKey,
   shiftDivider,
   wallParts,
@@ -178,13 +179,28 @@ export interface PartSettingsShown {
   seam: boolean;
 }
 
-/** The settings of a part (its segment keys) of generated divider `v`: its own when it has them, else the divider's. */
-export function partSettings(v: GeneratedDivider, keys: readonly string[]): PartSettingsShown {
+/**
+ * The settings of a part (its segments) of generated divider `v` of design
+ * `d`: its own when it has them, else the divider's. The divider's own notch
+ * is one notch, on the part holding the wall's middle: the others have none.
+ */
+export function partSettings(d: Design, v: GeneratedDivider, part: readonly WallSegment[]): PartSettingsShown {
+  const keys = partKeys(part);
   const own = v.parts?.find((q) => q.keys.some((k) => keys.includes(k)));
   const src = own ?? v;
   const out: PartSettingsShown = { effectiveHeight: src.effectiveHeight, effectiveNotch: src.effectiveNotch, seamMode: src.seamMode, seam: src.seam };
   if (src.height !== undefined) out.height = src.height;
   if (src.notch !== undefined) out.notch = src.notch;
+  if (!own && out.notch) {
+    const laid = layoutOf(d);
+    const box = laid.dividers.find((x) => x.id === v.id);
+    const parts = wallParts(d.layout, laid, v.id);
+    const k = parts.findIndex((p) => p.some((s) => keys.includes(segmentKey(s.cells))));
+    if (box && parts.length > 1 && k !== notchHolder(box, parts)) {
+      delete out.notch;
+      out.effectiveNotch = null;
+    }
+  }
   return out;
 }
 

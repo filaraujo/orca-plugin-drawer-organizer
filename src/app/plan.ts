@@ -637,14 +637,14 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       };
       // Each part of a wall cut at a crossing with settings of its own (#188): its notch and height, centred on it.
       const marks = v.parts
-        ? v.parts.map((q) => ({ at: (q.from + q.to) / 2, notch: q.effectiveNotch, seam: q.seam, height: q.height === undefined ? undefined : q.effectiveHeight }))
-        : [{ at: mid, notch: v.effectiveNotch, seam: v.seam, height: v.height === undefined ? undefined : v.effectiveHeight }];
+        ? v.parts.map((q) => ({ at: (q.from + q.to) / 2, notchAt: q.notchAt ?? (q.from + q.to) / 2, notch: q.effectiveNotch, seam: q.seam, height: q.height === undefined ? undefined : q.effectiveHeight }))
+        : [{ at: mid, notchAt: mid, notch: v.effectiveNotch, seam: v.seam, height: v.height === undefined ? undefined : v.effectiveHeight }];
       for (const mark of marks) {
         if (mark.notch) {
           // The notch section of the wall, light grey; a seam divider's on both tiles' walls.
           const n = mark.notch.width * k;
           for (const side of mark.seam ? ([-1, 1] as const) : ([0] as const)) {
-            const m = at(mark.at, side);
+            const m = at(mark.notchAt, side);
             const off = side ? wallPx(vertical, side) : 0;
             const r = vertical ? { x: m.x + off - DIV_PX / 2, y: m.y - n / 2, width: DIV_PX, height: n } : { x: m.x - n / 2, y: m.y + off - DIV_PX / 2, width: n, height: DIV_PX };
             overlays.push(s("rect", { ...r, fill: sel ? NOTCH_SEL : NOTCH, class: "nohit" }));

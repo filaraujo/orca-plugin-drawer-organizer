@@ -581,13 +581,20 @@ export function wallParts(root: LayoutNode, layout: ComputedLayout, dividerId: s
  * rest of the divider stays. Where that leaves the divider one part, that
  * part's settings become the divider's. Undefined when the part borders
  * several compartments on one side, or the merged layout has problems.
+ * `keepSegments: false` lines up the merged compartments' moved segments
+ * (mergeCells), for when the design keeping them doesn't generate.
  */
-export function removeWallPart(root: LayoutNode, region: Rect, t: number, dividerId: string, keys: readonly string[]): LayoutNode | undefined {
+export function removeWallPart(
+  root: LayoutNode,
+  region: Rect,
+  t: number,
+  dividerId: string,
+  keys: readonly string[],
+  keepSegments = true,
+): LayoutNode | undefined {
   const cells = keys.map((k) => k.split("|") as [string, string]);
   if (!cells.length || new Set(cells.map((c) => c[0])).size > 1 || new Set(cells.map((c) => c[1])).size > 1) return undefined;
-  const ids = cells[0];
-  let out = mergeCells(root, ids, t);
-  if (computeLayout(out, region, t).problems.length) out = mergeCells(root, ids, t, false);
+  const out = mergeCells(root, cells[0], t, keepSegments);
   const laid = computeLayout(out, region, t);
   if (laid.problems.length) return undefined;
   const div = dividersById(out).get(dividerId);
@@ -596,6 +603,23 @@ export function removeWallPart(root: LayoutNode, region: Rect, t: number, divide
   const mine = new Set(left[0].map((s) => segmentKey(s.cells)));
   const entry = div.parts.find((p) => mine.has(segmentKey(p.cells)));
   return editDivider(out, dividerId, (d) => withPartSettings(d, entry));
+}
+
+/** The middle of a divider as built, along it: where its own notch is centred. */
+function wallMiddle(box: Rect & { axis: Axis; pieces?: readonly Rect[] }): number {
+  const ends = (box.pieces?.length ? box.pieces : [box]).flatMap((r) => along(r, other(box.axis)));
+  return (Math.min(...ends) + Math.max(...ends)) / 2;
+}
+
+/**
+ * Which of a divider's parts (its segments, in order) holds the middle of the
+ * wall as built: the one the divider's own notch is centred on. Between two
+ * parts (the crossing's stretch), the one before.
+ */
+export function notchHolder(box: Rect & { axis: Axis; pieces?: readonly Rect[] }, parts: readonly (readonly WallSegment[])[]): number {
+  const mid = wallMiddle(box);
+  const k = parts.findIndex((segs) => mid <= Math.max(...segs.map((x) => x.to)) + EPS);
+  return k < 0 ? parts.length - 1 : k;
 }
 
 /**
@@ -616,10 +640,12 @@ export function resolveParts(root: LayoutNode, layout: ComputedLayout): void {
       return div.parts!.find((p) => keys.has(segmentKey(p.cells)));
     };
     if (!parts.some(entryOf)) return box;
-    const out: WallPart[] = parts.map((segs) => {
+    // The divider's own notch stays one notch: on the part holding the wall's middle.
+    const holder = notchHolder(box, parts);
+    const out: WallPart[] = parts.map((segs, k) => {
       const e = entryOf(segs);
       const height = e?.height === undefined ? div.height : (e.height ?? undefined);
-      const notch = e?.notch === undefined ? div.notch : (e.notch ?? undefined);
+      const notch = e?.notch === undefined ? (k === holder ? div.notch : undefined) : (e.notch ?? undefined);
       const part: WallPart = {
         keys: segs.map((s) => segmentKey(s.cells)),
         from: Math.min(...segs.map((s) => s.from)),
@@ -627,7 +653,10 @@ export function resolveParts(root: LayoutNode, layout: ComputedLayout): void {
         seamMode: e?.seam ?? div.seam ?? "auto",
       };
       if (height !== undefined) part.height = height;
-      if (notch !== undefined) part.notch = notch;
+      if (notch !== undefined) {
+        part.notch = notch;
+        part.notchAt = e?.notch === undefined ? wallMiddle(box) : (part.from + part.to) / 2;
+      }
       return part;
     });
     return { ...box, parts: out };

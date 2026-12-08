@@ -7,7 +7,7 @@
 // the layout it leads to. Core warnings carry no text of their own (#131).
 import { addDividerAtSeam, insertSize, layoutOf, mergedCells, setPartSettings, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
 import { joinedGroups, pieceColors, type CellColor } from "./cellcolors.js";
-import { fillGaps, floorRects, notchAxes, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
+import { fillGaps, floorRects, notchAxes, pieceGap, sizeTexts, wallPieces, type WallPiece } from "./floorshape.js";
 import { mm } from "./format.js";
 import { compartmentModelColors, problemModelColors, type ModelSpec } from "./itemModel.js";
 
@@ -122,11 +122,36 @@ const EPS = 0.01;
 const overlaps = (a: Rect, b: Rect) =>
   Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > EPS && Math.min(a.y + a.d, b.y + b.d) - Math.max(a.y, b.y) > EPS;
 
-/** How tall a wall stands at one of its pieces: its part's height on a wall cut at crossings with settings per part (#188). */
-function heightAt(v: GenerateResult["layout"]["dividers"][number], r: Rect): number {
-  if (!v.parts) return v.effectiveHeight;
-  const mid = v.axis === "x" ? r.y + r.d / 2 : r.x + r.w / 2;
-  return (v.parts.find((q) => mid >= q.from - 1e-6 && mid <= q.to + 1e-6) ?? v.parts.find((q) => mid < q.from) ?? v).effectiveHeight;
+/**
+ * A wall's pieces with their heights: on a wall cut at crossings with settings
+ * per part (#188), each piece along it is split where its parts meet, each
+ * stretch at its part's height (the one between two parts at the taller's).
+ */
+function partPieces(v: GenerateResult["layout"]["dividers"][number]): (WallPiece & { h: number })[] {
+  const parts = v.parts;
+  if (!parts) return wallPieces(v).map((p) => ({ ...p, h: v.effectiveHeight }));
+  const vertical = v.axis === "x";
+  const along = (r: Rect): [number, number] => (vertical ? [r.y, r.y + r.d] : [r.x, r.x + r.w]);
+  const bounds = parts.map((q, k): [number, number] => {
+    const prev = parts[k - 1];
+    const next = parts[k + 1];
+    const lo = !prev ? -Infinity : prev.effectiveHeight >= q.effectiveHeight ? q.from : prev.to;
+    const hi = !next ? Infinity : next.effectiveHeight > q.effectiveHeight ? q.to : next.from;
+    return [lo, hi];
+  });
+  return wallPieces(v).flatMap(({ axis, rect }) => {
+    const [b0, b1] = along(rect);
+    if (axis !== v.axis) {
+      const mid = (b0 + b1) / 2;
+      const k = bounds.findIndex(([lo, hi]) => mid >= lo && mid <= hi);
+      return [{ axis, rect, h: parts[Math.max(k, 0)].effectiveHeight }];
+    }
+    return parts.flatMap((q, k) => {
+      const [lo, hi] = [Math.max(b0, bounds[k][0]), Math.min(b1, bounds[k][1])];
+      if (hi - lo <= 1e-6) return [];
+      return [{ axis, rect: vertical ? { ...rect, y: lo, d: hi - lo } : { ...rect, x: lo, w: hi - lo }, h: q.effectiveHeight }];
+    });
+  });
 }
 
 /** A piece's letter by its index: A…Z, then AA, AB… */
@@ -276,10 +301,13 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
       for (const item of on) item?.problems.push(p);
     } else if (w.kind === "seamNotPossible") {
       const v = result.layout.dividers.find((x) => x.id === w.dividerId);
-      if (!v || dividers.has(v.id)) continue;
-      const length = v.axis === "x" ? v.d : v.w;
-      dividers.set(v.id, { kind: "divider", key: `divider:${v.id}`, id: v.id, dims: [dim(length)], problems: [seamNotPossible(design, v.id, w.part)],
-        model: { kind: "plate", length, h: v.effectiveHeight, colors: problemModelColors } });
+      // One card per divider, or per part of one cut at crossings (#188): each with its own Fix.
+      const key = w.part ? `divider:${w.dividerId}:${w.part[0]}` : `divider:${w.dividerId}`;
+      if (!v || dividers.has(key)) continue;
+      const part = w.part && v.parts?.find((q) => q.keys[0] === w.part![0]);
+      const length = part ? part.to - part.from : v.axis === "x" ? v.d : v.w;
+      dividers.set(key, { kind: "divider", key, id: v.id, dims: [dim(length)], problems: [seamNotPossible(design, v.id, w.part)],
+        model: { kind: "plate", length, h: (part ?? v).effectiveHeight, colors: problemModelColors } });
     } else {
       const unhandled: never = w; // a new warning kind needs an item here
       void unhandled;
@@ -295,9 +323,9 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
     const region = p.region;
     const mine = (r: Rect) => (region ? region.some((q) => overlaps(q, r)) : inside(r, p.rect));
     const inner = result.layout.dividers.flatMap((v) =>
-      wallPieces(v)
+      partPieces(v)
         .filter(({ rect }) => mine(rect))
-        .map(({ rect: r, axis }) => ({ x: r.x - o.x, y: r.y - o.y, w: r.w, d: r.d, h: heightAt(v, r), axis })),
+        .map(({ rect: r, axis, h }) => ({ x: r.x - o.x, y: r.y - o.y, w: r.w, d: r.d, h, axis })),
     );
     item.model = {
       kind: "tray",

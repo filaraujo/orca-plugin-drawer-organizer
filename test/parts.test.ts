@@ -20,6 +20,7 @@ import {
 } from "../src/core/index.js";
 import { innerRegion, layoutOf } from "../src/core/design.js";
 import { crossingKey, cycleAt, partKeys, partRemoval, partSettings, planCrossings, seamDividers } from "../src/app/crossingmarks.js";
+import { barItems } from "../src/app/tilebar.js";
 import { readStl } from "./stl-reader.js";
 import { tileProblems } from "./tile-check.js";
 
@@ -183,9 +184,9 @@ describe("parts as built (#188)", () => {
     const d = cutWall();
     const x = with_(d, setPartSettings(d.layout, "d1", back(d), { height: 20, notch: {} }));
     const v = generate(x).layout.dividers.find((q) => q.id === "d1")!;
-    expect(partSettings(v, back(x))).toMatchObject({ height: 20, effectiveHeight: 20, notch: {}, seamMode: "auto" });
-    expect(partSettings(v, front(x))).toMatchObject({ effectiveNotch: null, seamMode: "auto" });
-    expect(partSettings(v, front(x)).height).toBeUndefined();
+    expect(partSettings(x, v, partsOf(x)[1])).toMatchObject({ height: 20, effectiveHeight: 20, notch: {}, seamMode: "auto" });
+    expect(partSettings(x, v, partsOf(x)[0])).toMatchObject({ effectiveNotch: null, seamMode: "auto" });
+    expect(partSettings(x, v, partsOf(x)[0]).height).toBeUndefined();
   });
 });
 
@@ -350,5 +351,95 @@ describe("the crossing square of a cut wall (#188)", () => {
     expect(cut.closed).toBe(true);
     expect((cut.volume - plain.volume) / (1.6 * 1.6 * (h0 - 20))).toBeCloseTo(1, 3);
     expect(tileProblems(d)).toEqual([]);
+  });
+});
+
+describe("review fixes (#188, PR #200)", () => {
+  /** cutWall with d1 notched (the divider's own notch, on its middle). */
+  const notched = () => {
+    const d = cutWall();
+    d.layout = setNotch(d.layout, "d1", {});
+    return d;
+  };
+  const holder = (d: Design) => {
+    const v = d1(d);
+    const mid = (v.y + v.y + v.d) / 2;
+    return partsOf(d).findIndex((p) => mid <= Math.max(...p.map((s) => s.to)) + 1e-6);
+  };
+
+  it("the divider's notch stays one notch, on the part holding the wall's middle", () => {
+    const d = notched();
+    const k = holder(d);
+    const other = 1 - k;
+    const x = with_(d, setPartSettings(d.layout, "d1", partKeys(partsOf(d)[other]), { height: 25 }));
+    const parts = d1(x).parts!;
+    expect(parts[k].notch).toEqual({});
+    expect(parts[other].notch).toBeUndefined();
+    // Centred where it was: the wall's middle, not the part's.
+    const v = d1(d);
+    expect(parts[k].notchAt).toBeCloseTo(v.y + v.d / 2, 6);
+    const g = generate(x).layout.dividers.find((q) => q.id === "d1")!;
+    expect(g.parts!.filter((q) => q.effectiveNotch).length).toBe(1);
+  });
+
+  it("a notch wider than the other part doesn't fail it", () => {
+    let d = cutWall();
+    // 70 mm: wider than the front part (60), narrower than the wall.
+    d.layout = setNotch(d.layout, "d1", { width: 70 });
+    expect(() => generate(d)).not.toThrow();
+    const k = holder(d);
+    const x = with_(d, setPartSettings(d.layout, "d1", partKeys(partsOf(d)[1 - k]), { height: 25 }));
+    if (k === 1) expect(() => generate(x)).not.toThrow();
+    else expect(() => generate(x)).toThrow(/not narrower than the part/);
+  });
+
+  it("the panel shows the divider's notch on the holding part only; removing it there leaves none", () => {
+    const d = notched();
+    const k = holder(d);
+    const v = generate(d).layout.dividers.find((q) => q.id === "d1")!;
+    expect(partSettings(d, v, partsOf(d)[k]).notch).toEqual({});
+    expect(partSettings(d, v, partsOf(d)[1 - k]).notch).toBeUndefined();
+    expect(partSettings(d, v, partsOf(d)[1 - k]).effectiveNotch).toBeNull();
+    const x = with_(d, setPartSettings(d.layout, "d1", partKeys(partsOf(d)[k]), { notch: null }));
+    const g = generate(x).layout.dividers.find((q) => q.id === "d1")!;
+    expect(g.parts!.every((q) => !q.effectiveNotch)).toBe(true);
+    for (const p of partsOf(x)) expect(partSettings(x, g, p).notch).toBeUndefined();
+  });
+
+  it("a notch equal to the divider's is kept on a part that doesn't hold the middle", () => {
+    const d = notched();
+    const k = holder(d);
+    const x = with_(d, setPartSettings(d.layout, "d1", partKeys(partsOf(d)[1 - k]), { notch: {} }));
+    expect(d1(x).parts!.map((p) => p.notch)).toEqual([{}, {}]);
+  });
+
+  it("the strip has a card per part a Split can't follow, each with its own Fix", () => {
+    const d = cutWall();
+    const x = with_(d, setPartSettings(d.layout, "d1", back(d), { height: 20 }));
+    const r = generate(x);
+    const warned = { ...r, warnings: [...r.warnings, { kind: "seamNotPossible" as const, dividerId: "d1", part: front(x) }, { kind: "seamNotPossible" as const, dividerId: "d1", part: back(x) }] };
+    const cards = barItems(x, warned, []).filter((i) => i.kind === "divider");
+    expect(cards.map((c) => c.key)).toEqual([`divider:d1:${front(x)[0]}`, `divider:d1:${back(x)[0]}`]);
+    expect(cards.every((c) => c.problems[0].fix)).toBe(true);
+  });
+
+  it("the strip's tray model draws a straight cut wall part by part", () => {
+    const d = cutWall();
+    const x = with_(d, setPartSettings(d.layout, "d1", back(d), { height: 20 }));
+    const r = generate(x);
+    const h0 = r.layout.dividers.find((q) => q.id === "d1")!.effectiveHeight;
+    const tray = barItems(x, r, []).find((i) => i.model?.kind === "tray")!;
+    const model = tray.model as { dividers: { axis: string; h: number }[] };
+    const hs = new Set(model.dividers.filter((w) => w.axis === "x").map((w) => w.h));
+    expect(hs.has(20)).toBe(true);
+    expect(hs.has(h0)).toBe(true);
+  });
+
+  it("removing a part can line up moved segments, as Merge does", () => {
+    const d = cutWall();
+    const part = partsOf(d)[0];
+    const lined = removeWallPart(d.layout, innerRegion(d), d.wall, "d1", partKeys(part), false);
+    expect(lined).toBeDefined();
+    expect(layoutOf(with_(d, lined!)).problems).toEqual([]);
   });
 });
