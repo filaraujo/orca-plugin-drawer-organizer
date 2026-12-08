@@ -69,10 +69,10 @@ describe("profileMatrix", () => {
   // that makes generate() several times slower, not a few percent. CI runners
   // are slower and noisier than a desk machine (a shared runner once took
   // 1565 ms for the junk drawer with every finish), so there the budget doubles.
-  // Only under PERF=1: CI runs it in a step of its own, with no other test files
-  // competing for the CPU, and the release job's npm test skips it, so a flaky
-  // budget can't block a release.
-  it.runIf(!!process.env.PERF)("keeps every template within its time budget", { timeout: 180_000 }, () => {
+  // Only under PERF=1 (PERF=0 or any other value skips it): CI runs it in a
+  // step of its own, with no other test files competing for the CPU, and the
+  // release job's npm test skips it, so a flaky budget can't block a release.
+  it.runIf(process.env.PERF === "1")("keeps every template within its time budget", { timeout: 180_000 }, () => {
     const slack = process.env.CI ? 2 : 1;
     const [noneBudget, allBudget] = [250 * slack, 1500 * slack];
     const m = profileMatrix({ settings: ["none", "all"], runs: 3 });
