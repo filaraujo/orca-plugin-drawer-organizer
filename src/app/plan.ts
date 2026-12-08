@@ -23,7 +23,7 @@ import type { CellColor } from "./cellcolors.js";
 import { INK, TEAL } from "./modelface.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
 import { edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
-import { narrowHint, pressWall, runSide, sidePressed, selectedRun, selectedSegment, type PieceOf, type WallPick } from "./wallpick.js";
+import { narrowHint, pressWall, runSide, runSpans, sidePressed, selectedRun, selectedSegment, type PieceOf, type WallPick } from "./wallpick.js";
 import { fillGaps, floorRects, mainPart, notchAxes, onFloor, notchCentre, outlineEdges, outlinedByFloor, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
 import { SEAM_GAP_PX, forcedTicks, roundRect, tilePiece, wallOutlines, type Box, type ForcedSeam } from "./tileshape.js";
 
@@ -515,17 +515,16 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       } else if (run) {
         // A piece wall (#167): teal on that piece's side of the seam only, over its segments; moved ones where they stand.
         const side = runSide(run, input.selection!.wallOf!) ? 1 : -1;
-        const inLine = run.filter((x) => x.offset === 0);
-        const merged: [number, number][] = [];
-        for (const x of inLine) {
-          const last = merged[merged.length - 1];
-          if (last && x.from - last[1] <= input.wall + 1e-6) last[1] = x.to;
-          else merged.push([x.from, x.to]);
-        }
-        const ps = wallParts(side, merged);
+        // Never the jogs at a moved segment's ends (#175): they are no part of the run.
+        const stretches = runSpans(run, input.wall);
+        const ps = wallParts(
+          side,
+          stretches.filter((x) => x.offset === 0).map((x): [number, number] => [x.from, x.to]),
+        );
         for (const { l } of ps) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit" }));
-        for (const x of run.filter((q) => q.offset !== 0)) {
-          for (const l of segmentLines(x)) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit" }));
+        for (const x of stretches.filter((q) => q.offset !== 0)) {
+          const at = vertical ? x.rect.x + x.rect.w / 2 : x.rect.y + x.rect.d / 2;
+          for (const p of lineParts(vertical, at, x.from, x.to)) overlays.push(s("line", { ...lineAt(vertical, at, p.a, p.b, p.dx, p.dy), stroke: TEAL, "stroke-width": DIV_PX, class: "nohit" }));
         }
         handles(ps);
       } else if (sel) {

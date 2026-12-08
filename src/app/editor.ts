@@ -58,7 +58,7 @@ const mainCentre = (c: Floor): [number, number] => {
 };
 import { createView } from "./view.js";
 import { wallPicture, type WallState } from "./wallpicture.js";
-import { firstPieceWall, keepPieceWall, ownSegment, keepSegment, segmentMemory, segmentsOf, selectedRun, selectedSegment, type PieceOf } from "./wallpick.js";
+import { firstPieceWall, keepPieceWall, ownSegment, keepSegment, runSpans, segmentMemory, segmentsOf, selectedRun, selectedSegment, type PieceOf } from "./wallpick.js";
 import {
   dragOffset,
   hasMovedSegments,
@@ -562,7 +562,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         ? segs.filter((x) => x.dividerId === m.id && m.segments!.includes(segmentKey(x.cells))).map((x) => x.rect)
         : r.layout.dividers.filter((v) => v.id === m.id),
     );
-    view.setSelection({ cell, cellId: cell?.id ?? null, divider: find("divider", r.layout.dividers), moving });
+    // A piece wall (#167): its segments where they stand, never the jogs at a moved segment's ends (#175).
+    const run = selectedRun(selection, segs, pieceIds);
+    const v = find("divider", r.layout.dividers);
+    const divider = v && run ? { ...v, pieces: runSpans(run, d.wall).map((x) => x.rect) } : v;
+    view.setSelection({ cell, cellId: cell?.id ?? null, divider, moving });
     syncStrip();
   }
 

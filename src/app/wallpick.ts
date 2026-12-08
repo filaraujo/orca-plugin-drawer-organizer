@@ -8,7 +8,7 @@
 // narrows to a segment (#167): a click on it selects the wall of the printed
 // piece on the clicked side, every segment bordering that piece, which moves
 // as one. It is the full wall when that piece borders all of the divider.
-import { segmentKey, type WallSegment } from "../core/index.js";
+import { segmentKey, type Rect, type WallSegment } from "../core/index.js";
 
 /**
  * A wall on the plan: the full divider, one segment of it (`segment`: its
@@ -101,6 +101,32 @@ export function selectedRun(sel: Current, segments: readonly WallSegment[], piec
   if (sel?.kind !== "divider" || !sel.wallOf) return undefined;
   const { run } = runOf(segments, sel.id, sel.wallOf, pieceOf);
   return run.length ? run : undefined;
+}
+
+/** A stretch of a piece wall as drawn selected: along the wall [from, to], at one offset, and its band. */
+export interface RunSpan {
+  offset: number;
+  from: number;
+  to: number;
+  rect: Rect;
+}
+
+/**
+ * Where a selected piece wall stands (#175): its segments, those at one
+ * offset joined across the junctions between them (less than `gap` apart),
+ * never the jogs at a moved segment's ends. The plan draws it teal from
+ * these, and the 3D view takes them as the wall's footprint.
+ */
+export function runSpans(run: readonly WallSegment[], gap: number): RunSpan[] {
+  const out: RunSpan[] = [];
+  for (const s of [...run].sort((a, b) => a.from - b.from)) {
+    const last = out[out.length - 1];
+    if (last && Math.abs(last.offset - s.offset) < 1e-6 && s.from - last.to <= gap + 1e-6) {
+      last.to = s.to;
+      last.rect = s.axis === "x" ? { ...last.rect, d: s.to - last.from } : { ...last.rect, w: s.to - last.from };
+    } else out.push({ offset: s.offset, from: s.from, to: s.to, rect: { ...s.rect } });
+  }
+  return out;
 }
 
 /** The side of the divider a piece wall's piece is on (0 low: left / front). */
