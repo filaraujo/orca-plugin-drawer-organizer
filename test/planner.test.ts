@@ -1,0 +1,235 @@
+// The planner's piece model (#202): pieces own their walls, seams are two walls,
+// a piece's wall moves on its own and leaves a gap, gaps fill or a neighbour grows.
+import { beforeAll, describe, expect, it } from "vitest";
+import {
+  MIN_GAP,
+  fillGap,
+  generate,
+  growOptions,
+  growPiece,
+  initGeometry,
+  innerRegion,
+  joinSeam,
+  layoutOf,
+  lineCrossings,
+  lineLocked,
+  mergeAt,
+  movePieceWall,
+  newDesign,
+  pieceWallRange,
+  pinLayout,
+  planPieces,
+  separateAt,
+  setLineLock,
+  setSeam,
+  setSeamLock,
+  seamLocked,
+  splitCell,
+  type Design,
+  type LayoutNode,
+} from "../src/core/index.js";
+
+beforeAll(async () => {
+  await initGeometry();
+});
+
+// Drawer 400×250: inner region x 1.6..396.4, y 1.6..246.4, walls 1.6.
+const base = (): Design => newDesign("t", { w: 400, d: 250, h: 40 }, { w: 256, d: 256 });
+const t = 1.6;
+
+/** Red on the left (c1), a seam at 150; right of it Yellow front (c2) and Blue back (c3), a seam between them. */
+function three(): Design {
+  const d = base();
+  d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
+  d.layout = splitCell(d.layout, "c2", "y", [{ mm: 120 }]);
+  d.layout = setSeam(setSeam(d.layout, "d1", "on"), "d2", "on");
+  return d;
+}
+const withLayout = (d: Design, layout: LayoutNode | null): Design => {
+  expect(layout).not.toBeNull();
+  return { ...d, layout: layout! };
+};
+const pieceIds = (d: Design) =>
+  planPieces(layoutOf(d))
+    .map((p) => p.ids.slice().sort().join("+"))
+    .sort();
+const line = (d: Design, id: string) => {
+  const v = layoutOf(d).dividers.find((x) => x.id === id)!;
+  return v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
+};
+
+describe("pieces", () => {
+  it("are the compartments joined by dividers that aren't seams", () => {
+    const d = three();
+    d.layout = splitCell(d.layout, "c3", "x", [{ ratio: 0.5 }]);
+    expect(pieceIds(d)).toEqual(["c1", "c2", "c3+c4"]);
+    expect(planPieces(layoutOf(d)).every((p) => p.rectangular)).toBe(true);
+  });
+});
+
+describe("pinLayout", () => {
+  it("keeps every other wall where it stands", () => {
+    const d = three();
+    const before = line(d, "d2");
+    const pinned = pinLayout(d.layout, innerRegion(d), t, new Map([["d1", 200]]));
+    const after = { ...d, layout: pinned };
+    expect(line(after, "d1")).toBeCloseTo(200, 6);
+    expect(line(after, "d2")).toBeCloseTo(before, 6);
+  });
+});
+
+describe("moving a piece's wall", () => {
+  it("leaves a gap behind and moves nothing else", () => {
+    const d = three();
+    const region = innerRegion(d);
+    const seam = line(d, "d1");
+    // Blue's left wall moves right by 40: a gap opens between Red and Blue.
+    const next = withLayout(d, movePieceWall(d.layout, region, t, ["c3"], { axis: "x", high: false }, seam + 40));
+    const laid = layoutOf(next);
+    const gaps = laid.compartments.filter((c) => c.empty);
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0].w).toBeCloseTo(40 - t, 6);
+    // Red and Yellow didn't move.
+    const c1 = laid.compartments.find((c) => c.id === "c1")!;
+    const c2 = laid.compartments.find((c) => c.id === "c2")!;
+    const was = layoutOf(d).compartments;
+    expect(c1).toMatchObject(was.find((c) => c.id === "c1")!);
+    expect(c2).toMatchObject(was.find((c) => c.id === "c2")!);
+    expect(laid.compartments.find((c) => c.id === "c3")!.w).toBeCloseTo(was.find((c) => c.id === "c3")!.w - 40, 6);
+  });
+
+  it("stops at its neighbour and grows back into its gap", () => {
+    const d = three();
+    const region = innerRegion(d);
+    const seam = line(d, "d1");
+    // Red can't grow into Yellow and Blue.
+    expect(movePieceWall(d.layout, region, t, ["c1"], { axis: "x", high: true }, seam + 20)).toBeNull();
+    const opened = withLayout(d, movePieceWall(d.layout, region, t, ["c3"], { axis: "x", high: false }, seam + 40));
+    // Blue grows back part way, then right up to Red: the gap closes.
+    const part = withLayout(opened, movePieceWall(opened.layout, region, t, ["c3"], { axis: "x", high: false }, seam + 20));
+    expect(layoutOf(part).compartments.find((c) => c.empty)!.w).toBeCloseTo(20 - t, 6);
+    const closed = withLayout(part, movePieceWall(part.layout, region, t, ["c3"], { axis: "x", high: false }, seam + 1));
+    expect(layoutOf(closed).compartments.some((c) => c.empty)).toBe(false);
+    expect(layoutOf(closed).compartments.find((c) => c.id === "c3")!.w).toBeCloseTo(layoutOf(d).compartments.find((c) => c.id === "c3")!.w, 6);
+  });
+
+  it("comes off the drawer's wall too", () => {
+    const d = three();
+    const region = innerRegion(d);
+    const next = withLayout(d, movePieceWall(d.layout, region, t, ["c1"], { axis: "x", high: false }, region.x + 30));
+    const gap = layoutOf(next).compartments.find((c) => c.empty)!;
+    expect(gap.x).toBeCloseTo(region.x, 6);
+  });
+
+  it("ignores a move shorter than the narrowest gap", () => {
+    const d = three();
+    expect(movePieceWall(d.layout, innerRegion(d), t, ["c3"], { axis: "x", high: false }, line(d, "d1") + MIN_GAP / 2)).toBe(d.layout);
+  });
+
+  it("finds how far it may go", () => {
+    const d = three();
+    const region = innerRegion(d);
+    const r = pieceWallRange(d.layout, region, t, ["c3"], { axis: "x", high: false }, line(d, "d1"));
+    expect(r.min).toBeCloseTo(line(d, "d1"), 1);
+    expect(r.max).toBeGreaterThan(line(d, "d1") + 200);
+    expect(r.max).toBeLessThan(region.x + region.w);
+  });
+
+  it("prints no tile for the gap", () => {
+    const d = three();
+    const next = withLayout(d, movePieceWall(d.layout, innerRegion(d), t, ["c3"], { axis: "x", high: false }, line(d, "d1") + 40));
+    const r = generate(next);
+    expect(r.layout.gaps).toHaveLength(1);
+    expect(r.layout.compartments.some((c) => c.empty)).toBe(false);
+    const g = r.layout.gaps[0];
+    for (const tile of r.tiles) {
+      const f = tile.footprint;
+      const inside = f.x >= g.x - 1 && f.x + f.w <= g.x + g.w + 1 && f.y >= g.y - 1 && f.y + f.d <= g.y + g.d + 1;
+      expect(inside).toBe(false);
+    }
+  });
+});
+
+describe("gaps", () => {
+  const opened = () => {
+    const d = three();
+    return withLayout(d, movePieceWall(d.layout, innerRegion(d), t, ["c3"], { axis: "x", high: false }, line(d, "d1") + 40));
+  };
+  it("fill with a new piece", () => {
+    const d = opened();
+    const gap = layoutOf(d).compartments.find((c) => c.empty)!;
+    const next = { ...d, layout: fillGap(d.layout, gap.id) };
+    expect(pieceIds(next)).toContain(gap.id);
+  });
+  it("let a piece beside them grow over all of them", () => {
+    const d = opened();
+    const region = innerRegion(d);
+    const gap = layoutOf(d).compartments.find((c) => c.empty)!;
+    const options = growOptions(d.layout, region, t, gap.id);
+    expect(options.map((o) => o.ids)).toEqual([["c3"]]);
+    const grown = withLayout(d, growPiece(d.layout, region, t, gap.id, options[0]));
+    expect(layoutOf(grown).compartments.some((c) => c.empty)).toBe(false);
+  });
+});
+
+describe("seams and dividers", () => {
+  it("join only where the pieces make a rectangle", () => {
+    const d = three();
+    const region = innerRegion(d);
+    // Red and Yellow + Blue: Red spans both, so no rectangle.
+    expect(joinSeam(d.layout, region, t, "d1")).toBeNull();
+    const joined = withLayout(d, joinSeam(d.layout, region, t, "d2"));
+    expect(pieceIds(joined)).toEqual(["c1", "c2+c3"]);
+  });
+  it("separate only where the divider runs across its piece", () => {
+    const d = base();
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
+    d.layout = splitCell(d.layout, "c2", "y", [{ mm: 120 }]);
+    const region = innerRegion(d);
+    expect(separateAt(d.layout, region, t, "d2")).toBeNull();
+    const parted = withLayout(d, separateAt(d.layout, region, t, "d1"));
+    expect(pieceIds(parted)).toEqual(["c1", "c2+c3"]);
+  });
+  it("merge only two compartments", () => {
+    const d = base();
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
+    d.layout = splitCell(d.layout, "c2", "y", [{ mm: 120 }]);
+    const region = innerRegion(d);
+    expect(mergeAt(d.layout, region, t, "d1")).toBeNull();
+    const merged = withLayout(d, mergeAt(d.layout, region, t, "d2"));
+    expect(layoutOf(merged).compartments).toHaveLength(2);
+  });
+  it("lock and unlock", () => {
+    const d = three();
+    expect(seamLocked(d.layout, "d1")).toBe(false);
+    expect(seamLocked(setSeamLock(d.layout, "d1", true), "d1")).toBe(true);
+    expect(seamLocked(setSeamLock(setSeamLock(d.layout, "d1", true), "d1", false), "d1")).toBe(false);
+  });
+});
+
+describe("a line's lock", () => {
+  /** Two columns, each cut into front and back at the same depth: a crossing at their middle. */
+  const grid = () => {
+    const d = base();
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
+    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 100 }]);
+    d.layout = splitCell(d.layout, "c2", "y", [{ mm: 100 }]);
+    return d;
+  };
+  it("runs through or breaks at its crossings", () => {
+    const d = grid();
+    const laid = layoutOf(d);
+    const col = lineCrossings(d.layout, laid, ["d1"]);
+    expect(col).toHaveLength(1);
+    expect(lineLocked(col, "x")).toBe(true);
+    const rows = lineCrossings(d.layout, laid, ["d2"]);
+    expect(lineLocked(rows, "y")).toBe(false);
+    // Locking the row joins it across: both run through.
+    const locked = { ...d, layout: setLineLock(d.layout, rows, ["d2"], "y", true) };
+    expect(lineLocked(lineCrossings(locked.layout, layoutOf(locked), ["d2"]), "y")).toBe(true);
+    // Breaking the column: the row runs through, the column stops.
+    const broken = { ...d, layout: setLineLock(d.layout, col, ["d1"], "x", false) };
+    const after = lineCrossings(broken.layout, layoutOf(broken), ["d1"]);
+    expect(lineLocked(after, "x")).toBe(false);
+  });
+});

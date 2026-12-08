@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Drawer Organizer</title>
 <style>
   :root { --ground:#F4F5F7; --panel:#fff; --ink:#15191E; --ink2:#2A3038; --muted:#5B6470; --muted2:#4A525D; --line:#E3E6EA; --line2:#D5DAE0; --accent:#0B7A70; --accent-ink:#0B5E56; --accent-bg:#EAF5F3; --warn:#C2410C; --warn-ink:#9A3412; --warn-bg:#FFF4E5; --bad:#B42318; --bad-ink:#912018; --shadow:0 1px 4px rgba(20,25,30,.08); color-scheme:light; }
@@ -277,7 +278,7 @@
   .xp-go { width:100%; height:40px; border-radius:7px; font-weight:600; }
   .ed-body { flex:1; min-height:0; display:flex; }
   .ed-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:12px; padding:16px 22px; overflow:auto; }
-  .plan-area { position:relative; flex:1 0 420px; min-height:420px; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .plan-area { position:relative; flex:1 0 420px; min-height:min(420px, 60vh); background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
   /* Layered view: plan layer below, 3D layer above, one camera; controls on top. */
   .lv { touch-action:none; user-select:none; cursor:grab; }
   .lv-plan { position:absolute; left:0; top:0; width:100%; height:100%; transform-origin:0 0; }
@@ -469,6 +470,58 @@
   .dsec-b .pseg { flex:1 1 100%; margin:6px 0; }
   .dsec-b .pseg button { flex:1; width:auto; min-width:0; }
   .dsec-b .errt { flex:1 1 100%; }
+  /* #202 · Action bar on the plan: an icon-only ring pill over the selection. */
+  .abar { position:absolute; z-index:6; display:flex; align-items:center; padding:2px; background:#fff; border:2.5px solid #2F7A70; border-radius:28px; box-shadow:0 2px 8px rgba(20,25,30,.14); white-space:nowrap; }
+  .abar[hidden] { display:none; }
+  .abar .pb { position:relative; width:44px; height:44px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:22px; background:transparent; color:#2F7A70; cursor:pointer; }
+  .abar .pb + .pb::before { content:""; position:absolute; left:0; top:12px; bottom:12px; width:1px; background:#D5DAE0; }
+  .abar .pb:hover:not(:disabled) { background:#EAF5F3; }
+  .abar .pb:disabled { color:#A3AAB3; cursor:default; }
+  .abar .pb:focus-visible { outline:2px solid var(--accent); outline-offset:-3px; }
+  .abar .aic { display:inline-flex; width:22px; height:17px; }
+  .abar .aic svg { width:22px; height:17px; }
+  .abar .aic svg * { stroke-width:2px; }
+  .abar .badge { position:absolute; right:5px; top:5px; width:11px; height:11px; border-radius:50%; border:2px solid #fff; }
+  .abar .caret { position:absolute; bottom:-8px; width:13px; height:13px; background:#fff; border-right:2.5px solid #2F7A70; border-bottom:2.5px solid #2F7A70; transform:translateX(-50%) rotate(45deg); pointer-events:none; }
+  .abar.below .caret { bottom:auto; top:-8px; transform:translateX(-50%) rotate(225deg); }
+  /* Panel actions: icon and name, white buttons in a grey tray; a disabled one faded, its reason under it. */
+  .acts { display:flex; gap:3px; padding:3px; background:#F1F3F5; border-radius:9px; }
+  .acts button { flex:1; min-height:44px; display:flex; align-items:center; justify-content:center; gap:6px; padding:0 6px; border:0; border-radius:7px; background:#fff; box-shadow:0 1px 3px rgba(20,25,30,.1); font-size:13px; font-weight:500; color:var(--ink2); cursor:pointer; white-space:nowrap; }
+  .acts button:hover:not(:disabled) { color:var(--accent-ink); }
+  .acts button:disabled { background:transparent; box-shadow:none; opacity:.45; cursor:default; }
+  .acts .aic { display:inline-flex; width:22px; height:16px; flex:none; }
+  .acts .aic svg { width:22px; height:16px; }
+  .why { margin:6px 0 0; font-size:12.5px; color:var(--muted); }
+  .stack { display:flex; flex-direction:column; gap:8px; }
+  .btn.full { width:100%; height:44px; }
+  .prows { display:flex; flex-direction:column; }
+  .prow { display:flex; align-items:center; gap:8px; min-height:36px; font-size:13.5px; }
+  .prow b { font-weight:600; }
+  .prow .m { margin-left:auto; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .ssec > .seg { margin:2px 0 6px; }
+  .ssec > .seg button { height:40px; }
+  /* A lock's switch: a chain, its label and a toggle. */
+  .sw { display:flex; align-items:center; gap:10px; width:100%; min-height:44px; padding:0; border:0; background:transparent; font-size:14px; color:var(--ink); text-align:left; cursor:pointer; }
+  .sw .aic { display:inline-flex; width:20px; height:20px; color:var(--ink2); }
+  .sw .aic svg { width:20px; height:20px; }
+  .sw .tg { position:relative; flex:none; width:44px; height:26px; margin-left:auto; border-radius:13px; background:#D5DAE0; transition:background .15s; }
+  .sw .tg::after { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.2); transition:left .15s; }
+  .sw[aria-checked="true"] .tg { background:var(--accent); }
+  .sw[aria-checked="true"] .tg::after { left:21px; }
+  .sw:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:6px; }
+  /* Gaps on the plan: hatched, nothing printed; an auto seam dashed; a lock's chain. */
+  .plan .gap { cursor:pointer; }
+  .plan .gap:hover { stroke:var(--accent); stroke-width:2; }
+  .plan .gap-t { font-size:11px; font-weight:500; fill:#5B6470; text-anchor:middle; paint-order:stroke; stroke:#F4F5F7; stroke-width:4px; pointer-events:none; }
+  .plan .drag-tag text { font-size:11.5px; font-weight:600; }
+  /* Phone (#202): the panel is a bottom sheet over the plan, shown only with a selection. */
+  @media (max-width:759.98px) {
+    .ed-body { position:relative; }
+    .ed-main { padding:8px; }
+    .inspector { position:fixed; left:0; right:0; bottom:0; z-index:20; max-height:58vh; flex:none; border-left:0; border-radius:16px 16px 0 0; box-shadow:0 -6px 24px rgba(20,25,30,.16); padding:8px 16px 16px; transform:translateY(105%); transition:transform .2s; }
+    .inspector::before { content:""; display:block; width:40px; height:4px; margin:0 auto 6px; border-radius:2px; background:#D5DAE0; flex:none; }
+    .has-sel .inspector { transform:none; }
+  }
 </style>
 </head>
 <body>

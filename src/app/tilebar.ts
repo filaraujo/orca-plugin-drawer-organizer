@@ -195,7 +195,8 @@ export interface Piece {
  */
 export function printedPieces(design: Design, result: GenerateResult): Piece[] {
   const laid = layoutOf(design);
-  const raw = laid.compartments;
+  // Gaps (#202) are no piece: nothing is printed there.
+  const raw = laid.compartments.filter((c) => !c.empty);
   const rawById = new Map(raw.map((c) => [c.id, c]));
   const cut = new Map(result.layout.compartments.map((c) => [c.id, c]));
   const merged = new Set(mergedCells(design.layout).keys());

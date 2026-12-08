@@ -182,7 +182,9 @@ export function coloredCells(cells: readonly Cell[], wall: number, tiles?: reado
  * the guide), so they all colour a piece alike (#125).
  */
 export function pieceColoredCells(d: Design, r: GenerateResult): ColoredCell[] {
-  return coloredCells(layoutOf(d).compartments, d.wall, r.tiles.map((t) => t.footprint));
+  return coloredCells(
+    layoutOf(d).compartments.filter((c) => !c.empty),
+    d.wall, r.tiles.map((t) => t.footprint));
 }
 
 /** Each compartment's printed-piece colour (by id); see `pieceColoredCells`. */

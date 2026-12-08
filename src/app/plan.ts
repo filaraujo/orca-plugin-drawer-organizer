@@ -1,16 +1,15 @@
 // 2D top view of the tray, the view's lower layer, drawn in plan px (front at
-// the bottom; at Top, plan px are screen px):
-// - click a compartment to select it; then near one of its walls a ghost
-//   divider runs away from that wall (snaps to the centre and to dividers
-//   within 4 mm, Alt flips it, orange when a part would be under 5 mm); a
-//   click places it. In its middle, faint bands and stubs hint at the walls
-// - click a wall to select all of it, every time; drag it to move all of it.
-//   A seam selects both its walls. The drawer's walls can't be picked (#180)
-// - a selected compartment shows a band along each edge that can move: drag
-//   one to move only that edge (the wall steps, #151), Alt-drag the whole wall.
-//   Drags snap to in-line walls within 4 mm (a dashed guide) and start once
-//   the press has travelled 2.5 mm, so a plain click only selects
-// - a moved segment steps its wall and notches the compartment it moves into
+// the bottom; at Top, plan px are screen px). Tap and drag only (#202):
+// - a tap selects what is under it: a compartment, a divider, a seam (both its
+//   walls), a gap (hatched, nothing printed) or an auto seam (dashed). A tap on
+//   empty space clears the selection. Walls have wide hit zones
+// - any wall drags as a whole, whatever is selected. A seam's wall drags the
+//   piece on the side pressed, alone (a gap opens behind it) unless the seam is
+//   locked; a divider moves with the walls it runs through. Drags snap to
+//   in-line walls within 4 mm (a dashed guide), a dark tag shows the line, and
+//   start once the press has travelled 2.5 mm, so a plain tap only selects
+// - a locked line carries a small teal chain a quarter of the way along it, a
+//   locked seam one in its middle
 // - every tile its own piece: a white gap along each seam, each tile walled
 //   all round except along a forced floor seam (ticks mark its ends); tile
 //   ids; compartments in their colours (one per printed piece, #123), the same on every tile one spans
@@ -19,85 +18,28 @@
 // - exploded, the pieces slide apart and everything on a tile moves with it
 // - read-only unless the view is at rest at Top (`editable`)
 // - reports which legend marks it draws; one kind can be highlighted (teal, the rest veiled)
-import { segmentKey, type Axis, type Compartment, type CrossingState, type GeneratedDivider, type Rect, type WallSegment } from "../core/index.js";
+import { segmentKey, type Axis, type Compartment, type GeneratedDivider, type Rect, type WallSegment } from "../core/index.js";
 import { capture, s } from "./dom.js";
 import { mm } from "./format.js";
 import { isShrunk, planMarks, type MarkKind } from "./legend.js";
 import type { CellColor } from "./cellcolors.js";
 import { INK, TEAL } from "./modelface.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
-import { edgeBand, edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
-import { fillGaps, floorRects, mainPart, notchAxes, onFloor, notchCentre, outlineEdges, outlinedByFloor, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
+import { floorRects, mainPart, notchAxes, notchCentre, outlineEdges, outlinedByFloor, fillGaps, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
 import { DRAG_MM, inlineSnap } from "./wallpick.js";
 import { SEAM_GAP_PX, forcedTicks, outerWallLines, roundRect, tilePiece, wallOutlines, type Box, type ForcedSeam } from "./tileshape.js";
 
 /**
- * `piece`: a printed piece picked in the strip (#125), all its compartments selected; `id` is its first.
- * `cells`: compartments shift-clicked on the plan (#182), two or more; `id` is the first.
- * A divider is selected whole (#180), unless it is cut at a crossing (#181): then `part` is the
- * part clicked, its segments' keys, a wall of its own.
+ * What a tap picked (#202): a compartment, a wall (`divider`: a divider or a
+ * seam, told apart by its tile seam), a gap (an empty compartment) or a forced
+ * floor seam (`forced`, `id` its index among the forced seams). `piece`: a
+ * printed piece's compartments, all selected. A divider is selected whole,
+ * unless it is cut at a crossing: then `part` is the part tapped, its segments' keys.
  */
-export type Selection = { kind: "cell" | "divider"; id: string; piece?: readonly string[]; cells?: readonly string[]; part?: readonly string[] } | null;
+export type Selection = { kind: "cell" | "divider" | "gap" | "forced"; id: string; piece?: readonly string[]; part?: readonly string[] } | null;
 
-/** The compartments a selection holds: a piece's, the shift-clicked ones, or the one. */
-export const selectedCells = (sel: Selection): readonly string[] => (sel?.kind === "cell" ? (sel.piece ?? sel.cells ?? [sel.id]) : []);
-
-/**
- * A shift-click on compartment `id` (#182): added to the compartments selected,
- * or taken out when it is one of them. Null when the selection is no compartment.
- */
-export function toggleCell(sel: Selection, id: string): Selection {
-  if (sel?.kind !== "cell") return null;
-  const ids = [...selectedCells(sel)];
-  const at = ids.indexOf(id);
-  if (at >= 0) ids.splice(at, 1);
-  else ids.push(id);
-  if (!ids.length) return null;
-  return ids.length === 1 ? { kind: "cell", id: ids[0] } : { kind: "cell", id: ids[0], cells: ids };
-}
-
-/**
- * An edge of the selected compartment that can move (#180): on divider `id`
- * along `axis`, on the compartment's `side` (0 left / front, 1 right / back);
- * `on` the one its Size row moves (the E1 pick, #134); `segments` its
- * segments' keys when only they move, not the whole divider.
- */
-export interface PlanEdge {
-  id: string;
-  axis: Axis;
-  side: 0 | 1;
-  on: boolean;
-  segments?: string[];
-}
-
-/**
- * A crossing on the plan (#181): where walls meet in line from both sides of
- * a wall, or across a seam. `key` names it to `PlanEvents.crossing`; `state`
- * the wall running through (`x` front to back, `y` left to right, or both).
- */
-export interface PlanCrossing {
-  key: string;
-  x: number;
-  y: number;
-  state: CrossingState;
-  /** Across a tile seam: only joined or not. */
-  seam: boolean;
-}
-
-/**
- * The crossing at a point (mm), if one is there: after a click a flip may
- * rename it (its dividers regroup), but it stays where it was.
- */
-export function crossingAt(crossings: readonly PlanCrossing[], x: number, y: number): PlanCrossing | undefined {
-  return crossings.find((c) => Math.abs(c.x - x) < 1e-6 && Math.abs(c.y - y) < 1e-6);
-}
-
-/** A crossing mark's words: which wall runs through, and that a click changes it. */
-export function crossingLabel(c: Pick<PlanCrossing, "state" | "seam">): string {
-  if (c.seam) return c.state === "both" ? "Joined across the tile seam · click to change" : "Tile seam runs through · click to change";
-  const which = c.state === "both" ? "Both walls run" : c.state === "x" ? "Front-to-back wall runs" : "Left-to-right wall runs";
-  return `${which} through · click to change`;
-}
+/** The compartments a selection holds: a piece's, or the one. */
+export const selectedCells = (sel: Selection): readonly string[] => (sel?.kind === "cell" ? (sel.piece ?? [sel.id]) : []);
 
 /** Whether a compartment is selected: itself, or in the selected piece. */
 export const cellSelected = (sel: Selection, id: string) => selectedCells(sel).includes(id);
@@ -129,24 +71,19 @@ export interface PlanInput {
    */
   /** `segments`: a wall of moved segments (#173), by key: only those move. */
   resize?: { moving: { id: string; axis: Axis; side: 0 | 1; segments?: string[] }[]; resized: string[] } | null;
-  /** The selected compartment's edges that can move (#180): a band along each, dragged to move it. */
-  edges?: PlanEdge[];
-  /** Every crossing (#181): a square with a bar along the wall(s) running through, the same selected or not. */
-  crossings?: PlanCrossing[];
   /** Dividers joined to the selected one across crossings (#181): one wall, teal with it. */
   joined?: readonly string[];
   /** Parts of other walls cut at crossings joined to the selected part (#181), their segments: teal with it. */
   joinedSegments?: readonly WallSegment[];
   /** Merged compartments (#182), by id. */
   merged?: ReadonlySet<string>;
-  /** The cells of each merged compartment, as laid out (#199): a divider is placed across the one under the pointer. */
-  mergedParts?: ReadonlyMap<string, readonly (Rect & { id: string })[]>;
-  /** Whether a divider across cell `cellId` of a merged compartment at `u` can go (#199): one side must keep it whole. */
-  splits?: (cellId: string, axis: Axis, u: number) => boolean;
+  /** Gaps (#202): empty compartments as laid out, hatched, nothing printed in them. */
+  gaps?: readonly (Rect & { id: string })[];
+  /** Lock marks (#202): a small chain on each locked line, at a point (mm) along it. */
+  chains?: readonly { x: number; y: number; axis: Axis }[];
+  /** Seams that are locked (#202): their walls drag together. */
+  lockedSeams?: ReadonlySet<string>;
 }
-
-/** The ghost refused because neither side would keep a merged compartment in one piece (#199). */
-export const SPLITS_MERGE = "Would cut it in two";
 
 /** Where and how the view shows the plan. */
 export interface PlanFrame {
@@ -169,24 +106,19 @@ export interface PlanEvents {
   /**
    * A whole wall's drag begins, pressed at `along` mm along it; `drag` calls
    * follow until `done`. A wall cut at a crossing (#181) moves the part pressed.
+   * On a seam (#202), `side` is the piece's wall pressed (0: left / front of
+   * the seam's line, 1: right / back).
    */
-  dragStart(divider: GeneratedDivider, along: number): void;
+  dragStart(divider: GeneratedDivider, along: number, side?: 0 | 1): void;
+  /** A forced floor seam's drag begins (#202): it becomes a seam, then moves like one. `index` among the forced seams. */
+  forcedStart(index: number): void;
   /**
-   * A press on the band of the selected compartment's edge (#180): its drag
-   * moves only that edge, or the whole wall (`whole`: Alt held).
-   */
-  edgeStart(cellId: string, edge: PlanEdge, whole: boolean): void;
-  /**
-   * The wall (or edge) moved `deltaMm` along its axis since the drag started;
+   * The wall moved `deltaMm` along its axis since the drag started;
    * `snapped`: lined up with another wall, exactly, so not snapped to 0.5 mm.
    */
   drag(deltaMm: number, done: boolean, snapped?: boolean): void;
   /** A click on the drawer's own wall: it can't be picked here (#180). */
   outerWall(): void;
-  /** A click on a crossing's mark (#181): its next state. */
-  crossing(key: string): void;
-  /** Place a divider: `u` is the first part's inner length (mm). `cellId` is a layout cell: of a merged compartment, the one it goes across (#199). */
-  place(cellId: string, axis: Axis, u: number): void;
 }
 
 const ORANGE = "#C2410C";
@@ -194,48 +126,39 @@ const ORANGE = "#C2410C";
 const DIV_PX = 3;
 /** Tile ids: end and baseline this far in from the tile's right and front edges, px (the 3D model's ids match). */
 export const TILE_ID_INSET = DIV_PX + 8;
-/** Edge zones of the selected compartment: hinted, and the one a ghost comes from (orange when refused). */
-const ZONE_HINT = "rgba(11,122,112,.06)";
-const ZONE_ON = "rgba(11,122,112,.10)";
-const ZONE_BAD = "rgba(194,65,12,.10)";
-/** Glow on a parallel divider the ghost lines up with. */
-const ALIGN_GLOW = "rgba(11,122,112,.25)";
-const ALIGN_PX = 10;
-/** Track stubs on the walls of the selected compartment, px. */
-const STUB_PX = 16;
-/** Ghost sizes: gap from the line, px. */
-const SIZE_GAP_X = 7;
-const SIZE_GAP_Y = 11;
-/** A nudge off a wall or line into the side wanted, mm: picks the tile there when apart. */
-const NUDGE_MM = 0.01;
+/** A wall's hit zone (#202): at least this wide, px, and about 9 mm on the plan. */
+const HIT_PX = 20;
+const HIT_MM = 9;
+/** The lock chain on a locked line (#202), px. */
+const CHAIN_PX = 16;
+/** The live position tag while a wall drags (#202), px. */
+const TAG_H = 22;
 /** Finger notch section of a divider; on a selected divider. */
 const NOTCH = "#C3C9D0";
 const NOTCH_SEL = "#9CCFC9";
-/** A band along a movable edge of the selected compartment: at most this deep, px (and never past the ghost zone, #180). */
-const BAND_PX = 18;
 /** A notched compartment's selection outline: this far inside its walls' centre, mm, so a line on a seam stays on its own tile. */
 const OUTLINE_IN = 0.02;
 /** Selected divider's end handles, px. */
 const HANDLE_PX = 8;
-/** A crossing's mark (#181), mm: a white square with an ink border, and a bar this long and thick along each wall running through. */
-export const CROSSING_MM = { square: 9, bar: 13, barWidth: 2.2, border: 1.1, radius: 1.5 };
-/** The fewest px per mm a crossing mark is drawn at, so it stays big enough to click when the plan is small. */
-const CROSSING_MIN_K = 1.4;
 /** Ruler strips (plan front and left edges; the model's height in 3D): gap from the edge and thickness, px. */
 export const STRIP_GAP = 10;
 export const STRIP_PX = 22;
 
-/** The part of `r` inside `f`: none, or one rectangle. */
-const clip = (r: Rect, f: Rect): Rect[] => {
-  const x0 = Math.max(r.x, f.x);
-  const y0 = Math.max(r.y, f.y);
-  const x1 = Math.min(r.x + r.w, f.x + f.w);
-  const y1 = Math.min(r.y + r.d, f.y + f.d);
-  return x1 > x0 && y1 > y0 ? [{ x: x0, y: y0, w: x1 - x0, d: y1 - y0 }] : [];
-};
+/**
+ * A gap's area on the plan (#202): its floor out to the seams' lines round it,
+ * and to the drawer's edge where it meets the drawer's wall.
+ */
+export function gapBox(g: Rect, size: { w: number; d: number }, wall: number): Rect {
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  const x0 = near(g.x, wall) ? 0 : g.x - wall / 2;
+  const y0 = near(g.y, wall) ? 0 : g.y - wall / 2;
+  const x1 = near(g.x + g.w, size.w - wall) ? size.w : g.x + g.w + wall / 2;
+  const y1 = near(g.y + g.d, size.d - wall) ? size.d : g.y + g.d + wall / 2;
+  return { x: x0, y: y0, w: x1 - x0, d: y1 - y0 };
+}
 
 /** Elements that are the drawer: dragging on them edits, never orbits. */
-export const DRAWER_SELECTOR = "[data-cell], [data-div], [data-drawer], [data-drawer-wall], [data-crossing]";
+export const DRAWER_SELECTOR = "[data-cell], [data-div], [data-drawer], [data-drawer-wall], [data-gap], [data-forced]";
 
 /** Veil over the plan while a legend row is hovered. */
 const VEIL_OPACITY = 0.6;
@@ -260,28 +183,10 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   /** The dashed guide of an in-line snap, while a drag holds it. */
   let guide: { axis: Axis; at: number } | null = null;
   let justDragged = false;
-  /** The crossing mark with focus (#181), by where it is (mm): a redraw gives focus to the mark there, so the keyboard can cycle on. */
-  const focusedCrossing = new WeakMap<Element, { x: number; y: number }>();
-  /** The compartment whose edge band is pressed: a press that never travels places its ghost divider. */
-  let bandPress: string | null = null;
-  /**
-   * Placing a divider in the selected compartment, from where the pointer is:
-   * in its middle a hint (no ghost), near a wall a ghost. Null elsewhere.
-   */
-  /** `part`: the cell of a merged compartment the divider goes across (#199). */
-  let placing: { cellId: string; part?: string; cell: Rect; pointer: { x: number; y: number }; ghost: { axis: Axis; side: EdgeSide; g: Ghost; apart?: boolean } | null } | null = null;
-  /** The last answer of `input.splits`, for a pointer that stays put. */
-  let splitsLast: { input: PlanInput; key: string; ok: boolean } | null = null;
-  const splitsMemo = (cellId: string, axis: Axis, u: number) => {
-    if (!input?.splits) return true;
-    const key = `${cellId}:${axis}:${Math.round(u * 1000)}`;
-    if (splitsLast?.input !== input || splitsLast.key !== key) splitsLast = { input, key, ok: input.splits(cellId, axis, u) };
-    return splitsLast.ok;
-  };
-  let lastPointer: { x: number; y: number } | null = null;
-  let overDivider = false;
-  let flip = false;
-  const ghostLayer = s("g", { class: "ghost" });
+  /** Called after each draw: the action bar follows the selection on screen (#202). */
+  let afterDraw: (() => void) | null = null;
+  /** Where the dragged wall stands now (mm), for its tag (#202). */
+  let dragAt: number | null = null;
   /** The inspector's split preview: hidden while a ghost shows. */
   const previewLayer = s("g", { class: "nohit" });
   /** Compartment size labels by id: a compartment's hides while a ghost shows in it. */
@@ -457,53 +362,28 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       }
     }
 
-    // The selected compartment's edges that can move (#180): a band inside it along each, the
-    // one its Size row moves (#134) stronger. Pressed and dragged, it moves that edge; a plain
-    // click goes on to the compartment (placing a divider there, as before).
-    const bandCellId = input.selection?.kind === "cell" && !input.selection.piece && !input.selection.cells ? input.selection.id : undefined;
-    const bandCell = bandCellId ? input.raw.get(bandCellId) : undefined;
-    const bands: SVGElement[] = [];
-    if (bandCell && bandCellId) {
-      for (const edge of input.edges ?? []) {
-        // Inside the ghost divider's zone on that side (#180): a plain click on it places one.
-        const band = edgeBand(bandCell, edge.axis, edge.side, BAND_PX / k);
-        // The edge's own segments, where they stand: a band follows a stepped side (#151).
-        // A merged compartment touching the divider on both sides (#199): only its edge on this side.
-        const merged = !!input.merged?.has(bandCellId);
-        const own = input.segments.filter(
-          (x) => x.dividerId === edge.id && (merged ? x.cells[1 - edge.side] === bandCellId : x.cells.includes(bandCellId)),
-        );
-        const line = own.length ? segmentLine(own[0]) : edge.axis === "x" ? (edge.side ? bandCell.x + bandCell.w : bandCell.x) : edge.side ? bandCell.y + bandCell.d : bandCell.y;
-        const moving = (x: WallSegment) => x.dividerId === edge.id && (!edge.segments || edge.segments.includes(segmentKey(x.cells)));
-        const press = (e: PointerEvent) => {
-          if (e.button !== 0 || !editable()) return;
-          capture(svg, e.pointerId);
-          const whole = e.altKey;
-          beginDrag(e, edge.axis, line, snapLines(edge.axis, line, (x) => (whole ? x.dividerId === edge.id : moving(x))));
-          bandPress = bandCellId;
-          events.edgeStart(bandCellId, edge, whole);
-        };
-        // A merged compartment's edge (#199) is a wall of its notch, inside its box: the band runs
-        // along that edge's segments, not the box's side.
-        const w = BAND_PX / k;
-        const along = merged
-          ? own.filter(moving).map(({ rect: r }) =>
-              edge.axis === "x" ? { x: edge.side ? r.x - w : r.x + r.w, y: r.y, w, d: r.d } : { x: r.x, y: edge.side ? r.y - w : r.y + r.d, w: r.w, d: w },
-            )
-          : [band];
-        // On a notched compartment's floor only (#152), never across a neighbour's part inside its box.
-        for (const p of floorRects(bandCell).flatMap((f) => along.flatMap((b) => clip(b, f))).flatMap((r) => ex.pieces(r))) {
-          const el = s("rect", {
-            x: X(p.x + p.dx),
-            y: Y(p.y + p.d + p.dy),
-            width: p.w * k,
-            height: p.d * k,
-            class: `edge-band ${edge.axis}${edge.on ? " on" : ""}`,
-            "data-cell": bandCellId,
-            "data-edge": `${edge.axis}${edge.side}`,
-          });
-          el.addEventListener("pointerdown", press);
-          bands.push(el);
+    // Gaps (#202): nothing printed, hatched grey, out to the seams' lines and the drawer's edge.
+    const gapEls: SVGElement[] = [];
+    if (input.gaps?.length) {
+      const t = input.wall;
+      out.push(
+        s(
+          "defs",
+          {},
+          s(
+            "pattern",
+            { id: "gap-hatch", width: 8, height: 8, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" },
+            s("rect", { width: 8, height: 8, fill: "#F4F5F7" }),
+            s("rect", { width: 1.3, height: 8, fill: "#C3C9D1" }),
+          ),
+        ),
+      );
+      for (const g of input.gaps) {
+        const r = gapBox(g, input.size, t);
+        const el = s("rect", { x: X(r.x), y: Y(r.y + r.d), width: r.w * k, height: r.d * k, fill: "url(#gap-hatch)", class: "gap", "data-gap": g.id });
+        gapEls.push(el);
+        if (r.w * k > 110 && r.d * k > 30) {
+          gapEls.push(s("text", { x: X(r.x + r.w / 2), y: Y(r.y + r.d / 2) + 4, class: "gap-t" }, `Empty · ${mm(g.w)} × ${mm(g.d)}`));
         }
       }
     }
@@ -537,6 +417,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         );
       }
     }
+
+    out.push(...gapEls);
 
     // Split preview
     previewLayer.replaceChildren();
@@ -600,14 +482,16 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           .map((p) => withLine(vertical ? { a: p.y, b: p.y + p.d, dx: p.dx, dy: p.dy } : { a: p.x, b: p.x + p.w, dx: p.dx, dy: p.dy }))
           .map((p) => ({ ...p, l: nudge(p.l, vertical, wallPx(vertical, side)) }));
       // A press selects the whole wall, every time (#180); a drag that follows moves all of it.
+      // On a seam (#202) the press picks the piece's wall on its side of the line: that one drags.
       const press = (e: PointerEvent) => {
         if (e.button !== 0 || !editable()) return;
         e.stopPropagation();
         capture(svg, e.pointerId);
         events.select({ kind: "divider", id: v.id });
-        beginDrag(e, v.axis, c, snapLines(v.axis, c, (x) => x.dividerId === v.id));
         const p = toMm(e);
-        events.dragStart(v, p ? (vertical ? p.y : p.x) : NaN);
+        const side: 0 | 1 | undefined = v.seam && p ? ((vertical ? p.x : p.y) < c ? 0 : 1) : undefined;
+        beginDrag(e, v.axis, c, snapLines(v.axis, c, (x) => x.dividerId === v.id));
+        events.dragStart(v, p ? (vertical ? p.y : p.x) : NaN, side);
       };
       for (const { l } of offSeam) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
       // A seam along some parts of a wall cut at crossings (#188): the others are walls drawn like any other.
@@ -618,7 +502,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       }
       for (const { l } of stepped ?? [...parts, ...offSeam]) {
         if (!v.seam) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
-        const hit = s("line", { ...l, class: `dv-hit ${v.axis}`, "data-div": v.id });
+        const hit = s("line", { ...l, class: `dv-hit ${v.axis}`, "data-div": v.id, style: `stroke-width:${hitPx()}px` });
         hit.addEventListener("pointerdown", press);
         hits.push(hit);
       }
@@ -636,15 +520,18 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         const ps = input.segments
           .filter((x) => x.dividerId === v.id && (part?.includes(segmentKey(x.cells)) || joinedHere.some((j) => segmentKey(j.cells) === segmentKey(x.cells))))
           .flatMap((x) => lineParts(vertical, segmentLine(x), x.from, x.to).map((q) => ({ a: q.a, b: q.b, l: lineAt(vertical, segmentLine(x), q.a, q.b, q.dx, q.dy) })));
-        for (const { l } of ps) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit part" }));
+        for (const { l } of ps) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit part sel-anchor" }));
         handles(ps);
       }
+      // An auto seam (#202): the tile plan cuts it, nobody asked: dashed along its line.
+      if (v.seam && v.seamMode !== "on" && !sel) {
+        for (const { l } of parts) overlays.push(s("line", { ...l, stroke: INK, "stroke-width": 1.6, "stroke-dasharray": "7 5", class: "nohit auto-seam" }));
+      }
       if (sel) {
-        // Teal, with square handles on its two ends. A seam divider: along the gap's centre; apart, on each tile's wall.
-        const lines = !v.seam ? [stepped ?? parts] : split ? [wallParts(-1), wallParts(1)] : [parts];
+        // A divider: a thick teal line. A seam (#202): both its walls teal, one on each piece.
+        const lines = !v.seam ? [stepped ?? parts] : [wallParts(-1), wallParts(1)];
         for (const ps of lines) {
-          if (v.seam) for (const { l } of ps) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit" }));
-          handles(ps);
+          for (const { l } of ps) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": v.seam ? DIV_PX : DIV_PX + 2, class: "nohit sel-anchor" }));
         }
         // A stepped seam divider's pieces off the seam (#152), teal too.
         for (const { l } of offSeam) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit" }));
@@ -702,12 +589,30 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     // The drawer's walls answer a click (#180): they can't be picked, and say where they're set.
     // Only the drawer's outer sides, never a tile's wall along a seam (#180).
     const drawerHits = pieces.flatMap((p) => outerWallLines(p.drawn, p.t.outer, DIV_PX).map((l) => s("line", { ...l, class: "drawer-hit", "data-drawer-wall": "" })));
-    // Forced floor seams: open edges; assembled, a tick across the gap at each end.
+    // Forced floor seams: open edges; assembled, a tick across the gap at each end. An auto seam
+    // (#202): dashed along its line, tapped to select, dragged to make it a seam and move it.
+    const forcedHits: SVGElement[] = [];
+    input.forcedSeams.forEach((f, i) => {
+      const vertical = f.axis === "x";
+      const on = input!.selection?.kind === "forced" && input!.selection.id === String(i);
+      for (const q of lineParts(vertical, f.position, ...f.span)) {
+        const l = lineAt(vertical, f.position, q.a, q.b, q.dx, q.dy);
+        hiMarks.forced.push(s("line", { ...l, stroke: TEAL, "stroke-width": SEAM_GAP_PX }));
+        overlays.push(s("line", { ...l, stroke: on ? TEAL : INK, "stroke-width": on ? DIV_PX : 1.6, "stroke-dasharray": "7 5", class: `nohit auto-seam${on ? " sel-anchor" : ""}` }));
+        const hit = s("line", { ...l, class: `dv-hit ${f.axis}`, "data-forced": String(i), style: `stroke-width:${hitPx()}px` });
+        hit.addEventListener("pointerdown", (e: PointerEvent) => {
+          if (e.button !== 0 || !editable()) return;
+          e.stopPropagation();
+          capture(svg, e.pointerId);
+          events.select({ kind: "forced", id: String(i) });
+          beginDrag(e, f.axis, f.position, snapLines(f.axis, f.position, () => false));
+          pendingForced = i;
+        });
+        forcedHits.push(hit);
+      }
+    });
     for (const f of input.forcedSeams) {
       const vertical = f.axis === "x";
-      for (const q of lineParts(vertical, f.position, ...f.span)) {
-        hiMarks.forced.push(s("line", { ...lineAt(vertical, f.position, q.a, q.b, q.dx, q.dy), stroke: TEAL, "stroke-width": SEAM_GAP_PX }));
-      }
       if (split) continue;
       for (const l of forcedTicks(f, input.size, X, Y, DIV_PX, input.forcedSeams)) {
         out.push(s("line", { ...l, stroke: INK, "stroke-width": DIV_PX, class: "nohit" }));
@@ -723,15 +628,15 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       const shown = ids.map((id) => input!.compartments.find((c) => c.id === id)).filter((c): c is Compartment => !!c);
       // Notched (#152), or bounded by a moved segment (#173): the walls round it aren't the dividers' boxes.
       // Shift-clicked ones (#182) may lie apart: each group outlined on its own.
-      if (input.selection.cells || shown.some((c) => outlinedByFloor(c, input!.segments))) {
+      if (shown.some((c) => outlinedByFloor(c, input!.segments))) {
         // The outline of its floor, the walls inside a piece filled, so only its outer walls show.
         const region = fillGaps(shown.flatMap((c) => floorRects(c)), pieceGap(input.wall, input.tileGap));
-        out.push(...regionOutline(region, { class: "nohit sel-outline" }));
+        out.push(...regionOutline(region, { class: "nohit sel-outline sel-anchor" }));
       } else if (cells.length) {
         const x0 = Math.min(...cells.map((c) => c.x));
         const y0 = Math.min(...cells.map((c) => c.y));
         const rect = { x: x0, y: y0, w: Math.max(...cells.map((c) => c.x + c.w)) - x0, d: Math.max(...cells.map((c) => c.y + c.d)) - y0 };
-        for (const d of outlinesOf(rect)) out.push(s("path", { d, fill: "none", stroke: TEAL, "stroke-width": DIV_PX, class: "nohit sel-outline" }));
+        for (const d of outlinesOf(rect)) out.push(s("path", { d, fill: "none", stroke: TEAL, "stroke-width": DIV_PX, class: "nohit sel-outline sel-anchor" }));
       }
     }
     out.push(hoverLayer);
@@ -743,7 +648,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         overlays.push(s("line", { ...lineAt(vertical, guide.at, q.a, q.b, q.dx, q.dy), stroke: TEAL, "stroke-width": 1.5, "stroke-dasharray": "6 4", class: "nohit snap-guide" }));
       }
     }
-    out.push(...drawerHits, ...outlines, ...overlays, ...heightTags, ...bands, ...hits, ...crossingMarks());
+    out.push(...drawerHits, ...outlines, ...overlays, ...heightTags, ...forcedHits, ...hits, ...chainEls(), ...dragTag());
 
     // Compartment sizes
     labelEls.clear();
@@ -773,52 +678,80 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       labelEls.set(c.id, g);
     }
 
-    out.push(...strips(w, d));
-    out.push(hiLayer, ghostLayer);
-    // A crossing mark with focus is replaced: the new one in its place takes it (a flip may rename it).
-    const had = document.activeElement ? focusedCrossing.get(document.activeElement) : undefined;
-    svg.replaceChildren(...out);
-    if (had) {
-      const at = crossingAt(input.crossings ?? [], had.x, had.y);
-      if (at) (svg.querySelector(`[data-crossing="${at.key}"]`) as SVGElement | null)?.focus();
+    // A gap selected (#202): a dashed teal outline just inside it.
+    const gapSel = input.selection?.kind === "gap" ? input.gaps?.find((g) => g.id === input!.selection!.id) : undefined;
+    if (gapSel) {
+      const r = gapBox(gapSel, input.size, input.wall);
+      const inset = 3;
+      out.push(
+        s("rect", {
+          x: X(r.x) + inset,
+          y: Y(r.y + r.d) + inset,
+          width: Math.max(r.w * k - 2 * inset, 0),
+          height: Math.max(r.d * k - 2 * inset, 0),
+          rx: 4,
+          fill: "rgba(11,122,112,.07)",
+          stroke: TEAL,
+          "stroke-width": 2.5,
+          "stroke-dasharray": "6 4",
+          class: "nohit sel-anchor",
+        }),
+      );
     }
+
+    out.push(...strips(w, d));
+    out.push(hiLayer);
+    svg.replaceChildren(...out);
     paintHighlight();
-    updatePlacing();
+    afterDraw?.();
   }
 
-  /**
-   * A mark on each crossing (#181), over the walls so a click lands on it: a
-   * white square with an ink border, a bar past it along each wall running
-   * through (— left to right, | front to back, + both). The same whatever is
-   * selected. A click (or Enter / Space) cycles it.
-   */
-  function crossingMarks(): SVGElement[] {
-    const u = Math.max(k, CROSSING_MIN_K);
-    const m = CROSSING_MM;
-    const sq = m.square * u;
-    const len = m.bar * u;
-    const bw = m.barWidth * u;
-    return (input?.crossings ?? []).map((c) => {
+  /** A wall's hit zone, px: about HIT_MM on the plan, never under HIT_PX. */
+  function hitPx() {
+    return Math.max(HIT_PX, HIT_MM * k);
+  }
+
+  /** A small teal chain on each locked line (#202), turned to its wall. */
+  function chainEls(): SVGElement[] {
+    return (input?.chains ?? []).map((c) => {
       const [dx, dy] = frame!.exploded.offsetAt(c.x, c.y);
-      const cx = X(c.x + dx);
-      const cy = Y(c.y + dy);
-      const label = crossingLabel(c);
-      const g = s(
+      const sc = CHAIN_PX / 20;
+      return s(
         "g",
-        { class: `crossing ${c.state}`, "data-crossing": c.key, tabindex: editable() ? 0 : -1, role: "button", "aria-label": label, transform: `translate(${cx} ${cy})` },
-        s("title", {}, label),
-        s("rect", { class: "ring", x: -sq / 2, y: -sq / 2, width: sq, height: sq, rx: m.radius * u, fill: "#fff", stroke: INK, "stroke-width": m.border * u }),
+        { class: "nohit chain", transform: `translate(${X(c.x + dx)} ${Y(c.y + dy)}) rotate(${c.axis === "x" ? -45 : 45}) scale(${sc}) translate(-10 -10)` },
+        ...[
+          ["#fff", 5],
+          [TEAL, 2.2],
+        ].map(([stroke, w]) =>
+          s(
+            "g",
+            { fill: "none", stroke: String(stroke), "stroke-width": String(w), "stroke-linecap": "round" },
+            s("path", { d: "M8.5 11.5l-2 2a2.5 2.5 0 01-3.5-3.5l2-2a2.5 2.5 0 013.5 0" }),
+            s("path", { d: "M11.5 8.5l2-2a2.5 2.5 0 013.5 3.5l-2 2a2.5 2.5 0 01-3.5 0" }),
+            s("path", { d: "M8 12l4-4" }),
+          ),
+        ),
       );
-      if (c.state !== "y") g.append(s("rect", { x: -bw / 2, y: -len / 2, width: bw, height: len, fill: INK, class: "bar v" }));
-      if (c.state !== "x") g.append(s("rect", { x: -len / 2, y: -bw / 2, width: len, height: bw, fill: INK, class: "bar h" }));
-      g.addEventListener("keydown", (e) => {
-        if ((e.key !== "Enter" && e.key !== " ") || !editable()) return;
-        e.preventDefault();
-        events.crossing(c.key);
-      });
-      focusedCrossing.set(g, { x: c.x, y: c.y });
-      return g;
     });
+  }
+
+  /** The dark tag with the dragged wall's line (#202), at the middle of the plan's side it moves along. */
+  function dragTag(): SVGElement[] {
+    if (!drag?.moved || dragAt === null || !input) return [];
+    const vertical = drag.axis === "x";
+    const text = mm(dragAt);
+    const w = text.length * 7.5 + 16;
+    const x = vertical ? X(dragAt) : X(input.size.w) + 6 - w - 6;
+    const y = vertical ? Y(input.size.d) - TAG_H - 6 : Y(dragAt) - TAG_H / 2;
+    const left = vertical ? x - w / 2 : x;
+    return [
+      s(
+        "g",
+        { class: "nohit drag-tag" },
+        s("rect", { x: left, y, width: w, height: TAG_H, rx: 6, fill: "#15191E" }),
+        s("text", { x: left + w / 2, y: y + TAG_H / 2 + 4, "text-anchor": "middle", fill: "#fff" }, text),
+      ),
+    ];
   }
 
   /** The highlighted kind's marks, teal over a veil on everything else. */
@@ -849,110 +782,10 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     ];
   }
 
-  /** Where the pointer puts placing: on the selected compartment only, at rest at Top, never over a divider. */
-  function updatePlacing() {
-    const was = placing;
-    placing = null;
-    const sel = input?.selection;
-    const p = lastPointer;
-    if (input && sel?.kind === "cell" && !sel.cells && p && editable() && !overDivider) {
-      // A merged compartment (#182) by its cell under the pointer: a divider goes across that one (#199).
-      const parts = input.mergedParts?.get(sel.id);
-      const under = parts?.find((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.d);
-      const c = parts ? under : input.raw.get(sel.id);
-      const part = under && { part: under.id };
-      if (c && onFloor(c, p.x, p.y)) {
-        const zone = edgeZone(c, p);
-        if (zone) {
-          const axis: Axis = flip ? (zone.axis === "x" ? "y" : "x") : zone.axis;
-          const snaps = input.dividers.filter((v) => v.axis === axis).map((v) => (axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2));
-          let g = placeGhost(c, axis, axis === "x" ? p.x : p.y, snaps, input.wall);
-          // Across a merged compartment's cell (#199): refused where neither side keeps it whole.
-          const apart = !!under && g.ok && !splitsMemo(under.id, axis, g.u);
-          if (apart) g = { ...g, ok: false };
-          placing = { cellId: sel.id, ...part, cell: c, pointer: p, ghost: { axis, side: zone.side, g, ...(apart && { apart }) } };
-        } else if (inMiddle(c, p)) placing = { cellId: sel.id, ...part, cell: c, pointer: p, ghost: null };
-      }
-    }
-    if (was || placing) drawPlacing();
-  }
-
-  function drawPlacing() {
-    ghostLayer.replaceChildren();
-    const gh = placing?.ghost;
-    svg.classList.toggle("placing", !!gh);
-    svg.classList.toggle("refused", !!gh && !gh.g.ok);
-    previewLayer.style.display = gh ? "none" : "";
-    for (const [id, el] of labelEls) el.classList.toggle("off", !!gh && id === placing!.cellId);
-    if (!input || !frame || !placing) return;
-    const ex = frame.exploded;
-    const { cell: c, pointer: p } = placing;
-    const z = zoneDepths(c);
-    // The four edge zones, corner squares left out.
-    const zones: Record<EdgeSide, Rect> = {
-      back: { x: c.x + z.x, y: c.y + c.d - z.y, w: c.w - 2 * z.x, d: z.y },
-      front: { x: c.x + z.x, y: c.y, w: c.w - 2 * z.x, d: z.y },
-      left: { x: c.x, y: c.y + z.y, w: z.x, d: c.d - 2 * z.y },
-      right: { x: c.x + c.w - z.x, y: c.y + z.y, w: z.x, d: c.d - 2 * z.y },
-    };
-    const band = (r: Rect, fill: string) => {
-      for (const q of ex.pieces(r)) ghostLayer.append(s("rect", { x: X(q.x + q.dx), y: Y(q.y + q.d + q.dy), width: q.w * k, height: q.d * k, fill }));
-    };
-
-    if (!gh) {
-      // The hint: every zone faint, and a stub on each wall where a divider from it would land.
-      for (const r of Object.values(zones)) band(r, ZONE_HINT);
-      /** A stub from the wall point (x, y) mm, pointing into the compartment along (ux, uy). */
-      const stub = (x: number, y: number, ux: number, uy: number, depth: number) => {
-        const [dx, dy] = ex.offsetAt(x + ux * NUDGE_MM, y + uy * NUDGE_MM);
-        const len = Math.min(STUB_PX, depth * k);
-        const x1 = X(x + dx);
-        const y1 = Y(y + dy);
-        ghostLayer.append(s("line", { x1, y1, x2: x1 + ux * len, y2: y1 - uy * len, stroke: TEAL, "stroke-width": DIV_PX, opacity: 0.6 }));
-      };
-      stub(p.x, c.y + c.d, 0, -1, z.y);
-      stub(p.x, c.y, 0, 1, z.y);
-      stub(c.x, p.y, 1, 0, z.x);
-      stub(c.x + c.w, p.y, -1, 0, z.x);
-      return;
-    }
-
-    const { axis, side, g } = gh;
-    const vertical = axis === "x";
-    const col = g.ok ? TEAL : ORANGE;
-    band(zones[side], g.ok ? ZONE_ON : ZONE_BAD);
-    // A parallel divider it lines up with glows.
-    for (const v of input.dividers) {
-      if (v.axis !== axis || Math.abs((vertical ? v.x + v.w / 2 : v.y + v.d / 2) - g.centre) > 1e-6) continue;
-      const [a, b] = vertical ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
-      for (const q of lineParts(vertical, g.centre, a, b)) {
-        ghostLayer.append(s("line", { ...lineAt(vertical, g.centre, q.a, q.b, q.dx, q.dy), stroke: ALIGN_GLOW, "stroke-width": ALIGN_PX, "stroke-linecap": "round" }));
-      }
-    }
-    for (const q of lineParts(vertical, g.centre, ...across(c, vertical))) {
-      ghostLayer.append(s("line", { ...lineAt(vertical, g.centre, q.a, q.b, q.dx, q.dy), stroke: col, "stroke-width": DIV_PX }));
-    }
-    // The two sizes either side of the line: left | right at the compartment's
-    // vertical middle, or back over front at its horizontal middle.
-    const mid = vertical ? c.y + c.d / 2 : c.x + c.w / 2;
-    /** Plan px beside the line on side `sd` (−1: left / front), through the tile there. */
-    const beside = (sd: -1 | 1) => {
-      const [x, y] = vertical ? [g.centre + sd * NUDGE_MM, mid] : [mid, g.centre + sd * NUDGE_MM];
-      const [dx, dy] = ex.offsetAt(x, y);
-      const at = { x: X(x + dx), y: Y(y + dy) };
-      return vertical
-        ? { x: at.x + sd * SIZE_GAP_X, y: at.y, "text-anchor": sd < 0 ? "end" : "start" }
-        : { x: at.x, y: at.y - sd * SIZE_GAP_Y, "text-anchor": "middle" };
-    };
-    if (g.ok) {
-      ghostLayer.append(s("text", { ...beside(-1), class: "ghost-size" }, mm(g.parts[0])), s("text", { ...beside(1), class: "ghost-size" }, mm(g.parts[1])));
-    } else {
-      ghostLayer.append(s("text", { ...beside(g.parts[1] >= g.parts[0] ? 1 : -1), class: "ghost-size bad" }, gh.apart ? SPLITS_MERGE : "Too close to a wall"));
-    }
-  }
-
   // ---- interaction -------------------------------------------------------- //
 
+  /** A forced floor seam pressed (#202): its drag makes it a seam first, once the press travels. */
+  let pendingForced: number | null = null;
   /**
    * mm moved since the drag started, and whether it lined up with another wall:
    * 0 until the press has travelled DRAG_MM (a click selects only).
@@ -960,51 +793,38 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   const dragDelta = (e: PointerEvent) => {
     if (!drag) return { delta: 0, snapped: false };
     const px = (drag.axis === "x" ? 1 : -1) * ((drag.axis === "x" ? e.clientX : e.clientY) - drag.start);
-    if (Math.abs(px) >= DRAG_MM * k) drag.moved = true;
+    if (Math.abs(px) >= DRAG_MM * k && !drag.moved) {
+      drag.moved = true;
+      if (pendingForced !== null) {
+        const i = pendingForced;
+        pendingForced = null;
+        events.forcedStart(i);
+      }
+    }
     if (!drag.moved) return { delta: 0, snapped: false };
     const out = inlineSnap(drag.line, px / k, drag.snaps);
     guide = out.snapped ? { axis: drag.axis, at: drag.line + out.delta } : null;
+    dragAt = drag.line + out.delta;
     return out;
   };
   svg.addEventListener("pointermove", (e) => {
-    if (drag) {
-      const { delta, snapped } = dragDelta(e);
-      events.drag(delta, false, snapped);
-      return;
-    }
-    if (!editable()) return;
-    lastPointer = toMm(e);
-    overDivider = !!(e.target as Element).closest("[data-div], [data-crossing]");
-    flip = e.altKey;
-    updatePlacing();
-  });
-  svg.addEventListener("pointerleave", () => {
-    lastPointer = null;
-    updatePlacing();
+    if (!drag) return;
+    const { delta, snapped } = dragDelta(e);
+    events.drag(delta, false, snapped);
   });
   const end = (e: PointerEvent) => {
     if (!drag) return;
     const { delta, snapped } = dragDelta(e);
-    const moved = drag.moved;
     drag = null;
-    const hadGuide = !!guide;
+    pendingForced = null;
+    const hadGuide = !!guide || dragAt !== null;
     guide = null;
-    const band = bandPress;
-    bandPress = null;
+    dragAt = null;
     events.drag(delta, true, snapped);
     if (hadGuide) draw();
     // The press captured the pointer, so its click lands on the plan itself: never let it
-    // clear the selection. A band press that never travelled is a click on its compartment:
-    // it places the ghost divider showing there, as a click anywhere else in it does.
+    // clear the selection.
     justDragged = true;
-    if (band && !moved && e.type === "pointerup" && e.shiftKey) {
-      // Shift-click on the band: the compartment's own Shift-click (#182).
-      const sel = input?.selection ?? null;
-      if (sel?.kind === "cell") events.select(toggleCell(sel, band));
-    } else if (band && !moved && e.type === "pointerup") {
-      const gh = placing?.cellId === band ? placing.ghost : null;
-      if (gh?.g.ok) events.place(placing!.part ?? band, gh.axis, gh.g.u);
-    }
   };
   // A drag released off the plan gets no click: the next press starts clean.
   svg.addEventListener("pointerdown", () => (justDragged = false), true);
@@ -1018,41 +838,39 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     }
     if (!editable()) return;
     const target = e.target as Element;
-    const crossing = target.closest("[data-crossing]")?.getAttribute("data-crossing");
-    if (crossing) return events.crossing(crossing);
-    if (target.closest("[data-div]")) return;
+    if (target.closest("[data-div], [data-forced]")) return;
     if (target.closest("[data-drawer-wall]")) return events.outerWall();
+    const gapId = target.closest("[data-gap]")?.getAttribute("data-gap");
+    if (gapId) return events.select({ kind: "gap", id: gapId });
     const cellId = target.closest("[data-cell]")?.getAttribute("data-cell");
     if (!cellId) return events.select(null);
-    // Shift-click adds a compartment to those selected, or takes it out (#182), even
-    // where a plain click would place a divider.
-    const sel = input?.selection ?? null;
-    if (e.shiftKey && sel?.kind === "cell") return events.select(toggleCell(sel, cellId));
-    // On the selected compartment with a ghost: place it (if it may go there).
-    const gh = placing?.cellId === cellId ? placing.ghost : null;
-    if (gh) {
-      if (gh.g.ok) events.place(placing!.part ?? cellId, gh.axis, gh.g.u);
-      return;
-    }
     events.select({ kind: "cell", id: cellId });
   });
-  // Alt flips the ghost divider's axis; Shift is for selecting several compartments (#182).
-  const onAlt = (e: KeyboardEvent) => {
-    if (e.key !== "Alt" || flip === e.altKey) return;
-    flip = e.altKey;
-    if (placing) updatePlacing();
-  };
-  document.addEventListener("keydown", onAlt);
-  document.addEventListener("keyup", onAlt);
+
+  /** Where the selection is drawn on screen (#202): the action bar floats over it. Null when nothing is. */
+  function selectionBox(): DOMRect | null {
+    const els = [...svg.querySelectorAll(".sel-anchor")];
+    if (!els.length) return null;
+    const rs = els.map((el) => el.getBoundingClientRect());
+    const l = Math.min(...rs.map((r) => r.left));
+    const t = Math.min(...rs.map((r) => r.top));
+    return new DOMRect(l, t, Math.max(...rs.map((r) => r.right)) - l, Math.max(...rs.map((r) => r.bottom)) - t);
+  }
 
   return {
     /** Show nothing (a design with no layout to draw). */
     clear() {
       input = undefined;
-      placing = null;
       svg.replaceChildren();
       onMarks([]);
     },
+    selectionBox,
+    /** Run `fn` after every draw. */
+    setAfterDraw(fn: (() => void) | null) {
+      afterDraw = fn;
+    },
+    /** A wall is being dragged (the action bar hides). */
+    dragging: () => !!drag?.moved,
     render(next: PlanInput) {
       input = next;
       draw();

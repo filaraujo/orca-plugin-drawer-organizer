@@ -3,7 +3,6 @@ import { crossingsOf, dividerRange, joinedWallRange, moveDivider, newDesign, set
 import { innerRegion, layoutOf } from "../src/core/design.js";
 import { crossingKey, cycleAt, joinedTo, movePart, moveWall, partKeys, partLength, partMove, planCrossings, pressedPart, seamDividers, selectedPart } from "../src/app/crossingmarks.js";
 import { moveRun } from "../src/app/segmove.js";
-import { CROSSING_MM, crossingAt, crossingLabel } from "../src/app/plan.js";
 
 // Drawer 200×150: inner region x 1.6..196.4, y 1.6..145.4, walls 1.6.
 const base = (): Design => newDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
@@ -62,19 +61,6 @@ describe("crossing marks (#181)", () => {
     expect(m).toMatchObject({ key: "d1:d2:d3", state: "x", seam: false });
     expect(r(m.x)).toBe(r(1.6 + 100 + 0.8));
     expect(r(m.y)).toBe(r(1.6 + 60 + 0.8));
-  });
-
-  it("draws a 9 mm square with a bar along the wall running through", () => {
-    expect(CROSSING_MM.square).toBe(9);
-    expect(CROSSING_MM.bar).toBeGreaterThan(CROSSING_MM.square);
-  });
-
-  it("says which wall runs through", () => {
-    expect(crossingLabel({ state: "x", seam: false })).toBe("Front-to-back wall runs through · click to change");
-    expect(crossingLabel({ state: "y", seam: false })).toBe("Left-to-right wall runs through · click to change");
-    expect(crossingLabel({ state: "both", seam: false })).toBe("Both walls run through · click to change");
-    expect(crossingLabel({ state: "x", seam: true })).toBe("Tile seam runs through · click to change");
-    expect(crossingLabel({ state: "both", seam: true })).toBe("Joined across the tile seam · click to change");
   });
 
   it("a click cycles — → | → +, and no wall moves", () => {
@@ -232,10 +218,11 @@ describe("crossing review fixes (#181)", () => {
     let d = click(grid()); // | → +
     const was = mark(d);
     d = click(d); // + → —: a flip regroups and renames
-    const now = crossingAt(planCrossings(d, none), was.x, was.y);
+    const at = (x: number, y: number) => planCrossings(d, none).find((c) => Math.abs(c.x - x) < 1e-6 && Math.abs(c.y - y) < 1e-6);
+    const now = at(was.x, was.y);
     expect(now?.state).toBe("y");
     expect(now?.key).not.toBe(was.key);
-    expect(crossingAt(planCrossings(d, none), was.x + 1, was.y)).toBeUndefined();
+    expect(at(was.x + 1, was.y)).toBeUndefined();
   });
 
   it("a joined wall's range is inside every member's, narrower than one divider's", () => {
