@@ -335,9 +335,13 @@
   .plan .dv-hit { stroke:transparent; stroke-width:14; cursor:pointer; }
   .plan .dv-hit.x { cursor:ew-resize; } .plan .dv-hit.y { cursor:ns-resize; }
   .plan .dv-hit:hover { stroke:rgba(11,122,112,.25); }
-  /* A selected wall segment that can't move (#151): no grip. */
-  .plan .dv-hit.seg-hit.locked { cursor:not-allowed; }
-  .plan .dv-hit.seg-hit.locked:hover { stroke:rgba(91,100,112,.18); }
+  /* The selected compartment's movable edges (#180): drag one to move it, the one its Size row moves stronger. */
+  .plan .edge-band { fill:var(--accent); fill-opacity:.12; }
+  .plan .edge-band.on { fill-opacity:.3; }
+  .plan .edge-band:hover { fill-opacity:.45; }
+  .plan .edge-band.x { cursor:ew-resize; } .plan .edge-band.y { cursor:ns-resize; }
+  /* The drawer's own walls: a click says where they're set (#180). */
+  .plan .drawer-hit { fill:none; stroke:transparent; stroke-width:10; pointer-events:stroke; cursor:default; }
   .plan .ghost-size { font-size:13px; font-weight:600; fill:var(--accent); dominant-baseline:central; }
   .plan .ghost-size.bad { fill:var(--warn); }
   /* Tiles bar: one square item per tile, then compartments and dividers with a problem. */
@@ -440,6 +444,7 @@
   .smi .tick { display:inline-flex; width:14px; color:var(--accent); }
   .empty { display:flex; flex-direction:column; gap:10px; padding:28px 8px; align-items:center; color:#9AA1AA; }
   .empty span { font-size:15px; font-weight:600; color:var(--ink); }
+  .empty span.mut { margin-top:-6px; font-size:13px; font-weight:400; color:#9AA1AA; }
   /* Design tab: collapsible sections, one open at a time; a header shows its section's values. */
   .design-tab { display:flex; flex-direction:column; }
   .dsec { border-bottom:1px solid #E6E9ED; }

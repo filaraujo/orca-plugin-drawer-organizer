@@ -173,7 +173,7 @@ function drive() {
     out.size = {
       rows: [...document.querySelectorAll(".selp .dim input")].map((i) => i.getAttribute("aria-label")).filter((l) => l === "Width" || l === "Depth"),
       picture: [...document.querySelectorAll(".selp svg.wpic line.moving")].map((l) => l.getAttribute("data-wall")).join(),
-      moving: document.querySelectorAll("svg.plan .moving-band").length,
+      moving: document.querySelectorAll("svg.plan .edge-band.on").length,
       hatched: document.querySelectorAll("svg.plan .resized").length,
     };
     // The strip: one card per compartment, named by grid position, never one per tile; both

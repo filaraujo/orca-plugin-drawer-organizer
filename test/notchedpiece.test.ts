@@ -10,9 +10,9 @@ import { pieceColors } from "../src/app/cellcolors.js";
 import { canMove, resizeSettled, sizeAxis, type MovingWall, type RunProbe } from "../src/app/resize.js";
 import { moveRun, runRange } from "../src/app/segmove.js";
 import { barItems, printedPieces, tileNames } from "../src/app/tilebar.js";
-import { pieceRun, pressWall, runSpans, selectedRun, sidePressed } from "../src/app/wallpick.js";
+import { dividerFootprint, edgeFootprint, edgeRun, pieceRun, wallFootprint } from "../src/app/wallpick.js";
 import { FACE, faceKinds, splitAtCells, toDrawer } from "../src/app/modelface.js";
-import type { Rect, WallSegment } from "../src/core/index.js";
+import type { WallSegment } from "../src/core/index.js";
 import { plainDesign } from "./fixtures.js";
 
 beforeAll(async () => {
@@ -122,31 +122,22 @@ describe("Size rows of a compartment behind moved segments", () => {
   });
 });
 
-describe("pressing the moved wall over a floor seam", () => {
-  // Along d1 under c6, x 260; the moved wall stands at y ≈ 106 (its line 81.5).
-  for (const [name, across] of [
-    ["from c3's side", 104],
-    ["from c6's side", 108],
-  ] as const) {
-    it(`${name}: the wall of c3's segments at its own place, never the seam stub`, () => {
-      const d = notched();
-      const segs = layoutOf(d).segments;
-      const pieceOf = lookup(d);
-      const side = sidePressed(segs, "d1", 260, across, 81.5);
-      const { now } = pressWall(null, segs, "d1", 260, { side, pieceOf });
-      const run = selectedRun(now, segs, pieceOf)!;
-      expect(run.map((s) => s.cells.join("|"))).toEqual(["c3|c5", "c3|c6", "c3|c7"]);
-      expect(run.every((s) => s.offset === 24.4)).toBe(true);
-    });
-  }
+describe("edges along the moved wall over a floor seam (#180)", () => {
+  const seamOf = (d: Design, id: string) => generate(d).layout.dividers.some((v) => v.id === id && v.seam);
 
-  it("the seam stub under c5's notch stays B's wall on the seam alone", () => {
+  it("c3's back edge: its segments at their own place, never the seam stub", () => {
     const d = notched();
     const segs = layoutOf(d).segments;
-    const pieceOf = lookup(d);
-    // Under c5's notch, x 170, just behind the seam line.
-    const { now } = pressWall(null, segs, "d1", 170, { side: 1, pieceOf });
-    expect(selectedRun(now, segs, pieceOf)?.map((s) => s.cells.join("|"))).toEqual(["c1|c5"]);
+    const run = edgeRun(segs, "d1", "c3", seamOf(d, "d1"), lookup(d));
+    expect(run.map((s) => s.cells.join("|"))).toEqual(["c3|c5", "c3|c6", "c3|c7"]);
+    expect(run.every((s) => s.offset === 24.4)).toBe(true);
+  });
+
+  it("c5's front edge on the seam: B's wall on the seam alone", () => {
+    const d = notched();
+    expect(seamOf(d, "d1")).toBe(true);
+    const run = edgeRun(layoutOf(d).segments, "d1", "c5", true, lookup(d));
+    expect(run.map((s) => s.cells.join("|"))).toEqual(["c1|c5"]);
   });
 });
 
@@ -203,11 +194,11 @@ describe("seam walls moved off all along (#167, Scout's #174 review)", () => {
     return d;
   }
 
-  it("a press picks the full wall, never a lone segment", () => {
+  it("an edge of C is the whole moved wall, moved together: it joins every piece into one", () => {
     const d = allMoved();
-    const segs = layoutOf(d).segments;
-    const pieceOf = lookup(d);
-    for (const side of [0, 1] as const) expect(pressWall(null, segs, "d1", 380, { side, pieceOf }).now).toEqual({ kind: "divider", id: "d1" });
+    const run = edgeRun(layoutOf(d).segments, "d1", "c4", true, lookup(d));
+    expect(run.map((s) => s.cells[0])).toEqual(["c1", "c3", "c4", "c5", "c6"]);
+    expect(run.every((s) => s.offset === 20)).toBe(true);
   });
 
   it("keeps a piece wall dragged off its seam whole, whatever pieces it joins", () => {
@@ -230,7 +221,7 @@ describe("the model's grid", () => {
   });
 });
 
-describe("a selected piece wall's highlight leaves the jog out (#175)", () => {
+describe("a selected wall's highlight in 3D (#175, #177)", () => {
   /** A tile's STL as a non-indexed mesh with flat normals, as the 3D view colours it. */
   function readMesh(stl: Uint8Array) {
     const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
@@ -265,38 +256,59 @@ describe("a selected piece wall's highlight leaves the jog out (#175)", () => {
       return out;
     });
   }
-  /** d1's jog, where the moved wall steps back to the seam: the piece wider than the wall. */
-  const jogOf = (d: Design) => {
-    const v = generate(d).layout.dividers.find((x) => x.id === "d1")!;
-    return v.pieces!.find((p) => p.w <= d.wall + 1e-6)!;
+  /** Teal triangles either side of a line across `axis` ("x": a vertical line at x = `at`), within `reach` of it, mm. */
+  const sides = (pts: [number, number][], axis: "x" | "y", at: number, reach: number) => {
+    const near = pts.filter(([x, y]) => Math.abs((axis === "x" ? x : y) - at) < reach);
+    return [near.filter(([x, y]) => (axis === "x" ? x : y) < at).length, near.filter(([x, y]) => (axis === "x" ? x : y) > at).length];
   };
-  /** In a rect, short of its ends along y (a jog's ends meet the walls it joins). */
-  const inJog = (j: Rect, [x, y]: [number, number]) => x > j.x - 1e-3 && x < j.x + j.w + 1e-3 && y > j.y + j.w && y < j.y + j.d - j.w;
 
-  for (const [name, along, side, cells] of [
-    ["B's moved wall, from c3", 260, 0, ["c3|c5", "c3|c6", "c3|c7"]],
-    ["B's seam stub, from c5", 170, 1, ["c1|c5"]],
-  ] as const) {
-    it(`${name}: its segments alone, on the plan and in 3D`, () => {
-      const d = notched();
-      const segs = layoutOf(d).segments;
-      const pieceOf = lookup(d);
-      const { now } = pressWall(null, segs, "d1", along, { side, pieceOf });
-      const run = selectedRun(now, segs, pieceOf)!;
-      expect(run.map((s) => s.cells.join("|"))).toEqual(cells);
-      const spans = runSpans(run, d.wall);
-      // One stretch, the segments joined across their junctions, ending where the jog starts.
-      expect(spans).toHaveLength(1);
-      const jog = jogOf(d);
-      const [s] = spans;
-      expect(s.from >= jog.x + jog.w - 1e-6 || s.to <= jog.x + 1e-6).toBe(true);
-      // 3D: the run's footprint marks its wall, and nothing on the jog.
-      const v = generate(d).layout.dividers.find((x) => x.id === "d1")!;
-      const marked = teal(d, spans.map((x) => x.rect));
-      expect(marked.filter((p) => inJog(jog, p))).toEqual([]);
-      if (s.offset) expect(marked.length).toBeGreaterThan(0);
-      // The whole divider, as before #175, marks the jog: the check above sees it.
-      expect(teal(d, v.pieces!).filter((p) => inJog(jog, p)).length).toBeGreaterThan(0);
-    });
-  }
+  it("a seam wall selected is teal in 3D on both its walls, as on the plan (#177, #180)", () => {
+    const d = notched();
+    const v = generate(d).layout.dividers.find((x) => x.id === "d4")!;
+    expect(v.seam).toBe(true);
+    const line = v.x + v.w / 2;
+    // Its box alone, as before: neither of the seam's walls is teal.
+    expect(teal(d, [v]).filter(([x]) => Math.abs(x - line) < 3)).toEqual([]);
+    // Its footprint: both walls, back to back across the gap.
+    const [low, high] = sides(teal(d, dividerFootprint(v, d.wall, d.tileGap)), "x", line, d.tileGap / 2 + d.wall + 0.01);
+    expect(low).toBeGreaterThan(0);
+    expect(high).toBeGreaterThan(0);
+  });
+
+  it("the stepped seam d1 selected whole: its stub on the seam and its moved stretch both teal (#177)", () => {
+    const d = notched();
+    const v = generate(d).layout.dividers.find((x) => x.id === "d1")!;
+    const line = v.y + v.d / 2;
+    const marked = teal(d, dividerFootprint(v, d.wall, d.tileGap));
+    // The seam stub under c5 (x 150..220): both walls.
+    const stub = marked.filter(([x]) => x > 150 && x < 220);
+    expect(sides(stub, "y", line, d.tileGap / 2 + d.wall + 0.01).every((n) => n > 0)).toBe(true);
+    // The moved stretch, 24.4 mm back, under c6.
+    expect(marked.filter(([x, y]) => x > 230 && Math.abs(y - (line + 24.4)) < d.wall)).not.toEqual([]);
+  });
+
+  it("a compartment's edge on a seam: its piece's wall teal all along, as the plan's band (#180)", () => {
+    // Piece B (c1) left, piece C (c3..c6) right, piece E (c2) behind both; d1 and d2 seams.
+    const d = plainDesign("t", { w: 406, d: 307, h: 50 }, { w: 500, d: 500 });
+    d.wall = 2;
+    let l = splitCell(d.layout, "c1", "y", [{ mm: 200 }]);
+    l = splitCell(l, "c1", "x", [{ mm: 100 }]);
+    l = splitCell(l, "c3", "x", [{ mm: 70 }, { mm: 140 }, { mm: 210 }]);
+    d.layout = setSeam(setSeam(l, "d1", "on"), "d2", "on");
+    const v = generate(d).layout.dividers.find((x) => x.id === "d1")!;
+    expect(v.seam).toBe(true);
+    const line = v.y + v.d / 2;
+    const run = edgeRun(layoutOf(d).segments, "d1", "c5", true, lookup(d));
+    expect(run).toHaveLength(4);
+    const rects = run.map((x) => x.rect);
+    // Segment by segment, C's wall's long faces fit none of them.
+    const apart = teal(d, wallFootprint(rects, "y", line, d.wall, d.tileGap)).filter(([, y]) => y < line);
+    const joined = teal(d, edgeFootprint(rects, "y", line, d.wall, d.tileGap));
+    // Its own side, along all of it; never E's side of the seam, nor B's stretch.
+    const own = joined.filter(([, y]) => y < line);
+    expect(own.length).toBeGreaterThan(apart.length);
+    for (const x of [130, 250, 380]) expect(own.some(([px]) => Math.abs(px - x) < 40)).toBe(true);
+    expect(joined.filter(([, y]) => y > line)).toEqual([]);
+    expect(joined.filter(([x]) => x < 95)).toEqual([]);
+  });
 });

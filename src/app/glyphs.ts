@@ -86,20 +86,6 @@ const dividerHeight = (custom: boolean, on: boolean) =>
   `<path d="M6 6V38H58V6" fill="none" stroke="${INK}" stroke-width="2.5"/>` +
   `<rect x="29" y="${custom ? 20 : 6}" width="6" height="${custom ? 18 : 32}" fill="${CHANGE}"/>`;
 
-/**
- * Top view of a wall run with two walls meeting it from below (#150): the
- * accent is one segment, between the two, or the whole run.
- */
-function wallRun(full: boolean, _on: boolean): string {
-  return (
-    `<rect x="4" y="4" width="56" height="36" rx="3" fill="none" stroke="${INK}" stroke-width="2.5"/>` +
-    `<path d="M26 22V40M42 22V40" stroke="${INK}" stroke-width="2.5"/>` +
-    (full
-      ? `<path d="M4 22H60" stroke="${CHANGE}" stroke-width="6"/>`
-      : `<path d="M4 22H60" stroke="${INK}" stroke-width="2.5"/><path d="M26 22H42" stroke="${CHANGE}" stroke-width="6"/>`)
-  );
-}
-
 const GLYPHS = {
   cols: (on: boolean) => split("x", on),
   rows: (on: boolean) => split("y", on),
@@ -116,8 +102,6 @@ const GLYPHS = {
   floorScoop: (on: boolean) => floor(true, on),
   dividerFull: (on: boolean) => dividerHeight(false, on),
   dividerCustom: (on: boolean) => dividerHeight(true, on),
-  wallSegment: (on: boolean) => wallRun(false, on),
-  wallFull: (on: boolean) => wallRun(true, on),
 };
 
 export type GlyphName = keyof typeof GLYPHS;

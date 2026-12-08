@@ -4,8 +4,12 @@
 //   divider runs away from that wall (snaps to the centre and to dividers
 //   within 4 mm, Shift flips it, orange when a part would be under 5 mm); a
 //   click places it. In its middle, faint bands and stubs hint at the walls
-// - drag a divider to move it; click one to select it, again to narrow to a
-//   segment, which drags on its own (#151) unless it is held in line
+// - click a wall to select all of it, every time; drag it to move all of it.
+//   A seam selects both its walls. The drawer's walls can't be picked (#180)
+// - a selected compartment shows a band along each edge that can move: drag
+//   one to move only that edge (the wall steps, #151), Alt-drag the whole wall.
+//   Drags snap to in-line walls within 4 mm (a dashed guide) and start once
+//   the press has travelled 2.5 mm, so a plain click only selects
 // - a moved segment steps its wall and notches the compartment it moves into
 // - every tile its own piece: a white gap along each seam, each tile walled
 //   all round except along a forced floor seam (ticks mark its ends); tile
@@ -23,16 +27,29 @@ import type { CellColor } from "./cellcolors.js";
 import { INK, TEAL } from "./modelface.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
 import { edgeZone, inMiddle, placeGhost, zoneDepths, type EdgeSide, type Ghost } from "./placement.js";
-import { narrowHint, pressWall, runSide, runSpans, sidePressed, selectedRun, selectedSegment, type PieceOf, type WallPick } from "./wallpick.js";
 import { fillGaps, floorRects, mainPart, notchAxes, onFloor, notchCentre, outlineEdges, outlinedByFloor, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
+import { DRAG_MM, inlineSnap } from "./wallpick.js";
 import { SEAM_GAP_PX, forcedTicks, roundRect, tilePiece, wallOutlines, type Box, type ForcedSeam } from "./tileshape.js";
 
 /**
  * `piece`: a printed piece picked in the strip (#125), all its compartments selected; `id` is its first.
- * `segment`: one segment of the divider selected (#150), by its `low|high` key; absent, the full wall.
- * `wallOf`: on a seam divider, the wall of the printed piece holding this compartment (#167).
+ * A divider is always selected whole (#180).
  */
-export type Selection = { kind: "cell" | "divider"; id: string; piece?: readonly string[]; segment?: string; wallOf?: string } | null;
+export type Selection = { kind: "cell" | "divider"; id: string; piece?: readonly string[] } | null;
+
+/**
+ * An edge of the selected compartment that can move (#180): on divider `id`
+ * along `axis`, on the compartment's `side` (0 left / front, 1 right / back);
+ * `on` the one its Size row moves (the E1 pick, #134); `segments` its
+ * segments' keys when only they move, not the whole divider.
+ */
+export interface PlanEdge {
+  id: string;
+  axis: Axis;
+  side: 0 | 1;
+  on: boolean;
+  segments?: string[];
+}
 
 /** Whether a compartment is selected: itself, or in the selected piece. */
 export const cellSelected = (sel: Selection, id: string) => sel?.kind === "cell" && (sel.id === id || !!sel.piece?.includes(id));
@@ -50,10 +67,8 @@ export interface PlanInput {
   /** Each compartment's colour, by id (cellcolors.ts). */
   colors: Map<string, CellColor>;
   dividers: GeneratedDivider[];
-  /** Every divider's wall segments, as laid out (#148): a selected wall's second click picks one. */
+  /** Every divider's wall segments, as laid out (#148). */
   segments: WallSegment[];
-  /** The printed pieces' compartment ids: a press on a seam divider selects the wall of the piece pressed (#167). */
-  pieces: readonly (readonly string[])[];
   forcedSeams: ForcedSeam[];
   /** Tiles to label (and outline when too large); empty for a single tile that fits. */
   tiles: { id: string; x: number; y: number; w: number; d: number; fits: boolean }[];
@@ -66,6 +81,8 @@ export interface PlanInput {
    */
   /** `segments`: a wall of moved segments (#173), by key: only those move. */
   resize?: { moving: { id: string; axis: Axis; side: 0 | 1; segments?: string[] }[]; resized: string[] } | null;
+  /** The selected compartment's edges that can move (#180): a band along each, dragged to move it. */
+  edges?: PlanEdge[];
 }
 
 /** Where and how the view shows the plan. */
@@ -86,13 +103,20 @@ export interface PlanFrame {
 
 export interface PlanEvents {
   select(sel: Selection): void;
+  /** A whole wall's drag begins; `drag` calls follow until `done`. */
+  dragStart(divider: GeneratedDivider): void;
   /**
-   * A divider drag begins, or with `segment` a drag of that segment alone (#151),
-   * or of a piece wall's segments together (#167); `drag` calls follow until `done`.
+   * A press on the band of the selected compartment's edge (#180): its drag
+   * moves only that edge, or the whole wall (`whole`: Alt held).
    */
-  dragStart(divider: GeneratedDivider, segment?: WallSegment | readonly WallSegment[]): void;
-  /** Divider (or segment) moved `deltaMm` along its axis since the drag started. */
-  drag(deltaMm: number, done: boolean): void;
+  edgeStart(cellId: string, edge: PlanEdge, whole: boolean): void;
+  /**
+   * The wall (or edge) moved `deltaMm` along its axis since the drag started;
+   * `snapped`: lined up with another wall, exactly, so not snapped to 0.5 mm.
+   */
+  drag(deltaMm: number, done: boolean, snapped?: boolean): void;
+  /** A click on the drawer's own wall: it can't be picked here (#180). */
+  outerWall(): void;
   /** Place a divider: `u` is the first part's inner length (mm). */
   place(cellId: string, axis: Axis, u: number): void;
 }
@@ -119,13 +143,6 @@ const NUDGE_MM = 0.01;
 /** Finger notch section of a divider; on a selected divider. */
 const NOTCH = "#C3C9D0";
 const NOTCH_SEL = "#9CCFC9";
-/** A wall with one segment selected (#150): the rest of the wall pale teal, the segment over a soft halo; px. */
-const RUN_PALE = "#8CCBC3";
-const SEG_PX = DIV_PX + 2;
-const SEG_HALO_PX = 14;
-const SEG_HALO = "rgba(11,122,112,.18)";
-/** The segment a click on a selected full wall would narrow to. */
-const SEG_HINT = "rgba(11,122,112,.55)";
 /** The band inside the selected compartment along a wall its Size row moves: px wide, at most this share of the compartment. */
 const BAND_PX = 18;
 const BAND_MAX = 0.4;
@@ -133,8 +150,6 @@ const BAND_MAX = 0.4;
 const OUTLINE_IN = 0.02;
 /** Selected divider's end handles, px. */
 const HANDLE_PX = 8;
-/** A divider drag starts once the pointer has moved this far, px. */
-const DRAG_PX = 3;
 /** Ruler strips (plan front and left edges; the model's height in 3D): gap from the edge and thickness, px. */
 export const STRIP_GAP = 10;
 export const STRIP_PX = 22;
@@ -149,7 +164,7 @@ const clip = (r: Rect, f: Rect): Rect[] => {
 };
 
 /** Elements that are the drawer: dragging on them edits, never orbits. */
-export const DRAWER_SELECTOR = "[data-cell], [data-div], [data-drawer]";
+export const DRAWER_SELECTOR = "[data-cell], [data-div], [data-drawer], [data-drawer-wall]";
 
 /** Veil over the plan while a legend row is hovered. */
 const VEIL_OPACITY = 0.6;
@@ -169,12 +184,10 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   let input: PlanInput | undefined;
   let frame: PlanFrame | undefined;
   let k = 1; // px per mm
-  let drag: { start: number; axis: Axis; moved: boolean } | null = null;
-  /** What a press on a wall selects if it ends without a drag: a selected full wall narrows to a segment (#150). */
-  let onClick: WallPick | undefined;
-  /** The segment hinted under the pointer on a selected full wall, its key and lines. */
-  let hint: string | null = null;
-  const hintLayer = s("g", { class: "nohit seg-hint" });
+  /** A wall or edge being dragged: where the press started (px), its line now (mm), and the lines it may snap to. */
+  let drag: { start: number; axis: Axis; moved: boolean; line: number; snaps: number[] } | null = null;
+  /** The dashed guide of an in-line snap, while a drag holds it. */
+  let guide: { axis: Axis; at: number } | null = null;
   let justDragged = false;
   /**
    * Placing a divider in the selected compartment, from where the pointer is:
@@ -270,16 +283,26 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     const c = vertical ? seg.rect.x + seg.rect.w / 2 : seg.rect.y + seg.rect.d / 2;
     return lineParts(vertical, c, seg.from, seg.to).map((p) => lineAt(vertical, c, p.a, p.b, p.dx, p.dy));
   };
-  /** Along a divider, mm, under a pointer event (null between tiles apart). */
-  const alongOf = (e: PointerEvent, axis: Axis) => {
-    const p = toMm(e);
-    return p ? (axis === "x" ? p.y : p.x) : null;
+  /** Where a wall segment stands across its divider, mm. */
+  const segmentLine = (seg: WallSegment) => (seg.axis === "x" ? seg.rect.x + seg.rect.w / 2 : seg.rect.y + seg.rect.d / 2);
+  /**
+   * The lines a drag on `axis` may snap to (#180): every wall's stretch in line
+   * on that axis (a stepped wall's segments where they stand), less `skip`
+   * (the segments that move) and the line the drag starts on.
+   */
+  const snapLines = (axis: Axis, start: number, skip: (seg: WallSegment) => boolean) => {
+    const out = new Set<number>();
+    for (const seg of input!.segments) {
+      if (seg.axis !== axis || skip(seg)) continue;
+      const at = segmentLine(seg);
+      if (Math.abs(at - start) > 1e-6) out.add(Math.round(at * 1000) / 1000);
+    }
+    return [...out];
   };
-  const paintHint = (seg: WallSegment | undefined) => {
-    const key = seg ? `${seg.dividerId}:${segmentKey(seg.cells)}` : null;
-    if (key === hint) return;
-    hint = key;
-    hintLayer.replaceChildren(...(seg ? segmentLines(seg).map((l) => s("line", { ...l, stroke: SEG_HINT, "stroke-width": SEG_PX })) : []));
+  /** Begin a drag of a wall or edge standing on `line` (mm) across `axis`. */
+  const beginDrag = (e: PointerEvent, axis: Axis, line: number, snaps: number[]) => {
+    drag = { start: axis === "x" ? e.clientX : e.clientY, axis, moved: false, line, snaps };
+    guide = null;
   };
 
   function draw() {
@@ -350,19 +373,44 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       }
     }
 
-    // The walls a Size row moves: a teal band inside the selected compartment along each (#134).
-    const bandCell = input.selection?.kind === "cell" ? input.raw.get(input.selection.id) : undefined;
-    if (bandCell) {
-      for (const m of input.resize?.moving ?? []) {
-        const len = m.axis === "x" ? bandCell.w : bandCell.d;
+    // The selected compartment's edges that can move (#180): a band inside it along each, the
+    // one its Size row moves (#134) stronger. Pressed and dragged, it moves that edge; a plain
+    // click goes on to the compartment (placing a divider there, as before).
+    const bandCellId = input.selection?.kind === "cell" && !input.selection.piece ? input.selection.id : undefined;
+    const bandCell = bandCellId ? input.raw.get(bandCellId) : undefined;
+    const bands: SVGElement[] = [];
+    if (bandCell && bandCellId) {
+      for (const edge of input.edges ?? []) {
+        const len = edge.axis === "x" ? bandCell.w : bandCell.d;
         const t = Math.min(BAND_PX / k, len * BAND_MAX);
         const band: Rect =
-          m.axis === "x"
-            ? { ...bandCell, x: m.side ? bandCell.x + bandCell.w - t : bandCell.x, w: t }
-            : { ...bandCell, y: m.side ? bandCell.y + bandCell.d - t : bandCell.y, d: t };
+          edge.axis === "x"
+            ? { ...bandCell, x: edge.side ? bandCell.x + bandCell.w - t : bandCell.x, w: t }
+            : { ...bandCell, y: edge.side ? bandCell.y + bandCell.d - t : bandCell.y, d: t };
+        // The edge's own segments, where they stand: a band follows a stepped side (#151).
+        const own = input.segments.filter((x) => x.dividerId === edge.id && x.cells.includes(bandCellId));
+        const line = own.length ? segmentLine(own[0]) : edge.axis === "x" ? (edge.side ? bandCell.x + bandCell.w : bandCell.x) : edge.side ? bandCell.y + bandCell.d : bandCell.y;
+        const moving = (x: WallSegment) => x.dividerId === edge.id && (!edge.segments || edge.segments.includes(segmentKey(x.cells)));
+        const press = (e: PointerEvent) => {
+          if (e.button !== 0 || !editable()) return;
+          capture(svg, e.pointerId);
+          const whole = e.altKey;
+          beginDrag(e, edge.axis, line, snapLines(edge.axis, line, (x) => (whole ? x.dividerId === edge.id : moving(x))));
+          events.edgeStart(bandCellId, edge, whole);
+        };
         // On a notched compartment's floor only (#152), never across a neighbour's part inside its box.
         for (const p of floorRects(bandCell).flatMap((f) => clip(band, f)).flatMap((r) => ex.pieces(r))) {
-          out.push(s("rect", { x: X(p.x + p.dx), y: Y(p.y + p.d + p.dy), width: p.w * k, height: p.d * k, fill: TEAL, opacity: 0.25, class: "nohit moving-band" }));
+          const el = s("rect", {
+            x: X(p.x + p.dx),
+            y: Y(p.y + p.d + p.dy),
+            width: p.w * k,
+            height: p.d * k,
+            class: `edge-band ${edge.axis}${edge.on ? " on" : ""}`,
+            "data-cell": bandCellId,
+            "data-edge": `${edge.axis}${edge.side}`,
+          });
+          el.addEventListener("pointerdown", press);
+          bands.push(el);
         }
       }
     }
@@ -414,7 +462,6 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     const overlays: SVGElement[] = [];
     const heightTags: SVGElement[] = [];
     const hits: SVGElement[] = [];
-    const segHits: SVGElement[] = [];
     /** From a seam's centreline to the centre of the wall on `side` of it (−1: left / front), px. */
     const wallPx = (vertical: boolean, side: -1 | 1) => (vertical ? side : -side) * (SEAM_GAP_PX / 2 + DIV_PX / 2);
     const nudge = <L extends { x1: number; x2: number; y1: number; y2: number }>(l: L, vertical: boolean, px: number): L =>
@@ -427,15 +474,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         overlays.push(s("rect", { x: hx - HANDLE_PX / 2, y: hy - HANDLE_PX / 2, width: HANDLE_PX, height: HANDLE_PX, class: "handle" }));
       }
     };
-    const pickedSeg = selectedSegment(input.selection, input.segments);
-    const pieceOf: PieceOf = (id) => input!.pieces.find((p) => p.includes(id));
-    const pickedRun = selectedRun(input.selection, input.segments, pieceOf);
     for (const v of input.dividers) {
       const sel = input.selection?.kind === "divider" && input.selection.id === v.id;
-      /** One segment of this wall selected (#150): the wall pale teal, the segment solid. */
-      const seg = sel && pickedSeg ? pickedSeg : undefined;
-      /** The wall of one printed piece selected on this seam divider (#167): teal on that piece's side only. */
-      const run = sel && v.seam && pickedRun ? pickedRun : undefined;
       const vertical = v.axis === "x";
       const c = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
       const [a, b] = vertical ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
@@ -462,38 +502,21 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           .flatMap(([p, q]) => ex.pieces(vertical ? { x: side < 0 ? c - 0.01 : c, y: p, w: 0.01, d: q - p } : { x: p, y: side < 0 ? c - 0.01 : c, w: q - p, d: 0.01 }))
           .map((p) => withLine(vertical ? { a: p.y, b: p.y + p.d, dx: p.dx, dy: p.dy } : { a: p.x, b: p.x + p.w, dx: p.dx, dy: p.dy }))
           .map((p) => ({ ...p, l: nudge(p.l, vertical, wallPx(vertical, side)) }));
+      // A press selects the whole wall, every time (#180); a drag that follows moves all of it.
       const press = (e: PointerEvent) => {
         if (e.button !== 0 || !editable()) return;
         e.stopPropagation();
         capture(svg, e.pointerId);
-        const along = alongOf(e, v.axis);
-        // A seam divider: the side pressed picks the printed piece whose wall it selects (#167).
-        const pt = toMm(e);
-        const seam = v.seam && pt && along !== null ? { side: sidePressed(input!.segments, v.id, along, vertical ? pt.x : pt.y, c), pieceOf } : undefined;
-        const p = along === null ? { now: { kind: "divider" as const, id: v.id } } : pressWall(input!.selection, input!.segments, v.id, along, seam);
-        onClick = p.onClick;
-        paintHint(undefined);
-        // The segment held, if one is selected: it moves alone (#151), unless it can't move at all.
-        const held = p.now.segment ? input!.segments.find((x) => x.dividerId === v.id && segmentKey(x.cells) === p.now.segment) : undefined;
-        events.select(p.now);
-        if (p.now.segment && !held?.range) return;
-        drag = { start: vertical ? e.clientX : e.clientY, axis: v.axis, moved: false };
-        events.dragStart(v, held ?? selectedRun(p.now, input!.segments, pieceOf));
+        events.select({ kind: "divider", id: v.id });
+        beginDrag(e, v.axis, c, snapLines(v.axis, c, (x) => x.dividerId === v.id));
+        events.dragStart(v);
       };
-      for (const { l } of offSeam) out.push(s("line", { ...l, stroke: sel && !seg && !run ? TEAL : INK, "stroke-width": DIV_PX }));
+      for (const { l } of offSeam) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
       for (const { l } of stepped ?? [...parts, ...offSeam]) {
-        if (!v.seam) out.push(s("line", { ...l, stroke: sel && !seg ? TEAL : INK, "stroke-width": DIV_PX }));
+        if (!v.seam) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
         const hit = s("line", { ...l, class: `dv-hit ${v.axis}`, "data-div": v.id });
         hit.addEventListener("pointerdown", press);
         hits.push(hit);
-      }
-      if (seg) {
-        // The selected segment's own grip, over the wall's: a segment that can't move says so (#151).
-        for (const l of segmentLines(seg)) {
-          const hit = s("line", { ...l, class: `dv-hit seg-hit ${v.axis}${seg.range ? "" : " locked"}`, "data-div": v.id });
-          hit.addEventListener("pointerdown", press);
-          segHits.push(hit);
-        }
       }
       // A wall the selected compartment's Size row moves (#134): teal, its band drawn with the compartments.
       for (const m of input.resize?.moving.filter((m) => m.id === v.id) ?? []) {
@@ -503,31 +526,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           : (stepped ?? parts).map((p) => p.l);
         for (const l of lines) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit moving" }));
       }
-      if (seg) {
-        // One segment: the wall pale teal so it still reads as one, the segment solid teal over a halo.
-        for (const { l } of v.seam ? [...(split ? [...wallParts(-1), ...wallParts(1)] : parts), ...offSeam] : (stepped ?? parts)) overlays.push(s("line", { ...l, stroke: RUN_PALE, "stroke-width": SEG_PX, class: "nohit seg-run" }));
-        for (const l of segmentLines(seg)) {
-          overlays.push(
-            s("line", { ...l, stroke: SEG_HALO, "stroke-width": SEG_HALO_PX, class: "nohit" }),
-            s("line", { ...l, stroke: TEAL, "stroke-width": SEG_PX, "stroke-linecap": "square", class: "nohit seg-sel" }),
-          );
-        }
-      } else if (run) {
-        // A piece wall (#167): teal on that piece's side of the seam only, over its segments; moved ones where they stand.
-        const side = runSide(run, input.selection!.wallOf!) ? 1 : -1;
-        // Never the jogs at a moved segment's ends (#175): they are no part of the run.
-        const stretches = runSpans(run, input.wall);
-        const ps = wallParts(
-          side,
-          stretches.filter((x) => x.offset === 0).map((x): [number, number] => [x.from, x.to]),
-        );
-        for (const { l } of ps) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit" }));
-        for (const x of stretches.filter((q) => q.offset !== 0)) {
-          const at = vertical ? x.rect.x + x.rect.w / 2 : x.rect.y + x.rect.d / 2;
-          for (const p of lineParts(vertical, at, x.from, x.to)) overlays.push(s("line", { ...lineAt(vertical, at, p.a, p.b, p.dx, p.dy), stroke: TEAL, "stroke-width": DIV_PX, class: "nohit" }));
-        }
-        handles(ps);
-      } else if (sel) {
+      if (sel) {
         // Teal, with square handles on its two ends. A seam divider: along the gap's centre; apart, on each tile's wall.
         const lines = !v.seam ? [stepped ?? parts] : split ? [wallParts(-1), wallParts(1)] : [parts];
         for (const ps of lines) {
@@ -581,6 +580,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       }
     }
     for (const p of pieces) out.push(s("path", { d: p.wall, fill: "none", stroke: INK, "stroke-width": DIV_PX, class: "nohit" }));
+    // The drawer's walls answer a click (#180): they can't be picked, and say where they're set.
+    const drawerHits = pieces.map((p) => s("path", { d: p.wall, class: "drawer-hit", "data-drawer-wall": "" }));
     // Forced floor seams: open edges; assembled, a tick across the gap at each end.
     for (const f of input.forcedSeams) {
       const vertical = f.axis === "x";
@@ -614,9 +615,14 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     }
     out.push(hoverLayer);
     paintHover();
-    hint = null;
-    hintLayer.replaceChildren();
-    out.push(...outlines, ...overlays, hintLayer, ...heightTags, ...hits, ...segHits);
+    // The in-line snap's guide (#180): dashed, right across the insert.
+    if (guide) {
+      const vertical = guide.axis === "x";
+      for (const q of lineParts(vertical, guide.at, 0, vertical ? d : w)) {
+        overlays.push(s("line", { ...lineAt(vertical, guide.at, q.a, q.b, q.dx, q.dy), stroke: TEAL, "stroke-width": 1.5, "stroke-dasharray": "6 4", class: "nohit snap-guide" }));
+      }
+    }
+    out.push(...drawerHits, ...outlines, ...overlays, ...heightTags, ...bands, ...hits);
 
     // Compartment sizes
     labelEls.clear();
@@ -778,45 +784,49 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
 
   // ---- interaction -------------------------------------------------------- //
 
-  /** mm moved since the drag started; 0 until the pointer has moved a few px (a click selects only). */
+  /**
+   * mm moved since the drag started, and whether it lined up with another wall:
+   * 0 until the press has travelled DRAG_MM (a click selects only).
+   */
   const dragDelta = (e: PointerEvent) => {
-    if (!drag) return 0;
+    if (!drag) return { delta: 0, snapped: false };
     const px = (drag.axis === "x" ? 1 : -1) * ((drag.axis === "x" ? e.clientX : e.clientY) - drag.start);
-    if (Math.abs(px) >= DRAG_PX) drag.moved = true;
-    return drag.moved ? px / k : 0;
+    if (Math.abs(px) >= DRAG_MM * k) drag.moved = true;
+    if (!drag.moved) return { delta: 0, snapped: false };
+    const out = inlineSnap(drag.line, px / k, drag.snaps);
+    guide = out.snapped ? { axis: drag.axis, at: drag.line + out.delta } : null;
+    return out;
   };
   svg.addEventListener("pointermove", (e) => {
     if (drag) {
-      events.drag(dragDelta(e), false);
+      const { delta, snapped } = dragDelta(e);
+      events.drag(delta, false, snapped);
       return;
     }
     if (!editable()) return;
     lastPointer = toMm(e);
-    const wall = (e.target as Element).closest("[data-div]");
-    overDivider = !!wall;
-    const v = wall && input?.dividers.find((x) => x.id === wall.getAttribute("data-div"));
-    const along = v ? alongOf(e, v.axis) : null;
-    // A seam divider never narrows to a segment (#167).
-    paintHint(v && !v.seam && along !== null ? narrowHint(input!.selection, input!.segments, v.id, along) : undefined);
+    overDivider = !!(e.target as Element).closest("[data-div]");
     shift = e.shiftKey;
     updatePlacing();
   });
   svg.addEventListener("pointerleave", () => {
     lastPointer = null;
-    paintHint(undefined);
     updatePlacing();
   });
   const end = (e: PointerEvent) => {
-    const click = onClick;
-    onClick = undefined;
     if (!drag) return;
-    events.drag(dragDelta(e), true);
+    const { delta, snapped } = dragDelta(e);
     const moved = drag.moved;
     drag = null;
-    justDragged = true;
-    // A second click on a selected full wall, without a drag: the segment under the pointer.
-    if (click && !moved && e.type === "pointerup") events.select(click);
+    const hadGuide = !!guide;
+    guide = null;
+    events.drag(delta, true, snapped);
+    if (hadGuide) draw();
+    // A press that never travelled is a click: on a band it goes on to the compartment.
+    justDragged = moved || !(e.target as Element).closest?.(".edge-band");
   };
+  // A drag released off the plan gets no click: the next press starts clean.
+  svg.addEventListener("pointerdown", () => (justDragged = false), true);
   svg.addEventListener("pointerup", end);
   svg.addEventListener("pointercancel", end);
   svg.addEventListener("click", (e) => {
@@ -828,6 +838,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     if (!editable()) return;
     const target = e.target as Element;
     if (target.closest("[data-div]")) return;
+    if (target.closest("[data-drawer-wall]")) return events.outerWall();
     const cellId = target.closest("[data-cell]")?.getAttribute("data-cell");
     if (!cellId) return events.select(null);
     // On the selected compartment with a ghost: place it (if it may go there).
