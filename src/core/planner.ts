@@ -475,8 +475,8 @@ export function tileSeams(dividers: readonly { id: string; seam: boolean; seamMo
 
 /**
  * Make a divider a seam (#202): the pieces either side each a rectangle. A part of a wall cut at crossings by its keys.
- * Inside a piece the tile plan cuts with auto seams (#206), those `tileSeams` are made seams too when it needs them:
- * the piece shown is a tile, its edges seams already, so nothing is cut that wasn't.
+ * Inside a piece the tile plan cuts with auto seams (#206), the fewest of those `tileSeams` it needs are made seams too:
+ * the piece shown is a tile, its edges seams already, so nothing is cut that wasn't, and the rest stay auto.
  */
 export function separateAt(
   root: LayoutNode,
@@ -489,9 +489,21 @@ export function separateAt(
   const seam = (r: LayoutNode) => (keys?.length ? setPartSettings(r, dividerId, keys, { seam: "on" }) : setSeam(r, dividerId, "on"));
   const plain = checked(seam(root), region, t, root);
   if (plain || !tileSeams.length) return plain;
-  let pinned = root;
-  for (const s of tileSeams) pinned = s.keys ? setPartSettings(pinned, s.id, s.keys, { seam: "on" }) : setSeam(pinned, s.id, "on");
-  return checked(seam(pinned), region, t, root);
+  const pin = (pins: readonly TileSeam[]) => {
+    let r = root;
+    for (const s of pins) r = s.keys ? setPartSettings(r, s.id, s.keys, { seam: "on" }) : setSeam(r, s.id, "on");
+    return checked(seam(r), region, t, root);
+  };
+  // The divider itself is made a seam anyway; of the rest, only those it needs (#208 review): each that can go, goes.
+  let pins = tileSeams.filter((s) => !(s.id === dividerId && !s.keys && !keys?.length));
+  let next = pin(pins);
+  if (!next) return null;
+  for (const s of [...pins]) {
+    const fewer = pins.filter((x) => x !== s);
+    const without = pin(fewer);
+    if (without) [pins, next] = [fewer, without];
+  }
+  return next;
 }
 
 /**
