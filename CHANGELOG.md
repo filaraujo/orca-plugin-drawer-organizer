@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Bug Fixes
 
-- **plan:** Break survives dragging the wall it crosses (#204)
+- **plan:** a break survives dragging the wall it crosses (#204)
 
 ## 0.24.0
 
