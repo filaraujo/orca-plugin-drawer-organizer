@@ -3,6 +3,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   MIN_GAP,
+  MIN_PIECE_PART,
+  joinNewCrossings,
   allRectangular,
   fillGap,
   generate,
@@ -123,6 +125,32 @@ describe("moving a piece's wall", () => {
     expect(gap.x).toBeCloseTo(region.x, 6);
   });
 
+  it("leaves a gap at least MIN_GAP wide, wall face to wall face", () => {
+    const d = three();
+    const region = innerRegion(d);
+    const seam = line(d, "d1");
+    const at = (to: number) => movePieceWall(d.layout, region, t, ["c3"], { axis: "x", high: false }, to);
+    expect(at(seam + MIN_GAP + t - 0.01)).toBe(d.layout);
+    const opened = withLayout(d, at(seam + MIN_GAP + t + 0.01));
+    expect(layoutOf(opened).compartments.find((c) => c.empty)!.w).toBeCloseTo(MIN_GAP + 0.01, 6);
+    // At the drawer's wall only one wall stands beside the gap.
+    const edge = withLayout(d, movePieceWall(d.layout, region, t, ["c1"], { axis: "x", high: false }, region.x + MIN_GAP + t / 2 + 0.01));
+    expect(layoutOf(edge).compartments.find((c) => c.empty)!.w).toBeCloseTo(MIN_GAP + 0.01, 6);
+    expect(movePieceWall(d.layout, region, t, ["c1"], { axis: "x", high: false }, region.x + MIN_GAP + t / 2 - 0.01)).toBe(d.layout);
+  });
+
+  it("stops before a compartment of the piece gets under MIN_PIECE_PART", () => {
+    const d = three();
+    const region = innerRegion(d);
+    const c3 = layoutOf(d).compartments.find((c) => c.id === "c3")!;
+    const side = { axis: "x" as const, high: false };
+    // Its right wall is the drawer's: the left one moving right leaves c3 3 mm wide.
+    expect(movePieceWall(d.layout, region, t, ["c3"], side, c3.x + c3.w - 3 - t / 2)).toBeNull();
+    const r = pieceWallRange(d.layout, region, t, ["c3"], side, line(d, "d1"));
+    const far = withLayout(d, movePieceWall(d.layout, region, t, ["c3"], side, r.max));
+    expect(layoutOf(far).compartments.find((c) => c.id === "c3")!.w).toBeGreaterThanOrEqual(MIN_PIECE_PART - 1e-6);
+  });
+
   it("ignores a move shorter than the narrowest gap", () => {
     const d = three();
     expect(movePieceWall(d.layout, innerRegion(d), t, ["c3"], { axis: "x", high: false }, line(d, "d1") + MIN_GAP / 2)).toBe(d.layout);
@@ -201,6 +229,14 @@ describe("seams and dividers", () => {
     const merged = withLayout(d, mergeAt(d.layout, region, t, "d2"));
     expect(layoutOf(merged).compartments).toHaveLength(2);
   });
+  it("join clears the lock, so a seam made there again starts unlocked", () => {
+    const d = three();
+    const region = innerRegion(d);
+    const locked = setSeamLock(d.layout, "d2", true);
+    const joined = joinSeam(locked, region, t, "d2")!;
+    expect(seamLocked(joined, "d2")).toBe(false);
+    expect(seamLocked(separateAt(joined, region, t, "d2")!, "d2")).toBe(false);
+  });
   it("lock and unlock", () => {
     const d = three();
     expect(seamLocked(d.layout, "d1")).toBe(false);
@@ -218,6 +254,21 @@ describe("a line's lock", () => {
     d.layout = splitCell(d.layout, "c2", "y", [{ mm: 100 }]);
     return d;
   };
+  it("is locked by default, an in-line pair of splits too", () => {
+    const d = base();
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
+    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 100 }]);
+    const before = d.layout;
+    // The second split lines up with the first: a new crossing, joined.
+    d.layout = joinNewCrossings(before, splitCell(d.layout, "c2", "y", [{ mm: 100 }]), innerRegion(d), t);
+    const laid = layoutOf(d);
+    expect(lineLocked(lineCrossings(d.layout, laid, ["d1"]), "x")).toBe(true);
+    expect(lineLocked(lineCrossings(d.layout, laid, ["d2", "d3"]), "y")).toBe(true);
+    // A crossing that was there already is left as it is.
+    const again = joinNewCrossings(grid().layout, grid().layout, innerRegion(d), t);
+    expect(lineLocked(lineCrossings(again, layoutOf({ ...d, layout: again }), ["d2"]), "y")).toBe(false);
+  });
+
   it("runs through or breaks at its crossings", () => {
     const d = grid();
     const laid = layoutOf(d);
@@ -268,6 +319,26 @@ describe("an older design's notched compartment (#202 review)", () => {
     expect(growOptions(moved.layout, region, t, gap.id)).not.toHaveLength(0);
   });
 
+  it("can be edited inside a piece that isn't a rectangle already", () => {
+    // Left column: the L (c1 merged with c3) round c4 at the back left, c4 a piece of its own;
+    // the right column (c2 over c5) joins the L across d1: one piece, not a rectangle.
+    const d = base();
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
+    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 120 }]);
+    d.layout = splitCell(d.layout, "c3", "x", [{ mm: 70 }]);
+    // c3 back left, c4 back right: swap so the notch (c4) sits against the drawer.
+    d.layout = mergeCells(d.layout, ["c1", "c4"], t);
+    d.layout = setSeam(setSeam(d.layout, "d2", "on"), "d3", "on");
+    d.layout = splitCell(d.layout, "c2", "y", [{ mm: 100 }]);
+    const region = innerRegion(d);
+    const piece = planPieces(layoutOf(d)).find((p) => p.ids.includes("c1"))!;
+    expect(piece.rectangular).toBe(false);
+    expect(piece.ids).toContain("c2");
+    // Merging the right column's two compartments changes the piece's compartments, and adds no rule break.
+    const v = layoutOf(d).segments.find((x) => x.cells.includes("c2") && x.cells.includes("c5"))!.dividerId;
+    expect(mergeAt(d.layout, region, t, v)).not.toBeNull();
+  });
+
   it("still deletes a divider beside it", () => {
     const d = legacy();
     // d3 stands between c3 (merged into c1) and c4.
@@ -284,5 +355,15 @@ describe("a tap on an auto seam (#202 review)", () => {
     expect(dragBase(d.layout, prepare, 0)).toBe(d.layout);
     expect(dragBase(d.layout, prepare, 1.5)).not.toBe(d.layout);
     expect(dragBase(d.layout, undefined, 1.5)).toBe(d.layout);
+  });
+});
+
+describe("a typed size that doesn't take (#202 review)", () => {
+  it("says Blocked by a neighbour only when a neighbour is in the way", async () => {
+    const { BLOCKED_TOAST, sizeFail } = await import("../src/app/resize.js");
+    expect(sizeFail("neighbour").toast).toBe(BLOCKED_TOAST);
+    expect(sizeFail("nan")).toEqual({ text: "Type a size in mm.", toast: null });
+    expect(sizeFail("small").toast).toBeNull();
+    expect(sizeFail("range", "Between 5 and 90 mm.")).toEqual({ text: "Between 5 and 90 mm.", toast: null });
   });
 });

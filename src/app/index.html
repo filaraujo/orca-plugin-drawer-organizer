@@ -522,6 +522,17 @@
     .inspector::before { content:""; display:block; width:40px; height:4px; margin:0 auto 6px; border-radius:2px; background:#D5DAE0; flex:none; }
     .has-sel .inspector { transform:none; }
   }
+  /* Touch and phone (#202): every panel control at least 44 px. */
+  .acts { flex-wrap:wrap; }
+  .acts button { min-width:44px; }
+  @media (max-width:759.98px), (pointer:coarse) {
+    .seg button, .pseg.sm button, .seg.tabs button { min-height:44px; height:auto; }
+    .pseg button { min-height:44px; }
+    .seg.tabs { height:auto; }
+    .btn, .btn.sm, .spl, .btn.fix, .srow .btn.lineup { min-height:44px; height:auto; }
+    .dim, .dim.sel, .sel select, .selw .dim { min-height:44px; height:auto; }
+    .ib.hb, .ib.hb.sm, .tpop-x, .smi { min-width:44px; min-height:44px; }
+  }
 </style>
 </head>
 <body>

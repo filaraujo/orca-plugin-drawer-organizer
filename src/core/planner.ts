@@ -24,8 +24,10 @@ import { crossingsOf, cutCrossing, joinCrossing, breakCrossing, type Crossing, t
 import { segmentKey } from "./segments.js";
 
 const EPS = 1e-6;
-/** The narrowest gap a piece wall leaves when it moves off its neighbour, mm: closer, it stays where it was. */
+/** The narrowest gap a piece wall leaves when it moves off its neighbour, mm, wall face to wall face: narrower, it stays where it was (or closes). */
 export const MIN_GAP = 5;
+/** The narrowest a compartment of a piece gets when the piece's wall moves, mm, inside its walls: a drag stops there. */
+export const MIN_PIECE_PART = 5;
 
 type Divider = Split["dividers"][number];
 
@@ -134,18 +136,34 @@ export function planPieces(laid: ComputedLayout): PlanPiece[] {
   });
 }
 
-/** What breaks the plan-of-pieces rules in a laid-out tree: pieces that aren't rectangles, and seams inside one piece (by key). */
-function violations(laid: ComputedLayout): Set<string> {
-  const out = new Set<string>();
+/**
+ * What breaks the plan-of-pieces rules in a laid-out tree: each piece that
+ * isn't a rectangle (its compartments), and each divider carrying a seam
+ * inside one piece.
+ */
+function violations(laid: ComputedLayout): { pieces: string[][]; seams: Set<string> } {
   const pieces = planPieces(laid);
-  for (const p of pieces) if (!p.rectangular) out.add(`piece:${[...p.ids].sort().join("+")}`);
   const of = new Map(pieces.flatMap((p, i) => p.ids.map((id) => [id, i] as const)));
+  const seams = new Set<string>();
   for (const s of laid.segments) {
     if (!seamAt(laid, s.dividerId, segmentKey(s.cells))) continue;
     const [a, b] = s.cells.map((c) => of.get(c));
-    if (a !== undefined && a === b) out.add(`seam:${s.dividerId}:${segmentKey(s.cells)}`);
+    if (a !== undefined && a === b) seams.add(s.dividerId);
   }
-  return out;
+  return { pieces: pieces.filter((p) => !p.rectangular).map((p) => p.ids), seams };
+}
+
+/**
+ * The rule breaks in `after` that `before` didn't have: a piece that isn't a
+ * rectangle and shares no compartment with one that wasn't before (an older
+ * design's piece edited inside stays as it was), or a seam inside a piece on a
+ * divider that had none.
+ */
+function newViolations(before: ComputedLayout, after: ComputedLayout): number {
+  const was = violations(before);
+  const now = violations(after);
+  const old = new Set(was.pieces.flat());
+  return now.pieces.filter((ids) => !ids.some((id) => old.has(id))).length + [...now.seams].filter((id) => !was.seams.has(id)).length;
 }
 
 /**
@@ -154,7 +172,8 @@ function violations(laid: ComputedLayout): Set<string> {
  */
 export function allRectangular(root: LayoutNode, region: Rect, t: number): boolean {
   const laid = computeLayout(root, region, t);
-  return !laid.problems.length && violations(laid).size === 0;
+  const v = violations(laid);
+  return !laid.problems.length && !v.pieces.length && !v.seams.size;
 }
 
 // --------------------------------------------------------------------------- //
@@ -242,9 +261,7 @@ function grouped(root: LayoutNode, ids: readonly string[]): LayoutNode | null {
 function checked(root: LayoutNode, region: Rect, t: number, before: LayoutNode): LayoutNode | null {
   const after = computeLayout(root, region, t);
   if (after.problems.length) return null;
-  const was = violations(computeLayout(before, region, t));
-  for (const v of violations(after)) if (!was.has(v)) return null;
-  return root;
+  return newViolations(computeLayout(before, region, t), after) ? null : root;
 }
 
 // --------------------------------------------------------------------------- //
@@ -288,6 +305,15 @@ export function movePieceWall(root: LayoutNode, region: Rect, t: number, ids: re
   const between = parent && parent.axis === axis ? parent.dividers[high ? index : index - 1] : undefined;
   const gapNext = neighbour?.kind === "cell" && neighbour.empty ? neighbour : undefined;
   const pins = new Map(lines);
+  /** A line's half wall on the gap's side: none at the drawer's wall (its inner face is the line). */
+  const half = (line: number) => (Math.abs(line - regionLo) < EPS || Math.abs(line - regionHi) < EPS ? 0 : t / 2);
+  /** The edit, if it lays out, keeps the rules and leaves every compartment of the piece MIN_PIECE_PART wide. */
+  const finish = (next: LayoutNode) => {
+    const ok = checked(next, region, t, root);
+    if (!ok) return null;
+    const cells = computeLayout(ok, region, t).compartments.filter((c) => ids.includes(c.id));
+    return cells.every((c) => (axis === "x" ? c.w : c.d) >= MIN_PIECE_PART - EPS) ? ok : null;
+  };
 
   if (gapNext && between) {
     // Into the gap beside it, or further off: the divider between them moves.
@@ -296,20 +322,21 @@ export function movePieceWall(root: LayoutNode, region: Rect, t: number, ids: re
     const farLine = high ? (far + t / 2 > regionHi - EPS ? regionHi : far + t / 2) : far - t / 2 < regionLo + EPS ? regionLo : far - t / 2;
     const room = high ? farLine - to : to - farLine;
     if (room < -EPS) return null;
-    if (room < MIN_GAP) {
+    // The gap left, wall face to wall face.
+    if (room - t / 2 - half(farLine) < MIN_GAP - EPS) {
       // The gap closes: the piece takes all of it, up to its neighbour.
       const children = parent!.children.filter((c) => c !== gapNext);
       const dividers = parent!.dividers.filter((d) => d !== between);
       const next: LayoutNode = children.length === 1 ? children[0] : { ...parent!, children, dividers };
       pins.delete(between.id);
-      return checked(pinLayout(replaceNode(tree, parent!, next), region, t, pins), region, t, root);
+      return finish(pinLayout(replaceNode(tree, parent!, next), region, t, pins));
     }
     pins.set(between.id, to);
-    return checked(pinLayout(tree, region, t, pins), region, t, root);
+    return finish(pinLayout(tree, region, t, pins));
   }
   // Against a neighbour or the drawer: it can only come off it, leaving a gap at least MIN_GAP wide.
   if (!shrinking) return null;
-  if (Math.abs(to - atNow) < MIN_GAP) return root;
+  if (Math.abs(to - atNow) - t / 2 - half(atNow) < MIN_GAP - EPS) return root;
   const gapId = `c${maxId(tree, "c") + 1}`;
   const divId = `d${maxId(tree, "d") + 1}`;
   const gap: Cell = { kind: "cell", id: gapId, empty: true };
@@ -328,7 +355,7 @@ export function movePieceWall(root: LayoutNode, region: Rect, t: number, ids: re
     next = replaceNode(tree, node, split);
   }
   pins.set(divId, to);
-  return checked(pinLayout(next, region, t, pins), region, t, root);
+  return finish(pinLayout(next, region, t, pins));
 }
 
 /**
@@ -426,7 +453,8 @@ export function joinSeam(root: LayoutNode, region: Rect, t: number, dividerId: s
   if (!v) return null;
   const empty = new Set(laid.compartments.filter((c) => c.empty).map((c) => c.id));
   if (laid.segments.some((s) => s.dividerId === dividerId && s.cells.some((c) => empty.has(c)))) return null;
-  let next = setSeam(root, dividerId, "auto");
+  // A divider again: its seam's lock goes, so a seam made there later starts unlocked.
+  let next = setSeamLock(setSeam(root, dividerId, "auto"), dividerId, false);
   // Parts with a seam of their own (#188) join too.
   for (const q of v.parts ?? []) next = setPartSettings(next, dividerId, q.keys, { seam: undefined });
   return checked(next, region, t, root);
@@ -515,6 +543,22 @@ export function setLineLock(root: LayoutNode, crossings: readonly Crossing[], di
     if (dividers.includes(c.divider)) {
       if (!c.seam) out = cutCrossing(out, c);
     } else out = breakCrossing(out, c);
+  }
+  return out;
+}
+
+/**
+ * Lines are locked by default (#202): every crossing `after` has that
+ * `before` hadn't (by where it is), made by a split or a drag, starts joined,
+ * both walls running through. Across a tile seam it is left as it is. No wall moves.
+ */
+export function joinNewCrossings(before: LayoutNode, after: LayoutNode, region: Rect, t: number): LayoutNode {
+  const at = (c: Crossing) => `${Math.round(c.x * 1000)}:${Math.round(c.y * 1000)}`;
+  const was = new Set(crossingsOf(before, computeLayout(before, region, t)).map(at));
+  let out = after;
+  for (const c of crossingsOf(after, computeLayout(after, region, t))) {
+    if (was.has(at(c)) || c.seam || c.state !== c.axis) continue;
+    out = joinCrossing(out, c);
   }
   return out;
 }

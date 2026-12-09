@@ -81,8 +81,6 @@ export interface PlanInput {
   gaps?: readonly (Rect & { id: string })[];
   /** Lock marks (#202): a small chain on each locked line, at a point (mm) along it. */
   chains?: readonly { x: number; y: number; axis: Axis }[];
-  /** Seams that are locked (#202): their walls drag together. */
-  lockedSeams?: ReadonlySet<string>;
 }
 
 /** Where and how the view shows the plan. */

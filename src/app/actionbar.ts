@@ -3,7 +3,8 @@
 // the selection (a white capsule, a teal ring, 44 px buttons, thin dividers
 // between them; an action that can't run is grey). In the side panel, the
 // same actions as icon-and-name buttons in a grey tray, each disabled one
-// faded with a one-line reason under the tray.
+// faded with a one-line reason under the tray. A piece's action (Grow) adds a
+// dot in its colour after the icon.
 import { h, type Child } from "./dom.js";
 
 /** An action on the selection. `why`: it can't run, and why not (one line). */
@@ -70,7 +71,8 @@ export function actionTray(acts: readonly Action[]): Child[] {
       h(
         "button",
         { type: "button", disabled: !!a.why, onClick: () => a.run() },
-        a.dot ? h("span", { class: "dot", style: `background:${a.dot}` }) : iconEl(a),
+        iconEl(a),
+        a.dot && h("span", { class: "dot", style: `background:${a.dot}` }),
         a.label,
       ),
     ),
