@@ -1,5 +1,5 @@
 // Crossings (#181): which wall runs through, and a wall joined across crossings
-// moves as one. The plan marks none (#202): a line's lock says it instead. The
+// moves as one. The plan marks none (#202), and no wall is locked (#214). The
 // model is in core/crossings.ts; this is what the editor asks of it.
 import {
   crossingsOf,
@@ -7,8 +7,6 @@ import {
   innerRegion,
   joinedWall,
   layoutOf,
-  lineCrossings,
-  seamLocked,
   moveDivider,
   moveJoinedWall,
   notchHolder,
@@ -37,25 +35,6 @@ import { moveRun } from "./segmove.js";
  */
 export const seamDividers = (dividers: readonly { id: string; seam: boolean; parts?: readonly { seam: boolean }[] }[]): Set<string> =>
   new Set(dividers.filter((v) => v.seam && (!v.parts || v.parts.every((q) => q.seam))).map((v) => v.id));
-
-/**
- * The crossings a line's Lock is about (#202): every one on it. A seam always runs through the
- * walls meeting it, so on a seam only those where a line on its axis lines up with it across
- * another wall (#207): with none, a seam has no Lock.
- */
-export function lockCrossings(d: Design, seam: boolean, ids: readonly string[], seams: SeamDividers): Crossing[] {
-  const all = lineCrossings(d.layout, layoutOf(d), ids, seams);
-  return seam ? all.filter((c) => ids.includes(c.low) || ids.includes(c.high)) : all;
-}
-
-/**
- * Which lock a seam's popover offers (#207): an older seam lock (`lock: true`) first, so it can
- * always be broken; else the lock to a line lined up with it on its axis; else none.
- */
-export function seamLockKind(d: Design, ids: readonly string[], seams: SeamDividers): "seam" | "line" | null {
-  if (seamLocked(d.layout, ids[0])) return "seam";
-  return lockCrossings(d, true, ids, seams).length ? "line" : null;
-}
 
 /**
  * Whether a piece has a wall of its own on a seam's line (#207), on its `high` side or its low one:

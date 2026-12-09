@@ -9,6 +9,7 @@
 import {
   canRemoveDivider,
   computeLayout,
+  maxLayoutId,
   removeDivider,
   setPartSettings,
   setSeam,
@@ -20,7 +21,6 @@ import {
   type Rect,
   type Split,
 } from "./layout.js";
-import { crossingsOf, cutCrossing, joinCrossing, breakCrossing, type Crossing, type SeamDividers } from "./crossings.js";
 import { segmentKey } from "./segments.js";
 
 const EPS = 1e-6;
@@ -97,6 +97,8 @@ export interface PlanPiece {
 function seamAt(laid: ComputedLayout, dividerId: string, key: string): boolean {
   const v = laid.dividers.find((x) => x.id === dividerId);
   if (!v) return false;
+  // A wall between free pieces (#214) parts them, an auto one too.
+  if (v.apart) return true;
   const part = v.parts?.find((q) => q.keys.includes(key));
   return (part?.seamMode ?? v.seamMode) === "on";
 }
@@ -113,7 +115,7 @@ const overlap = (a: Rect, b: Rect) => Math.min(a.x + a.w, b.x + b.w) - Math.max(
  * The pieces of a laid-out tree: compartments joined across dividers that
  * aren't seams (set to Split, or beside a gap). Gaps belong to none.
  */
-export function planPieces(laid: ComputedLayout): PlanPiece[] {
+export function planPieces(laid: ComputedLayout, seams?: ReadonlySet<string>): PlanPiece[] {
   const cells = laid.compartments.filter((c) => !c.empty);
   const parent = new Map(cells.map((c) => [c.id, c.id]));
   const find = (id: string): string => {
@@ -123,7 +125,8 @@ export function planPieces(laid: ComputedLayout): PlanPiece[] {
   };
   for (const s of laid.segments) {
     const [a, b] = s.cells;
-    if (!parent.has(a) || !parent.has(b) || seamAt(laid, s.dividerId, segmentKey(s.cells))) continue;
+    // `seams`: dividers a tile seam runs along (the tile plan's): they part the printed pieces too.
+    if (!parent.has(a) || !parent.has(b) || seamAt(laid, s.dividerId, segmentKey(s.cells)) || seams?.has(s.dividerId)) continue;
     parent.set(find(a), find(b));
   }
   const groups = new Map<string, string[]>();
@@ -180,19 +183,10 @@ export function allRectangular(root: LayoutNode, region: Rect, t: number): boole
 // Tree helpers
 // --------------------------------------------------------------------------- //
 
-const cellIds = (n: LayoutNode): string[] => (n.kind === "cell" ? [n.id] : n.children.flatMap(cellIds));
-const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
+export const cellIds = (n: LayoutNode): string[] => (n.kind === "cell" ? [n.id] : n.children.flatMap(cellIds));
+export const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
-function maxId(root: LayoutNode, prefix: "c" | "d"): number {
-  let max = 0;
-  const visit = (node: LayoutNode) => {
-    const ids = node.kind === "cell" ? [node.id] : node.dividers.map((d) => d.id);
-    for (const id of ids) if (id.startsWith(prefix)) max = Math.max(max, Number(id.slice(1)) || 0);
-    if (node.kind === "split") node.children.forEach(visit);
-  };
-  visit(root);
-  return max;
-}
+const maxId = maxLayoutId;
 
 /** Where a node sits: its split and index there (none for the root). */
 interface At {
@@ -227,7 +221,7 @@ function nodeOf(root: LayoutNode, ids: readonly string[]): At | null {
  * split grouped into a split of their own (same axis, the dividers between
  * them going with them). Null when no run makes them.
  */
-function grouped(root: LayoutNode, ids: readonly string[]): LayoutNode | null {
+export function grouped(root: LayoutNode, ids: readonly string[]): LayoutNode | null {
   if (nodeOf(root, ids)) return root;
   let out: LayoutNode | null = null;
   const visit = (node: LayoutNode) => {
@@ -453,8 +447,7 @@ export function joinSeam(root: LayoutNode, region: Rect, t: number, dividerId: s
   if (!v) return null;
   const empty = new Set(laid.compartments.filter((c) => c.empty).map((c) => c.id));
   if (laid.segments.some((s) => s.dividerId === dividerId && s.cells.some((c) => empty.has(c)))) return null;
-  // A divider again: its seam's lock goes, so a seam made there later starts unlocked.
-  let next = setSeamLock(setSeam(root, dividerId, "auto"), dividerId, false);
+  let next = setSeam(root, dividerId, "auto");
   // Parts with a seam of their own (#188) join too.
   for (const q of v.parts ?? []) next = setPartSettings(next, dividerId, q.keys, { seam: undefined });
   return checked(next, region, t, root);
@@ -529,78 +522,22 @@ export function mergeAt(root: LayoutNode, region: Rect, t: number, dividerId: st
   return checked(next, region, t, root);
 }
 
-/** Set a seam's lock (#202): its pieces' walls move together. */
-export function setSeamLock(root: LayoutNode, dividerId: string, on: boolean): LayoutNode {
-  if (root.kind === "cell") return root;
-  return {
-    ...root,
-    dividers: root.dividers.map((d) => {
-      if (d.id !== dividerId) return d;
-      const { lock: _old, ...rest } = d;
-      return on ? { ...rest, lock: true as const } : rest;
-    }),
-    children: root.children.map((c) => setSeamLock(c, dividerId, on)),
+/**
+ * A layout without locks (#214): crossing links (`links`) and older seam locks (`lock`) dropped,
+ * so every wall moves on its own. Its walls stand as they did. The same tree when it has none.
+ */
+export function withoutLocks(root: LayoutNode): LayoutNode {
+  let any = false;
+  const strip = (n: LayoutNode): LayoutNode => {
+    if (n.kind !== "split") return n;
+    const dividers = n.dividers.map((x) => {
+      if (!x.links && !x.lock) return x;
+      any = true;
+      const { links: _l, lock: _k, ...rest } = x;
+      return rest;
+    });
+    return { ...n, dividers, children: n.children.map(strip) };
   };
-}
-
-/** Whether a seam is locked. */
-export function seamLocked(root: LayoutNode, dividerId: string): boolean {
-  if (root.kind === "cell") return false;
-  return root.dividers.some((d) => d.id === dividerId && !!d.lock) || root.children.some((c) => seamLocked(c, dividerId));
-}
-
-// --------------------------------------------------------------------------- //
-// A line's lock: running straight through its crossings, or stopping at them
-// --------------------------------------------------------------------------- //
-
-/** The crossings on a line of walls (its dividers): it is the wall met, or one of the pair. */
-export function lineCrossings(root: LayoutNode, laid: ComputedLayout, dividers: readonly string[], seams?: SeamDividers): Crossing[] {
-  return crossingsOf(root, laid, seams).filter((c) => dividers.includes(c.divider) || dividers.includes(c.low) || dividers.includes(c.high));
-}
-
-/** Whether a line runs through a crossing: its axis' wall does, or both. */
-export const runsThrough = (c: Crossing, axis: Axis) => c.state === axis || c.state === "both";
-
-/** A line is locked when it runs straight through every crossing on it. */
-export function lineLocked(crossings: readonly Crossing[], axis: Axis): boolean {
-  return crossings.every((c) => runsThrough(c, axis));
-}
-
-/**
- * Lock a line: it runs through each crossing on it (joined there, the other
- * wall running on too). Break it: it stops at each, the other wall runs
- * through. No wall moves.
- */
-export function setLineLock(root: LayoutNode, crossings: readonly Crossing[], dividers: readonly string[], axis: Axis, on: boolean): LayoutNode {
-  let out = root;
-  for (const c of crossings) {
-    if (on) {
-      if (!runsThrough(c, axis)) out = joinCrossing(out, c);
-      continue;
-    }
-    if (!runsThrough(c, axis)) continue;
-    // The line is the wall met: it is cut there (the pair runs through), unless it's a seam.
-    if (dividers.includes(c.divider)) {
-      if (!c.seam) out = cutCrossing(out, c);
-    } else out = breakCrossing(out, c);
-  }
-  return out;
-}
-
-/**
- * Lines are locked by default (#202): every crossing `after` has that
- * `before` hadn't (by its walls: the divider and the pair, so a crossing that
- * only moved, its wall dragged, is the same one, #204), made by a split or a
- * drag, starts joined, both walls running through. Across a tile seam it is
- * left as it is. No wall moves.
- */
-export function joinNewCrossings(before: LayoutNode, after: LayoutNode, region: Rect, t: number): LayoutNode {
-  const key = (c: Crossing) => `${c.divider}|${[c.low, c.high].sort().join("|")}`;
-  const was = new Set(crossingsOf(before, computeLayout(before, region, t)).map(key));
-  let out = after;
-  for (const c of crossingsOf(after, computeLayout(after, region, t))) {
-    if (was.has(key(c)) || c.seam || c.state !== c.axis) continue;
-    out = joinCrossing(out, c);
-  }
-  return out;
+  const out = strip(root);
+  return any ? out : root;
 }

@@ -5,7 +5,7 @@
 // the current one, and fills fields that newer versions added with defaults.
 import { DEFAULTS, JUNCTION_STYLES, isRatio, type Design, type UserDefaults } from "./design.js";
 
-export const CURRENT_SCHEMA = 2;
+export const CURRENT_SCHEMA = 3;
 
 /** Upgrades a design object from version `from` to `from + 1`. */
 export type Migration = (old: Record<string, any>) => Record<string, any>;
@@ -19,6 +19,9 @@ const MIGRATIONS: Record<number, Migration> = {
   // a v2 layout with every segment in line, so nothing changes; the bump makes
   // an older plugin refuse a v2 file instead of opening it with straight walls.
   1: (d) => d,
+  // v3 adds free pieces (`free` on the root split): a v2 tree is a v3 layout as it is; a
+  // layout turns free when a piece's wall is dragged where no tree of splits can hold it.
+  2: (d) => d,
 };
 
 /** Stable, readable JSON for a design (same design → same text). */

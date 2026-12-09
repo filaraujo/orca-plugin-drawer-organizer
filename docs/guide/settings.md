@@ -73,17 +73,17 @@ A divider's own panel overrides height and notch.
 
 Select a compartment to set its **Size**: **W** and **D**, shown when a wall can move. The right (or back) edge moves; to move another, click its side of the picture beside the boxes. Every compartment keeps at least 5 mm. A size that would move a tile seam so another compartment drops under 5 mm, or that the seams keep moving away from, is refused with a message. Beside a tile seam the size is the one inside the seam's double wall, dotted as in the plan. A divider placed by % gets a fixed mm position when you type a size.
 
-The wall **W** or **D** moves is teal on the plan, and the compartments that change with it are hatched. On a seam, only that piece's wall moves: a gap opens beside it, or it closes up to its neighbour. A size a neighbour blocks says so: pick the other wall or free up space.
+The wall **W** or **D** moves is teal on the plan, and the compartments that change with it are hatched. On a piece's own wall, the wall moves as its grip does: a piece back to back with it is pushed or pulled along, or a gap opens or closes. The size you type is the size built.
 
 ## Per wall
 
-Tap a wall to select it; drag any wall to move it, whatever is selected. A **divider** shows its length, which way it runs (*Front to back* or *Left to right*), its **Position** in mm, its **Height** (**Full**, the design's divider height, or **Low**, half of it) and its **Finger notch** (**None** or **Centre**). **Merge** removes it and joins the compartments either side (only when that makes a rectangle); **Separate** makes it a seam (only when it runs right across its piece). The drawer's own walls can't be picked: they're set in **Design › Walls**.
+Tap a divider to select it; drag any divider to move it, whatever is selected. Seams can't be tapped or dragged: a piece's own walls move by their grips (select a compartment). A **divider** shows its length, which way it runs (*Front to back* or *Left to right*), its **Position** in mm, its **Height** (**Full**, the design's divider height, or **Low**, half of it) and its **Finger notch** (**None** or **Centre**). **Merge** removes it and joins the compartments either side (only when that makes a rectangle); **Separate** makes it a seam (only when it runs right across its piece). The drawer's own walls can't be picked: they're set in **Design › Walls**.
 
-A **seam** is two walls back to back, one per piece; the panel names both pieces. **Join** makes them one piece (only when they line up), its seam a divider. Drag one of its walls to move that piece's wall alone; with **Lock split walls** on, the walls along it move together.
+A **seam** is two walls back to back, one per piece. Right after **Separate**, the panel names both pieces and **Join** makes them one piece again (only when they line up), its seam a divider. A seam keeps its height and finger notch however its pieces move.
 
-An **auto seam** is where a piece too big for the bed is cut, drawn like any other seam: two walls back to back. Hover it on the plan, or select it, to tell it from a seam you made. **Make it a seam**, or drag it, and it becomes a normal seam.
+An **auto seam** is where a piece too big for the bed is cut, drawn like any other seam: two walls back to back. Its parts are printed pieces, each with its own grips; once they line up again, they are one piece and the cut is planned afresh.
 
-A **gap** is empty space, hatched, not printed. **Fill with new piece** prints a piece there; **Grow** stretches a piece beside it over all of it, where that stays a rectangle.
+A **gap** is empty space, hatched, not printed. **Fill with new piece** prints a piece there; **Grow** stretches a piece beside it over it, where it runs into no other piece.
 
 Drags snap to 0.5 mm, and onto a wall in line within 4 mm (a dashed guide shows it). A drag stops where a compartment would keep less than 5 mm, and says so.
 
@@ -91,4 +91,4 @@ Drags snap to 0.5 mm, and onto a wall in line within 4 mm (a dashed guide shows 
 
 ### Crossings
 
-Where two walls meet a third in line, one from each side, the dividers cross. A divider is **locked** when it runs straight through every crossing on it: it drags as one line, and a small teal chain sits a quarter of the way along it. **Break** (in the bar, or **Lock** off in the panel) makes it stop at each crossing, the wall it meets running through instead, and each part moves on its own; a tap on one selects only that part. The lock never moves a wall. Across a seam the seam always runs through.
+Where two walls meet a third in line, one from each side, the dividers cross. No wall is locked to another: each moves on its own. A divider cut at a crossing is two walls; a tap on one selects only that part. Across a seam the seam always runs through.

@@ -2,9 +2,9 @@
 import Module from "manifold-3d/manifold.js";
 import { dividerHeight, dividerNotch, innerRegion, insertSize, validateDesign, type Design } from "./design.js";
 import { crossingsOf, joinedWall } from "./crossings.js";
-import { computeLayout, type Compartment, type ComputedLayout, type DividerBox, type EffectiveNotch, type LayoutNode, type Rect, type WallPart } from "./layout.js";
+import { computeLayout, isFree, type Compartment, type ComputedLayout, type DividerBox, type EffectiveNotch, type LayoutNode, type Rect, type WallPart } from "./layout.js";
 import { encodeStl } from "./stl.js";
-import { cutDividers, planTiles, type Cut } from "./tiles.js";
+import { cutDividers, planTiles, type Cut, type TilePlan } from "./tiles.js";
 
 export {
   DEFAULTS,
@@ -29,6 +29,13 @@ export { createHistory, type History } from "./history.js";
 export { CURRENT_SCHEMA, loadDefaults, loadDesign, migrateDesign, serializeDesign, type Migration } from "./persist.js";
 export {
   canRemoveDivider,
+  freeFloor,
+  freeGaps,
+  isFree,
+  type FreeBox,
+  type FreeGap,
+  type FreeRoot,
+  type FreeWall,
   cellWalls,
   clearSegmentOffsets,
   dividerInfo,
@@ -93,27 +100,35 @@ export {
   fillGap,
   growOptions,
   growPiece,
-  joinNewCrossings,
   joinSeam,
   MIN_PIECE_PART,
-  lineCrossings,
-  lineLocked,
   mergeAt,
   movePieceWall,
   pieceWallRange,
   pinLayout,
   planPieces,
-  runsThrough,
-  seamLocked,
   separateAt,
-  setLineLock,
-  setSeamLock,
   tileSeams,
+  withoutLocks,
   type GrowOption,
   type PieceSide,
   type PlanPiece,
   type TileSeam,
 } from "./planner.js";
+export {
+  fillFreeGap,
+  freeGrowOptions,
+  growFreePiece,
+  isFreeWall,
+  joinFreeWall,
+  pushPieceWall,
+  pushPieceWallRange,
+  refitDesign,
+  refitFree,
+  settleLayout,
+  toFree,
+  type FreeGrowOption,
+} from "./free.js";
 export { MIN_SEGMENT_LENGTH, MIN_SEGMENT_ROOM, segmentKey, segmentRange, type WallSegment } from "./segments.js";
 
 export interface Tile {
@@ -227,9 +242,90 @@ export function tileSeamDividers(design: Design): Set<string> {
   if (laid.problems.length) return new Set();
   const usable = { w: design.bed.w - 2 * design.bedMargin, d: design.bed.d - 2 * design.bedMargin };
   const compartments = laid.compartments.filter((c) => !c.empty);
-  const { cuts } = planTiles(insertSize(design), { ...laid, compartments, joined: joinedWalls(design.layout, laid) }, usable, design.wall, design.tileGap);
+  const { cuts } = planLayoutTiles(design, { ...laid, compartments, joined: joinedWalls(design.layout, laid) }, usable, design.wall, design.tileGap);
   return throughSeams(laid.dividers, cuts);
 }
+
+/**
+ * The tile plan of a design's layout. A tree: one plan over the insert. Free pieces (schema v3,
+ * #214): each piece planned on its own, as an insert of its own (no cut can run across a
+ * pinwheel), its tiles losing half a tile gap on every side that isn't the drawer's; every wall
+ * between pieces, or beside a gap, is a seam, built as two walls round the tile gap. Tiles take
+ * `r<row>c<col>` ids on the grid of all their corners, as a tree's do.
+ */
+function planLayoutTiles(
+  design: Design,
+  layout: { dividers: DividerBox[]; compartments: Compartment[]; joined?: string[][] },
+  usable: { w: number; d: number },
+  wall: number,
+  gap: number,
+): TilePlan {
+  const size = insertSize(design);
+  const root = design.layout;
+  if (!isFree(root)) return planTiles(size, layout, usable, wall, gap);
+  const region = innerRegion(design);
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  const out: TilePlan = { tiles: [], cuts: [], unmet: [], unmetParts: [] };
+  const own = new Set<string>();
+  root.free.forEach((b, k) => {
+    const child = root.children[k];
+    const cells = new Set(subtreeCells(child));
+    const divs = new Set(subtreeDividers(child));
+    divs.forEach((id) => own.add(id));
+    const lo = { x: near(b.x0, region.x) ? 0 : b.x0, y: near(b.y0, region.y) ? 0 : b.y0 };
+    const hi = { x: near(b.x1, region.x + region.w) ? size.w : b.x1, y: near(b.y1, region.y + region.d) ? size.d : b.y1 };
+    const sh = <R extends Rect>(r: R): R => ({ ...r, x: r.x - lo.x, y: r.y - lo.y });
+    const dividers = layout.dividers
+      .filter((v) => divs.has(v.id))
+      .map((v) => {
+        const along = v.axis === "x" ? lo.y : lo.x;
+        return {
+          ...sh(v),
+          ...(v.pieces && { pieces: v.pieces.map(sh) }),
+          ...(v.parts && { parts: v.parts.map((q) => ({ ...q, from: q.from - along, to: q.to - along })) }),
+        };
+      });
+    const compartments = layout.compartments.filter((c) => cells.has(c.id)).map((c) => ({ ...sh(c), ...(c.parts && { parts: c.parts.map(sh) }) }));
+    if (!compartments.length) return;
+    const joined = (layout.joined ?? []).filter((ids) => ids.every((id) => divs.has(id)));
+    const [w, d] = [hi.x - lo.x, hi.y - lo.y];
+    const plan = planTiles({ w, d }, { dividers, compartments, joined }, usable, wall, gap);
+    for (const t of plan.tiles) {
+      let [x0, y0, x1, y1] = [t.x, t.y, t.x + t.w, t.y + t.d];
+      if (lo.x > 0 && near(x0, 0)) x0 += gap / 2;
+      if (lo.y > 0 && near(y0, 0)) y0 += gap / 2;
+      if (hi.x < size.w && near(x1, w)) x1 -= gap / 2;
+      if (hi.y < size.d && near(y1, d)) y1 -= gap / 2;
+      out.tiles.push({ ...t, x: x0 + lo.x, y: y0 + lo.y, w: x1 - x0, d: y1 - y0 });
+    }
+    for (const c of plan.cuts) {
+      const [along, at] = c.axis === "x" ? [lo.y, lo.x] : [lo.x, lo.y];
+      out.cuts.push({ ...c, position: c.position + at, span: [c.span[0] + along, c.span[1] + along] });
+    }
+    out.unmet.push(...plan.unmet);
+    out.unmetParts.push(...plan.unmetParts);
+  });
+  // Row and column on the grid of every tile's corner: the same ids a tree's plan gives.
+  const grid = (vs: number[]) => [...new Set(vs.map((v) => Math.round(v * 1e3) / 1e3))].sort((a, b) => a - b);
+  const xs = grid(out.tiles.map((t) => t.x));
+  const ys = grid(out.tiles.map((t) => t.y));
+  out.tiles = out.tiles.map((t) => {
+    const row = ys.indexOf(Math.round(t.y * 1e3) / 1e3) + 1;
+    const col = xs.indexOf(Math.round(t.x * 1e3) / 1e3) + 1;
+    return { ...t, id: `r${row}c${col}`, row, col };
+  });
+  // The walls between pieces, and beside gaps: seams, each two walls round the tile gap.
+  for (const v of layout.dividers) {
+    if (own.has(v.id)) continue;
+    const position = v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
+    const span: [number, number] = v.axis === "x" ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
+    out.cuts.push({ dividerId: v.id, axis: v.axis, position, span, kind: "divider", manual: true });
+  }
+  return out;
+}
+
+const subtreeCells = (n: LayoutNode): string[] => (n.kind === "cell" ? [n.id] : n.children.flatMap(subtreeCells));
+const subtreeDividers = (n: LayoutNode): string[] => (n.kind === "cell" ? [] : [...n.dividers.map((v) => v.id), ...n.children.flatMap(subtreeDividers)]);
 
 /** Walls joined across crossings: each one's dividers in line, two or more (#188, for the tile plan). */
 function joinedWalls(root: LayoutNode, laid: ComputedLayout): string[][] {
@@ -379,7 +475,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     // Gaps (#202): nothing is built in them, so no tile of them is printed and none needs to fit.
     const gaps = compartments.filter((c) => c.empty);
     const filled = compartments.filter((c) => !c.empty);
-    const { tiles: allPlanned, cuts, unmet, unmetParts } = planTiles(size, { dividers, compartments: filled, joined: joinedWalls(design.layout, laid) }, usable, wall, gap);
+    const { tiles: allPlanned, cuts, unmet, unmetParts } = planLayoutTiles(design, { dividers, compartments: filled, joined: joinedWalls(design.layout, laid) }, usable, wall, gap);
     const planned = gaps.length ? allPlanned.filter((t) => filled.some((c) => floorOverlaps(c, t))) : allPlanned;
     const seamIds = new Set(cuts.flatMap(cutDividers));
     /** Where a cut runs along a divider's part (#188). */

@@ -2,6 +2,8 @@
 
 Status: accepted, records the code at 0.24.0. Issue: #202. Prototype: the "Planner Interactions" artifact linked from the issue.
 
+Superseded at 0.25.0 by [ADR 0018](0018-free-rectangle-pieces.md) (#214): pieces move as free rectangles, seams are inert and nothing is locked.
+
 ## Context
 
 The 2D planner had hidden state: the same click or drag did different things depending on the selection (a second click placed a divider, edge bands stepped a wall, a crossing click regrouped the tree). And it treated a tile seam as one shared wall, though each printed piece prints with its own: shrinking one piece resized its neighbours.

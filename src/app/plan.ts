@@ -1,16 +1,14 @@
 // 2D top view of the tray, the view's lower layer, drawn in plan px (front at
 // the bottom; at Top, plan px are screen px). Tap and drag only (#202):
-// - a tap selects what is under it: a compartment, a divider, a seam (both its
-//   walls), a gap (hatched, nothing printed) or an auto seam (a seam like any
-//   other; dashed only through one compartment's floor). A tap on
-//   empty space clears the selection. Walls have wide hit zones
-// - any wall drags as a whole, whatever is selected. A seam's wall drags the
-//   piece on the side pressed, alone (a gap opens behind it) unless the seam is
-//   locked; a divider moves with the walls it runs through. Drags snap to
+// - a tap selects what is under it: a compartment, a divider or a gap (hatched,
+//   nothing printed). Seams are inert (#214): no select, no drag, no hover (an
+//   auto seam is drawn like any other; dashed only through one compartment's
+//   floor). A tap on empty space clears the selection. Walls have wide hit zones
+// - a divider drags as a whole, whatever is selected, and a selected
+//   compartment's printed piece shows a grip on each of its four walls: dragged,
+//   that wall pushes or pulls only the pieces it touches (#214). Drags snap to
 //   in-line walls within 4 mm (a dashed guide), a dark tag shows the line, and
 //   start once the press has travelled 2.5 mm, so a plain tap only selects
-// - a locked line carries a small teal chain a quarter of the way along it, a
-//   locked seam one in its middle
 // - every tile its own piece: a white gap along each seam, each tile walled
 //   all round except along a forced floor seam (ticks mark its ends); tile
 //   ids; compartments in their colours (one per printed piece, #123), the same on every tile one spans
@@ -80,8 +78,11 @@ export interface PlanInput {
   merged?: ReadonlySet<string>;
   /** Gaps (#202): empty compartments as laid out, hatched, nothing printed in them. */
   gaps?: readonly (Rect & { id: string })[];
-  /** Lock marks (#202): a small chain on each locked line, at a point (mm) along it. */
-  chains?: readonly { x: number; y: number; axis: Axis }[];
+  /**
+   * The selected compartment's printed piece's walls (#214), each a grip: its line (mm) across `axis`,
+   * from `a` to `b` along it, placed by `probe` (just inside the piece). `on`: the wall its Size row moves, teal.
+   */
+  pieceWalls?: readonly { axis: Axis; line: number; probe: number; a: number; b: number; on?: boolean }[];
 }
 
 /** Where and how the view shows the plan. */
@@ -105,12 +106,10 @@ export interface PlanEvents {
   /**
    * A whole wall's drag begins, pressed at `along` mm along it; `drag` calls
    * follow until `done`. A wall cut at a crossing (#181) moves the part pressed.
-   * On a seam (#202), `side` is the piece's wall pressed (0: left / front of
-   * the seam's line, 1: right / back).
    */
-  dragStart(divider: GeneratedDivider, along: number, side?: 0 | 1): void;
-  /** A forced floor seam's drag begins (#202): it becomes a seam, then moves like one. `index` among the forced seams. */
-  forcedStart(index: number): void;
+  dragStart(divider: GeneratedDivider, along: number): void;
+  /** A printed piece's wall grip pressed (#214), by its index in `pieceWalls`; `drag` calls follow. */
+  pieceWallStart(index: number): void;
   /**
    * The wall moved `deltaMm` along its axis since the drag started;
    * `snapped`: lined up with another wall, exactly, so not snapped to 0.5 mm.
@@ -128,8 +127,6 @@ export const TILE_ID_INSET = DIV_PX + 8;
 /** A wall's hit zone (#202): at least this wide, px, and about 9 mm on the plan. */
 const HIT_PX = 20;
 const HIT_MM = 9;
-/** The lock chain on a locked line (#202), px. */
-const CHAIN_PX = 16;
 /** The live position tag while a wall drags (#202), px. */
 const TAG_H = 22;
 /** Finger notch section of a divider; on a selected divider. */
@@ -140,8 +137,6 @@ const OUTLINE_IN = 0.02;
 /** Selected divider's end handles, px. */
 const HANDLE_PX = 8;
 /** Ruler strips (plan front and left edges; the model's height in 3D): gap from the edge and thickness, px. */
-/** An auto seam's tooltip on the plan (#209): drawn like any seam, this says the tile plan put it there. */
-export const AUTO_SEAM_TIP = "Auto seam: cut here to fit the bed. Drag it or Make it a seam to keep it.";
 export const STRIP_GAP = 10;
 export const STRIP_PX = 22;
 
@@ -483,16 +478,16 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           .map((p) => withLine(vertical ? { a: p.y, b: p.y + p.d, dx: p.dx, dy: p.dy } : { a: p.x, b: p.x + p.w, dx: p.dx, dy: p.dy }))
           .map((p) => ({ ...p, l: nudge(p.l, vertical, wallPx(vertical, side)) }));
       // A press selects the whole wall, every time (#180); a drag that follows moves all of it.
-      // On a seam (#202) the press picks the piece's wall on its side of the line: that one drags.
-      const press = (e: PointerEvent) => {
+      // A press on a seam's line does nothing (#214): it is taken, so it selects nothing under it either.
+      const press = (e: PointerEvent, onSeam = false) => {
         if (e.button !== 0 || !editable()) return;
         e.stopPropagation();
+        if (onSeam) return;
         capture(svg, e.pointerId);
         events.select({ kind: "divider", id: v.id });
         const p = toMm(e);
-        const side: 0 | 1 | undefined = v.seam && p ? ((vertical ? p.x : p.y) < c ? 0 : 1) : undefined;
         beginDrag(e, v.axis, c, snapLines(v.axis, c, (x) => x.dividerId === v.id));
-        events.dragStart(v, p ? (vertical ? p.y : p.x) : NaN, side);
+        events.dragStart(v, p ? (vertical ? p.y : p.x) : NaN);
       };
       for (const { l } of offSeam) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
       // A seam along some parts of a wall cut at crossings (#188): the others are walls drawn like any other.
@@ -509,10 +504,9 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         const kind = v.seamMode === "on" ? "on" : "auto";
         const hit = s(
           "line",
-          { ...l, class: `dv-hit ${v.axis}`, "data-div": v.id, ...(onSeam ? { "data-seam": kind } : {}), style: `stroke-width:${hitPx()}px` },
-          ...(onSeam ? [s("title", {}, kind === "auto" ? AUTO_SEAM_TIP : "Seam")] : []),
+          { ...l, class: onSeam ? "dv-hit seam-hit" : `dv-hit ${v.axis}`, "data-div": v.id, ...(onSeam ? { "data-seam": kind } : {}), style: `stroke-width:${hitPx()}px` },
         );
-        hit.addEventListener("pointerdown", press);
+        hit.addEventListener("pointerdown", (e: PointerEvent) => press(e, onSeam));
         hits.push(hit);
       }
       // A wall the selected compartment's Size row moves (#134): teal, its band drawn with the compartments.
@@ -585,6 +579,31 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       }
     }
 
+    // The selected compartment's printed piece's walls (#214), each a grip; dragged, it pushes or pulls the pieces it touches.
+    const pieceHits: SVGElement[] = [];
+    (input.pieceWalls ?? []).forEach((pw, i) => {
+      const vertical = pw.axis === "x";
+      // Placed by the piece's own tile (`probe`, just inside it), never across a seam's gap.
+      for (const q of lineParts(vertical, pw.probe, pw.a, pw.b)) {
+        const l = lineAt(vertical, pw.line, q.a, q.b, q.dx, q.dy);
+        const mx = (l.x1 + l.x2) / 2;
+        const my = (l.y1 + l.y2) / 2;
+        const [gw, gh] = vertical ? [8, 26] : [26, 8];
+        // The wall the Size row moves: teal along it.
+        if (pw.on) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit moving" }));
+        pieceHits.push(s("rect", { x: mx - gw / 2, y: my - gh / 2, width: gw, height: gh, rx: 4, class: `handle piece-grip${pw.on ? " on" : ""}` }));
+        const hit = s("line", { ...l, class: `dv-hit piece-hit ${pw.axis}`, "data-piece-wall": String(i), style: `stroke-width:${hitPx()}px` });
+        hit.addEventListener("pointerdown", (e: PointerEvent) => {
+          if (e.button !== 0 || !editable()) return;
+          e.stopPropagation();
+          capture(svg, e.pointerId);
+          beginDrag(e, pw.axis, pw.line, snapLines(pw.axis, pw.line, () => false));
+          events.pieceWallStart(i);
+        });
+        pieceHits.push(hit);
+      }
+    });
+
     // The seam gaps, white over everything below; then each tile's wall, same weight as the dividers.
     for (const p of pieces) {
       for (const g of p.strips) {
@@ -597,8 +616,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     // Only the drawer's outer sides, never a tile's wall along a seam (#180).
     const drawerHits = pieces.flatMap((p) => outerWallLines(p.drawn, p.t.outer, DIV_PX).map((l) => s("line", { ...l, class: "drawer-hit", "data-drawer-wall": "" })));
     // Forced floor seams: open edges; assembled, a tick across the gap at each end. Inside one
-    // compartment, so dashed along its line (the only dashed seam, #209); tapped to select,
-    // dragged to make it a seam and move it (#202).
+    // compartment, so dashed along its line (the only dashed seam, #209); inert like any seam (#214).
     const forcedHits: SVGElement[] = [];
     input.forcedSeams.forEach((f, i) => {
       const vertical = f.axis === "x";
@@ -607,14 +625,10 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         const l = lineAt(vertical, f.position, q.a, q.b, q.dx, q.dy);
         hiMarks.forced.push(s("line", { ...l, stroke: TEAL, "stroke-width": SEAM_GAP_PX }));
         overlays.push(s("line", { ...l, stroke: on ? TEAL : INK, "stroke-width": on ? DIV_PX : 1.6, "stroke-dasharray": "7 5", class: `nohit floor-seam${on ? " sel-anchor" : ""}` }));
-        const hit = s("line", { ...l, class: `dv-hit ${f.axis}`, "data-forced": String(i), style: `stroke-width:${hitPx()}px` });
+        const hit = s("line", { ...l, class: "dv-hit seam-hit", "data-forced": String(i), style: `stroke-width:${hitPx()}px` });
         hit.addEventListener("pointerdown", (e: PointerEvent) => {
           if (e.button !== 0 || !editable()) return;
           e.stopPropagation();
-          capture(svg, e.pointerId);
-          events.select({ kind: "forced", id: String(i) });
-          beginDrag(e, f.axis, f.position, snapLines(f.axis, f.position, () => false));
-          pendingForced = i;
         });
         forcedHits.push(hit);
       }
@@ -656,7 +670,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         overlays.push(s("line", { ...lineAt(vertical, guide.at, q.a, q.b, q.dx, q.dy), stroke: TEAL, "stroke-width": 1.5, "stroke-dasharray": "6 4", class: "nohit snap-guide" }));
       }
     }
-    out.push(...drawerHits, ...outlines, ...overlays, ...heightTags, ...forcedHits, ...hits, ...chainEls(), ...dragTag());
+    out.push(...drawerHits, ...outlines, ...overlays, ...heightTags, ...forcedHits, ...hits, ...pieceHits, ...dragTag());
 
     // Compartment sizes
     labelEls.clear();
@@ -719,30 +733,6 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     return Math.max(HIT_PX, HIT_MM * k);
   }
 
-  /** A small teal chain on each locked line (#202), turned to its wall. */
-  function chainEls(): SVGElement[] {
-    return (input?.chains ?? []).map((c) => {
-      const [dx, dy] = frame!.exploded.offsetAt(c.x, c.y);
-      const sc = CHAIN_PX / 20;
-      return s(
-        "g",
-        { class: "nohit chain", transform: `translate(${X(c.x + dx)} ${Y(c.y + dy)}) rotate(${c.axis === "x" ? -45 : 45}) scale(${sc}) translate(-10 -10)` },
-        ...[
-          ["#fff", 5],
-          [TEAL, 2.2],
-        ].map(([stroke, w]) =>
-          s(
-            "g",
-            { fill: "none", stroke: String(stroke), "stroke-width": String(w), "stroke-linecap": "round" },
-            s("path", { d: "M8.5 11.5l-2 2a2.5 2.5 0 01-3.5-3.5l2-2a2.5 2.5 0 013.5 0" }),
-            s("path", { d: "M11.5 8.5l2-2a2.5 2.5 0 013.5 3.5l-2 2a2.5 2.5 0 01-3.5 0" }),
-            s("path", { d: "M8 12l4-4" }),
-          ),
-        ),
-      );
-    });
-  }
-
   /** The dark tag with the dragged wall's line (#202), at the middle of the plan's side it moves along. */
   function dragTag(): SVGElement[] {
     if (!drag?.moved || dragAt === null || !input) return [];
@@ -792,8 +782,6 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
 
   // ---- interaction -------------------------------------------------------- //
 
-  /** A forced floor seam pressed (#202): its drag makes it a seam first, once the press travels. */
-  let pendingForced: number | null = null;
   /**
    * mm moved since the drag started, and whether it lined up with another wall:
    * 0 until the press has travelled DRAG_MM (a click selects only).
@@ -801,14 +789,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   const dragDelta = (e: PointerEvent) => {
     if (!drag) return { delta: 0, snapped: false };
     const px = (drag.axis === "x" ? 1 : -1) * ((drag.axis === "x" ? e.clientX : e.clientY) - drag.start);
-    if (Math.abs(px) >= DRAG_MM * k && !drag.moved) {
-      drag.moved = true;
-      if (pendingForced !== null) {
-        const i = pendingForced;
-        pendingForced = null;
-        events.forcedStart(i);
-      }
-    }
+    if (Math.abs(px) >= DRAG_MM * k && !drag.moved) drag.moved = true;
     if (!drag.moved) return { delta: 0, snapped: false };
     const out = inlineSnap(drag.line, px / k, drag.snaps);
     guide = out.snapped ? { axis: drag.axis, at: drag.line + out.delta } : null;
@@ -824,7 +805,6 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     if (!drag) return;
     const { delta, snapped } = dragDelta(e);
     drag = null;
-    pendingForced = null;
     const hadGuide = !!guide || dragAt !== null;
     guide = null;
     dragAt = null;
@@ -846,7 +826,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     }
     if (!editable()) return;
     const target = e.target as Element;
-    if (target.closest("[data-div], [data-forced]")) return;
+    if (target.closest("[data-div], [data-forced], [data-piece-wall]")) return;
     if (target.closest("[data-drawer-wall]")) return events.outerWall();
     const gapId = target.closest("[data-gap]")?.getAttribute("data-gap");
     if (gapId) return events.select({ kind: "gap", id: gapId });

@@ -22,7 +22,6 @@ export interface Action {
 
 const svg = (body: string, view = "0 0 24 17", stroke = 1.6) =>
   `<svg viewBox="${view}" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-const CHAIN = '<path d="M8.5 11.5l-2 2a2.5 2.5 0 01-3.5-3.5l2-2a2.5 2.5 0 013.5 0"/><path d="M11.5 8.5l2-2a2.5 2.5 0 013.5 3.5l-2 2a2.5 2.5 0 01-3.5 0"/>';
 
 /** The action icons, from the prototype (#202). */
 export const ACTION_ICONS = {
@@ -31,12 +30,6 @@ export const ACTION_ICONS = {
   merge: svg('<rect x="1" y="1" width="22" height="15" rx="1.5"/><path d="M12 1v4M12 12v4" stroke-dasharray="2 2"/><path d="M7 8.5h10M9.5 6l-2.5 2.5 2.5 2.5M14.5 6l2.5 2.5-2.5 2.5"/>'),
   separate: svg('<rect x="1" y="1" width="9.5" height="15" rx="1.5"/><rect x="13.5" y="1" width="9.5" height="15" rx="1.5"/>'),
   join: svg('<rect x="1" y="1" width="22" height="15" rx="1.5"/><path d="M12 1v15"/>'),
-  lock: svg(`${CHAIN}<path d="M8 12l4-4"/>`, "0 0 20 20", 1.8),
-  unlock: svg(
-    '<path transform="translate(-1.6 1.6)" d="M8.5 11.5l-2 2a2.5 2.5 0 01-3.5-3.5l2-2a2.5 2.5 0 013.5 0"/><path transform="translate(1.6 -1.6)" d="M11.5 8.5l2-2a2.5 2.5 0 013.5 3.5l-2 2a2.5 2.5 0 01-3.5 0"/><path d="M7 7L5.3 5.3M13 13l1.7 1.7M9 5.6l-.4-2M10.9 14.4l.4 2"/>',
-    "0 0 20 20",
-    1.8,
-  ),
   plus: svg('<path d="M10 4v12M4 10h12"/>', "0 0 20 20", 2),
   arrow: svg('<path d="M3 10h13M10 4l6 6-6 6"/>', "0 0 20 20", 2.2),
 } as const;

@@ -109,6 +109,200 @@ export interface Split {
     /** `lock`: on a tile seam (#202), the pieces' walls along it move together; else each piece's wall moves on its own. */
     lock?: true;
   }[];
+  /**
+   * Free pieces (schema v3), on the root only: the children are pieces placed by these boxes
+   * (one each), not along `axis`, and `dividers` is empty. The walls between pieces, and the
+   * gaps where no piece stands, follow from the boxes (free.ts).
+   */
+  free?: FreeBox[];
+  /** On a free root: the walls between its pieces and beside its gaps, their ids and settings. */
+  walls?: FreeWall[];
+  /** On a free root: its gaps' ids, each named by the box it had when last stored. */
+  gaps?: FreeGap[];
+}
+
+/**
+ * A piece's box on a free root: the lines round it, each a wall's centre, or the drawer's
+ * inner face where it stands against the drawer's wall. Tile coordinates, mm.
+ */
+export interface FreeBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/**
+ * A wall of a free root where two pieces meet, or a piece and a gap (#214): its id and settings.
+ * Named by what is either side of it: a compartment of each piece, or a gap's id. Two
+ * rectangles meet along one stretch at most, so the pair names one wall. An entry naming a
+ * pair that no longer meets is ignored.
+ */
+export interface FreeWall {
+  id: string;
+  cells: [string, string];
+  /** "auto": the tile plan's cut between two printed pieces of what was one piece (never set to Split). */
+  seam?: "auto";
+  height?: number;
+  notch?: NotchOverride;
+}
+
+/** A gap of a free root, by the box it had when stored: a gap laid out takes the id of the stored one it overlaps most. */
+export interface FreeGap extends FreeBox {
+  id: string;
+}
+
+export type FreeRoot = Split & { free: FreeBox[] };
+
+/** A free root (schema v3): pieces placed by boxes. */
+export const isFree = (n: LayoutNode | undefined): n is FreeRoot => n?.kind === "split" && Array.isArray(n.free);
+
+const near6 = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+
+/** A box's floor: inside its walls, or out to the drawer's inner face. */
+export function freeFloor(b: FreeBox, region: Rect, t: number): Rect {
+  const x0 = near6(b.x0, region.x) ? b.x0 : b.x0 + t / 2;
+  const y0 = near6(b.y0, region.y) ? b.y0 : b.y0 + t / 2;
+  const x1 = near6(b.x1, region.x + region.w) ? b.x1 : b.x1 - t / 2;
+  const y1 = near6(b.y1, region.y + region.d) ? b.y1 : b.y1 - t / 2;
+  return { x: x0, y: y0, w: x1 - x0, d: y1 - y0 };
+}
+
+/**
+ * The drawer's space no box covers, as boxes: cut on the grid of every box's lines, row by
+ * row, runs joined across rows where they line up.
+ */
+export function freeGaps(region: Rect, boxes: readonly FreeBox[]): FreeBox[] {
+  const R = { x0: region.x, y0: region.y, x1: region.x + region.w, y1: region.y + region.d };
+  const uniq = (vs: number[]) => [...new Set(vs.map((v) => Math.round(v * 1e6) / 1e6))].sort((a, b) => a - b);
+  const xs = uniq([R.x0, R.x1, ...boxes.flatMap((b) => [b.x0, b.x1])]).filter((v) => v >= R.x0 - 1e-6 && v <= R.x1 + 1e-6);
+  const ys = uniq([R.y0, R.y1, ...boxes.flatMap((b) => [b.y0, b.y1])]).filter((v) => v >= R.y0 - 1e-6 && v <= R.y1 + 1e-6);
+  const covered = (i: number, j: number) => {
+    const cx = (xs[i] + xs[i + 1]) / 2;
+    const cy = (ys[j] + ys[j + 1]) / 2;
+    return boxes.some((b) => cx > b.x0 && cx < b.x1 && cy > b.y0 && cy < b.y1);
+  };
+  const out: FreeBox[] = [];
+  let open: FreeBox[] = [];
+  for (let j = 0; j + 1 < ys.length; j++) {
+    const runs: [number, number][] = [];
+    for (let i = 0; i + 1 < xs.length; i++) {
+      if (covered(i, j)) continue;
+      const last = runs[runs.length - 1];
+      if (last && last[1] === i) last[1] = i + 1;
+      else runs.push([i, i + 1]);
+    }
+    const next: FreeBox[] = [];
+    for (const [a, b] of runs) {
+      const x0 = xs[a];
+      const x1 = xs[b];
+      const grow = open.find((g) => g.x0 === x0 && g.x1 === x1);
+      if (grow) {
+        grow.y1 = ys[j + 1];
+        next.push(grow);
+      } else {
+        const g = { x0, y0: ys[j], x1, y1: ys[j + 1] };
+        out.push(g);
+        next.push(g);
+      }
+    }
+    open = next;
+  }
+  return out;
+}
+
+/** Where two things of a free root meet: `lo` and `hi` index its pieces, then its gaps. */
+export interface FreeContact {
+  lo: number;
+  hi: number;
+  axis: Axis;
+  /** The line they meet on (a wall's centre), and their stretch along it. */
+  line: number;
+  from: number;
+  to: number;
+}
+
+/** A free root's wall as laid out: where it stands, its id, and its stored entry if it has one. */
+export interface NamedFreeWall {
+  id: string;
+  contact: FreeContact;
+  entry?: FreeWall;
+}
+
+const overlapArea = (a: FreeBox, b: FreeBox) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+const idNumber = (id: string, prefix: string) => (id.startsWith(prefix) ? Number(id.slice(prefix.length)) || 0 : 0);
+
+/**
+ * A free root's gaps and walls, named: each gap takes the id of the stored gap it overlaps most
+ * (`g<n>` past the highest otherwise), each wall the id and settings of the stored entry naming
+ * its pair (`d<n>` past the highest divider id otherwise). Contacts in order: by pair, x then y.
+ */
+export function freeParts(root: FreeRoot, region: Rect): { gaps: FreeGap[]; walls: NamedFreeWall[] } {
+  const boxes = root.free;
+  const stored = Array.isArray(root.gaps) ? root.gaps : [];
+  let nextGap = Math.max(0, ...stored.map((g) => idNumber(String(g?.id ?? ""), "g")));
+  const used = new Set<FreeGap>();
+  const gaps: FreeGap[] = freeGaps(region, boxes).map((g) => {
+    let best: FreeGap | undefined;
+    let area = 1e-6;
+    for (const s of stored) {
+      if (used.has(s) || typeof s?.id !== "string") continue;
+      const a = overlapArea(g, s);
+      if (a > area) [best, area] = [s, a];
+    }
+    if (best) used.add(best);
+    return { id: best?.id ?? `g${++nextGap}`, ...g };
+  });
+  const things = [...boxes.map((b, k) => ({ b, cells: cellIds(root.children[k]) })), ...gaps.map((b) => ({ b, cells: [b.id] }))];
+  const R = { x0: region.x, y0: region.y, x1: region.x + region.w, y1: region.y + region.d };
+  const contacts: FreeContact[] = [];
+  for (let i = 0; i < things.length; i++)
+    for (let j = 0; j < things.length; j++) {
+      if (i === j || (i >= boxes.length && j >= boxes.length)) continue;
+      const [lo, hi] = [things[i].b, things[j].b];
+      for (const axis of ["x", "y"] as Axis[]) {
+        const [l1, h0] = axis === "x" ? [lo.x1, hi.x0] : [lo.y1, hi.y0];
+        if (!near6(l1, h0) || near6(l1, axis === "x" ? R.x0 : R.y0) || near6(l1, axis === "x" ? R.x1 : R.y1)) continue;
+        const [a0, a1] = axis === "x" ? [Math.max(lo.y0, hi.y0), Math.min(lo.y1, hi.y1)] : [Math.max(lo.x0, hi.x0), Math.min(lo.x1, hi.x1)];
+        if (a1 - a0 > 1e-6) contacts.push({ lo: i, hi: j, axis, line: l1, from: a0, to: a1 });
+      }
+    }
+  const entries = Array.isArray(root.walls) ? root.walls : [];
+  const owner = (cell: unknown) => things.findIndex((x) => x.cells.includes(cell as string));
+  const taken = new Set<FreeWall>();
+  let nextWall = 0;
+  const walls = contacts.map((c): NamedFreeWall => {
+    const entry = entries.find((e) => {
+      if (taken.has(e) || !Array.isArray(e?.cells) || typeof e.id !== "string") return false;
+      const [a, b] = e.cells.map(owner);
+      return (a === c.lo && b === c.hi) || (a === c.hi && b === c.lo);
+    });
+    if (entry) taken.add(entry);
+    return { id: entry?.id ?? `w${++nextWall}`, contact: c, ...(entry && { entry }) };
+  });
+  return { gaps, walls };
+}
+
+/**
+ * The highest number on an id with this prefix: compartments (`c`), or dividers (`d`) and,
+ * on a free root, its walls.
+ */
+export function maxLayoutId(root: LayoutNode, prefix: "c" | "d"): number {
+  let max = 0;
+  const see = (id: unknown) => {
+    if (typeof id === "string" && id.startsWith(prefix)) max = Math.max(max, Number(id.slice(1)) || 0);
+  };
+  const visit = (node: LayoutNode) => {
+    if (node?.kind === "cell") return prefix === "c" && see(node.id);
+    if (node?.kind !== "split") return;
+    if (prefix === "d") {
+      (node.dividers ?? []).forEach((d) => see(d?.id));
+      if (isFree(node) && Array.isArray(node.walls)) node.walls.forEach((w) => see(w?.id));
+    }
+    (node.children ?? []).forEach(visit);
+  };
+  visit(root);
+  return max;
 }
 
 export type LayoutNode = Cell | Split;
@@ -139,6 +333,8 @@ export interface DividerBox extends Rect {
   u: number;
   free: number;
   seamMode: SeamMode;
+  /** A wall between two pieces of a free root (#214): it always parts them, whatever its seam mode. */
+  apart?: true;
   /** This divider's own height override, if any (mm, from the tray bottom). */
   height?: number;
   /** Finger notch override; present = notch on. */
@@ -198,6 +394,78 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
     if (typeof id !== "string" || !id) out.problems.push(`layout: ${what} without an id`);
     else if (seen.has(id)) out.problems.push(`layout: duplicate id ${id}`);
     else seen.add(id);
+  };
+
+  /**
+   * A free root (schema v3): each piece laid out in its box; then the gaps where no piece stands,
+   * and a wall (a seam) along every stretch where two boxes, or a box and a gap, meet, named and
+   * set as its stored entry says (`freeParts`).
+   */
+  const walkFree = (node: FreeRoot) => {
+    const n = node.children?.length ?? 0;
+    if (n < 1 || node.free.length !== n || node.dividers?.length) {
+      out.problems.push("layout: free pieces need one box per piece and no dividers of their own");
+      return;
+    }
+    if (node.walls !== undefined && !Array.isArray(node.walls)) out.problems.push("layout: free walls must be a list");
+    if (node.gaps !== undefined && !Array.isArray(node.gaps)) out.problems.push("layout: free gaps must be a list");
+    for (const w of Array.isArray(node.walls) ? node.walls : []) {
+      const ok = typeof w?.id === "string" && Array.isArray(w.cells) && w.cells.length === 2 && w.cells.every((c) => typeof c === "string");
+      if (!ok) out.problems.push("layout: each free wall needs an id and two compartment or gap ids");
+      else {
+        if (w.seam !== undefined && w.seam !== "auto") out.problems.push(`wall ${w.id} seam must be auto`);
+        if (w.height !== undefined && (typeof w.height !== "number" || !Number.isFinite(w.height))) out.problems.push(`wall ${w.id} height must be a number`);
+      }
+    }
+    for (const g of Array.isArray(node.gaps) ? node.gaps : []) {
+      if (typeof g?.id !== "string" || ![g.x0, g.y0, g.x1, g.y1].every((v) => typeof v === "number" && Number.isFinite(v))) out.problems.push("layout: each free gap needs an id and a box");
+    }
+    const R = { x0: region.x, y0: region.y, x1: region.x + region.w, y1: region.y + region.d };
+    for (const b of node.free) {
+      const ok = [b?.x0, b?.y0, b?.x1, b?.y1].every((v) => typeof v === "number" && Number.isFinite(v));
+      const floor = ok ? freeFloor(b, region, t) : null;
+      if (!ok || b.x0 < R.x0 - 1e-6 || b.y0 < R.y0 - 1e-6 || b.x1 > R.x1 + 1e-6 || b.y1 > R.y1 + 1e-6 || !floor || floor.w <= 0 || floor.d <= 0) {
+        out.problems.push("layout: a free piece's box is outside the drawer or too small");
+        return;
+      }
+    }
+    if (out.problems.length) return;
+    const boxes = node.free;
+    for (let i = 0; i < n; i++)
+      for (let j = i + 1; j < n; j++) {
+        const [a, b] = [boxes[i], boxes[j]];
+        if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1e-6 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1e-6) {
+          out.problems.push("layout: free pieces overlap");
+          return;
+        }
+      }
+    node.children.forEach((child, k) => walk(child, freeFloor(boxes[k], region, t)));
+    const { gaps, walls } = freeParts(node, region);
+    for (const g of gaps) {
+      const f = freeFloor(g, region, t);
+      claim(g.id, "gap");
+      // Thinner than the walls round it: the walls fill it, no floor shows.
+      if (f.w > 1e-6 && f.d > 1e-6) out.compartments.push({ id: g.id, ...f, empty: true });
+    }
+    const things = [...node.children.map(cellIds), ...gaps.map((g) => [g.id])];
+    const [e0, e1] = [
+      { x: R.y0, y: R.x0 },
+      { x: R.y1, y: R.x1 },
+    ];
+    for (const { id, contact: c, entry } of walls) {
+      // Out over the walls it meets at either end, so the corners are closed; not into the drawer's wall.
+      const s0 = near6(c.from, e0[c.axis]) ? c.from : c.from - t / 2;
+      const s1 = near6(c.to, e1[c.axis]) ? c.to : c.to + t / 2;
+      claim(id, "wall");
+      const box: DividerBox =
+        c.axis === "x"
+          ? { id, axis: "x", x: c.line - t / 2, y: s0, w: t, d: s1 - s0, u: 0, free: 0, seamMode: entry?.seam ?? "on", apart: true }
+          : { id, axis: "y", x: s0, y: c.line - t / 2, w: s1 - s0, d: t, u: 0, free: 0, seamMode: entry?.seam ?? "on", apart: true };
+      if (entry?.height !== undefined) box.height = entry.height;
+      if (entry?.notch !== undefined) box.notch = entry.notch;
+      out.dividers.push(box);
+      sides.set(id, { low: things[c.lo], high: things[c.hi], offsets: [] });
+    }
   };
 
   const walk = (node: LayoutNode, r: Rect) => {
@@ -278,7 +546,8 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
     });
   };
 
-  walk(root, region);
+  if (isFree(root)) walkFree(root);
+  else walk(root, region);
   if (!out.problems.length) out.problems.push(...unknownLinkProblems(root, new Set(out.dividers.map((d) => d.id))));
   const merged = new Map<string, string>();
   for (const [id, to] of into) {
@@ -401,18 +670,7 @@ function cellIds(node: LayoutNode): string[] {
 // Editing: pure functions returning a new tree.
 // --------------------------------------------------------------------------- //
 
-function maxId(root: LayoutNode, prefix: "c" | "d"): number {
-  let max = 0;
-  const visit = (node: LayoutNode) => {
-    const ids = node.kind === "cell" ? [node.id] : node.dividers.map((d) => d.id);
-    for (const id of ids) {
-      if (id.startsWith(prefix)) max = Math.max(max, Number(id.slice(1)) || 0);
-    }
-    if (node.kind === "split") node.children.forEach(visit);
-  };
-  if (prefix === "c" || root.kind === "split") visit(root);
-  return max;
-}
+const maxId = maxLayoutId;
 
 function map(node: LayoutNode, fn: (n: LayoutNode) => LayoutNode | undefined): LayoutNode {
   const replaced = fn(node);
@@ -824,6 +1082,8 @@ function boundsOf(root: LayoutNode, dividerId: string) {
       found = { axis: node.axis, bounds: b };
       return;
     }
+    // Free pieces: the walls round a piece aren't dividers of the tree.
+    if (isFree(node)) return node.children.forEach((child) => visit(child, b));
     node.children.forEach((child, k) => {
       const lo = k > 0 ? node.dividers[k - 1].id : b[node.axis][0];
       const hi = k < node.dividers.length ? node.dividers[k].id : b[node.axis][1];
@@ -915,6 +1175,8 @@ export function cellWalls(root: LayoutNode, cellId: string): Record<Axis, [strin
       if (node.id === cellId) found = b;
       return;
     }
+    // Free pieces: the walls round a piece aren't dividers of the tree.
+    if (isFree(node)) return node.children.forEach((child) => visit(child, b));
     node.children.forEach((child, k) => {
       const lo = k > 0 ? node.dividers[k - 1].id : b[node.axis][0];
       const hi = k < node.dividers.length ? node.dividers[k].id : b[node.axis][1];
