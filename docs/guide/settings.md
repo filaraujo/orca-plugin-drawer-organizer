@@ -81,7 +81,7 @@ Tap a wall to select it; drag any wall to move it, whatever is selected. A **div
 
 A **seam** is two walls back to back, one per piece; the panel names both pieces. **Join** makes them one piece (only when they line up), its seam a divider. Drag one of its walls to move that piece's wall alone; with **Lock split walls** on, the walls along it move together.
 
-An **auto seam** (dashed) is where a piece too big for the bed is cut. **Make it a seam**, or drag it, and it becomes a normal seam.
+An **auto seam** is where a piece too big for the bed is cut, drawn like any other seam: two walls back to back. Hover it on the plan, or select it, to tell it from a seam you made. **Make it a seam**, or drag it, and it becomes a normal seam.
 
 A **gap** is empty space, hatched, not printed. **Fill with new piece** prints a piece there; **Grow** stretches a piece beside it over all of it, where that stays a rectangle.
 

@@ -39,7 +39,7 @@ _Avoid_: cell (code-only name), bin, pocket
 **Tile**: a piece of geometry cut by a print seam so it fits the bed; one STL in the export. Named by its printed piece's letter and its number among that piece's tiles (`A.1`, `A.2`, `B.1`…, #122); `r1c1` grid ids stay inside the core. Tiles are not compartments and get no fill colour of their own where compartments are drawn. Per-tile colours appear only in the assembly map, and as a dot by a tile's id in the Selection tab (`src/app/tiles.ts`). The strip under the plan shows printed pieces, never tiles (#117) or single compartments (#125).
 _Avoid_: part, section
 
-**Piece**: in the planner (#202), compartments joined by dividers that aren't seams: its own box with four walls. Pieces are rectangles; they never move, and a wall of one moves on its own, leaving a **gap** (`planPieces`, `movePieceWall` in `src/core/planner.ts`). Too big for the bed, a piece is still cut into tiles along an **auto seam** (dashed).
+**Piece**: in the planner (#202), compartments joined by dividers that aren't seams: its own box with four walls. Pieces are rectangles; they never move, and a wall of one moves on its own, leaving a **gap** (`planPieces`, `movePieceWall` in `src/core/planner.ts`). Too big for the bed, a piece is still cut into tiles along an **auto seam**, drawn as a seam like any other; on the plan only a **floor seam** is dashed (#209).
 
 **Gap**: empty space in the drawer, between pieces or beside the drawer's wall: an empty cell (`empty: true`), hatched on the plan, nothing printed there. Every divider beside it is a tile seam. **Fill** makes it a new piece; **Grow** stretches a piece beside it over it.
 

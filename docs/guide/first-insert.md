@@ -27,7 +27,7 @@ Each printed **piece** is its own box with four walls. Where two pieces meet, th
 
 ![The plan with three pieces and a gap selected: the action bar offers Fill and Grow](img/planner-gap.png)
 
-A piece too big for your bed is split for you: its **auto seam** is dashed. Drag it, or press **Make it a seam**, and it becomes a normal seam.
+A piece too big for your bed is split for you along an **auto seam**, drawn like any other seam. Drag it, or press **Make it a seam**, and it becomes a normal seam.
 
 ![Plan of the cutlery tray: compartments joined by a shared wall in one colour, those split by a seam in different colours](img/plan-cutlery-tray.svg)
 

@@ -1,7 +1,8 @@
 // 2D top view of the tray, the view's lower layer, drawn in plan px (front at
 // the bottom; at Top, plan px are screen px). Tap and drag only (#202):
 // - a tap selects what is under it: a compartment, a divider, a seam (both its
-//   walls), a gap (hatched, nothing printed) or an auto seam (dashed). A tap on
+//   walls), a gap (hatched, nothing printed) or an auto seam (a seam like any
+//   other; dashed only through one compartment's floor). A tap on
 //   empty space clears the selection. Walls have wide hit zones
 // - any wall drags as a whole, whatever is selected. A seam's wall drags the
 //   piece on the side pressed, alone (a gap opens behind it) unless the seam is
@@ -139,6 +140,8 @@ const OUTLINE_IN = 0.02;
 /** Selected divider's end handles, px. */
 const HANDLE_PX = 8;
 /** Ruler strips (plan front and left edges; the model's height in 3D): gap from the edge and thickness, px. */
+/** An auto seam's tooltip on the plan (#209): drawn like any seam, this says the tile plan put it there. */
+export const AUTO_SEAM_TIP = "Auto seam: cut here to fit the bed. Drag it or Make it a seam to keep it.";
 export const STRIP_GAP = 10;
 export const STRIP_PX = 22;
 
@@ -498,9 +501,17 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         const unseamed = ps.flatMap((q, k): [number, number][] => (q.seam ? [] : [[k === 0 ? a : ps[k - 1].to, k === ps.length - 1 ? b : ps[k + 1].from]]));
         for (const { l } of unseamed.flatMap(([p, q]) => lineParts(vertical, c, p, q)).map(withLine)) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
       }
-      for (const { l } of stepped ?? [...parts, ...offSeam]) {
+      for (const item of stepped ?? [...parts, ...offSeam]) {
+        const { l } = item;
         if (!v.seam) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
-        const hit = s("line", { ...l, class: `dv-hit ${v.axis}`, "data-div": v.id, style: `stroke-width:${hitPx()}px` });
+        // On the seam's line, it says which seam it is (#209): an auto seam looks like any other.
+        const onSeam = v.seam && !stepped && parts.includes(item as (typeof parts)[number]);
+        const kind = v.seamMode === "on" ? "on" : "auto";
+        const hit = s(
+          "line",
+          { ...l, class: `dv-hit ${v.axis}`, "data-div": v.id, ...(onSeam ? { "data-seam": kind } : {}), style: `stroke-width:${hitPx()}px` },
+          ...(onSeam ? [s("title", {}, kind === "auto" ? AUTO_SEAM_TIP : "Seam")] : []),
+        );
         hit.addEventListener("pointerdown", press);
         hits.push(hit);
       }
@@ -521,10 +532,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         for (const { l } of ps) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit part sel-anchor" }));
         handles(ps);
       }
-      // An auto seam (#202): the tile plan cuts it, nobody asked: dashed along its line.
-      if (v.seam && v.seamMode !== "on" && !sel) {
-        for (const { l } of parts) overlays.push(s("line", { ...l, stroke: INK, "stroke-width": 1.6, "stroke-dasharray": "7 5", class: "nohit auto-seam" }));
-      }
+      // An auto seam on a divider (#202) lies between two compartments: drawn as the seam it is,
+      // its two walls and the gap, never dashed (#209).
       if (sel) {
         // A divider: a thick teal line. A seam (#202): both its walls teal, one on each piece.
         const lines = !v.seam ? [stepped ?? parts] : [wallParts(-1), wallParts(1)];
@@ -587,8 +596,9 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     // The drawer's walls answer a click (#180): they can't be picked, and say where they're set.
     // Only the drawer's outer sides, never a tile's wall along a seam (#180).
     const drawerHits = pieces.flatMap((p) => outerWallLines(p.drawn, p.t.outer, DIV_PX).map((l) => s("line", { ...l, class: "drawer-hit", "data-drawer-wall": "" })));
-    // Forced floor seams: open edges; assembled, a tick across the gap at each end. An auto seam
-    // (#202): dashed along its line, tapped to select, dragged to make it a seam and move it.
+    // Forced floor seams: open edges; assembled, a tick across the gap at each end. Inside one
+    // compartment, so dashed along its line (the only dashed seam, #209); tapped to select,
+    // dragged to make it a seam and move it (#202).
     const forcedHits: SVGElement[] = [];
     input.forcedSeams.forEach((f, i) => {
       const vertical = f.axis === "x";
@@ -596,7 +606,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       for (const q of lineParts(vertical, f.position, ...f.span)) {
         const l = lineAt(vertical, f.position, q.a, q.b, q.dx, q.dy);
         hiMarks.forced.push(s("line", { ...l, stroke: TEAL, "stroke-width": SEAM_GAP_PX }));
-        overlays.push(s("line", { ...l, stroke: on ? TEAL : INK, "stroke-width": on ? DIV_PX : 1.6, "stroke-dasharray": "7 5", class: `nohit auto-seam${on ? " sel-anchor" : ""}` }));
+        overlays.push(s("line", { ...l, stroke: on ? TEAL : INK, "stroke-width": on ? DIV_PX : 1.6, "stroke-dasharray": "7 5", class: `nohit floor-seam${on ? " sel-anchor" : ""}` }));
         const hit = s("line", { ...l, class: `dv-hit ${f.axis}`, "data-forced": String(i), style: `stroke-width:${hitPx()}px` });
         hit.addEventListener("pointerdown", (e: PointerEvent) => {
           if (e.button !== 0 || !editable()) return;
