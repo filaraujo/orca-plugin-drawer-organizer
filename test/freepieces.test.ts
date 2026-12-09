@@ -1,4 +1,4 @@
-// Prototype: free pieces (schema v3), pieces placed by boxes, walls and gaps following from them.
+// Free pieces (schema v3), pieces placed by boxes, walls and gaps following from them.
 import { beforeAll, describe, expect, it } from "vitest";
 import { initGeometry, innerRegion, layoutOf, newDesign, planPieces, type Design } from "../src/core/index.js";
 
@@ -90,11 +90,11 @@ describe("pushing A.1 up (owner's case)", () => {
 
   it("moves C.1's bottom up with it, not D.1's; B.1 stays, a gap opening over it", async () => {
     const { generate } = await import("../src/core/index.js");
-    const { printedPieceWall, pushPieceWall } = await import("../src/app/dragstart.js");
+    const { printedPieceWall, dragPieceWall } = await import("../src/app/dragstart.js");
     const d = rows();
-    const got = printedPieceWall(d, generate(d).layout.dividers, ["cA"], ["cA"], { axis: "y", high: true })!;
+    const got = printedPieceWall(d, generate(d).layout.dividers, ["cA"], { axis: "y", high: true })!;
     expect(got).not.toBeNull();
-    const next = pushPieceWall(got.split, innerRegion(d), d.wall, got.piece, got.piece.line + 20)!;
+    const next = dragPieceWall(d.layout, innerRegion(d), d.wall, got, got.line + 20)!;
     expect(next).not.toBeNull();
     const n = { ...d, layout: next };
     expect(layoutOf(n).problems).toEqual([]);
@@ -112,7 +112,7 @@ describe("pushing A.1 up (owner's case)", () => {
     const { tileProblems } = await import("./tile-check.js");
     expect(tileProblems({ ...n, bed: { w: 400, d: 400 } })).toEqual([]);
     // The range reaches on until C.1 would get under 5 mm.
-    expect(got.piece.range.max).toBeGreaterThan(got.piece.line + 100);
+    expect(got.range.max).toBeGreaterThan(got.line + 100);
   });
 });
 
@@ -126,7 +126,7 @@ describe("free pieces edited and saved", () => {
     expect(laid.compartments.filter((c) => !c.empty).length).toBe(5);
     // The divider inside C.1 is a plain one: C.1 is still one piece.
     expect(planPieces(laid).length).toBe(4);
-    const filled = fillFreeGap(d.layout, innerRegion(d), "g1")!;
+    const filled = fillFreeGap(d.layout, innerRegion(d), d.wall, "g1")!.layout;
     expect(filled).not.toBeNull();
     const f = { ...d, layout: filled };
     laid = layoutOf(f);
@@ -143,7 +143,7 @@ describe("free pieces edited and saved", () => {
 describe("a second drag on free pieces", () => {
   it("B.1's top pushed up into the gap pushes D.1's bottom (back to back), C.1 stays", async () => {
     const { generate, newDesign } = await import("../src/core/index.js");
-    const { printedPieceWall, pushPieceWall } = await import("../src/app/dragstart.js");
+    const { printedPieceWall, dragPieceWall } = await import("../src/app/dragstart.js");
     const d = newDesign("o", { w: 300, d: 380, h: 40 }, { w: 256, d: 256 });
     d.layout = {
       kind: "split",
@@ -154,11 +154,11 @@ describe("a second drag on free pieces", () => {
       ],
       dividers: [{ id: "d1", at: { mm: 185 }, seam: "on" }],
     };
-    const a = printedPieceWall(d, generate(d).layout.dividers, ["cA"], ["cA"], { axis: "y", high: true })!;
-    const once = { ...d, layout: pushPieceWall(a.split, innerRegion(d), d.wall, a.piece, a.piece.line + 20)! };
-    const b = printedPieceWall(once, generate(once).layout.dividers, ["cB"], ["cB"], { axis: "y", high: true })!;
-    expect(b.piece.push!.map((p) => p.ids)).toEqual([["cD"]]);
-    const twice = { ...once, layout: pushPieceWall(b.split, innerRegion(d), d.wall, b.piece, b.piece.line + 10)! };
+    const a = printedPieceWall(d, generate(d).layout.dividers, ["cA"], { axis: "y", high: true })!;
+    const once = { ...d, layout: dragPieceWall(d.layout, innerRegion(d), d.wall, a, a.line + 20)! };
+    const b = printedPieceWall(once, generate(once).layout.dividers, ["cB"], { axis: "y", high: true })!;
+    expect(b.push!.map((p) => p.ids)).toEqual([["cD"]]);
+    const twice = { ...once, layout: dragPieceWall(once.layout, innerRegion(d), d.wall, b, b.line + 10)! };
     const cells = (x: typeof d) => new Map(layoutOf(x).compartments.map((c) => [c.id, c]));
     const [was, now] = [cells(once), cells(twice)];
     expect(layoutOf(twice).problems).toEqual([]);

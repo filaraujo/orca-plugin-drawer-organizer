@@ -33,6 +33,9 @@ export {
   freeGaps,
   isFree,
   type FreeBox,
+  type FreeGap,
+  type FreeRoot,
+  type FreeWall,
   cellWalls,
   clearSegmentOffsets,
   dividerInfo,
@@ -97,30 +100,34 @@ export {
   fillGap,
   growOptions,
   growPiece,
-  joinNewCrossings,
   joinSeam,
   MIN_PIECE_PART,
-  lineCrossings,
-  lineLocked,
   mergeAt,
   movePieceWall,
-  fillFreeGap,
-  freePieces,
-  pushPieceWallGeo,
   pieceWallRange,
   pinLayout,
   planPieces,
-  runsThrough,
-  seamLocked,
   separateAt,
-  setLineLock,
-  setSeamLock,
   tileSeams,
+  withoutLocks,
   type GrowOption,
   type PieceSide,
   type PlanPiece,
   type TileSeam,
 } from "./planner.js";
+export {
+  fillFreeGap,
+  freeGrowOptions,
+  growFreePiece,
+  isFreeWall,
+  joinFreeWall,
+  pushPieceWall,
+  pushPieceWallRange,
+  refitFree,
+  settleLayout,
+  toFree,
+  type FreeGrowOption,
+} from "./free.js";
 export { MIN_SEGMENT_LENGTH, MIN_SEGMENT_ROOM, segmentKey, segmentRange, type WallSegment } from "./segments.js";
 
 export interface Tile {
@@ -239,10 +246,11 @@ export function tileSeamDividers(design: Design): Set<string> {
 }
 
 /**
- * The tile plan of a design's layout. A tree: one plan over the insert. Free pieces (schema v3):
- * each piece planned on its own, as an insert of its own (no cut can run across a pinwheel), its
- * tiles losing half a gap on every side that isn't the drawer's; and every wall between pieces,
- * or beside a gap, a seam: built as two walls round the tile gap.
+ * The tile plan of a design's layout. A tree: one plan over the insert. Free pieces (schema v3,
+ * #214): each piece planned on its own, as an insert of its own (no cut can run across a
+ * pinwheel), its tiles losing half a tile gap on every side that isn't the drawer's; every wall
+ * between pieces, or beside a gap, is a seam, built as two walls round the tile gap. Tiles take
+ * `r<row>c<col>` ids on the grid of all their corners, as a tree's do.
  */
 function planLayoutTiles(
   design: Design,
@@ -279,24 +287,31 @@ function planLayoutTiles(
     const compartments = layout.compartments.filter((c) => cells.has(c.id)).map((c) => ({ ...sh(c), ...(c.parts && { parts: c.parts.map(sh) }) }));
     if (!compartments.length) return;
     const joined = (layout.joined ?? []).filter((ids) => ids.every((id) => divs.has(id)));
-    const plan = planTiles({ w: hi.x - lo.x, d: hi.y - lo.y }, { dividers, compartments, joined }, usable, wall, gap);
     const [w, d] = [hi.x - lo.x, hi.y - lo.y];
+    const plan = planTiles({ w, d }, { dividers, compartments, joined }, usable, wall, gap);
     for (const t of plan.tiles) {
       let [x0, y0, x1, y1] = [t.x, t.y, t.x + t.w, t.y + t.d];
       if (lo.x > 0 && near(x0, 0)) x0 += gap / 2;
       if (lo.y > 0 && near(y0, 0)) y0 += gap / 2;
       if (hi.x < size.w && near(x1, w)) x1 -= gap / 2;
       if (hi.y < size.d && near(y1, d)) y1 -= gap / 2;
-      out.tiles.push({ ...t, id: `p${k + 1}${t.id}`, x: x0 + lo.x, y: y0 + lo.y, w: x1 - x0, d: y1 - y0 });
+      out.tiles.push({ ...t, x: x0 + lo.x, y: y0 + lo.y, w: x1 - x0, d: y1 - y0 });
     }
-    for (const c of plan.cuts)
-      out.cuts.push({
-        ...c,
-        position: c.position + (c.axis === "x" ? lo.x : lo.y),
-        span: [c.span[0] + (c.axis === "x" ? lo.y : lo.x), c.span[1] + (c.axis === "x" ? lo.y : lo.x)],
-      });
+    for (const c of plan.cuts) {
+      const [along, at] = c.axis === "x" ? [lo.y, lo.x] : [lo.x, lo.y];
+      out.cuts.push({ ...c, position: c.position + at, span: [c.span[0] + along, c.span[1] + along] });
+    }
     out.unmet.push(...plan.unmet);
     out.unmetParts.push(...plan.unmetParts);
+  });
+  // Row and column on the grid of every tile's corner: the same ids a tree's plan gives.
+  const grid = (vs: number[]) => [...new Set(vs.map((v) => Math.round(v * 1e3) / 1e3))].sort((a, b) => a - b);
+  const xs = grid(out.tiles.map((t) => t.x));
+  const ys = grid(out.tiles.map((t) => t.y));
+  out.tiles = out.tiles.map((t) => {
+    const row = ys.indexOf(Math.round(t.y * 1e3) / 1e3) + 1;
+    const col = xs.indexOf(Math.round(t.x * 1e3) / 1e3) + 1;
+    return { ...t, id: `r${row}c${col}`, row, col };
   });
   // The walls between pieces, and beside gaps: seams, each two walls round the tile gap.
   for (const v of layout.dividers) {

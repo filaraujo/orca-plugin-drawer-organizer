@@ -5,8 +5,8 @@ import { TEMPLATES } from "../src/app/templates.js";
 import {
   MIN_GAP,
   MIN_PIECE_PART,
-  joinNewCrossings,
   allRectangular,
+  crossingsOf,
   fillGap,
   generate,
   growOptions,
@@ -16,8 +16,6 @@ import {
   joinSeam,
   layoutOf,
   loadDesign,
-  lineCrossings,
-  lineLocked,
   mergeCells,
   moveDivider,
   mergeAt,
@@ -27,16 +25,13 @@ import {
   pinLayout,
   planPieces,
   separateAt,
-  setLineLock,
   setSeam,
-  setSeamLock,
-  seamLocked,
   splitCell,
   tileSeams,
   type Design,
   type LayoutNode,
 } from "../src/core/index.js";
-import { joinedTo, lockCrossings, moveWall, pieceWallOn, seamDividers, seamLockKind } from "../src/app/crossingmarks.js";
+import { moveWall, pieceWallOn, seamDividers } from "../src/app/crossingmarks.js";
 import { draggedPosition } from "../src/app/placement.js";
 
 beforeAll(async () => {
@@ -235,76 +230,6 @@ describe("seams and dividers", () => {
     const merged = withLayout(d, mergeAt(d.layout, region, t, "d2"));
     expect(layoutOf(merged).compartments).toHaveLength(2);
   });
-  it("join clears the lock, so a seam made there again starts unlocked", () => {
-    const d = three();
-    const region = innerRegion(d);
-    const locked = setSeamLock(d.layout, "d2", true);
-    const joined = joinSeam(locked, region, t, "d2")!;
-    expect(seamLocked(joined, "d2")).toBe(false);
-    expect(seamLocked(separateAt(joined, region, t, "d2")!, "d2")).toBe(false);
-  });
-  it("lock and unlock", () => {
-    const d = three();
-    expect(seamLocked(d.layout, "d1")).toBe(false);
-    expect(seamLocked(setSeamLock(d.layout, "d1", true), "d1")).toBe(true);
-    expect(seamLocked(setSeamLock(setSeamLock(d.layout, "d1", true), "d1", false), "d1")).toBe(false);
-  });
-});
-
-describe("a line's lock", () => {
-  /** Two columns, each cut into front and back at the same depth: a crossing at their middle. */
-  const grid = () => {
-    const d = base();
-    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
-    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 100 }]);
-    d.layout = splitCell(d.layout, "c2", "y", [{ mm: 100 }]);
-    return d;
-  };
-  it("is locked by default, an in-line pair of splits too", () => {
-    const d = base();
-    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
-    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 100 }]);
-    const before = d.layout;
-    // The second split lines up with the first: a new crossing, joined.
-    d.layout = joinNewCrossings(before, splitCell(d.layout, "c2", "y", [{ mm: 100 }]), innerRegion(d), t);
-    const laid = layoutOf(d);
-    expect(lineLocked(lineCrossings(d.layout, laid, ["d1"]), "x")).toBe(true);
-    expect(lineLocked(lineCrossings(d.layout, laid, ["d2", "d3"]), "y")).toBe(true);
-    // A crossing that was there already is left as it is.
-    const again = joinNewCrossings(grid().layout, grid().layout, innerRegion(d), t);
-    expect(lineLocked(lineCrossings(again, layoutOf({ ...d, layout: again }), ["d2"]), "y")).toBe(false);
-  });
-
-  it("runs through or breaks at its crossings", () => {
-    const d = grid();
-    const laid = layoutOf(d);
-    const col = lineCrossings(d.layout, laid, ["d1"]);
-    expect(col).toHaveLength(1);
-    expect(lineLocked(col, "x")).toBe(true);
-    const rows = lineCrossings(d.layout, laid, ["d2"]);
-    expect(lineLocked(rows, "y")).toBe(false);
-    // Locking the row joins it across: both run through.
-    const locked = { ...d, layout: setLineLock(d.layout, rows, ["d2"], "y", true) };
-    expect(lineLocked(lineCrossings(locked.layout, layoutOf(locked), ["d2"]), "y")).toBe(true);
-    // Breaking the column: the row runs through, the column stops.
-    const broken = { ...d, layout: setLineLock(d.layout, col, ["d1"], "x", false) };
-    const after = lineCrossings(broken.layout, layoutOf(broken), ["d1"]);
-    expect(lineLocked(after, "x")).toBe(false);
-  });
-
-  it("stays broken when the wall it crosses is dragged (#204)", () => {
-    const d = grid();
-    const region = innerRegion(d);
-    const row = (layout: LayoutNode) => lineCrossings(layout, layoutOf({ ...d, layout }), ["d2"]);
-    const locked = setLineLock(d.layout, row(d.layout), ["d2"], "y", true);
-    const broken = setLineLock(locked, row(locked), ["d2"], "y", false);
-    expect(lineLocked(row(broken), "y")).toBe(false);
-    // Drag the column: the crossing moves with it, still the same one.
-    const dragged = joinNewCrossings(broken, moveDivider(broken, "d1", { mm: 200 }), region, t);
-    const [c] = row(dragged);
-    expect(c.x).not.toBeCloseTo(row(broken)[0].x);
-    expect(lineLocked(row(dragged), "y")).toBe(false);
-  });
 });
 
 describe("an older design's notched compartment (#202 review)", () => {
@@ -409,17 +334,6 @@ describe("separate inside a piece the tile plan cuts (#206)", () => {
   });
 });
 
-describe("a tap on an auto seam (#202 review)", () => {
-  it("changes nothing until the drag moves", async () => {
-    const { dragBase } = await import("../src/app/dragstart.js");
-    const d = three();
-    const prepare = (l: LayoutNode) => setSeam(l, "d2", "auto");
-    expect(dragBase(d.layout, prepare, 0)).toBe(d.layout);
-    expect(dragBase(d.layout, prepare, 1.5)).not.toBe(d.layout);
-    expect(dragBase(d.layout, undefined, 1.5)).toBe(d.layout);
-  });
-});
-
 describe("a typed size that doesn't take (#202 review)", () => {
   it("says Blocked by a neighbour only when a neighbour is in the way", async () => {
     const { BLOCKED_TOAST, sizeFail } = await import("../src/app/resize.js");
@@ -430,59 +344,14 @@ describe("a typed size that doesn't take (#202 review)", () => {
   });
 });
 
-describe("Lock on a seam (#207)", () => {
+describe("a seam's line (#207)", () => {
   // The cutlery example: A.1 | B.1 in front either side of d6, made a seam; behind, C.1 | D.1 either side of d3.
   const cutlery = (): Design => {
     const d = loadDesign(TEMPLATES.find((x) => x.name === "Cutlery tray")!.text);
     return { ...d, layout: setSeam(d.layout, "d6", "on") };
   };
   const seams = (d: Design) => seamDividers(generate(d).layout.dividers);
-  const crossings = (d: Design) => lockCrossings(d, true, ["d6"], seams(d));
-  /** A divider moved `by` mm, as a drag moves it. */
-  const shifted = (d: Design, id: string, by: number): Design => ({ ...d, layout: moveWall(d, id, { mm: layoutOf(d).dividers.find((x) => x.id === id)!.u + by }) });
-  /** d6 dragged in line with d3. */
-  const aligned = () => {
-    const d = cutlery();
-    return shifted(d, "d6", line(d, "d3") - line(d, "d6"));
-  };
-  const locked = () => {
-    const d = aligned();
-    return { ...d, layout: setLineLock(d.layout, crossings(d), ["d6"], "x", true) };
-  };
-
-  it("shows only where the seam lines up with another line on its axis", () => {
-    expect(crossings(cutlery())).toEqual([]);
-    const d = aligned();
-    expect(line(d, "d6")).toBeCloseTo(line(d, "d3"), 9);
-    expect(crossings(d).map((c) => [c.divider, c.low, c.high])).toEqual([["d1", "d6", "d3"]]);
-    expect(lineLocked(crossings(d), "x")).toBe(false);
-  });
-
-  it("connects the lines: dragging either moves both", () => {
-    const d = locked();
-    expect(lineLocked(crossings(d), "x")).toBe(true);
-    expect(seamLocked(d.layout, "d6")).toBe(false);
-    for (const [id, other] of [["d6", "d3"], ["d3", "d6"]]) {
-      const from = line(d, id);
-      const moved = shifted(d, id, 20);
-      expect(line(moved, id)).toBeCloseTo(from + 20, 6);
-      expect(line(moved, other)).toBeCloseTo(line(moved, id), 6);
-    }
-  });
-
-  it("broken, frees each line to drag on its own again", () => {
-    const l = locked();
-    const d = { ...l, layout: setLineLock(l.layout, crossings(l), ["d6"], "x", false) };
-    expect(lineLocked(crossings(d), "x")).toBe(false);
-    expect(joinedTo(d, "d6")).toEqual([]);
-    const at = line(d, "d3");
-    const moved = shifted(d, "d6", 20);
-    expect(line(moved, "d6")).toBeCloseTo(at + 20, 6);
-    expect(line(moved, "d3")).toBeCloseTo(at, 6);
-    // Its pieces run on across the auto seam d1: no wall of their own on d6, so the drag moves the whole line, never pinned.
-    const piece = planPieces(layoutOf(d)).find((p) => p.ids.includes("c7"))!;
-    expect(pieceWallOn(piece.rect, "x", false, line(d, "d6"), d.wall)).toBe(false);
-  });
+  const crossings = (d: Design) => crossingsOf(d.layout, layoutOf(d), seams(d)).filter((c) => c.low === "d6" || c.high === "d6");
 
   it("lines up a snapped drag closely enough to make the crossing, rounded for the file", () => {
     const d = cutlery();
@@ -494,17 +363,6 @@ describe("Lock on a seam (#207)", () => {
     // In mm: float noise gone.
     expect(draggedPosition({ mm: 10 }, 0.1 + 0.2 + 100, v.free, true)).toEqual({ mm: 100.3 });
     expect(draggedPosition({ mm: 10 }, 100.3, v.free, false)).toEqual({ mm: 100.5 });
-  });
-
-  it("offers Break for an older seam lock first, even on a seam lined up with a line", () => {
-    expect(seamLockKind(cutlery(), ["d6"], seams(cutlery()))).toBeNull();
-    const d = aligned();
-    expect(seamLockKind(d, ["d6"], seams(d))).toBe("line");
-    const old = { ...d, layout: setSeamLock(d.layout, "d6", true) };
-    expect(seamLockKind(old, ["d6"], seams(old))).toBe("seam");
-    // Broken, the line's Lock is back.
-    const broken = { ...old, layout: setSeamLock(old.layout, "d6", false) };
-    expect(seamLockKind(broken, ["d6"], seams(broken))).toBe("line");
   });
 
   it("knows a piece's own wall on a seam", () => {

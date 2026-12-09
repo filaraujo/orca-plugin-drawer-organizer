@@ -28,6 +28,7 @@ import {
   computeLayout,
   dividerInfo,
   dividerRange,
+  maxLayoutId,
   mergeCells,
   moveDivider,
   type Axis,
@@ -403,9 +404,7 @@ function renamePairs(root: LayoutNode, from: string, to: string, where?: Set<str
 }
 
 function nextDividerId(root: LayoutNode): string {
-  let max = 0;
-  for (const id of dividersById(root).keys()) if (id.startsWith("d")) max = Math.max(max, Number(id.slice(1)) || 0);
-  return `d${max + 1}`;
+  return `d${maxLayoutId(root, "d") + 1}`;
 }
 
 /**

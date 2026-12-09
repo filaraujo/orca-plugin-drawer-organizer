@@ -1,7 +1,8 @@
-// Prototype: a selected compartment's piece walls drag, pushing or pulling the piece back to back with it.
+// A selected compartment's piece walls drag, pushing or pulling the piece back to back with it.
 import { beforeAll, describe, expect, it } from "vitest";
-import { initGeometry, innerRegion, layoutOf, newDesign, planPieces, setSeam, splitCell, type Design } from "../src/core/index.js";
-import { pieceWallOf, pushPieceWall } from "../src/app/dragstart.js";
+import { generate, initGeometry, innerRegion, layoutOf, newDesign, planPieces, setSeam, splitCell, type Design } from "../src/core/index.js";
+import { dragPieceWall, printedPieceWall } from "../src/app/dragstart.js";
+const pieceWallOf = (d: Design, ids: string[], side: { axis: "x" | "y"; high: boolean }) => printedPieceWall(d, generate(d).layout.dividers, ids, side);
 
 beforeAll(async () => {
   await initGeometry();
@@ -31,7 +32,7 @@ describe("a piece wall pushing its neighbour", () => {
     it(`moves both walls ${delta} mm, no gap opening`, () => {
       const d = rows();
       const p = pieceWallOf(d, ["c1"], { axis: "x", high: true })!;
-      const next = pushPieceWall(d.layout, innerRegion(d), d.wall, p, p.line + delta);
+      const next = dragPieceWall(d.layout, innerRegion(d), d.wall, p, p.line + delta);
       expect(next).not.toBeNull();
       const n = { ...d, layout: next! };
       const a = rectOf(d, "c1");
@@ -50,7 +51,7 @@ describe("a piece wall pushing its neighbour", () => {
     const p = pieceWallOf(d, ["c1"], { axis: "x", high: true })!;
     const c3 = rectOf(d, "c3");
     expect(p.range.max).toBeLessThan(c3.x + c3.w);
-    expect(pushPieceWall(d.layout, innerRegion(d), d.wall, p, c3.x + c3.w - 1)).toBeNull();
+    expect(dragPieceWall(d.layout, innerRegion(d), d.wall, p, c3.x + c3.w - 1)).toBeNull();
   });
 
   it("a wall on the drawer's side has no neighbour and moves alone", () => {
@@ -99,9 +100,9 @@ describe("a drag never changes a divider's kind", () => {
         expect(col.ids.length).toBe(2);
         const sorted = laid.compartments.filter((c) => col.ids.includes(c.id)).sort((a, b) => b.y - a.y);
         const [back, front] = [sorted[0], sorted[1]];
-        const got = printedPieceWall(d, gen, col.ids, [back.id], { axis: "x", high: true })!;
-        expect(got.piece.ids).toEqual([back.id]);
-        const next = pushPieceWall(got.split, innerRegion(d), d.wall, got.piece, got.piece.line + delta)!;
+        const got = printedPieceWall(d, gen, [back.id], { axis: "x", high: true })!;
+        expect(got.ids).toEqual([back.id]);
+        const next = dragPieceWall(d.layout, innerRegion(d), d.wall, got, got.line + delta)!;
         expect(next).not.toBeNull();
         const n = { ...d, layout: next };
         expect(rectOf(n, back.id).w - rectOf(d, back.id).w).toBeCloseTo(delta, 6);
@@ -176,18 +177,18 @@ describe("tan pushing green down (owner's screenshot)", () => {
     const { printedPieceWall } = await import("../src/app/dragstart.js");
     const d = rows();
     const tan = planPieces(layoutOf(d)).find((p) => p.ids.includes("c1"))!;
-    const got = printedPieceWall(d, generate(d).layout.dividers, tan.ids, tan.ids, { axis: "y", high: false })!;
+    const got = printedPieceWall(d, generate(d).layout.dividers, tan.ids, { axis: "y", high: false })!;
     expect(got).not.toBeNull();
     const was = cells(d);
     const greenTop = was.get("a2")!.y + was.get("a2")!.d + d.wall / 2;
     // 3 mm short of green: snaps onto it, the gap closed, green untouched.
-    const closed = pushPieceWall(got.split, innerRegion(d), d.wall, got.piece, greenTop + 3)!;
+    const closed = dragPieceWall(d.layout, innerRegion(d), d.wall, got, greenTop + 3)!;
     expect(closed).not.toBeNull();
     let now = cells({ ...d, layout: closed });
     expect(now.get("c1")!.y - d.wall / 2).toBeCloseTo(greenTop, 6);
     expect(now.get("a2")!.d).toBeCloseTo(was.get("a2")!.d, 6);
     // 20 mm past green's top: green's top goes down with it.
-    const pushed = pushPieceWall(got.split, innerRegion(d), d.wall, got.piece, greenTop - 20)!;
+    const pushed = dragPieceWall(d.layout, innerRegion(d), d.wall, got, greenTop - 20)!;
     expect(pushed).not.toBeNull();
     now = cells({ ...d, layout: pushed });
     expect(now.get("c1")!.y - d.wall / 2).toBeCloseTo(greenTop - 20, 6);
@@ -199,9 +200,9 @@ describe("tan pushing green down (owner's screenshot)", () => {
       expect(now.get(id)!.d).toBeCloseTo(was.get(id)!.d, 6);
     }
     // The drag's range reaches past green's top, and stops before green's front compartment gets under 5 mm.
-    expect(got.piece.range.min).toBeLessThan(greenTop - 20);
-    expect(got.piece.range.min).toBeGreaterThan(was.get("a2")!.y);
-    expect(pushPieceWall(got.split, innerRegion(d), d.wall, got.piece, was.get("a2")!.y + 2)).toBeNull();
+    expect(got.range.min).toBeLessThan(greenTop - 20);
+    expect(got.range.min).toBeGreaterThan(was.get("a2")!.y);
+    expect(dragPieceWall(d.layout, innerRegion(d), d.wall, got, was.get("a2")!.y + 2)).toBeNull();
   });
 });
 
@@ -252,12 +253,12 @@ describe("D.1's bottom wall pulled up (owner's screenshot)", () => {
     const { printedPieceWall } = await import("../src/app/dragstart.js");
     const d = grid();
     expect(layoutOf(d).problems).toEqual([]);
-    const got = printedPieceWall(d, generate(d).layout.dividers, ["cD"], ["cD"], { axis: "y", high: false })!;
+    const got = printedPieceWall(d, generate(d).layout.dividers, ["cD"], { axis: "y", high: false })!;
     expect(got).not.toBeNull();
     // A.1 and B.1 stand back to back with it; they can't follow (C.1 and E.1 are on their line).
-    expect(got.piece.push!.length).toBe(2);
-    expect(got.piece.range.max).toBeGreaterThan(got.piece.line + 20);
-    const next = pushPieceWall(got.split, innerRegion(d), d.wall, got.piece, got.piece.line + 20)!;
+    expect(got.push!.length).toBe(2);
+    expect(got.range.max).toBeGreaterThan(got.line + 20);
+    const next = dragPieceWall(d.layout, innerRegion(d), d.wall, got, got.line + 20)!;
     expect(next).not.toBeNull();
     const was = cells(d);
     const now = cells({ ...d, layout: next });
@@ -278,7 +279,7 @@ describe("D.1's bottom wall pulled up (owner's screenshot)", () => {
     const { generate } = await import("../src/core/index.js");
     const { printedPieceWall } = await import("../src/app/dragstart.js");
     const d = grid();
-    const got = printedPieceWall(d, generate(d).layout.dividers, ["cD"], ["cD"], { axis: "y", high: false })!;
-    expect(pushPieceWall(got.split, innerRegion(d), d.wall, got.piece, got.piece.line + 2)).toBe(d.layout);
+    const got = printedPieceWall(d, generate(d).layout.dividers, ["cD"], { axis: "y", high: false })!;
+    expect(dragPieceWall(d.layout, innerRegion(d), d.wall, got, got.line + 2)).toBe(d.layout);
   });
 });

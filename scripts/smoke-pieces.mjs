@@ -1,16 +1,6 @@
-// Prototype (free pieces): drives the built web app in headless Chrome with real pointer drags on a
+// Free pieces (#214): drives the built web app in headless Chrome with real pointer drags on a
 // 3 x 3 grid's middle piece (its left, right and top grips, before and after the layout turns free)
 // and its Size rows, and checks only the touching pieces move. Run after npm run build:web.
-// Smoke test of the web build (dist/web/index.html, `npm run build:web`)
-// in headless Chrome, with no test dependencies: a copy of the page gets a script
-// that drives it (check Home's header shows the version, cancel Open, start from an example, check
-// the plan draws its seams as seams, never dashed (#209), that the plan, its legend, the Home thumbnails and the export mini plan colour compartments and
-// not tiles, the strip lists compartments, a column has a Size row, wait for autosave, preview a split by hovering
-// Columns and Rows, export, open the guide from the editor and come back) and writes
-// what happened into the page, read back over the DevTools protocol. It runs
-// twice: as on the web (browser storage), and as in OrcaSlicer, with a fake
-// window.orca answering like the Python shim (plugin storage). If it never
-// finishes, the error says which step the page was on.
 // CHROME=… picks the browser; otherwise the usual install paths are tried.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

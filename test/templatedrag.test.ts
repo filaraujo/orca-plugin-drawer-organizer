@@ -1,8 +1,8 @@
-// Prototype: every printed piece's walls dragged on the example templates: only the walls that touch move.
+// Every printed piece's walls dragged on the example templates: only the walls that touch move.
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
 import { generate, initGeometry, innerRegion, layoutOf, loadDesign, planPieces, type Design } from "../src/core/index.js";
-import { printedPieceWall, pushPieceWall, tileSeamIds } from "../src/app/dragstart.js";
+import { printedPieceWall, dragPieceWall, tileSeamIds } from "../src/app/dragstart.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -24,10 +24,10 @@ describe("the cutlery tray (owner's case)", () => {
     const right = ps.filter((p) => p.rect.x + p.rect.w > region.x + region.w - 1e-6);
     const [B, D] = right.sort((a, b) => a.rect.y - b.rect.y);
     const gen = generate(d).layout.dividers;
-    const got = printedPieceWall(d, gen, B.ids, B.ids, { axis: "x", high: true })!;
-    expect(got.piece.ids.sort()).toEqual([...B.ids].sort());
-    expect(got.piece.push).toEqual([]);
-    const next = pushPieceWall(got.split, region, d.wall, got.piece, got.piece.line - 20)!;
+    const got = printedPieceWall(d, gen, B.ids, { axis: "x", high: true })!;
+    expect(got.ids.sort()).toEqual([...B.ids].sort());
+    expect(got.push).toEqual([]);
+    const next = dragPieceWall(d.layout, region, d.wall, got, got.line - 20)!;
     expect(next).not.toBeNull();
     const n = { ...d, layout: next };
     const [was, now] = [cells(d), cells(n)];
@@ -43,10 +43,10 @@ describe("the cutlery tray (owner's case)", () => {
     const right = ps.filter((p) => p.rect.x + p.rect.w > region.x + region.w - 1e-6);
     const [B, D] = right.sort((a, b) => a.rect.y - b.rect.y);
     const gen = generate(d).layout.dividers;
-    const got = printedPieceWall(d, gen, B.ids, B.ids, { axis: "y", high: true })!;
-    expect(got.piece.push!.map((p) => p.ids.sort())).toEqual([[...D.ids].sort()]);
+    const got = printedPieceWall(d, gen, B.ids, { axis: "y", high: true })!;
+    expect(got.push!.map((p) => p.ids.sort())).toEqual([[...D.ids].sort()]);
     for (const delta of [15, -15]) {
-      const next = pushPieceWall(got.split, region, d.wall, got.piece, got.piece.line + delta)!;
+      const next = dragPieceWall(d.layout, region, d.wall, got, got.line + delta)!;
       expect(next).not.toBeNull();
       const [was, now] = [cells(d), cells({ ...d, layout: next })];
       for (const id of B.ids) expect(now.get(id)!.d - was.get(id)!.d).toBeCloseTo(delta, 6);
@@ -69,10 +69,10 @@ describe("every template, every piece's walls dragged", () => {
       for (const p of ps) {
         for (const axis of ["x", "y"] as const) {
           for (const high of [false, true]) {
-            const got = printedPieceWall(d, gen, p.ids, p.ids, { axis, high });
+            const got = printedPieceWall(d, gen, p.ids, { axis, high });
             expect(got, `${t.name} ${p.ids} ${axis} ${high}`).not.toBeNull();
             for (const delta of [10, -10]) {
-              const next = pushPieceWall(got!.split, region, d.wall, got!.piece, got!.piece.line + delta);
+              const next = dragPieceWall(d.layout, region, d.wall, got!, got!.line + delta);
               if (!next) continue;
               const n = { ...d, layout: next };
               expect(layoutOf(n).problems).toEqual([]);
@@ -112,11 +112,11 @@ describe("a 3 × 3 grid of pieces (owner's case)", () => {
     const was = cells(d);
     for (const axis of ["x", "y"] as const) {
       for (const high of [false, true]) {
-        const got = printedPieceWall(d, gen, E.ids, E.ids, { axis, high })!;
-        expect(got.piece.push!.length).toBe(1);
-        const nb = got.piece.push![0].ids;
+        const got = printedPieceWall(d, gen, E.ids, { axis, high })!;
+        expect(got.push!.length).toBe(1);
+        const nb = got.push![0].ids;
         for (const delta of [10, -10]) {
-          const next = pushPieceWall(got.split, region, d.wall, got.piece, got.piece.line + delta)!;
+          const next = dragPieceWall(d.layout, region, d.wall, got, got.line + delta)!;
           expect(next).not.toBeNull();
           const now = cells({ ...d, layout: next });
           const size = (id: string, m: typeof now) => (axis === "x" ? m.get(id)!.w : m.get(id)!.d);
@@ -143,19 +143,19 @@ describe("the 3 × 3 grid's middle piece, small drags (owner's case)", () => {
     return printed(d).find((p) => p.rect.x < r.x + r.w / 2 && p.rect.x + p.rect.w > r.x + r.w / 2 && p.rect.y < r.y + r.d / 2 && p.rect.y + p.rect.d > r.y + r.d / 2)!;
   };
   const drag = (d: Design, ids: string[], axis: "x" | "y", high: boolean, delta: number) => {
-    const got = printedPieceWall(d, generate(d).layout.dividers, ids, ids, { axis, high })!;
-    const next = pushPieceWall(got.split, innerRegion(d), d.wall, got.piece, got.piece.line + delta);
+    const got = printedPieceWall(d, generate(d).layout.dividers, ids, { axis, high })!;
+    const next = dragPieceWall(d.layout, innerRegion(d), d.wall, got, got.line + delta);
     return next ? { ...d, layout: next } : null;
   };
 
-  it("a wall dragged to within a wall's thickness of a neighbour's in line snaps into line", async () => {
+  it("a wall dragged 1 mm moves 1 mm: never pulled into line with a neighbour's (#214)", async () => {
     const d = await grid();
     const E = middle(d);
-    const n = drag(d, E.ids, "y", true, 1)!;
-    const [was, now] = [cells(d), cells(n)];
-    for (const id of E.ids) expect(now.get(id)!.d).toBeCloseTo(was.get(id)!.d, 6);
-    const m = drag(d, E.ids, "y", true, 4)!;
-    for (const id of E.ids) expect(cells(m).get(id)!.d - was.get(id)!.d).toBeCloseTo(4, 4);
+    const was = cells(d);
+    for (const delta of [1, 4]) {
+      const n = drag(d, E.ids, "y", true, delta)!;
+      for (const id of E.ids) expect(cells(n).get(id)!.d - was.get(id)!.d).toBeCloseTo(delta, 4);
+    }
   });
 
   for (const before of [0, 1]) {
@@ -163,13 +163,8 @@ describe("the 3 × 3 grid's middle piece, small drags (owner's case)", () => {
       let d = await grid();
       const E = middle(d);
       if (before) {
-        // The owner's state: E.1's top 1 mm above its neighbours' (made before drags snapped walls into line).
-        d = drag(d, E.ids, "y", true, 10)!;
-        const root = d.layout as Extract<Design["layout"], { kind: "split" }> & { free: { x0: number; y0: number; x1: number; y1: number }[] };
-        const k = root.children.findIndex((c) => c.kind === "cell" && E.ids.includes(c.id));
-        const above = root.free.findIndex((b) => Math.abs(b.y0 - root.free[k].y1) < 1e-6 && Math.abs(b.x0 - root.free[k].x0) < 1e-6);
-        root.free[k] = { ...root.free[k], y1: root.free[k].y1 - 9 };
-        root.free[above] = { ...root.free[above], y0: root.free[above].y0 - 9 };
+        // The owner's state: E.1's top 1 mm above its neighbours'.
+        d = drag(d, E.ids, "y", true, 1)!;
         expect(layoutOf(d).problems).toEqual([]);
       }
       for (const high of [false, true]) {

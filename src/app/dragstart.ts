@@ -1,38 +1,19 @@
-// Where a wall's drag starts from (#202). Some drags change the plan before
-// they move it: an auto seam dragged becomes a seam. That change waits until
-// the press has travelled, so a plain tap changes nothing and adds no undo step.
-// A press on a seam picks what moves: the wall of the piece on the side pressed,
-// or, when there's no such wall or the seam is joined to a line, the whole line.
+// A printed piece's own wall (#214): the selected compartment's piece shows a
+// grip on each of its four walls. Dragged, the wall moves on its own, pushing
+// or pulling only the pieces it touches (`pushPieceWall` in core/free.ts).
 import {
-  MIN_GAP,
-  pushPieceWallGeo,
   innerRegion,
   layoutOf,
-  pieceWallRange,
   planPieces,
+  pushPieceWall,
+  pushPieceWallRange,
   type Design,
   type GeneratedDivider,
   type LayoutNode,
   type PieceSide,
+  type Rect,
 } from "../core/index.js";
-import { joinedTo, pieceWallOn } from "./crossingmarks.js";
-
-/** The layout a drag `deltaMm` long moves from: as stored while it hasn't moved, else with `prepare` applied. */
-export function dragBase(stored: LayoutNode, prepare: ((l: LayoutNode) => LayoutNode) | undefined, deltaMm: number): LayoutNode {
-  return deltaMm === 0 || !prepare ? stored : prepare(stored);
-}
-
-/** A piece's wall on a seam (#202), moving alone: its compartments, which wall, its line and how far it may go. */
-export interface PieceWallDrag {
-  ids: string[];
-  side: PieceSide;
-  line: number;
-  range: { min: number; max: number };
-  /** Prototype: the neighbouring pieces' walls back to back with it on the line, pushed or pulled along. */
-  push?: PieceRef[];
-  /** Prototype: the dividers a tile seam runs along: they part pieces too (the pieces are the printed ones). */
-  seams?: string[];
-}
+import { pieceWallOn } from "./crossingmarks.js";
 
 /** A piece by its compartments, and one of its walls. */
 export interface PieceRef {
@@ -40,23 +21,45 @@ export interface PieceRef {
   side: PieceSide;
 }
 
+/** A printed piece's wall being moved (#214): which, its line, how far it may go and the pieces back to back with it. */
+export interface PieceWallDrag {
+  ids: string[];
+  side: PieceSide;
+  /** Its line now: a wall's centre, or the drawer's inner face. */
+  line: number;
+  range: { min: number; max: number };
+  /** The pieces across it whose walls stand back to back with it, pushed or pulled along. */
+  push: PieceRef[];
+  /** The dividers a tile seam runs along: they part the pieces too, so the pieces are the printed ones. */
+  seams: string[];
+}
+
 /** The region's ends on an axis. */
-const ends = (r: { x: number; y: number; w: number; d: number }, axis: "x" | "y") => (axis === "x" ? [r.x, r.x + r.w] : [r.y, r.y + r.d]);
+const ends = (r: Rect, axis: "x" | "y") => (axis === "x" ? [r.x, r.x + r.w] : [r.y, r.y + r.d]);
+
+/** The dividers a tile seam runs along, as generated: they part the printed pieces. */
+export const tileSeamIds = (dividers: readonly GeneratedDivider[]): string[] => dividers.filter((v) => v.seam).map((v) => v.id);
+
+/** A piece's wall line on `side`: its wall's centre, or the drawer's inner face. */
+export function pieceWallLine(piece: Rect, region: Rect, t: number, side: PieceSide): number {
+  const [lo, hi] = ends(piece, side.axis);
+  const [rlo, rhi] = ends(region, side.axis);
+  return side.high ? (hi + t / 2 > rhi - 1e-6 ? rhi : hi + t / 2) : lo - t / 2 < rlo + 1e-6 ? rlo : lo - t / 2;
+}
 
 /**
- * Prototype: a piece's wall on `side` (#202), its line, and the pieces across it whose walls stand
- * back to back with it there (overlapping it along the line), which a drag pushes or pulls along.
+ * A printed piece's wall on `side` (#214): the piece holding compartments `ids`, parted from the
+ * rest by seams and by the tile plan's cuts (`dividers` as generated), its line, how far it may
+ * move, and the pieces whose walls stand back to back with it there. Null where there's no such piece.
  */
-export function pieceWallOf(d: Design, ids: readonly string[], side: PieceSide, seams: readonly string[] = []): PieceWallDrag | null {
-  const laid = layoutOf(d);
-  const region = innerRegion(d);
-  const pieces = planPieces(laid, new Set(seams));
-  const piece = pieces.find((p) => ids.every((id) => p.ids.includes(id)) && p.ids.length === ids.length);
+export function printedPieceWall(d: Design, dividers: readonly GeneratedDivider[], ids: readonly string[], side: PieceSide): PieceWallDrag | null {
+  const seams = tileSeamIds(dividers);
+  const pieces = planPieces(layoutOf(d), new Set(seams));
+  const piece = pieces.find((p) => ids.every((x) => p.ids.includes(x)));
   if (!piece) return null;
+  const region = innerRegion(d);
   const t = d.wall;
-  const [lo, hi] = ends(piece.rect, side.axis);
-  const [rlo, rhi] = ends(region, side.axis);
-  const line = side.high ? (hi + t / 2 > rhi - 1e-6 ? rhi : hi + t / 2) : lo - t / 2 < rlo + 1e-6 ? rlo : lo - t / 2;
+  const line = pieceWallLine(piece.rect, region, t, side);
   const across = side.axis === "x" ? "y" : "x";
   const [a, b] = ends(piece.rect, across);
   const push = pieces
@@ -66,100 +69,36 @@ export function pieceWallOf(d: Design, ids: readonly string[], side: PieceSide, 
       return Math.min(b, pb) - Math.max(a, pa) > 1e-6;
     })
     .map((p) => ({ ids: p.ids, side: { axis: side.axis, high: !side.high } }));
-  const out: PieceWallDrag = { ids: piece.ids, side, line, range: { min: line, max: line }, push, seams: [...seams] };
-  out.range = pushRange(d, out);
-  return out;
+  const range = pushPieceWallRange(d.layout, region, t, piece.ids, side, line, new Set(seams));
+  return { ids: piece.ids, side, line, range, push, seams };
 }
 
-/**
- * Prototype: a piece's wall moved to `to`, the pieces back to back with it (`p.push`) following
- * by the same amount; null where any of them can't. The neighbours step clear first (a gap
- * between), the wall moves, then they close up to it again.
- */
-export function pushPieceWall(root: LayoutNode, region: { x: number; y: number; w: number; d: number }, t: number, p: PieceWallDrag, to: number): LayoutNode | null {
-  return pushPieceWallGeo(root, region, t, p.ids, p.side, to, new Set(p.seams ?? []));
-}
-
-/** How far a pushed piece wall may go, found by halving like `pieceWallRange`, to 0.25 mm. */
-export function pushRange(d: Design, p: PieceWallDrag): { min: number; max: number } {
-  const region = innerRegion(d);
-  const ok = (v: number) => pushPieceWall(d.layout, region, d.wall, p, v) !== null;
-  const reach = (dir: 1 | -1) => {
-    const end = ends(region, p.side.axis)[dir > 0 ? 1 : 0];
-    if (ok(end)) return end;
-    let good = p.line;
-    let bad = end;
-    while (Math.abs(bad - good) > 0.25) {
-      const mid = (good + bad) / 2;
-      if (ok(mid)) good = mid;
-      else bad = mid;
-    }
-    return good;
-  };
-  return { min: reach(-1), max: reach(1) };
-}
-
-/**
- * What a press on divider `v` drags (#202): the wall of the piece on `side`, at `along` the seam,
- * or null for the whole line. The whole line moves off a seam, on a seam that is locked or joined
- * to a line on its axis (#207), and where the piece has no wall of its own on the line.
- */
-export function seamDrag(d: Design, v: GeneratedDivider, along: number, side: 0 | 1 | undefined): PieceWallDrag | null {
-  if (!v.seam || v.seamMode !== "on" || side === undefined || joinedTo(d, v.id).length) return null;
-  return pieceWallAt(d, v, along, side);
-}
-
-/**
- * The piece's wall a press on a seam picked (#202): the piece on the side pressed, at
- * the point pressed along the seam; across a gap, the piece on the other side.
- */
-export function pieceWallAt(d: Design, v: GeneratedDivider, along: number, side: 0 | 1): PieceWallDrag | null {
-  const laid = layoutOf(d);
-  const segs = laid.segments.filter((x) => x.dividerId === v.id);
-  if (!segs.length) return null;
-  const seg = segs.find((x) => along >= x.from - 1e-6 && along <= x.to + 1e-6) ?? segs.reduce((a, b) => (Math.abs((a.from + a.to) / 2 - along) < Math.abs((b.from + b.to) / 2 - along) ? a : b));
-  const empty = (id: string) => laid.compartments.some((c) => c.id === id && c.empty);
-  const at = empty(seg.cells[side]) ? ((1 - side) as 0 | 1) : side;
-  const cell = seg.cells[at];
-  const piece = planPieces(laid).find((p) => p.ids.includes(cell));
-  if (!piece) return null;
-  const line = v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
-  // No wall of its own on the line (#207): the whole line moves instead.
-  if (!pieceWallOn(piece.rect, v.axis, at === 0, line, d.wall)) return null;
-  const pside: PieceSide = { axis: v.axis, high: at === 0 };
-  return { ids: piece.ids, side: pside, line, range: pieceWallRange(d.layout, innerRegion(d), d.wall, piece.ids, pside, line, 0.25) };
+/** The layout with a piece's wall (`p`) moved to line `to`, pushing or pulling what it touches; null where it can't go. */
+export function dragPieceWall(root: LayoutNode, region: Rect, t: number, p: PieceWallDrag, to: number): LayoutNode | null {
+  return pushPieceWall(root, region, t, p.ids, p.side, to, new Set(p.seams));
 }
 
 /**
  * Where a piece's wall dragged `deltaMm` goes: moved by a multiple of 0.5 mm, or lined up with another
  * wall (`snapped`), exactly, close enough to make a crossing there (#207, #212); held in its range.
  */
-export function pieceWallTo(p: PieceWallDrag, deltaMm: number, snapped: boolean): number {
+export function pieceWallTo(p: Pick<PieceWallDrag, "line" | "range">, deltaMm: number, snapped: boolean): number {
   const want = snapped ? Math.round((p.line + deltaMm) * 1e9) / 1e9 : p.line + Math.round(deltaMm * 2) / 2;
   return Math.min(p.range.max, Math.max(p.range.min, want));
 }
 
 /**
- * Prototype: a printed piece's wall, moving on its own (#202 columns aside). The tile plan's cuts
- * (auto seams on dividers, from `dividers` as generated) inside its planner piece (`plannerIds`) and
- * inside the pieces across the wall become seams in `split`, so the printed piece (`printedIds`) and
- * each one across are planner pieces of their own; `piece` is its wall's drag in `split`.
+ * Where a piece's wall goes for its compartment's shown size to change by `delta` (#214): the size
+ * shown is the built one, on a seam's side short by half a wall and half a tile gap (a seam is two
+ * walls round the gap), on the drawer's wall not; so a wall leaving the drawer's wall goes that
+ * much further, and the size typed is the size built.
  */
-export function printedPieceWall(
-  d: Design,
-  dividers: readonly GeneratedDivider[],
-  plannerIds: readonly string[],
-  printedIds: readonly string[],
-  side: PieceSide,
-): { split: LayoutNode; piece: PieceWallDrag } | null {
-  // The pieces are the printed ones: parted by seams, and by the tile plan's cuts along dividers too.
-  // No divider changes kind; once the layout is free pieces, those walls are the pieces' own.
-  const split = d.layout;
-  const seams = tileSeamIds(dividers);
-  const own = planPieces(layoutOf(d), new Set(seams)).find((p) => printedIds.every((x) => p.ids.includes(x)));
-  const piece = own && pieceWallOf(d, own.ids, side, seams);
-  return piece ? { split, piece } : null;
+export function sizedWallLine(d: Design, p: Pick<PieceWallDrag, "side" | "line">, delta: number): number {
+  const [rlo, rhi] = ends(innerRegion(d), p.side.axis);
+  const edge = p.side.high ? rhi : rlo;
+  const dir = p.side.high ? 1 : -1;
+  const seam = (d.wall + d.tileGap) / 2;
+  const shrink = (line: number) => (Math.abs(line - edge) < 1e-6 ? 0 : seam);
+  const off = p.line + dir * (delta + seam - shrink(p.line));
+  return Math.abs(off - edge) < 1e-6 || dir * (off - edge) > 0 ? edge : off;
 }
-
-/** Prototype: the dividers a tile seam runs along, as generated: they part the printed pieces. */
-export const tileSeamIds = (dividers: readonly GeneratedDivider[]): string[] => dividers.filter((v) => v.seam).map((v) => v.id);

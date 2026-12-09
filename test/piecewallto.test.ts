@@ -1,0 +1,53 @@
+// Where a printed piece's wall goes when dragged (#212, #214): to 0.5 mm, or exactly in line with
+// another wall it snapped to, held in its range.
+import { beforeAll, describe, expect, it } from "vitest";
+import { generate, initGeometry, innerRegion, layoutOf, newDesign, setSeam, splitCell, type Design } from "../src/core/index.js";
+import { moveWall } from "../src/app/crossingmarks.js";
+import { dragPieceWall, pieceWallTo, printedPieceWall } from "../src/app/dragstart.js";
+
+beforeAll(async () => {
+  await initGeometry();
+});
+
+const line = (d: Design, id: string) => {
+  const v = layoutOf(d).dividers.find((x) => x.id === id)!;
+  return v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
+};
+
+/**
+ * Two rows parted by the seam d1 (y 120). In front, c1 | c3 parted by the seam d2 at x 150;
+ * behind, c2 | c4 parted by d3, in line with d2. Every compartment is a piece, with its own walls.
+ */
+function rows(): Design {
+  const d = newDesign("t", { w: 400, d: 250, h: 40 }, { w: 256, d: 256 });
+  d.layout = splitCell(d.layout, "c1", "y", [{ mm: 120 }]);
+  d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
+  d.layout = splitCell(d.layout, "c2", "x", [{ mm: 150 }]);
+  d.layout = setSeam(setSeam(d.layout, "d1", "on"), "d2", "on");
+  return d;
+}
+const wallOf = (d: Design) => printedPieceWall(d, generate(d).layout.dividers, ["c1"], { axis: "x", high: true })!;
+
+describe("a piece's wall dragged", () => {
+  it("snaps to 0.5 mm and stays in its range", () => {
+    const d = rows();
+    const p = wallOf(d);
+    expect(pieceWallTo(p, -10.3, false)).toBeCloseTo(p.line - 10.5, 9);
+    expect(pieceWallTo(p, 1000, false)).toBe(p.range.max);
+    expect(pieceWallTo(p, -1000, false)).toBe(p.range.min);
+  });
+
+  it("lined up with another wall (snapped), lands exactly in line with it", () => {
+    // Behind, d3 moved to a line off the 0.001 mm grid; the front piece's wall snapped to it.
+    const base = rows();
+    const d = { ...base, layout: moveWall(base, "d3", { ratio: 1 / 3 }) };
+    const target = line(d, "d3");
+    expect(Math.abs(target * 1000 - Math.round(target * 1000))).toBeGreaterThan(1e-3);
+    const p = wallOf(d);
+    const to = pieceWallTo(p, target - p.line, true);
+    expect(Math.abs(to - target)).toBeLessThan(1e-6);
+    const moved = { ...d, layout: dragPieceWall(d.layout, innerRegion(d), d.wall, p, to)! };
+    // The wall between c1 and c3 kept its id and stands in line with d3.
+    expect(Math.abs(line(moved, "d2") - target)).toBeLessThan(1e-6);
+  });
+});

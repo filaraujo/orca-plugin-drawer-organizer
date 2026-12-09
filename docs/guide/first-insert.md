@@ -12,22 +12,21 @@ Designs save as you go and are listed under **Your designs**.
 
 ## 3. Lay out compartments
 
-The **plan** shows the drawer from above, front at the bottom. Everything works with a tap and a drag: tap a compartment, a divider, a seam or a gap, and its actions pop up above it in a small bar. The panel on the right (a sheet at the bottom on a phone) has the same actions and the settings. Tap empty space, or ✕, to clear the selection.
+The **plan** shows the drawer from above, front at the bottom. Everything works with a tap and a drag: tap a compartment, a divider or a gap, and its actions pop up above it in a small bar. The panel on the right (a sheet at the bottom on a phone) has the same actions and the settings. Tap empty space, or ✕, to clear the selection.
 
-Each printed **piece** is its own box with four walls. Where two pieces meet, the **seam** is two walls back to back. Inside a piece, a **divider** is one wall.
+Each printed **piece** is its own box with four walls. Where two pieces meet, the **seam** is two walls back to back; a seam can't be tapped or dragged. Inside a piece, a **divider** is one wall.
 
 - **Add a divider**: select a compartment and press **Split into columns** or **Split into rows** in the bar (two equal parts), or use **Split** in the panel for more parts or a size.
-- **Move a wall**: drag it, whatever is selected, or type a divider's **Position**. It snaps onto a wall in line within 4 mm, and a dark tag shows where it is.
-- **Resize a compartment**: select it and type its **W** or **D** under **Size**. Its right (or back) wall moves, or the one you pick in the picture beside the boxes.
+- **Move a wall**: drag a divider, whatever is selected, or type its **Position**. To move a piece's own wall, select one of its compartments: each of the piece's four walls shows a grip. Drag a grip and only that wall moves; a piece back to back with it is pushed or pulled along, and nothing else moves. Drags snap onto a wall in line within 4 mm, and a dark tag shows where it is.
+- **Resize a compartment**: select it and type its **W** or **D** under **Size**. Its right (or back) wall moves, or the one you pick in the picture beside the boxes; a piece's own wall moves as its grip does.
 - **Merge compartments**: select the divider between them and press **Merge** (or Del). It's offered only when the result is a rectangle.
-- **Separate a piece**: select a divider that runs right across its piece and press **Separate**: it becomes a seam, and the piece two. **Join** on a seam makes the two pieces one again.
-- **Leave a gap**: drag one wall of a seam: that piece's wall moves on its own and leaves an empty, hatched gap, where nothing is printed. Tap the gap to **Fill** it with a new piece, or to **Grow** a piece beside it over it. Pieces stop at their neighbours.
-- **Lock**: a divider that crosses another wall runs straight through it (locked, a small chain on the plan) or stops there (**Break**), each part then moving on its own. A seam's lock makes both its walls move together.
+- **Separate a piece**: select a divider that runs right across its piece and press **Separate**: it becomes a seam, and the piece two. **Join**, offered right after, makes them one again.
+- **Leave a gap**: drag a piece's grip away from a wall with no piece against it: an empty, hatched gap opens, where nothing is printed (a gap under 5 mm closes). Tap the gap to **Fill** it with a new piece, or to **Grow** a piece beside it over it.
 - **Undo / redo**: Ctrl+Z / Ctrl+Y (⌘ on Mac).
 
 ![The plan with three pieces and a gap selected: the action bar offers Fill and Grow](img/planner-gap.png)
 
-A piece too big for your bed is split for you along an **auto seam**, drawn like any other seam. Drag it, or press **Make it a seam**, and it becomes a normal seam.
+A piece too big for your bed is split for you along an **auto seam**, drawn like any other seam. Each part is a printed piece with its own grips; dragging one never makes the auto seam a seam you set.
 
 ![Plan of the cutlery tray: compartments joined by a shared wall in one colour, those split by a seam in different colours](img/plan-cutlery-tray.svg)
 

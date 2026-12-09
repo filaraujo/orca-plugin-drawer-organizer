@@ -209,10 +209,11 @@ function drive() {
     out.planTiles = document.querySelectorAll(".plan .tile-id").length;
     out.tileTints = document.querySelectorAll(".plan .tint").length;
     // The cutlery tray's seams, C.1 | D.1 among them, lie between two compartments: drawn as
-    // seams, never dashed (only a floor seam is), each saying on hover which seam it is (#209).
+    // seams, never dashed (only a floor seam is), and inert (#214): no tooltip, no hover, no drag cursor.
     out.tileIds = [...document.querySelectorAll(".plan .tile-id")].map((e) => e.textContent).sort();
     const seamHits = [...document.querySelectorAll("svg.plan .dv-hit[data-seam]")];
-    out.autoSeamTips = seamHits.filter((h) => h.dataset.seam === "auto" && h.querySelector("title")?.textContent.startsWith("Auto seam")).length;
+    out.seamHits = seamHits.length;
+    out.liveSeams = seamHits.filter((h) => h.querySelector("title") || !h.classList.contains("seam-hit") || getComputedStyle(h).cursor !== "default").length;
     // A dashed line along a seam's line, overlapping it: a seam drawn dashed.
     const along = (l, h) => {
       const n = (e, a) => Number(e.getAttribute(a));
@@ -384,7 +385,8 @@ for (const mode of ["web", "plugin"]) {
     r.tileTints && `the plan drew ${r.tileTints} tile tints, expected none`,
     !(r.tileIds?.includes("C.1") && r.tileIds?.includes("D.1")) && `the cutlery tray showed tiles ${JSON.stringify(r.tileIds)}, expected C.1 and D.1`,
     r.dashedSeams !== 0 && `the cutlery tray's plan drew ${r.dashedSeams} seams dashed, expected none: they lie between compartments (#209)`,
-    !(r.autoSeamTips > 0) && `the cutlery tray's auto seams had no "Auto seam" tooltip on the plan (#209)`,
+    !(r.seamHits > 0) && "the cutlery tray's plan drew no seams",
+    r.liveSeams !== 0 && `the cutlery tray's plan had ${r.liveSeams} seams with a tooltip or a drag cursor, expected none: seams are inert (#214)`,
     ...colourProblems("the plan", r.plan),
     r.legendFills?.length !== 2 && `the legend's tile seam showed tiles in ${JSON.stringify(r.legendFills)}, expected two compartment colours`,
     ...(r.thumbs?.length ? r.thumbs.flatMap((t, i) => colourProblems(`Home's example thumbnail ${i + 1}`, t)) : ["Home showed no example thumbnails"]),
@@ -400,7 +402,7 @@ for (const mode of ["web", "plugin"]) {
     mode === "plugin" && r.inBrowser && "the design was saved in the browser, not the plugin",
     r.guide?.join() !== "Your first insert,Settings" && `the guide showed ${JSON.stringify(r.guide)}`,
     !r.guideBack && "the guide's Back did not return to the design",
-    // Prototype (free pieces): a piece's sides on the drawer's wall move too, so a Depth row shows beside the Width one.
+    // A printed piece's sides on the drawer's wall move too (#214), so a Depth row shows beside the Width one.
     !(r.size?.rows.includes("Width") && r.size.picture.split(",").includes("x1") && r.size.moving > 0 && r.size.hatched > 0) &&
       `the selected column's Size showed ${JSON.stringify(r.size)}, expected a Width row, the picture's right wall teal, the wall teal on the plan and the other column hatched (#134)`,
     r.bar?.join() !== "Split into columns,Split into rows" && `the action bar over a compartment showed ${JSON.stringify(r.bar)}, expected Split into columns and rows (#202)`,

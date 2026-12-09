@@ -9,6 +9,7 @@
 import {
   canRemoveDivider,
   computeLayout,
+  maxLayoutId,
   removeDivider,
   setPartSettings,
   setSeam,
@@ -19,12 +20,7 @@ import {
   type Position,
   type Rect,
   type Split,
-  freeFloor,
-  freeGaps,
-  isFree,
-  type FreeBox,
 } from "./layout.js";
-import { crossingsOf, cutCrossing, joinCrossing, breakCrossing, type Crossing, type SeamDividers } from "./crossings.js";
 import { segmentKey } from "./segments.js";
 
 const EPS = 1e-6;
@@ -101,6 +97,8 @@ export interface PlanPiece {
 function seamAt(laid: ComputedLayout, dividerId: string, key: string): boolean {
   const v = laid.dividers.find((x) => x.id === dividerId);
   if (!v) return false;
+  // A wall between free pieces (#214) parts them, an auto one too.
+  if (v.apart) return true;
   const part = v.parts?.find((q) => q.keys.includes(key));
   return (part?.seamMode ?? v.seamMode) === "on";
 }
@@ -127,7 +125,7 @@ export function planPieces(laid: ComputedLayout, seams?: ReadonlySet<string>): P
   };
   for (const s of laid.segments) {
     const [a, b] = s.cells;
-    // `seams`: dividers a tile seam runs along (the tile plan's), parting pieces too (prototype: printed pieces).
+    // `seams`: dividers a tile seam runs along (the tile plan's): they part the printed pieces too.
     if (!parent.has(a) || !parent.has(b) || seamAt(laid, s.dividerId, segmentKey(s.cells)) || seams?.has(s.dividerId)) continue;
     parent.set(find(a), find(b));
   }
@@ -185,19 +183,10 @@ export function allRectangular(root: LayoutNode, region: Rect, t: number): boole
 // Tree helpers
 // --------------------------------------------------------------------------- //
 
-const cellIds = (n: LayoutNode): string[] => (n.kind === "cell" ? [n.id] : n.children.flatMap(cellIds));
-const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
+export const cellIds = (n: LayoutNode): string[] => (n.kind === "cell" ? [n.id] : n.children.flatMap(cellIds));
+export const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
-function maxId(root: LayoutNode, prefix: "c" | "d"): number {
-  let max = 0;
-  const visit = (node: LayoutNode) => {
-    const ids = node.kind === "cell" ? [node.id] : node.dividers.map((d) => d.id);
-    for (const id of ids) if (id.startsWith(prefix)) max = Math.max(max, Number(id.slice(1)) || 0);
-    if (node.kind === "split") node.children.forEach(visit);
-  };
-  visit(root);
-  return max;
-}
+const maxId = maxLayoutId;
 
 /** Where a node sits: its split and index there (none for the root). */
 interface At {
@@ -232,7 +221,7 @@ function nodeOf(root: LayoutNode, ids: readonly string[]): At | null {
  * split grouped into a split of their own (same axis, the dividers between
  * them going with them). Null when no run makes them.
  */
-function grouped(root: LayoutNode, ids: readonly string[]): LayoutNode | null {
+export function grouped(root: LayoutNode, ids: readonly string[]): LayoutNode | null {
   if (nodeOf(root, ids)) return root;
   let out: LayoutNode | null = null;
   const visit = (node: LayoutNode) => {
@@ -458,8 +447,7 @@ export function joinSeam(root: LayoutNode, region: Rect, t: number, dividerId: s
   if (!v) return null;
   const empty = new Set(laid.compartments.filter((c) => c.empty).map((c) => c.id));
   if (laid.segments.some((s) => s.dividerId === dividerId && s.cells.some((c) => empty.has(c)))) return null;
-  // A divider again: its seam's lock goes, so a seam made there later starts unlocked.
-  let next = setSeamLock(setSeam(root, dividerId, "auto"), dividerId, false);
+  let next = setSeam(root, dividerId, "auto");
   // Parts with a seam of their own (#188) join too.
   for (const q of v.parts ?? []) next = setPartSettings(next, dividerId, q.keys, { seam: undefined });
   return checked(next, region, t, root);
@@ -534,276 +522,22 @@ export function mergeAt(root: LayoutNode, region: Rect, t: number, dividerId: st
   return checked(next, region, t, root);
 }
 
-/** Set a seam's lock (#202): its pieces' walls move together. */
-export function setSeamLock(root: LayoutNode, dividerId: string, on: boolean): LayoutNode {
-  if (root.kind === "cell") return root;
-  return {
-    ...root,
-    dividers: root.dividers.map((d) => {
-      if (d.id !== dividerId) return d;
-      const { lock: _old, ...rest } = d;
-      return on ? { ...rest, lock: true as const } : rest;
-    }),
-    children: root.children.map((c) => setSeamLock(c, dividerId, on)),
-  };
-}
-
-/** Whether a seam is locked. */
-export function seamLocked(root: LayoutNode, dividerId: string): boolean {
-  if (root.kind === "cell") return false;
-  return root.dividers.some((d) => d.id === dividerId && !!d.lock) || root.children.some((c) => seamLocked(c, dividerId));
-}
-
-// --------------------------------------------------------------------------- //
-// A line's lock: running straight through its crossings, or stopping at them
-// --------------------------------------------------------------------------- //
-
-/** The crossings on a line of walls (its dividers): it is the wall met, or one of the pair. */
-export function lineCrossings(root: LayoutNode, laid: ComputedLayout, dividers: readonly string[], seams?: SeamDividers): Crossing[] {
-  return crossingsOf(root, laid, seams).filter((c) => dividers.includes(c.divider) || dividers.includes(c.low) || dividers.includes(c.high));
-}
-
-/** Whether a line runs through a crossing: its axis' wall does, or both. */
-export const runsThrough = (c: Crossing, axis: Axis) => c.state === axis || c.state === "both";
-
-/** A line is locked when it runs straight through every crossing on it. */
-export function lineLocked(crossings: readonly Crossing[], axis: Axis): boolean {
-  return crossings.every((c) => runsThrough(c, axis));
-}
-
 /**
- * Lock a line: it runs through each crossing on it (joined there, the other
- * wall running on too). Break it: it stops at each, the other wall runs
- * through. No wall moves.
+ * A layout without locks (#214): crossing links (`links`) and older seam locks (`lock`) dropped,
+ * so every wall moves on its own. Its walls stand as they did. The same tree when it has none.
  */
-export function setLineLock(root: LayoutNode, crossings: readonly Crossing[], dividers: readonly string[], axis: Axis, on: boolean): LayoutNode {
-  let out = root;
-  for (const c of crossings) {
-    if (on) {
-      if (!runsThrough(c, axis)) out = joinCrossing(out, c);
-      continue;
-    }
-    if (!runsThrough(c, axis)) continue;
-    // The line is the wall met: it is cut there (the pair runs through), unless it's a seam.
-    if (dividers.includes(c.divider)) {
-      if (!c.seam) out = cutCrossing(out, c);
-    } else out = breakCrossing(out, c);
-  }
-  return out;
-}
-
-/**
- * Lines are locked by default (#202): every crossing `after` has that
- * `before` hadn't (by its walls: the divider and the pair, so a crossing that
- * only moved, its wall dragged, is the same one, #204), made by a split or a
- * drag, starts joined, both walls running through. Across a tile seam it is
- * left as it is. No wall moves.
- */
-export function joinNewCrossings(before: LayoutNode, after: LayoutNode, region: Rect, t: number): LayoutNode {
-  const key = (c: Crossing) => `${c.divider}|${[c.low, c.high].sort().join("|")}`;
-  const was = new Set(crossingsOf(before, computeLayout(before, region, t)).map(key));
-  let out = after;
-  for (const c of crossingsOf(after, computeLayout(after, region, t))) {
-    if (was.has(key(c)) || c.seam || c.state !== c.axis) continue;
-    out = joinCrossing(out, c);
-  }
-  return out;
-}
-
-// --------------------------------------------------------------------------- //
-// Prototype: free pieces (schema v3), a piece's wall moved on the pieces' boxes
-// --------------------------------------------------------------------------- //
-
-/** A piece by the lines round it (wall centres, or the drawer's inner face), and its own subtree. */
-interface Placed {
-  ids: string[];
-  box: FreeBox;
-  node: LayoutNode;
-}
-
-/**
- * The layout as free pieces: each planner piece one subtree and its box. A tree is taken apart
- * at the walls between pieces (they become the walls the boxes give) and its gaps dropped (they
- * follow from the boxes); a free root is taken as it is, a piece holding two (a divider made a
- * seam inside it) parted the same way. Null where a piece isn't one subtree.
- */
-export function freePieces(root: LayoutNode, region: Rect, t: number, seams?: ReadonlySet<string>): Placed[] | null {
-  const laid = computeLayout(root, region, t);
-  if (laid.problems.length) return null;
-  const plan = planPieces(laid, seams);
-  if (plan.some((p) => !p.rectangular)) return null;
-  const empty = new Set(laid.compartments.filter((c) => c.empty).map((c) => c.id));
-  const extract = (node: LayoutNode): LayoutNode[] | null => {
-    const all = cellIds(node);
-    const cells = all.filter((id) => !empty.has(id));
-    if (!cells.length) return [];
-    const ps = plan.filter((p) => p.ids.some((id) => cells.includes(id)));
-    if (ps.length === 1 && sameSet(ps[0].ids, all)) return [node];
-    if (node.kind === "cell") return null;
-    let n: LayoutNode = node;
-    for (const p of ps) if (p.ids.every((id) => cells.includes(id))) n = grouped(n, p.ids) ?? n;
-    if (n.kind === "cell") return null;
-    const parts = n.children.map(extract);
-    return parts.some((x) => !x) ? null : parts.flatMap((x) => x!);
-  };
-  const nodes = isFree(root) ? root.children.map(extract) : [extract(root)];
-  if (nodes.some((x) => !x)) return null;
-  const flat = nodes.flatMap((x) => x!);
-  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
-  const out: Placed[] = [];
-  for (const p of plan) {
-    const node = flat.find((n) => sameSet(cellIds(n), p.ids));
-    if (!node) return null;
-    const r = p.rect;
-    const box = {
-      x0: near(r.x, region.x) ? region.x : r.x - t / 2,
-      y0: near(r.y, region.y) ? region.y : r.y - t / 2,
-      x1: near(r.x + r.w, region.x + region.w) ? region.x + region.w : r.x + r.w + t / 2,
-      y1: near(r.y + r.d, region.y + region.d) ? region.y + region.d : r.y + r.d + t / 2,
-    };
-    out.push({ ids: p.ids, box, node });
-  }
-  return out.length === flat.length ? out : null;
-}
-
-/** Free pieces as a free root, each piece's dividers pinned where they stood (`lines`). */
-function freeRoot(pieces: readonly Placed[], region: Rect, t: number, lines: ReadonlyMap<string, number>): Split & { free: FreeBox[] } {
-  return {
-    kind: "split",
-    axis: "x",
-    children: pieces.map((p) => pinLayout(p.node, freeFloor(p.box, region, t), t, lines)),
-    dividers: [],
-    free: pieces.map((p) => ({ x0: round6(p.box.x0), y0: round6(p.box.y0), x1: round6(p.box.x1), y1: round6(p.box.y1) })),
-  };
-}
-
-/**
- * Prototype: move a piece's wall to line `to`, pushing or pulling the pieces it touches, on the
- * pieces' boxes (the layout becomes free pieces, schema v3). The wall goes to `to`; a piece it runs
- * into (overlapping it along the wall) has its facing wall pushed to `to`; one back to back with it
- * is pulled along where it can follow, else it stays and a gap opens. A wall stopping short of
- * another line or the drawer by less than a gap's minimum (MIN_GAP) snaps onto it, so a gap closes
- * before a piece is pushed. Only those walls move; no divider changes kind. Null when a
- * compartment of a piece that moved would get under MIN_PIECE_PART, the drawer's edge is passed,
- * two pieces would overlap, or a piece isn't one subtree.
- */
-export function pushPieceWallGeo(root: LayoutNode, region: Rect, t: number, ids: readonly string[], side: PieceSide, to: number, seams?: ReadonlySet<string>): LayoutNode | null {
-  const laid = computeLayout(root, region, t);
-  if (laid.problems.length) return null;
-  const pieces = freePieces(root, region, t, seams);
-  if (!pieces) return null;
-  const lines0 = dividerLines(laid);
-  const own = pieces.find((p) => sameSet(p.ids, ids));
-  if (!own) return null;
-  const { axis, high } = side;
-  const across: Axis = axis === "x" ? "y" : "x";
-  const R = { x0: region.x, y0: region.y, x1: region.x + region.w, y1: region.y + region.d };
-  const lo = (b: FreeBox, ax: Axis) => (ax === "x" ? b.x0 : b.y0);
-  const hi = (b: FreeBox, ax: Axis) => (ax === "x" ? b.x1 : b.y1);
-  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
-  if (to < lo(R, axis) - 1e-6 || to > hi(R, axis) + 1e-6) return null;
-  const old = high ? hi(own.box, axis) : lo(own.box, axis);
-  if (near(to, old)) return root;
-  // Off the drawer's wall: its line there is the drawer's inner face, its new line a wall's centre,
-  // so the piece's inside moves by just the drag.
-  if (near(old, high ? hi(R, axis) : lo(R, axis))) to += high ? t / 2 : -t / 2;
-  // Any overlap along the wall: a piece even a sliver in the way is pushed (its corner would clash).
-  const overlaps = (a: Placed, b: Placed) => Math.min(hi(a.box, across), hi(b.box, across)) - Math.max(lo(a.box, across), lo(b.box, across)) > 1e-6;
-  const face = (p: Placed) => (high ? lo(p.box, axis) : hi(p.box, axis));
-  /** The pieces whose facing wall moves with `at`: back to back with the wall now, or in its way; never those in `drop`. */
-  const movers = (at: number, drop: ReadonlySet<Placed>) =>
-    pieces.filter((p) => {
-      if (p === own || drop.has(p) || !overlaps(p, own)) return false;
-      if (near(face(p), old)) return true;
-      return high ? face(p) > old && face(p) < at + 1e-6 : face(p) < old && face(p) > at - 1e-6;
+export function withoutLocks(root: LayoutNode): LayoutNode {
+  let any = false;
+  const strip = (n: LayoutNode): LayoutNode => {
+    if (n.kind !== "split") return n;
+    const dividers = n.dividers.map((x) => {
+      if (!x.links && !x.lock) return x;
+      any = true;
+      const { links: _l, lock: _k, ...rest } = x;
+      return rest;
     });
-  // Snap: the wall stopping short of a fixed piece's face across from it (or the drawer's wall) by
-  // less than a gap snaps onto it, closing the gap. Lines merely in line with it never pull it.
-  const snap = (at: number, drop: ReadonlySet<Placed>) => {
-    const moving = new Set<Placed>([own, ...movers(at, drop)]);
-    const fixed: number[] = [high ? hi(R, axis) : lo(R, axis)];
-    for (const p of pieces) {
-      // Beside the wall by less than a wall's thickness: any gap there is inside the walls.
-      const span = Math.min(hi(own.box, across), hi(p.box, across)) - Math.max(lo(own.box, across), lo(p.box, across));
-      if (moving.has(p) || span <= t + 1e-6) continue;
-      const f = face(p);
-      if (high ? f >= old - 1e-6 : f <= old + 1e-6) fixed.push(f);
-    }
-    // In line: a side neighbour's (or a moving neighbour's) wall within a wall's thickness pulls the
-    // wall into line, so no two walls stand a sliver apart.
-    const beside = (a: Placed, b: Placed) => near(hi(a.box, across), lo(b.box, across)) || near(lo(a.box, across), hi(b.box, across));
-    const align: number[] = [];
-    for (const p of pieces) {
-      if (moving.has(p) || ![...moving].some((m) => beside(m, p))) continue;
-      align.push(lo(p.box, axis), hi(p.box, axis));
-    }
-    let best = at;
-    let dist = Infinity;
-    for (const f of align) {
-      const dd = Math.abs(f - at);
-      if (dd > 1e-6 && dd < t + 1e-6 && dd < dist) {
-        best = f;
-        dist = dd;
-      }
-    }
-    for (const f of fixed) {
-      const reach = (near(f, lo(R, axis)) || near(f, hi(R, axis)) ? t / 2 : t) + MIN_GAP;
-      const dd = Math.abs(f - at);
-      if (dd > 1e-6 && dd < reach - 1e-6 && dd < dist) {
-        best = f;
-        dist = dd;
-      }
-    }
-    return best;
+    return { ...n, dividers, children: n.children.map(strip) };
   };
-  const k0 = axis === "x" ? "x0" : "y0";
-  const k1 = axis === "x" ? "x1" : "y1";
-  const clash = (a: FreeBox, b: FreeBox) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1e-6 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1e-6;
-  const attempt = (at: number, moved: readonly Placed[]): LayoutNode | null => {
-    const placed = pieces.map((p) => {
-      if (p === own) return { ...p, box: { ...p.box, [high ? k1 : k0]: at } };
-      if (moved.includes(p)) return { ...p, box: { ...p.box, [high ? k0 : k1]: at } };
-      return p;
-    });
-    if (placed.some((p) => hi(p.box, axis) - lo(p.box, axis) < MIN_PIECE_PART)) return null;
-    for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) if (clash(placed[i].box, placed[j].box)) return null;
-    const out = freeRoot(placed, region, t, lines0);
-    const after = computeLayout(out, region, t);
-    if (after.problems.length) return null;
-    // Every compartment of a piece that moved keeps MIN_PIECE_PART across the axis.
-    const movedIds = new Set([own, ...moved].flatMap((p) => p.ids));
-    if (after.compartments.some((c) => movedIds.has(c.id) && (axis === "x" ? c.w : c.d) < MIN_PIECE_PART - 1e-6)) return null;
-    return out;
-  };
-  const tryWith = (drop: ReadonlySet<Placed>): LayoutNode | null => {
-    const at = snap(to, drop);
-    if (near(at, old)) return root;
-    return attempt(at, movers(at, drop));
-  };
-  const out = tryWith(new Set());
-  if (out) return out;
-  const pulling = high ? to < old : to > old;
-  if (!pulling) return null;
-  // Pulled back: those back to back that would run into another piece stay where they are, a gap
-  // opening between; failing that, all of them stay.
-  const at = snap(to, new Set());
-  const blocked = movers(at, new Set()).filter((m) => {
-    const moved = { ...m.box, [high ? k0 : k1]: at };
-    return pieces.some((p) => p !== m && p !== own && clash(moved, p.box));
-  });
-  if (blocked.length) {
-    const partial = tryWith(new Set(blocked));
-    if (partial) return partial;
-  }
-  return tryWith(new Set(pieces.filter((p) => p !== own && near(face(p), old))));
-}
-
-/** Prototype: a gap of a free root (`g1`, `g2`… as laid out) filled with a new piece of one compartment, in its box. */
-export function fillFreeGap(root: LayoutNode, region: Rect, gapId: string): LayoutNode | null {
-  if (!isFree(root)) return null;
-  const k = Number(gapId.replace(/^g/, "")) - 1;
-  const box = freeGaps(region, root.free)[k];
-  if (!box) return null;
-  const id = `c${maxId(root, "c") + 1}`;
-  return { ...root, children: [...root.children, { kind: "cell", id }], free: [...root.free, box] };
+  const out = strip(root);
+  return any ? out : root;
 }
