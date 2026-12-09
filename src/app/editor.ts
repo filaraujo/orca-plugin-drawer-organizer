@@ -65,10 +65,12 @@ import { allOrNone, exportSummary, miniPlan, miniPlanView } from "./exportpop.js
 import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from "./designsections.js";
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { mm } from "./format.js";
+import { draggedPosition } from "./placement.js";
 import type { Selection } from "./plan.js";
 import {
   joinedTo,
   lockCrossings,
+  seamLockKind,
   movePart,
   pieceWallOn,
   moveWall as movedWall,
@@ -367,12 +369,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
   /**
    * A divider dragged `deltaMm`: snapped to 0.5 mm or 0.5 %; lined up with another wall (`snapped`),
-   * exactly, unrounded, so it stands in line with it and makes a crossing there (#207).
+   * close enough to stand in line with it and make a crossing there (#207); see `draggedPosition`.
    */
   function dividerDragged(from: LayoutNode, v: GeneratedDivider, was: Position, deltaMm: number, snapped: boolean) {
     const u = v.u + deltaMm;
-    const at: Position = "mm" in was ? { mm: snapped ? u : Math.round(u * 2) / 2 } : { ratio: snapped ? u / v.free : Math.round((u / v.free) * 200) / 200 };
-    return moveWall(from, v.id, at);
+    return moveWall(from, v.id, draggedPosition(was, u, v.free, snapped));
   }
   /**
    * Move a divider to `at`, and every divider joined to it across crossings
@@ -1325,7 +1326,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (!v) return [];
     if (!v.seam) return [mergeAction(v), separateAction(v), lockAction(v)].filter((a): a is Action => !!a);
     // Lock only where the seam lines up with another line on its axis (#207); an older seam lock can still be broken.
-    if (v.seamMode === "on") return [joinAction(v), lockAction(v) ?? (seamLocked(good.design.layout, v.id) ? seamLockAction(v) : null)].filter((a): a is Action => !!a);
+    if (v.seamMode === "on") {
+      const kind = seamLockKind(good.design, lineOf(good.design, v), seamDividers(r.layout.dividers));
+      const lock = kind === "seam" ? seamLockAction(v) : kind === "line" ? lockAction(v) : null;
+      return lock ? [joinAction(v), lock] : [joinAction(v)];
+    }
     return [makeSeamAction(v)];
   }
 

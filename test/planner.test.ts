@@ -36,7 +36,8 @@ import {
   type Design,
   type LayoutNode,
 } from "../src/core/index.js";
-import { joinedTo, lockCrossings, moveWall, pieceWallOn, seamDividers } from "../src/app/crossingmarks.js";
+import { joinedTo, lockCrossings, moveWall, pieceWallOn, seamDividers, seamLockKind } from "../src/app/crossingmarks.js";
+import { draggedPosition } from "../src/app/placement.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -481,6 +482,29 @@ describe("Lock on a seam (#207)", () => {
     // Its pieces run on across the auto seam d1: no wall of their own on d6, so the drag moves the whole line, never pinned.
     const piece = planPieces(layoutOf(d)).find((p) => p.ids.includes("c7"))!;
     expect(pieceWallOn(piece.rect, "x", false, line(d, "d6"), d.wall)).toBe(false);
+  });
+
+  it("lines up a snapped drag closely enough to make the crossing, rounded for the file", () => {
+    const d = cutlery();
+    const v = layoutOf(d).dividers.find((x) => x.id === "d6")!;
+    const at = draggedPosition({ ratio: 0.5 }, v.u + line(d, "d3") - line(d, "d6"), v.free, true);
+    expect("ratio" in at && String(at.ratio).replace(/^0\./, "").length).toBeLessThanOrEqual(12);
+    const snapped = { ...d, layout: moveWall(d, "d6", at) };
+    expect(crossings(snapped).map((c) => [c.divider, c.low, c.high])).toEqual([["d1", "d6", "d3"]]);
+    // In mm: float noise gone.
+    expect(draggedPosition({ mm: 10 }, 0.1 + 0.2 + 100, v.free, true)).toEqual({ mm: 100.3 });
+    expect(draggedPosition({ mm: 10 }, 100.3, v.free, false)).toEqual({ mm: 100.5 });
+  });
+
+  it("offers Break for an older seam lock first, even on a seam lined up with a line", () => {
+    expect(seamLockKind(cutlery(), ["d6"], seams(cutlery()))).toBeNull();
+    const d = aligned();
+    expect(seamLockKind(d, ["d6"], seams(d))).toBe("line");
+    const old = { ...d, layout: setSeamLock(d.layout, "d6", true) };
+    expect(seamLockKind(old, ["d6"], seams(old))).toBe("seam");
+    // Broken, the line's Lock is back.
+    const broken = { ...old, layout: setSeamLock(old.layout, "d6", false) };
+    expect(seamLockKind(broken, ["d6"], seams(broken))).toBe("line");
   });
 
   it("knows a piece's own wall on a seam", () => {

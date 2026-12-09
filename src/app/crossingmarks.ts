@@ -8,6 +8,7 @@ import {
   joinedWall,
   layoutOf,
   lineCrossings,
+  seamLocked,
   moveDivider,
   moveJoinedWall,
   notchHolder,
@@ -45,6 +46,15 @@ export const seamDividers = (dividers: readonly { id: string; seam: boolean; par
 export function lockCrossings(d: Design, seam: boolean, ids: readonly string[], seams: SeamDividers): Crossing[] {
   const all = lineCrossings(d.layout, layoutOf(d), ids, seams);
   return seam ? all.filter((c) => ids.includes(c.low) || ids.includes(c.high)) : all;
+}
+
+/**
+ * Which lock a seam's popover offers (#207): an older seam lock (`lock: true`) first, so it can
+ * always be broken; else the lock to a line lined up with it on its axis; else none.
+ */
+export function seamLockKind(d: Design, ids: readonly string[], seams: SeamDividers): "seam" | "line" | null {
+  if (seamLocked(d.layout, ids[0])) return "seam";
+  return lockCrossings(d, true, ids, seams).length ? "line" : null;
 }
 
 /**

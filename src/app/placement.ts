@@ -1,5 +1,5 @@
 // Placing a new divider with the mouse: where the ghost line lands and whether it may.
-import type { Axis, Rect } from "../core/index.js";
+import type { Axis, Position, Rect } from "../core/index.js";
 
 export const SNAP_MM = 4;
 export const MIN_PART_MM = 5;
@@ -90,4 +90,14 @@ export function edgeZone(cell: Rect, pointer: { x: number; y: number }, zoneMm =
   if (sides.length !== 1) return null;
   const side = sides[0];
   return { axis: side === "back" || side === "front" ? "x" : "y", side };
+}
+
+/**
+ * Where a divider dragged to `u` mm along its free space `free` is stored, in its own kind (`was`):
+ * 0.5 mm or 0.5 %; lined up with another wall (`snapped`), to 1e-9 mm (a ratio to 1e-12), close
+ * enough to stand in line with it and make a crossing there (#207), with no float noise in the file.
+ */
+export function draggedPosition(was: Position, u: number, free: number, snapped: boolean): Position {
+  if ("mm" in was) return { mm: snapped ? Math.round(u * 1e9) / 1e9 : Math.round(u * 2) / 2 };
+  return { ratio: snapped ? Math.round((u / free) * 1e12) / 1e12 : Math.round((u / free) * 200) / 200 };
 }
