@@ -173,25 +173,18 @@ function drive() {
     out.size = {
       rows: [...document.querySelectorAll(".selp .dim input")].map((i) => i.getAttribute("aria-label")).filter((l) => l === "Width" || l === "Depth"),
       picture: [...document.querySelectorAll(".selp svg.wpic line.moving")].map((l) => l.getAttribute("data-wall")).join(),
-      moving: document.querySelectorAll("svg.plan .edge-band.on").length,
+      moving: document.querySelectorAll("svg.plan .moving").length,
       hatched: document.querySelectorAll("svg.plan .resized").length,
     };
-    // A plain click on an edge band (#180): no drag, so it places the ghost divider showing
-    // there, as a click elsewhere in the compartment does; then undo it and pick c1 again.
+    // The action bar over the selected column (#202): an icon-only ring pill; Split into rows
+    // adds a divider across it. Then undo it and pick c1 again.
     {
-      const svg = document.querySelector("svg.plan");
-      const band = svg.querySelector('.edge-band[data-cell="c1"]');
-      const b = band.getBoundingClientRect();
-      // Its inner edge, the furthest from the wall: still in the zone where the ghost shows, at any zoom.
-      const at = { clientX: b.left + 1, clientY: b.top + b.height / 2, bubbles: true, pointerId: 1, button: 0, isPrimary: true };
-      svg.dispatchEvent(new PointerEvent("pointermove", at));
-      band.dispatchEvent(new PointerEvent("pointerdown", at));
-      // The press captured the pointer: release and click land on the plan itself.
-      svg.dispatchEvent(new PointerEvent("pointerup", at));
-      svg.dispatchEvent(new MouseEvent("click", at));
+      await until(() => document.querySelector(".abar:not([hidden]) .pb"));
+      out.bar = [...document.querySelectorAll(".abar .pb")].map((b) => b.getAttribute("aria-label"));
       const cells = () => new Set([...document.querySelectorAll("svg.plan rect.cmp")].map((e) => e.getAttribute("data-cell"))).size;
+      document.querySelector('.abar .pb[aria-label="Split into rows"]').click();
       await until(() => cells() === 3, 5000).catch(() => {});
-      out.bandClick = cells();
+      out.barSplit = cells();
       document.querySelector('[aria-label="Undo"]').click();
       await until(() => cells() === 2);
       document.querySelector('svg.plan rect.cmp[data-cell="c1"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -199,11 +192,11 @@ function drive() {
     }
     // The strip: one card per compartment, named by grid position, never one per tile; both
     // columns are deeper than the bed (red). The one selected on the plan is on, its popover
-    // open; a click on the other card selects that one (#117).
+    // open; a click on the other card shows that one's, and selects nothing (#117, #202).
     const strip = () => [...document.querySelectorAll(".tilesbar .titem")].map((e) => `${e.querySelector(".ti-id")?.textContent}${e.classList.contains("problem") ? "!" : ""}${e.classList.contains("on") ? "*" : ""}`);
     out.strip = [strip().join(" "), document.querySelector(".tpop b")?.textContent];
     document.querySelectorAll(".tilesbar .titem .ti-main")[1].click();
-    await until(() => document.querySelector('svg.plan rect.cmp.selected[data-cell="c2"]'));
+    await until(() => document.querySelector(".tpop b")?.textContent === "B");
     out.strip.push(strip().join(" "), document.querySelector(".tpop b")?.textContent, document.querySelectorAll(".tpop .btn.fix").length);
     // Back Home once it has saved (Home's cards stay in the page while the editor is open).
     document.querySelector('[aria-label="Designs"]').click();
@@ -224,12 +217,12 @@ function drive() {
     await until(() => document.querySelector('.lg-row[data-mark="seam"]'));
     out.legendFills = [...new Set([...document.querySelectorAll('.lg-row[data-mark="seam"] rect:not(.k)')].map((e) => getComputedStyle(e).fill))];
     document.querySelector(".lv-legend").click();
-    // Each strip card is a printed piece: picking it selects all its compartments on the plan,
-    // the pieces together cover every compartment once (#125).
+    // Each strip card is a printed piece, fewer than the compartments (#125). It's read-only
+    // (#202): a tap shows its facts and selects nothing on the plan.
     out.pieces = [];
     for (const b of document.querySelectorAll(".tilesbar .titem.cell .ti-main")) {
       b.click();
-      out.pieces.push([b.querySelector(".ti-id")?.textContent, [...document.querySelectorAll("svg.plan rect.cmp.selected")].map((e) => e.getAttribute("data-cell")).filter((v, i, all) => all.indexOf(v) === i).sort()]);
+      out.pieces.push([b.querySelector(".ti-id")?.textContent, document.querySelector(".tpop b")?.textContent, document.querySelectorAll("svg.plan rect.cmp.selected").length]);
     }
     out.cellIds = [...new Set([...document.querySelectorAll("svg.plan rect.cmp")].map((e) => e.getAttribute("data-cell")))].sort();
     // Both designs saved: the new drawer and the example.
@@ -381,21 +374,17 @@ for (const mode of ["web", "plugin"]) {
     ...colourProblems("the 400 × 400 drawer in two columns, one selected", r.bigTwo, 2, 2),
     JSON.stringify(r.strip) !== JSON.stringify(["A!* B!", "A", "A! B!*", "B", 1]) &&
       `the strip of the 400 × 400 drawer in two columns showed ${JSON.stringify(r.strip)}, expected two red compartment cards, picked by plan and card (#117)`,
-    (() => {
-      const got = (r.pieces ?? []).flatMap(([, ids]) => ids).sort();
-      return (
-        (!r.pieces?.length || JSON.stringify(got) !== JSON.stringify(r.cellIds) || r.pieces.length >= r.cellIds.length) &&
-        `the example's strip cards selected ${JSON.stringify(r.pieces)} on the plan, expected printed pieces covering ${JSON.stringify(r.cellIds)} once, fewer cards than compartments (#125)`
-      );
-    })(),
+    (!r.pieces?.length || r.pieces.length >= (r.cellIds ?? []).length || r.pieces.some(([name, shown, selected]) => name !== shown || selected !== 0)) &&
+      `the example's strip cards showed ${JSON.stringify(r.pieces)}, expected fewer cards than the ${r.cellIds?.length} compartments, each tap showing its own facts and selecting nothing (#125, #202)`,
     !(r.miniTiles > 1) && `the export mini plan showed ${r.miniTiles} tiles, expected several`,
     ...colourProblems("the export mini plan", r.mini),
     mode === "plugin" && r.inBrowser && "the design was saved in the browser, not the plugin",
     r.guide?.join() !== "Your first insert,Settings" && `the guide showed ${JSON.stringify(r.guide)}`,
     !r.guideBack && "the guide's Back did not return to the design",
     !(r.size?.rows.join() === "Width" && r.size.picture === "x1" && r.size.moving > 0 && r.size.hatched > 0) &&
-      `the selected column's Size showed ${JSON.stringify(r.size)}, expected a Width row, the picture's right wall teal, a teal band and the other column hatched (#134)`,
-    r.bandClick !== 3 && `a plain click on the selected column's edge band left ${r.bandClick} compartments, expected the ghost divider placed: 3 (#180)`,
+      `the selected column's Size showed ${JSON.stringify(r.size)}, expected a Width row, the picture's right wall teal, the wall teal on the plan and the other column hatched (#134)`,
+    r.bar?.join() !== "Split into columns,Split into rows" && `the action bar over a compartment showed ${JSON.stringify(r.bar)}, expected Split into columns and rows (#202)`,
+    r.barSplit !== 3 && `Split into rows on the action bar left ${r.barSplit} compartments, expected 3 (#202)`,
     !(r.downloads.length === 1 && r.downloads[0].endsWith(".zip")) && `expected one zip download, got ${JSON.stringify(r.downloads)}`,
     ...r.errors,
   ].filter(Boolean);

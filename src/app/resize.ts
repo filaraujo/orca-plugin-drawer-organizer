@@ -422,3 +422,24 @@ export function resizeSettled(root: LayoutNode, row: SizeAxis, cellId: string, t
   const pushed = cells.some((c) => small(c) && !(was.has(c.id) && small(was.get(c.id)!)));
   return pushed ? { error: "That size moves a seam and leaves another part under 5 mm." } : { layout };
 }
+
+/** A typed size that didn't take (#202): the message under the box, and a toast when there is one. */
+export interface SizeFail {
+  text: string;
+  toast: string | null;
+}
+
+/** The toast for a size a neighbouring piece blocks (#202). */
+export const BLOCKED_TOAST = "Blocked by a neighbour. Pick the other wall or free up space.";
+
+/**
+ * Why a typed size didn't take: not a number; a neighbouring piece in the way
+ * (the only one that says "Blocked by a neighbour"); a piece's compartment that
+ * would get too small; or a divider's own range or build message (`text`).
+ */
+export function sizeFail(kind: "nan" | "neighbour" | "small" | "range", text = ""): SizeFail {
+  if (kind === "nan") return { text: "Type a size in mm.", toast: null };
+  if (kind === "neighbour") return { text: "Blocked by a neighbour.", toast: BLOCKED_TOAST };
+  if (kind === "small") return { text: `Each compartment keeps at least ${MIN_PART_MM} mm.`, toast: null };
+  return { text, toast: null };
+}

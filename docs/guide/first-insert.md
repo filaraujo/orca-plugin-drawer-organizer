@@ -12,16 +12,22 @@ Designs save as you go and are listed under **Your designs**.
 
 ## 3. Lay out compartments
 
-The **plan** shows the drawer from above, front at the bottom.
+The **plan** shows the drawer from above, front at the bottom. Everything works with a tap and a drag: tap a compartment, a divider, a seam or a gap, and its actions pop up above it in a small bar. The panel on the right (a sheet at the bottom on a phone) has the same actions and the settings. Tap empty space, or ✕, to clear the selection.
 
-- **Add a divider**: drag in from an edge, or select a compartment and use **Split**.
-- **Move**: drag it or type its **Position**. **Remove**: Del.
-- **Resize a compartment**: select it and type its **W** or **D** under **Size**. Its right (or back) wall moves, or the one you pick in the picture beside the boxes; the compartments on the other side of that wall, hatched in the plan, give up or take the difference.
-- **Merge compartments**: Shift-click them, then press **Merge**. The walls between them go; an L-shaped result is one notched compartment. They must be side by side, on one printed piece (set the tile seam between two pieces to **Joined** first). Its Size rows move the walls of its notch, its W or D measured beside the wall that moves. A click in it places a divider across the part under the pointer; one side stays in it, the other becomes a compartment of its own.
-- **Move one edge of a compartment**: select the compartment and drag the teal band along that edge. Only that edge moves; where other walls meet the wall, it steps. Alt-drag moves the whole wall. See [Per compartment](settings.md#per-compartment).
+Each printed **piece** is its own box with four walls. Where two pieces meet, the **seam** is two walls back to back. Inside a piece, a **divider** is one wall.
+
+- **Add a divider**: select a compartment and press **Split into columns** or **Split into rows** in the bar (two equal parts), or use **Split** in the panel for more parts or a size.
+- **Move a wall**: drag it, whatever is selected, or type a divider's **Position**. It snaps onto a wall in line within 4 mm, and a dark tag shows where it is.
+- **Resize a compartment**: select it and type its **W** or **D** under **Size**. Its right (or back) wall moves, or the one you pick in the picture beside the boxes.
+- **Merge compartments**: select the divider between them and press **Merge** (or Del). It's offered only when the result is a rectangle.
+- **Separate a piece**: select a divider that runs right across its piece and press **Separate**: it becomes a seam, and the piece two. **Join** on a seam makes the two pieces one again.
+- **Leave a gap**: drag one wall of a seam: that piece's wall moves on its own and leaves an empty, hatched gap, where nothing is printed. Tap the gap to **Fill** it with a new piece, or to **Grow** a piece beside it over it. Pieces stop at their neighbours.
+- **Lock**: a divider that crosses another wall runs straight through it (locked, a small chain on the plan) or stops there (**Break**), each part then moving on its own. A seam's lock makes both its walls move together.
 - **Undo / redo**: Ctrl+Z / Ctrl+Y (⌘ on Mac).
 
-Select a wall (a click always takes all of it) to set its height, **Finger notch** and **Tile seam**.
+![The plan with three pieces and a gap selected: the action bar offers Fill and Grow](img/planner-gap.png)
+
+A piece too big for your bed is split for you: its **auto seam** is dashed. Drag it, or press **Make it a seam**, and it becomes a normal seam.
 
 ![Plan of the cutlery tray: compartments joined by a shared wall in one colour, those split by a seam in different colours](img/plan-cutlery-tray.svg)
 
@@ -31,7 +37,7 @@ Select a wall (a click always takes all of it) to set its height, **Finger notch
 
 ## 5. Check the compartments
 
-The strip under the plan has a card for each printed piece, in its colour, lettered from the front left (A, B, C…). Compartments joined by a shared wall print as one piece and share one card. Click a card to select the whole piece on the plan and read its size, height and number of compartments. A red card has a problem: click it to read it; press **Fix** if offered. See [FAQ](faq.md#problems-in-a-design).
+The strip under the plan has a card for each printed piece, in its colour, lettered from the front left (A, B, C…). Compartments joined by a shared wall print as one piece and share one card. Tap a card to outline its piece on the plan and read its size, height and number of compartments; the strip never changes the selection. A red card has a problem: click it to read it; press **Fix** if offered. See [FAQ](faq.md#problems-in-a-design).
 
 ## 6. Export
 

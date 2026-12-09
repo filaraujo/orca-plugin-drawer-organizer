@@ -78,6 +78,11 @@ export interface Cell {
   kind: "cell";
   id: string;
   into?: string;
+  /**
+   * A gap (#202): empty space, not printed. The pieces round it keep their own
+   * walls, so every divider beside it is a tile seam, and nothing is built in it.
+   */
+  empty?: true;
 }
 
 export interface Split {
@@ -101,6 +106,8 @@ export interface Split {
     links?: [string, string][];
     cuts?: [string, string][];
     parts?: PartSettings[];
+    /** `lock`: on a tile seam (#202), the pieces' walls along it move together; else each piece's wall moves on its own. */
+    lock?: true;
   }[];
 }
 
@@ -121,6 +128,8 @@ export interface Rect {
 export interface Compartment extends Rect {
   id: string;
   parts?: Rect[];
+  /** A gap (#202): empty space, nothing built in it. */
+  empty?: true;
 }
 
 export interface DividerBox extends Rect {
@@ -195,7 +204,9 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
     if (node?.kind === "cell") {
       claim(node.id, "compartment");
       if (node.into !== undefined) into.set(node.id, node.into);
-      out.compartments.push({ id: node.id, ...r });
+      if (node.empty !== undefined && node.empty !== true) out.problems.push(`compartment ${node.id} empty must be true`);
+      if (node.empty && node.into !== undefined) out.problems.push(`compartment ${node.id} is empty and can't be merged`);
+      out.compartments.push({ id: node.id, ...r, ...(node.empty && { empty: true as const }) });
       return;
     }
     if (node?.kind !== "split" || (node.axis !== "x" && node.axis !== "y")) {
@@ -232,6 +243,7 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
       out.problems.push(...segmentOffsetProblems(div.id, div.segments));
       out.problems.push(...linkProblems(div.id, div.links, div.cuts));
       out.problems.push(...partSettingsProblems(div.id, div.parts));
+      if (div.lock !== undefined && div.lock !== true) out.problems.push(`divider ${div.id} lock must be true`);
       cuts.push(u);
       prev = u;
     }
@@ -275,8 +287,21 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
       out.problems.push(`compartment ${id} is merged into ${to}, which isn't a compartment of its own`);
     } else merged.set(id, to);
   }
+  for (const [id, to] of merged) {
+    if (out.compartments.some((c) => c.id === to && c.empty)) out.problems.push(`compartment ${id} is merged into ${to}, which is empty`);
+  }
   if (!out.problems.length) applySegments(out, sides, t, region, merged);
   if (!out.problems.length) resolveParts(root, out);
+  // Beside a gap (#202) every divider is a tile seam: the pieces round it keep their own walls.
+  const empty = new Set(out.compartments.filter((c) => c.empty).map((c) => c.id));
+  if (empty.size) {
+    const beside = new Set(out.segments.filter((s) => s.cells.some((c) => empty.has(c))).map((s) => s.dividerId));
+    for (const v of out.dividers) {
+      if (!beside.has(v.id)) continue;
+      v.seamMode = "on";
+      for (const q of v.parts ?? []) q.seamMode = "on";
+    }
+  }
   return out;
 }
 

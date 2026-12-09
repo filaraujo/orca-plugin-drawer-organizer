@@ -1,6 +1,6 @@
-// Crossings on the plan (#181): a mark on each, a click cycles which wall runs
-// through it, and a wall joined across crossings moves as one. The model is in
-// core/crossings.ts; this is what the editor asks of it.
+// Crossings (#181): which wall runs through, and a wall joined across crossings
+// moves as one. The plan marks none (#202): a line's lock says it instead. The
+// model is in core/crossings.ts; this is what the editor asks of it.
 import {
   crossingsOf,
   cycleCrossing,
@@ -14,6 +14,7 @@ import {
   shiftDivider,
   wallParts,
   type Crossing,
+  type CrossingState,
   type Design,
   type EffectiveNotch,
   type GeneratedDivider,
@@ -24,7 +25,6 @@ import {
   type WallSegment,
 } from "../core/index.js";
 import { moveRun } from "./segmove.js";
-import type { PlanCrossing } from "./plan.js";
 
 /**
  * The dividers a tile seam runs along, as generated: a crossing on one only
@@ -37,15 +37,25 @@ export const seamDividers = (dividers: readonly { id: string; seam: boolean; par
 /** A crossing's name on the plan: its divider and the pair meeting it. */
 export const crossingKey = (c: Pick<Crossing, "divider" | "low" | "high">) => `${c.divider}:${c.low}:${c.high}`;
 
-/** Every crossing of a design, as the plan marks them. */
+/** A crossing, by its key, where it is and its state: what tests and tools ask of one. */
+export interface PlanCrossing {
+  key: string;
+  x: number;
+  y: number;
+  state: CrossingState;
+  /** Across a tile seam: only joined or not. */
+  seam: boolean;
+}
+
+/** Every crossing of a design. */
 export function planCrossings(d: Design, seams: ReadonlySet<string>): PlanCrossing[] {
   return crossingsOf(d.layout, layoutOf(d), seams).map((c) => ({ key: crossingKey(c), x: c.x, y: c.y, state: c.state, seam: c.seam }));
 }
 
 /**
- * The layout after a click on the crossing `key`: its next state (— → | → +,
- * across a seam only | and +). No wall moves. `crossing` is the one clicked;
- * undefined when there is no such crossing.
+ * The layout with the crossing `key` in its next state (— → | → +, across a
+ * seam only | and +). No wall moves. `crossing` is the one changed; undefined
+ * when there is no such crossing.
  */
 export function cycleAt(d: Design, seams: ReadonlySet<string>, key: string): { layout: LayoutNode; crossing: Crossing } | undefined {
   const crossing = crossingsOf(d.layout, layoutOf(d), seams).find((c) => crossingKey(c) === key);

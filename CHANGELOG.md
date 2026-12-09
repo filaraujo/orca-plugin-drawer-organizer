@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.24.0
+
+### Features
+
+- **editor:** redesign 2D planner interactions: pieces own their walls, seams, gaps and an action bar (#202)
+
 ## 0.23.0
 
 ### Features

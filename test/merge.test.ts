@@ -270,20 +270,6 @@ describe("which compartments can merge (#182)", () => {
   });
 });
 
-describe("shift-click selection (#182)", () => {
-  it("adds compartments, takes them out, and falls back to one or none", async () => {
-    const { toggleCell, selectedCells } = await import("../src/app/plan.js");
-    let sel = toggleCell({ kind: "cell", id: "c1" }, "c2");
-    expect(sel).toEqual({ kind: "cell", id: "c1", cells: ["c1", "c2"] });
-    sel = toggleCell(sel, "c3");
-    expect(selectedCells(sel)).toEqual(["c1", "c2", "c3"]);
-    sel = toggleCell(toggleCell(sel, "c1"), "c3");
-    expect(sel).toEqual({ kind: "cell", id: "c2" });
-    expect(toggleCell(sel, "c2")).toBeNull();
-    expect(toggleCell({ kind: "divider", id: "d1" }, "c2")).toBeNull();
-  });
-});
-
 describe("resizing beside a merged compartment (#182)", () => {
   it("keeps each merged-in cell at 5 mm and hatches the compartment", async () => {
     const { sizeAxis } = await import("../src/app/resize.js");

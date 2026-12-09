@@ -86,6 +86,32 @@ export {
   type CrossingState,
   type SeamDividers,
 } from "./crossings.js";
+export {
+  MIN_GAP,
+  allRectangular,
+  dividerLines,
+  fillGap,
+  growOptions,
+  growPiece,
+  joinNewCrossings,
+  joinSeam,
+  MIN_PIECE_PART,
+  lineCrossings,
+  lineLocked,
+  mergeAt,
+  movePieceWall,
+  pieceWallRange,
+  pinLayout,
+  planPieces,
+  runsThrough,
+  seamLocked,
+  separateAt,
+  setLineLock,
+  setSeamLock,
+  type GrowOption,
+  type PieceSide,
+  type PlanPiece,
+} from "./planner.js";
 export { MIN_SEGMENT_LENGTH, MIN_SEGMENT_ROOM, segmentKey, segmentRange, type WallSegment } from "./segments.js";
 
 export interface Tile {
@@ -150,7 +176,7 @@ export interface GenerateResult {
    * `effectiveHeight` is the height the divider is built at (mm, from the tray bottom);
    * `effectiveNotch` its finger notch (mm), null when off.
    */
-  layout: { compartments: Compartment[]; dividers: GeneratedDivider[] };
+  layout: { compartments: Compartment[]; dividers: GeneratedDivider[]; gaps: Compartment[] };
 }
 
 /**
@@ -198,7 +224,8 @@ export function tileSeamDividers(design: Design): Set<string> {
   const laid = computeLayout(design.layout, innerRegion(design), design.wall);
   if (laid.problems.length) return new Set();
   const usable = { w: design.bed.w - 2 * design.bedMargin, d: design.bed.d - 2 * design.bedMargin };
-  const { cuts } = planTiles(insertSize(design), { ...laid, joined: joinedWalls(design.layout, laid) }, usable, design.wall, design.tileGap);
+  const compartments = laid.compartments.filter((c) => !c.empty);
+  const { cuts } = planTiles(insertSize(design), { ...laid, compartments, joined: joinedWalls(design.layout, laid) }, usable, design.wall, design.tileGap);
   return throughSeams(laid.dividers, cuts);
 }
 
@@ -347,7 +374,11 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     const dividers = laid.dividers.map((v) => ({ ...snapRect(v), ...(v.pieces && { pieces: v.pieces.map(snapRect) }) }));
     const gap = design.tileGap;
     const usable = { w: design.bed.w - 2 * design.bedMargin, d: design.bed.d - 2 * design.bedMargin };
-    const { tiles: planned, cuts, unmet, unmetParts } = planTiles(size, { dividers, compartments, joined: joinedWalls(design.layout, laid) }, usable, wall, gap);
+    // Gaps (#202): nothing is built in them, so no tile of them is printed and none needs to fit.
+    const gaps = compartments.filter((c) => c.empty);
+    const filled = compartments.filter((c) => !c.empty);
+    const { tiles: allPlanned, cuts, unmet, unmetParts } = planTiles(size, { dividers, compartments: filled, joined: joinedWalls(design.layout, laid) }, usable, wall, gap);
+    const planned = gaps.length ? allPlanned.filter((t) => filled.some((c) => floorOverlaps(c, t))) : allPlanned;
     const seamIds = new Set(cuts.flatMap(cutDividers));
     /** Where a cut runs along a divider's part (#188). */
     const partSeam = (id: string, q: WallPart) => cuts.some((k) => cutDividers(k).includes(id) && alongPart(k, q.from, q.to));
@@ -717,7 +748,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     // row of them) counts for each of them, not only the one it was planned for
     // (#117). A small compartment it also crosses isn't larger than the bed.
     const crossed = (cut: Cut) =>
-      compartments.filter((c) => {
+      filled.filter((c) => {
         const [a0, a1, b0, b1] = cut.axis === "x" ? [c.x, c.x + c.w, c.y, c.y + c.d] : [c.y, c.y + c.d, c.x, c.x + c.w];
         const big = a1 - a0 + 2 * wall > (cut.axis === "x" ? usable.w : usable.d);
         return big && cut.position > a0 + 1e-6 && cut.position < a1 - 1e-6 && Math.min(b1, cut.span[1]) - Math.max(b0, cut.span[0]) > 1e-6;
@@ -768,7 +799,8 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       warnings: tidy(warnings),
       layout: tidy({
         // Forced seams cut only the floor; no wall is added beside them.
-        compartments: compartments.map((c) => shrinkBesideSeams(c, dividerCuts, wall, gap)),
+        compartments: filled.map((c) => shrinkBesideSeams(c, dividerCuts, wall, gap)),
+        gaps: gaps.map(({ empty: _e, ...c }) => c),
         dividers: dividers.map((v): GeneratedDivider => {
           const h = dividerHeight(design, v.height);
           const { parts, ...rest } = v;
@@ -787,6 +819,12 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     owned.forEach((o) => o.delete());
   }
 }
+
+/** Whether a compartment's floor and a tile overlap (more than touch). */
+function floorOverlaps(c: Compartment, t: Rect): boolean {
+  return floorOf(c).some((r) => Math.min(r.x + r.w, t.x + t.w) - Math.max(r.x, t.x) > 1e-6 && Math.min(r.y + r.d, t.y + t.d) - Math.max(r.y, t.y) > 1e-6);
+}
+const floorOf = (c: Compartment): Rect[] => c.parts ?? [c];
 
 /** A stretch of a divider [lo, hi] along it, standing `height` high (mm), with a notch centred at `notchAt` if any. */
 interface Stretch {
