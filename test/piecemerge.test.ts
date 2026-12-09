@@ -1,0 +1,95 @@
+// Two pieces sharing a full edge merge into one compartment (#219); pieces that don't aren't offered it.
+import { beforeAll, describe, expect, it } from "vitest";
+import { generate, initGeometry, innerRegion, isFree, layoutOf, mergePieces, newDesign, pieceMerges, type Design } from "../src/core/index.js";
+import { dragPieceWall, printedPieceWall } from "../src/app/dragstart.js";
+
+beforeAll(async () => {
+  await initGeometry();
+});
+
+/** Left column: cF (151.5 × 122.3) in front of cB (151.5 × 240.6), parted by the seam d1; right: cG in front of cH, seam d3; d2 a seam between the columns. */
+function column(): Design {
+  const d = newDesign("m", { w: 151.5 + 100 + 2 * 1.6 + 2 * 1 + 1.6, d: 122.3 + 240.6 + 1.6 + 2 * 1.6 + 2 * 1.5, h: 40 }, { w: 256, d: 256 });
+  d.wall = 1.6;
+  d.layout = {
+    kind: "split",
+    axis: "x",
+    children: [
+      { kind: "split", axis: "y", children: [{ kind: "cell", id: "cF" }, { kind: "cell", id: "cB" }], dividers: [{ id: "d1", at: { mm: 122.3 }, seam: "on" }] },
+      { kind: "split", axis: "y", children: [{ kind: "cell", id: "cG" }, { kind: "cell", id: "cH" }], dividers: [{ id: "d3", at: { mm: 200 }, seam: "on" }] },
+    ],
+    dividers: [{ id: "d2", at: { mm: 151.5 }, seam: "on" }],
+  };
+  return d;
+}
+const cells = (d: Design) => new Map(layoutOf(d).compartments.map((c) => [c.id, c]));
+
+describe("merging two pieces (#219)", () => {
+  it("F and B stacked, the same width, merge into one 151.5 × (122.3 + wall + 240.6) compartment", () => {
+    const d = column();
+    expect(cells(d).get("cF")).toMatchObject({ w: expect.closeTo(151.5, 6), d: expect.closeTo(122.3, 6) });
+    expect(cells(d).get("cB")).toMatchObject({ w: expect.closeTo(151.5, 6), d: expect.closeTo(240.6, 6) });
+    const next = mergePieces(d.layout, innerRegion(d), d.wall, "d1");
+    expect(next).not.toBeNull();
+    const m = { ...d, layout: next! };
+    expect(layoutOf(m).problems).toEqual([]);
+    const merged = layoutOf(m).compartments.filter((c) => !c.empty && c.x < 151.5);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].w).toBeCloseTo(151.5, 6);
+    expect(merged[0].d).toBeCloseTo(122.3 + d.wall + 240.6, 6);
+    expect(layoutOf(m).dividers.some((v) => v.id === "d1")).toBe(false);
+  });
+
+  it("merges on a free layout too", () => {
+    const d = column();
+    // cG's back wall dragged: the root goes free.
+    const p = printedPieceWall(d, generate(d).layout.dividers, ["cG"], { axis: "y", high: true })!;
+    const free = { ...d, layout: dragPieceWall(d.layout, innerRegion(d), d.wall, p, p.line - 20)! };
+    expect(isFree(free.layout)).toBe(true);
+    const laid = layoutOf(free);
+    const wall = laid.segments.find((s) => s.cells.includes("cF") && s.cells.includes("cB"))!.dividerId;
+    const next = mergePieces(free.layout, innerRegion(free), free.wall, wall);
+    expect(next).not.toBeNull();
+    const m = { ...free, layout: next! };
+    expect(layoutOf(m).problems).toEqual([]);
+    const merged = layoutOf(m).compartments.filter((c) => !c.empty && c.x < 151.5);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].d).toBeCloseTo(122.3 + d.wall + 240.6, 6);
+  });
+
+  it("pieces that don't share a full edge don't merge", () => {
+    const d = column();
+    // F is 122.3 deep, G 200: the wall between the columns runs past both.
+    expect(mergePieces(d.layout, innerRegion(d), d.wall, "d2")).toBeNull();
+  });
+});
+
+describe("merges offered from a compartment (#219)", () => {
+  const seams = (d: Design) => new Set(generate(d).layout.dividers.filter((v) => v.seam).map((v) => v.id));
+  it("F is offered B, the piece sharing its full edge, not G beside it", () => {
+    const d = column();
+    const offered = pieceMerges(d.layout, innerRegion(d), d.wall, "cF", seams(d));
+    expect(offered.map((m) => [m.wallId, m.other])).toEqual([["d1", "cB"]]);
+  });
+  it("G, deeper than F and shallower than F + B, is offered only H", () => {
+    const d = column();
+    expect(pieceMerges(d.layout, innerRegion(d), d.wall, "cG", seams(d)).map((m) => m.other)).toEqual(["cH"]);
+  });
+});
+
+describe("an auto seam the tile plan cuts (#219)", () => {
+  it("F and B parted by an auto seam merge too; the merged compartment gets a floor seam", () => {
+    const d = column();
+    const split = d.layout.kind === "split" ? d.layout : null;
+    const col = split!.children[0];
+    if (col.kind === "split") col.dividers[0] = { id: "d1", at: { mm: 122.3 } };
+    const g = generate(d);
+    expect(g.layout.dividers.find((v) => v.id === "d1")!.seam).toBe(true);
+    const seams = new Set(g.layout.dividers.filter((v) => v.seam).map((v) => v.id));
+    const [m] = pieceMerges(d.layout, innerRegion(d), d.wall, "cF", seams);
+    expect(m?.other).toBe("cB");
+    const merged = { ...d, layout: m.layout };
+    expect(layoutOf(merged).problems).toEqual([]);
+    expect(generate(merged).seams.some((s) => s.kind === "forced")).toBe(true);
+  });
+});
