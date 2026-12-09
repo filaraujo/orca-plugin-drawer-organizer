@@ -83,7 +83,7 @@ import {
 import { mmAfter, properties, times } from "./properties.js";
 import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { glyph } from "./glyphs.js";
-import { dragPieceWall, pieceWallLine, pieceWallTo, printedPieceWall, sizedWallLine, tileSeamIds, type PieceWallDrag } from "./dragstart.js";
+import { dragPieceWall, pieceWallLine, pieceWallTo, printedPieceWall, sizedWallDelta, sizedWallLine, tileSeamIds, type PieceWallDrag } from "./dragstart.js";
 import { ACTION_ICONS, actionTray, pillButtons, placePill, type Action } from "./actionbar.js";
 import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
@@ -706,16 +706,23 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       .filter((row): row is SizeAxis => !!row);
   }
 
-  /** Printed pieces' walls probed (#214), by design and wall: a probe tries a few dozen layouts. */
-  let pieceWallCache: { design: Design; walls: Map<string, PieceWallDrag | null> } | null = null;
-  /** A printed piece's wall on `side`, its range and the pieces back to back with it, remembered for the design. */
+  /**
+   * Printed pieces' walls probed (#214), by what they depend on (the layout, the inner region, the
+   * wall and the tile plan's cuts) and wall: a probe tries a few dozen layouts. A drag frame doesn't
+   * probe (#216): each frame is a new layout, and a range is only needed once it ends.
+   */
+  let pieceWallCache: { layout: LayoutNode; key: string; walls: Map<string, PieceWallDrag | null> } | null = null;
+  /** A printed piece's wall on `side`, its range and the pieces back to back with it, remembered for the layout. */
   function pieceWallMemo(d: Design, ids: readonly string[], side: PieceSide): PieceWallDrag | null {
     if (!good || good.design !== d) return null;
-    if (pieceWallCache?.design !== d) pieceWallCache = { design: d, walls: new Map() };
-    const key = `${[...ids].sort().join(",")}:${side.axis}:${side.high}`;
+    const dividers = good.result.layout.dividers;
+    const probe = !dragStart;
+    const key = JSON.stringify([innerRegion(d), d.wall, tileSeamIds(dividers), probe]);
+    if (pieceWallCache?.layout !== d.layout || pieceWallCache.key !== key) pieceWallCache = { layout: d.layout, key, walls: new Map() };
+    const wall = `${[...ids].sort().join(",")}:${side.axis}:${side.high}`;
     const memo = pieceWallCache.walls;
-    if (!memo.has(key)) memo.set(key, printedPieceWall(d, good.result.layout.dividers, ids, side));
-    return memo.get(key)!;
+    if (!memo.has(wall)) memo.set(wall, printedPieceWall(d, dividers, ids, side, probe));
+    return memo.get(wall)!;
   }
 
   /** The printed piece holding a compartment (#214): parted by seams and by the tile plan's cuts. */
@@ -743,8 +750,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       if (Math.abs(side ? chi - phi : clo - plo) > 1e-6) return row ? row.walls[side] : { stop: "fixed" };
       const p = pieceWallMemo(d, piece.ids, { axis, high: side === 1 });
       if (!p) return { stop: "room" };
-      const grow = side ? p.range.max - p.line : p.line - p.range.min;
-      const shrink = side ? p.line - p.range.min : p.range.max - p.line;
+      // In shown size, as a typed size moves it (`sizedWallLine`): off the drawer's wall by a seam's share too.
+      const [out, back] = side ? [p.range.max, p.range.min] : [p.range.min, p.range.max];
+      const grow = Math.max(0, sizedWallDelta(d, p, out));
+      const shrink = Math.max(0, -sizedWallDelta(d, p, back));
       if (grow < 0.25 && shrink < 0.25) return { stop: "room" };
       return { dividerId: "", u: 0, slope: 1, min: size - shrink, max: size + grow, resizes: p.push.flatMap((q) => q.ids), piece: { ids: piece.ids, side: p.side, line: p.line } };
     }) as SizeAxis["walls"];
@@ -1371,7 +1380,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return h("div", { class: "prow" }, h("span", { class: "dot", style: `background:${pieceColor(id)}` }), h("b", {}, p.name), h("span", { class: "m" }, `${p.size[0]} × ${p.size[1]} mm`));
   }
 
-  /** A seam (#202): two walls back to back, one per piece. Join them, or lock them to move together. */
+  /** A seam (#202): two walls back to back, one per piece. Join them. */
   function seamPanel(v: GeneratedDivider): HTMLElement {
     const d = good!.design;
     const laid = layoutOf(d);

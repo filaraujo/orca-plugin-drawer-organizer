@@ -25,8 +25,10 @@ import {
   growFreePiece,
   validateDesign,
   type Design,
+  type LayoutNode,
 } from "../src/core/index.js";
-import { dragPieceWall, printedPieceWall, sizedWallLine } from "../src/app/dragstart.js";
+import { freeParts, maxLayoutId } from "../src/core/layout.js";
+import { dragPieceWall, printedPieceWall, sizedWallDelta, sizedWallLine } from "../src/app/dragstart.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -281,6 +283,20 @@ describe("a typed size (#214)", () => {
     const n = { ...d, layout: dragPieceWall(d.layout, innerRegion(d), d.wall, p, sizedWallLine(d, p, 12.3))! };
     expect(generate(n).layout.compartments.find((c) => c.id === "cA")!.w).toBeCloseTo(before + 12.3, 6);
   });
+  for (const [id, end] of [["cB", "min"], ["cA", "max"], ["cA", "min"]] as const) {
+    it(`a Size row's range is in shown size: ${id}'s wall sent to its range's ${end} changes it by what sizedWallDelta says (#216)`, () => {
+      // No notch: the far ends leave d1 narrower than it.
+      const d = rows();
+      if (d.layout.kind === "split") delete d.layout.dividers[0].notch;
+      const p = printedPieceWall(d, generate(d).layout.dividers, [id], { axis: "x", high: true })!;
+      const w = (x: Design) => generate(x).layout.compartments.find((c) => c.id === id)!.w;
+      const to = p.range[end];
+      const n = { ...d, layout: dragPieceWall(d.layout, innerRegion(d), d.wall, p, to)! };
+      expect(w(n) - w(d)).toBeCloseTo(sizedWallDelta(d, p, to), 4);
+      // And typed back: the size that end shows moves the wall there.
+      expect(sizedWallLine(d, p, sizedWallDelta(d, p, to))).toBeCloseTo(to, 6);
+    });
+  }
 });
 
 describe("the drawer resized in the Design tab (#215 review)", () => {
@@ -315,5 +331,26 @@ describe("the drawer resized in the Design tab (#215 review)", () => {
     expect(wider.layout).toEqual(tree.layout);
     const other = { ...d, drawer: { ...d.drawer, w: d.drawer.w + 40 }, layout: rows().layout };
     expect(refitDesign(d, other)).toBe(other);
+  });
+
+  it("stores every wall as laid out in the new drawer, so the next settle keeps their ids (#216)", () => {
+    const d = drag(rows(), ["cA"], "y", true, 20);
+    const n = designTab(d, (x) => (x.drawer.w -= 40));
+    const ids = (x: LayoutNode) => (isFree(x) ? freeParts(x, innerRegion(n)).walls.map((w) => [w.id, !!w.entry]) : []);
+    expect(ids(n.layout).every(([, stored]) => stored)).toBe(true);
+    expect(ids(settleLayout(n.layout, innerRegion(n), n.wall)!)).toEqual(ids(n.layout));
+  });
+});
+
+describe("a free root's walls not stored yet (#216)", () => {
+  it("are named d<n> past the highest divider id, as storing them names them", () => {
+    const d = drag(rows(), ["cA"], "y", true, 20);
+    if (!isFree(d.layout)) throw new Error("not free");
+    const bare = { ...d.layout, walls: [] };
+    const max = maxLayoutId(bare, "d");
+    const temp = freeParts(bare, innerRegion(d)).walls.map((w) => w.id);
+    expect(temp).toEqual(temp.map((_, k) => `d${max + 1 + k}`));
+    const settled = settleLayout(bare, innerRegion(d), d.wall)!;
+    expect(layoutOf({ ...d, layout: settled }).problems).toEqual([]);
   });
 });

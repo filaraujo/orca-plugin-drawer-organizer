@@ -270,7 +270,8 @@ export function freeParts(root: FreeRoot, region: Rect): { gaps: FreeGap[]; wall
   const entries = Array.isArray(root.walls) ? root.walls : [];
   const owner = (cell: unknown) => things.findIndex((x) => x.cells.includes(cell as string));
   const taken = new Set<FreeWall>();
-  let nextWall = 0;
+  // Unstored walls are named as `stored` in free.ts names them: `d<n>` past the highest divider id, in order.
+  let nextWall = maxLayoutId(root, "d");
   const walls = contacts.map((c): NamedFreeWall => {
     const entry = entries.find((e) => {
       if (taken.has(e) || !Array.isArray(e?.cells) || typeof e.id !== "string") return false;
@@ -278,7 +279,7 @@ export function freeParts(root: FreeRoot, region: Rect): { gaps: FreeGap[]; wall
       return (a === c.lo && b === c.hi) || (a === c.hi && b === c.lo);
     });
     if (entry) taken.add(entry);
-    return { id: entry?.id ?? `w${++nextWall}`, contact: c, ...(entry && { entry }) };
+    return { id: entry?.id ?? `d${++nextWall}`, contact: c, ...(entry && { entry }) };
   });
   return { gaps, walls };
 }
