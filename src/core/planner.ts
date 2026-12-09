@@ -460,10 +460,38 @@ export function joinSeam(root: LayoutNode, region: Rect, t: number, dividerId: s
   return checked(next, region, t, root);
 }
 
-/** Make a divider a seam (#202): the pieces either side each a rectangle. A part of a wall cut at crossings by its keys. */
-export function separateAt(root: LayoutNode, region: Rect, t: number, dividerId: string, keys?: readonly string[]): LayoutNode | null {
-  const next = keys?.length ? setPartSettings(root, dividerId, keys, { seam: "on" }) : setSeam(root, dividerId, "on");
-  return checked(next, region, t, root);
+/** An auto seam the tile plan cuts: a divider, or a part of one by its keys. */
+export interface TileSeam {
+  id: string;
+  keys?: string[];
+}
+
+/** The auto seams a tile plan cuts (`seam` on a divider or part not set to Split): where its pieces already part. */
+export function tileSeams(dividers: readonly { id: string; seam: boolean; seamMode: string; parts?: readonly { keys: string[]; seam: boolean; seamMode: string }[] }[]): TileSeam[] {
+  return dividers.flatMap((v): TileSeam[] =>
+    v.parts ? v.parts.filter((q) => q.seam && q.seamMode !== "on").map((q) => ({ id: v.id, keys: q.keys })) : v.seam && v.seamMode !== "on" ? [{ id: v.id }] : [],
+  );
+}
+
+/**
+ * Make a divider a seam (#202): the pieces either side each a rectangle. A part of a wall cut at crossings by its keys.
+ * Inside a piece the tile plan cuts with auto seams (#206), those `tileSeams` are made seams too when it needs them:
+ * the piece shown is a tile, its edges seams already, so nothing is cut that wasn't.
+ */
+export function separateAt(
+  root: LayoutNode,
+  region: Rect,
+  t: number,
+  dividerId: string,
+  keys?: readonly string[],
+  tileSeams: readonly TileSeam[] = [],
+): LayoutNode | null {
+  const seam = (r: LayoutNode) => (keys?.length ? setPartSettings(r, dividerId, keys, { seam: "on" }) : setSeam(r, dividerId, "on"));
+  const plain = checked(seam(root), region, t, root);
+  if (plain || !tileSeams.length) return plain;
+  let pinned = root;
+  for (const s of tileSeams) pinned = s.keys ? setPartSettings(pinned, s.id, s.keys, { seam: "on" }) : setSeam(pinned, s.id, "on");
+  return checked(seam(pinned), region, t, root);
 }
 
 /**

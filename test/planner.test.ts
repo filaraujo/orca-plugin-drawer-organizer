@@ -1,6 +1,7 @@
 // The planner's piece model (#202): pieces own their walls, seams are two walls,
 // a piece's wall moves on its own and leaves a gap, gaps fill or a neighbour grows.
 import { beforeAll, describe, expect, it } from "vitest";
+import { TEMPLATES } from "../src/app/templates.js";
 import {
   MIN_GAP,
   MIN_PIECE_PART,
@@ -14,6 +15,7 @@ import {
   innerRegion,
   joinSeam,
   layoutOf,
+  loadDesign,
   lineCrossings,
   lineLocked,
   mergeCells,
@@ -30,6 +32,7 @@ import {
   setSeamLock,
   seamLocked,
   splitCell,
+  tileSeams,
   type Design,
   type LayoutNode,
 } from "../src/core/index.js";
@@ -359,6 +362,21 @@ describe("an older design's notched compartment (#202 review)", () => {
     // d3 stands between c3 (merged into c1) and c4.
     const next = withLayout(d, mergeAt(d.layout, innerRegion(d), t, "d3"));
     expect(layoutOf(next).compartments.some((c) => c.id === "c4")).toBe(false);
+  });
+});
+
+describe("separate inside a piece the tile plan cuts (#206)", () => {
+  it("parts a full-depth divider in a piece of three compartments, its auto seams made seams", () => {
+    // The cutlery tray is one piece printed in tiles A to D: auto seams d1, d3 and d6. Piece D is c4, c5, c6.
+    const d = loadDesign(TEMPLATES.find((x) => x.name === "Cutlery tray")!.text);
+    const region = innerRegion(d);
+    const seams = tileSeams(generate(d).layout.dividers);
+    expect(seams.map((s) => s.id).sort()).toEqual(["d1", "d3", "d6"]);
+    // Alone, a seam on d5 sits inside the one piece the tray is: it isn't a rectangle round it.
+    expect(separateAt(d.layout, region, t, "d5")).toBeNull();
+    const parted = withLayout(d, separateAt(d.layout, region, t, "d5", undefined, seams));
+    expect(pieceIds(parted)).toEqual(["c1", "c2+c3", "c4+c5", "c6", "c7"]);
+    expect(allRectangular(parted.layout, region, t)).toBe(true);
   });
 });
 

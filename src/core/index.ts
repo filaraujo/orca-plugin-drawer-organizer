@@ -108,9 +108,11 @@ export {
   separateAt,
   setLineLock,
   setSeamLock,
+  tileSeams,
   type GrowOption,
   type PieceSide,
   type PlanPiece,
+  type TileSeam,
 } from "./planner.js";
 export { MIN_SEGMENT_LENGTH, MIN_SEGMENT_ROOM, segmentKey, segmentRange, type WallSegment } from "./segments.js";
 
