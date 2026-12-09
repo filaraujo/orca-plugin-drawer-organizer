@@ -35,7 +35,10 @@ import {
   tileSeams,
   type Design,
   type LayoutNode,
+  loadDesign,
 } from "../src/core/index.js";
+import { moveWall } from "../src/app/crossingmarks.js";
+import { TEMPLATES } from "../src/app/templates.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -425,5 +428,32 @@ describe("a typed size that doesn't take (#202 review)", () => {
     expect(sizeFail("nan")).toEqual({ text: "Type a size in mm.", toast: null });
     expect(sizeFail("small").toast).toBeNull();
     expect(sizeFail("range", "Between 5 and 90 mm.")).toEqual({ text: "Between 5 and 90 mm.", toast: null });
+  });
+});
+
+describe("a locked seam dragged (#207)", () => {
+  // The cutlery example's front row: A.1 | B.1 either side of d6, a tile seam.
+  const cutlery = (): Design => {
+    const d = loadDesign(TEMPLATES.find((x) => x.name === "Cutlery tray")!.text);
+    return { ...d, layout: setSeam(d.layout, "d6", "on") };
+  };
+  const widths = (d: Design) => ["c1", "c7"].map((id) => layoutOf(d).compartments.find((c) => c.id === id)!.w);
+
+  it("moves both pieces' walls together, the seam staying two walls back to back", () => {
+    const d = cutlery();
+    const locked = { ...d, layout: setSeamLock(d.layout, "d6", true) };
+    const [a, b] = widths(locked);
+    const from = line(locked, "d6");
+    const others = ["d1", "d2", "d3", "d4", "d5"].map((id) => line(locked, id));
+    for (const ratio of [0.4, 0.6]) {
+      const moved = { ...locked, layout: moveWall(locked, "d6", { ratio }) };
+      expect(seamLocked(moved.layout, "d6")).toBe(true);
+      const shift = line(moved, "d6") - from;
+      expect(Math.abs(shift)).toBeGreaterThan(10);
+      const [a2, b2] = widths(moved);
+      expect(a2 - a).toBeCloseTo(shift, 6);
+      expect(b2 - b).toBeCloseTo(-shift, 6);
+      expect(["d1", "d2", "d3", "d4", "d5"].map((id) => line(moved, id))).toEqual(others);
+    }
   });
 });
