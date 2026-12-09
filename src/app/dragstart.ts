@@ -32,6 +32,11 @@ export interface PieceWallDrag {
   push: PieceRef[];
   /** The dividers a tile seam runs along: they part the pieces too, so the pieces are the printed ones. */
   seams: string[];
+  /**
+   * How far past the line it's sent to the wall's centre lands: on the drawer's wall, half a wall
+   * outward (its inside moves by just the drag, `pushPieceWall`); elsewhere 0.
+   */
+  lead: number;
 }
 
 /** The region's ends on an axis. */
@@ -51,8 +56,9 @@ export function pieceWallLine(piece: Rect, region: Rect, t: number, side: PieceS
  * A printed piece's wall on `side` (#214): the piece holding compartments `ids`, parted from the
  * rest by seams and by the tile plan's cuts (`dividers` as generated), its line, how far it may
  * move, and the pieces whose walls stand back to back with it there. Null where there's no such piece.
+ * Unless `probe`, its range isn't probed (a few dozen layouts) and is left open (#216: mid-drag).
  */
-export function printedPieceWall(d: Design, dividers: readonly GeneratedDivider[], ids: readonly string[], side: PieceSide): PieceWallDrag | null {
+export function printedPieceWall(d: Design, dividers: readonly GeneratedDivider[], ids: readonly string[], side: PieceSide, probe = true): PieceWallDrag | null {
   const seams = tileSeamIds(dividers);
   const pieces = planPieces(layoutOf(d), new Set(seams));
   const piece = pieces.find((p) => ids.every((x) => p.ids.includes(x)));
@@ -69,8 +75,10 @@ export function printedPieceWall(d: Design, dividers: readonly GeneratedDivider[
       return Math.min(b, pb) - Math.max(a, pa) > 1e-6;
     })
     .map((p) => ({ ids: p.ids, side: { axis: side.axis, high: !side.high } }));
-  const range = pushPieceWallRange(d.layout, region, t, piece.ids, side, line, new Set(seams));
-  return { ids: piece.ids, side, line, range, push, seams };
+  const range = probe ? pushPieceWallRange(d.layout, region, t, piece.ids, side, line, new Set(seams)) : { min: -Infinity, max: Infinity };
+  const onDrawer = Math.abs(line - ends(region, side.axis)[side.high ? 1 : 0]) < 1e-6;
+  const lead = onDrawer ? (side.high ? t / 2 : -t / 2) : 0;
+  return { ids: piece.ids, side, line, range, push, seams, lead };
 }
 
 /** The layout with a piece's wall (`p`) moved to line `to`, pushing or pulling what it touches; null where it can't go. */
@@ -80,10 +88,11 @@ export function dragPieceWall(root: LayoutNode, region: Rect, t: number, p: Piec
 
 /**
  * Where a piece's wall dragged `deltaMm` goes: moved by a multiple of 0.5 mm, or lined up with another
- * wall (`snapped`), exactly, close enough to make a crossing there (#207, #212); held in its range.
+ * wall (`snapped`), its centre exactly on it, close enough to make a crossing there (#207, #212); off
+ * the drawer's wall that is half a wall short of the line (#216, `lead`). Held in its range.
  */
-export function pieceWallTo(p: Pick<PieceWallDrag, "line" | "range">, deltaMm: number, snapped: boolean): number {
-  const want = snapped ? Math.round((p.line + deltaMm) * 1e9) / 1e9 : p.line + Math.round(deltaMm * 2) / 2;
+export function pieceWallTo(p: Pick<PieceWallDrag, "line" | "range" | "lead">, deltaMm: number, snapped: boolean): number {
+  const want = snapped ? Math.round((p.line + deltaMm - p.lead) * 1e9) / 1e9 : p.line + Math.round(deltaMm * 2) / 2;
   return Math.min(p.range.max, Math.max(p.range.min, want));
 }
 
@@ -94,11 +103,21 @@ export function pieceWallTo(p: Pick<PieceWallDrag, "line" | "range">, deltaMm: n
  * much further, and the size typed is the size built.
  */
 export function sizedWallLine(d: Design, p: Pick<PieceWallDrag, "side" | "line">, delta: number): number {
+  const { edge, dir, seam, short } = sizing(d, p);
+  const off = p.line + dir * (delta + seam - short);
+  return Math.abs(off - edge) < 1e-6 || dir * (off - edge) > 0 ? edge : off;
+}
+
+/** The change in the shown size a piece's wall sent to line `to` makes: `sizedWallLine` turned round (#216). */
+export function sizedWallDelta(d: Design, p: Pick<PieceWallDrag, "side" | "line">, to: number): number {
+  const { edge, dir, seam, short } = sizing(d, p);
+  return dir * (to - p.line) + short - (Math.abs(to - edge) < 1e-6 ? 0 : seam);
+}
+
+/** A piece's wall's drawer edge on its side, which way is outward, a seam's share, and how short its side is now. */
+function sizing(d: Design, p: Pick<PieceWallDrag, "side" | "line">) {
   const [rlo, rhi] = ends(innerRegion(d), p.side.axis);
   const edge = p.side.high ? rhi : rlo;
-  const dir = p.side.high ? 1 : -1;
   const seam = (d.wall + d.tileGap) / 2;
-  const shrink = (line: number) => (Math.abs(line - edge) < 1e-6 ? 0 : seam);
-  const off = p.line + dir * (delta + seam - shrink(p.line));
-  return Math.abs(off - edge) < 1e-6 || dir * (off - edge) > 0 ? edge : off;
+  return { edge, dir: p.side.high ? 1 : -1, seam, short: Math.abs(p.line - edge) < 1e-6 ? 0 : seam };
 }

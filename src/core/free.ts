@@ -96,7 +96,9 @@ function stored(root: FreeRoot, region: Rect, hint?: { root: LayoutNode; laid: C
   const { gaps, walls } = freeParts(root, region);
   const n = root.children.length;
   const used = new Set(walls.filter((w) => w.entry).map((w) => w.id));
-  let next = Math.max(maxLayoutId(root, "d"), hint ? maxLayoutId(hint.root, "d") : 0);
+  // Past the hint's laid-out walls too: an unstored wall of a free hint is laid out as `d<n>` past its highest id.
+  const laidIds = hint ? hint.laid.dividers.map((v) => (v.id.startsWith("d") ? Number(v.id.slice(1)) || 0 : 0)) : [];
+  let next = Math.max(maxLayoutId(root, "d"), hint ? maxLayoutId(hint.root, "d") : 0, ...laidIds);
   const cellOf = (k: number) => (k < n ? cellIds(root.children[k])[0] : gaps[k - n].id);
   const entries = walls.map(({ id, contact: c, entry }): FreeWall => {
     const cells: [string, string] = [cellOf(c.lo), cellOf(c.hi)];
@@ -454,14 +456,15 @@ export const isFreeWall = (root: LayoutNode, id: string): boolean => isFree(root
 /**
  * A free root fitted to a new inner region (the drawer, its clearance or its wall changed): a line
  * on the drawer's far wall stays on it, every other one keeps its distance from the near wall.
- * The design shows a problem where a piece no longer fits.
+ * The design shows a problem where a piece no longer fits. Its walls and gaps are stored as laid out.
  */
 export function refitFree(root: LayoutNode, from: Rect, to: Rect): LayoutNode {
   if (!isFree(root) || (near(from.x, to.x) && near(from.y, to.y) && near(from.w, to.w) && near(from.d, to.d))) return root;
   const fx = (v: number) => (near(v, from.x + from.w) ? to.x + to.w : round6(v - from.x + to.x));
   const fy = (v: number) => (near(v, from.y + from.d) ? to.y + to.d : round6(v - from.y + to.y));
   const fit = <B extends FreeBox>(b: B): B => ({ ...b, x0: fx(b.x0), y0: fy(b.y0), x1: fx(b.x1), y1: fy(b.y1) });
-  return { ...root, free: root.free.map(fit), ...(root.gaps && { gaps: root.gaps.map(fit) }) };
+  // Its walls and gaps stored as laid out in the new region, so their ids hold on the next settle (#216).
+  return stored({ ...root, free: root.free.map(fit), ...(root.gaps && { gaps: root.gaps.map(fit) }) }, to);
 }
 
 /**

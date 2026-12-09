@@ -51,3 +51,42 @@ describe("a piece's wall dragged", () => {
     expect(Math.abs(line(moved, "d2") - target)).toBeLessThan(1e-6);
   });
 });
+
+describe("a piece's wall on the drawer's wall, dragged (#216)", () => {
+  it("snapped in line with another wall, lands exactly on it, not half a wall off", () => {
+    // Behind, c4 parted by the seam d4, its centre at x 300; in front, c3 runs to the drawer's wall.
+    const base = rows();
+    const d = { ...base, layout: setSeam(splitCell(base.layout, "c4", "x", [{ mm: 146 }]), "d4", "on") };
+    expect(d.wall).toBe(1.6);
+    expect(line(d, "d4")).toBeCloseTo(300, 9);
+    const p = printedPieceWall(d, generate(d).layout.dividers, ["c3"], { axis: "x", high: true })!;
+    expect(p.line).toBeCloseTo(innerRegion(d).x + innerRegion(d).w, 9);
+    const moved = { ...d, layout: dragPieceWall(d.layout, innerRegion(d), d.wall, p, pieceWallTo(p, 300 - p.line, true))! };
+    const c3 = layoutOf(moved).compartments.find((c) => c.id === "c3")!;
+    // The wall's centre half a wall past c3's floor: on 300, not 300.8.
+    expect(Math.abs(c3.x + c3.w + d.wall / 2 - 300)).toBeLessThan(1e-6);
+  });
+
+  it("on the low side too: snapped in line with another wall, lands exactly on it", () => {
+    // Behind, c2 parted by the seam d4, its centre at x 50; in front, c1 runs from the drawer's wall.
+    const base = rows();
+    const d = { ...base, layout: setSeam(splitCell(base.layout, "c2", "x", [{ mm: 47.6 }]), "d4", "on") };
+    expect(line(d, "d4")).toBeCloseTo(50, 9);
+    const p = printedPieceWall(d, generate(d).layout.dividers, ["c1"], { axis: "x", high: false })!;
+    expect(p.line).toBeCloseTo(innerRegion(d).x, 9);
+    expect(p.lead).toBeCloseTo(-d.wall / 2, 9);
+    const moved = { ...d, layout: dragPieceWall(d.layout, innerRegion(d), d.wall, p, pieceWallTo(p, 50 - p.line, true))! };
+    const c1 = layoutOf(moved).compartments.find((c) => c.id === "c1")!;
+    // The wall's centre half a wall before c1's floor: on 50, not 49.2.
+    expect(Math.abs(c1.x - d.wall / 2 - 50)).toBeLessThan(1e-6);
+  });
+
+  it("dragged 0.5 mm steps, its inside moves by just the drag", () => {
+    const d = rows();
+    const p = printedPieceWall(d, generate(d).layout.dividers, ["c3"], { axis: "x", high: true })!;
+    const before = layoutOf(d).compartments.find((c) => c.id === "c3")!;
+    const moved = { ...d, layout: dragPieceWall(d.layout, innerRegion(d), d.wall, p, pieceWallTo(p, -20, false))! };
+    const c3 = layoutOf(moved).compartments.find((c) => c.id === "c3")!;
+    expect(c3.w - before.w).toBeCloseTo(-20, 6);
+  });
+});
