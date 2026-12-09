@@ -43,7 +43,7 @@ _Avoid_: part, section
 
 **Gap**: empty space in the drawer, between pieces or beside the drawer's wall: an empty cell (`empty: true`), hatched on the plan, nothing printed there. Every divider beside it is a tile seam. **Fill** makes it a new piece; **Grow** stretches a piece beside it over it.
 
-**Seam lock**: on a tile seam (`lock: true` on its divider, #202), its pieces' walls move together; off (the default), each piece's wall moves on its own.
+**Seam lock**: a tile seam has **Lock** only where a line on its axis lines up with it across another wall (#207): Lock joins that crossing, so the lines move as one, and **Break** frees each again. Unlocked, a piece's wall on the seam moves on its own; where the piece runs on across the seam's line (beside an auto seam) the whole line moves. Older designs may carry `lock: true` on a seam divider (#202), its pieces' walls moving together, until it is broken.
 
 **Seam**: where two tiles meet. A **tile seam** runs along a divider, which becomes two walls back to back, so it lies between two compartments. A **floor seam** (forced) cuts through one compartment's floor, so both sides keep that compartment's colour.
 
