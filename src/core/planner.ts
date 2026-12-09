@@ -549,15 +549,17 @@ export function setLineLock(root: LayoutNode, crossings: readonly Crossing[], di
 
 /**
  * Lines are locked by default (#202): every crossing `after` has that
- * `before` hadn't (by where it is), made by a split or a drag, starts joined,
- * both walls running through. Across a tile seam it is left as it is. No wall moves.
+ * `before` hadn't (by its walls: the divider and the pair, so a crossing that
+ * only moved, its wall dragged, is the same one, #204), made by a split or a
+ * drag, starts joined, both walls running through. Across a tile seam it is
+ * left as it is. No wall moves.
  */
 export function joinNewCrossings(before: LayoutNode, after: LayoutNode, region: Rect, t: number): LayoutNode {
-  const at = (c: Crossing) => `${Math.round(c.x * 1000)}:${Math.round(c.y * 1000)}`;
-  const was = new Set(crossingsOf(before, computeLayout(before, region, t)).map(at));
+  const key = (c: Crossing) => `${c.divider}|${[c.low, c.high].sort().join("|")}`;
+  const was = new Set(crossingsOf(before, computeLayout(before, region, t)).map(key));
   let out = after;
   for (const c of crossingsOf(after, computeLayout(after, region, t))) {
-    if (was.has(at(c)) || c.seam || c.state !== c.axis) continue;
+    if (was.has(key(c)) || c.seam || c.state !== c.axis) continue;
     out = joinCrossing(out, c);
   }
   return out;

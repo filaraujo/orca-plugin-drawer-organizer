@@ -17,6 +17,7 @@ import {
   lineCrossings,
   lineLocked,
   mergeCells,
+  moveDivider,
   mergeAt,
   movePieceWall,
   newDesign,
@@ -284,6 +285,20 @@ describe("a line's lock", () => {
     const broken = { ...d, layout: setLineLock(d.layout, col, ["d1"], "x", false) };
     const after = lineCrossings(broken.layout, layoutOf(broken), ["d1"]);
     expect(lineLocked(after, "x")).toBe(false);
+  });
+
+  it("stays broken when the wall it crosses is dragged (#204)", () => {
+    const d = grid();
+    const region = innerRegion(d);
+    const row = (layout: LayoutNode) => lineCrossings(layout, layoutOf({ ...d, layout }), ["d2"]);
+    const locked = setLineLock(d.layout, row(d.layout), ["d2"], "y", true);
+    const broken = setLineLock(locked, row(locked), ["d2"], "y", false);
+    expect(lineLocked(row(broken), "y")).toBe(false);
+    // Drag the column: the crossing moves with it, still the same one.
+    const dragged = joinNewCrossings(broken, moveDivider(broken, "d1", { mm: 200 }), region, t);
+    const [c] = row(dragged);
+    expect(c.x).not.toBeCloseTo(row(broken)[0].x);
+    expect(lineLocked(row(dragged), "y")).toBe(false);
   });
 });
 
