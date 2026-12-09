@@ -209,9 +209,21 @@ function drive() {
     out.planTiles = document.querySelectorAll(".plan .tile-id").length;
     out.tileTints = document.querySelectorAll(".plan .tint").length;
     // The cutlery tray's seams, C.1 | D.1 among them, lie between two compartments: drawn as
-    // seams, never dashed; only a floor seam is (#209).
+    // seams, never dashed (only a floor seam is), each saying on hover which seam it is (#209).
     out.tileIds = [...document.querySelectorAll(".plan .tile-id")].map((e) => e.textContent).sort();
-    out.dashedSeams = document.querySelectorAll("svg.plan line[stroke-dasharray]:not(.floor-seam)").length;
+    const seamHits = [...document.querySelectorAll("svg.plan .dv-hit[data-seam]")];
+    out.autoSeamTips = seamHits.filter((h) => h.dataset.seam === "auto" && h.querySelector("title")?.textContent.startsWith("Auto seam")).length;
+    // A dashed line along a seam's line, overlapping it: a seam drawn dashed.
+    const along = (l, h) => {
+      const n = (e, a) => Number(e.getAttribute(a));
+      const vertical = n(h, "x1") === n(h, "x2");
+      const [c, p, q] = vertical ? ["x1", "y1", "y2"] : ["y1", "x1", "x2"];
+      const span = (e) => [Math.min(n(e, p), n(e, q)), Math.max(n(e, p), n(e, q))];
+      const [a, b] = span(l);
+      const [ha, hb] = span(h);
+      return (n(l, "x1") === n(l, "x2")) === vertical && Math.abs(n(l, c) - n(h, c)) < 2 && a < hb - 1 && b > ha + 1;
+    };
+    out.dashedSeams = [...document.querySelectorAll("svg.plan line[stroke-dasharray]")].filter((l) => seamHits.some((h) => along(l, h))).length;
     // What the plan paints over each compartment, whatever draws it: one colour on every tile it
     // spans, not white, and a different one from each neighbour (#100).
     const plan = document.querySelector("svg.plan");
@@ -371,7 +383,8 @@ for (const mode of ["web", "plugin"]) {
     !(r.planTiles > 1) && `the example showed ${r.planTiles} tiles on the plan, expected several`,
     r.tileTints && `the plan drew ${r.tileTints} tile tints, expected none`,
     !(r.tileIds?.includes("C.1") && r.tileIds?.includes("D.1")) && `the cutlery tray showed tiles ${JSON.stringify(r.tileIds)}, expected C.1 and D.1`,
-    r.dashedSeams !== 0 && `the cutlery tray's plan drew ${r.dashedSeams} dashed lines, expected none: its seams lie between compartments (#209)`,
+    r.dashedSeams !== 0 && `the cutlery tray's plan drew ${r.dashedSeams} seams dashed, expected none: they lie between compartments (#209)`,
+    !(r.autoSeamTips > 0) && `the cutlery tray's auto seams had no "Auto seam" tooltip on the plan (#209)`,
     ...colourProblems("the plan", r.plan),
     r.legendFills?.length !== 2 && `the legend's tile seam showed tiles in ${JSON.stringify(r.legendFills)}, expected two compartment colours`,
     ...(r.thumbs?.length ? r.thumbs.flatMap((t, i) => colourProblems(`Home's example thumbnail ${i + 1}`, t)) : ["Home showed no example thumbnails"]),

@@ -140,6 +140,8 @@ const OUTLINE_IN = 0.02;
 /** Selected divider's end handles, px. */
 const HANDLE_PX = 8;
 /** Ruler strips (plan front and left edges; the model's height in 3D): gap from the edge and thickness, px. */
+/** An auto seam's tooltip on the plan (#209): drawn like any seam, this says the tile plan put it there. */
+export const AUTO_SEAM_TIP = "Auto seam: cut here to fit the bed. Drag it or Make it a seam to keep it.";
 export const STRIP_GAP = 10;
 export const STRIP_PX = 22;
 
@@ -499,9 +501,17 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         const unseamed = ps.flatMap((q, k): [number, number][] => (q.seam ? [] : [[k === 0 ? a : ps[k - 1].to, k === ps.length - 1 ? b : ps[k + 1].from]]));
         for (const { l } of unseamed.flatMap(([p, q]) => lineParts(vertical, c, p, q)).map(withLine)) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
       }
-      for (const { l } of stepped ?? [...parts, ...offSeam]) {
+      for (const item of stepped ?? [...parts, ...offSeam]) {
+        const { l } = item;
         if (!v.seam) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
-        const hit = s("line", { ...l, class: `dv-hit ${v.axis}`, "data-div": v.id, style: `stroke-width:${hitPx()}px` });
+        // On the seam's line, it says which seam it is (#209): an auto seam looks like any other.
+        const onSeam = v.seam && !stepped && parts.includes(item as (typeof parts)[number]);
+        const kind = v.seamMode === "on" ? "on" : "auto";
+        const hit = s(
+          "line",
+          { ...l, class: `dv-hit ${v.axis}`, "data-div": v.id, ...(onSeam ? { "data-seam": kind } : {}), style: `stroke-width:${hitPx()}px` },
+          ...(onSeam ? [s("title", {}, kind === "auto" ? AUTO_SEAM_TIP : "Seam")] : []),
+        );
         hit.addEventListener("pointerdown", press);
         hits.push(hit);
       }
