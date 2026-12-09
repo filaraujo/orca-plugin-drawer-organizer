@@ -1,6 +1,7 @@
 // The planner's piece model (#202): pieces own their walls, seams are two walls,
 // a piece's wall moves on its own and leaves a gap, gaps fill or a neighbour grows.
 import { beforeAll, describe, expect, it } from "vitest";
+import { TEMPLATES } from "../src/app/templates.js";
 import {
   MIN_GAP,
   MIN_PIECE_PART,
@@ -14,6 +15,7 @@ import {
   innerRegion,
   joinSeam,
   layoutOf,
+  loadDesign,
   lineCrossings,
   lineLocked,
   mergeCells,
@@ -30,6 +32,7 @@ import {
   setSeamLock,
   seamLocked,
   splitCell,
+  tileSeams,
   type Design,
   type LayoutNode,
 } from "../src/core/index.js";
@@ -359,6 +362,48 @@ describe("an older design's notched compartment (#202 review)", () => {
     // d3 stands between c3 (merged into c1) and c4.
     const next = withLayout(d, mergeAt(d.layout, innerRegion(d), t, "d3"));
     expect(layoutOf(next).compartments.some((c) => c.id === "c4")).toBe(false);
+  });
+});
+
+describe("separate inside a piece the tile plan cuts (#206)", () => {
+  // The cutlery tray is one piece printed in tiles A to D: auto seams d1, d3 and d6. Piece D is c4, c5, c6.
+  const cutlery = () => loadDesign(TEMPLATES.find((x) => x.name === "Cutlery tray")!.text);
+  const on = (d: Design) =>
+    layoutOf(d)
+      .dividers.filter((v) => v.seamMode === "on")
+      .map((v) => v.id)
+      .sort();
+  const separated = (id: string) => {
+    const d = cutlery();
+    const seams = tileSeams(generate(d).layout.dividers);
+    expect(seams.map((s) => s.id).sort()).toEqual(["d1", "d3", "d6"]);
+    return withLayout(d, separateAt(d.layout, innerRegion(d), t, id, undefined, seams));
+  };
+
+  it("parts a full-depth divider in a piece of three compartments, only the auto seams it needs made seams", () => {
+    const d = cutlery();
+    // Alone, a seam on d5 sits inside the one piece the tray is: it isn't a rectangle round it.
+    expect(separateAt(d.layout, innerRegion(d), t, "d5")).toBeNull();
+    const parted = separated("d5");
+    // d1 alone parts the back row from the front; d3 and d6 stay auto.
+    expect(on(parted)).toEqual(["d1", "d5"]);
+    expect(pieceIds(parted)).toEqual(["c1+c7", "c2+c3+c4+c5", "c6"]);
+    expect(allRectangular(parted.layout, innerRegion(parted), t)).toBe(true);
+  });
+
+  it("makes an auto seam a seam, pinning only the other one it needs", () => {
+    expect(on(separated("d3"))).toEqual(["d1", "d3"]);
+    expect(on(separated("d6"))).toEqual(["d1", "d6"]);
+  });
+
+  it("leaves no tile cut it didn't need on a bed the tray fits", () => {
+    const big = { ...separated("d5"), bed: { w: 2000, d: 2000 } };
+    expect(tileSeams(generate({ ...cutlery(), bed: big.bed }).layout.dividers)).toEqual([]);
+    const cut = generate(big)
+      .layout.dividers.filter((v) => v.seam)
+      .map((v) => v.id)
+      .sort();
+    expect(cut).toEqual(["d1", "d5"]);
   });
 });
 

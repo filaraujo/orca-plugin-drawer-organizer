@@ -54,6 +54,7 @@ import {
   planPieces,
   seamLocked,
   separateAt,
+  tileSeams,
   setLineLock,
   setSeamLock,
   type PieceSide,
@@ -1211,7 +1212,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const ids = part ? [v.id] : lineOf(d, v);
     let next: LayoutNode | null = d.layout;
     for (const id of ids.slice(0, -1)) next = setSeam(next, id, "on");
-    next = separateAt(next, innerRegion(d), d.wall, ids[ids.length - 1], part ? partKeys(part) : undefined);
+    // Inside a piece the tile plan cuts (#206), its auto seams are made seams too.
+    next = separateAt(next, innerRegion(d), d.wall, ids[ids.length - 1], part ? partKeys(part) : undefined, tileSeams(good!.result.layout.dividers));
     return {
       key: "separate",
       label,
