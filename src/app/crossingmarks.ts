@@ -7,6 +7,7 @@ import {
   innerRegion,
   joinedWall,
   layoutOf,
+  lineCrossings,
   moveDivider,
   moveJoinedWall,
   notchHolder,
@@ -22,6 +23,8 @@ import {
   type SeamMode,
   type LayoutNode,
   type Position,
+  type Rect,
+  type SeamDividers,
   type WallSegment,
 } from "../core/index.js";
 import { moveRun } from "./segmove.js";
@@ -33,6 +36,25 @@ import { moveRun } from "./segmove.js";
  */
 export const seamDividers = (dividers: readonly { id: string; seam: boolean; parts?: readonly { seam: boolean }[] }[]): Set<string> =>
   new Set(dividers.filter((v) => v.seam && (!v.parts || v.parts.every((q) => q.seam))).map((v) => v.id));
+
+/**
+ * The crossings a line's Lock is about (#202): every one on it. A seam always runs through the
+ * walls meeting it, so on a seam only those where a line on its axis lines up with it across
+ * another wall (#207): with none, a seam has no Lock.
+ */
+export function lockCrossings(d: Design, seam: boolean, ids: readonly string[], seams: SeamDividers): Crossing[] {
+  const all = lineCrossings(d.layout, layoutOf(d), ids, seams);
+  return seam ? all.filter((c) => ids.includes(c.low) || ids.includes(c.high)) : all;
+}
+
+/**
+ * Whether a piece has a wall of its own on a seam's line (#207), on its `high` side or its low one:
+ * not when it runs on across the line, a seam inside one piece (beside an auto seam).
+ */
+export function pieceWallOn(piece: Rect, axis: "x" | "y", high: boolean, line: number, t: number): boolean {
+  const edge = high ? (axis === "x" ? piece.x + piece.w : piece.y + piece.d) + t / 2 : (axis === "x" ? piece.x : piece.y) - t / 2;
+  return Math.abs(edge - line) < 1e-6;
+}
 
 /** A crossing's name on the plan: its divider and the pair meeting it. */
 export const crossingKey = (c: Pick<Crossing, "divider" | "low" | "high">) => `${c.divider}:${c.low}:${c.high}`;

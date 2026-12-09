@@ -68,7 +68,9 @@ import { mm } from "./format.js";
 import type { Selection } from "./plan.js";
 import {
   joinedTo,
+  lockCrossings,
   movePart,
+  pieceWallOn,
   moveWall as movedWall,
   partKeys,
   partLength,
@@ -201,8 +203,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       if (!design || !good) return;
       posError = sizeError = null;
       const d = design;
-      // A seam (#202): the piece's wall on the side pressed moves alone, unless the seam is locked.
-      if (divider.seam && divider.seamMode === "on" && side !== undefined && !seamLocked(d.layout, divider.id)) {
+      // A seam (#202): the piece's wall on the side pressed moves alone, unless the seam is locked
+      // or joined to a line on its axis (#207): then all of that line moves.
+      if (divider.seam && divider.seamMode === "on" && side !== undefined && !seamLocked(d.layout, divider.id) && !joinedTo(d, divider.id).length) {
         const wall = pieceWallAt(d, divider, along, side);
         if (wall) {
           dragStart = { layout: d.layout, divider, piece: wall, limit: false };
@@ -362,13 +365,13 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       });
     } else if (!run) drag.limit = false;
   }
-  /** A divider dragged `deltaMm`: snapped to 0.5 mm or 0.5 %; lined up with another wall (`snapped`), exactly. */
+  /**
+   * A divider dragged `deltaMm`: snapped to 0.5 mm or 0.5 %; lined up with another wall (`snapped`),
+   * exactly, unrounded, so it stands in line with it and makes a crossing there (#207).
+   */
   function dividerDragged(from: LayoutNode, v: GeneratedDivider, was: Position, deltaMm: number, snapped: boolean) {
     const u = v.u + deltaMm;
-    const at: Position =
-      "mm" in was
-        ? { mm: snapped ? Math.round(u * 1000) / 1000 : Math.round(u * 2) / 2 }
-        : { ratio: snapped ? Math.round((u / v.free) * 1e6) / 1e6 : Math.round((u / v.free) * 200) / 200 };
+    const at: Position = "mm" in was ? { mm: snapped ? u : Math.round(u * 2) / 2 } : { ratio: snapped ? u / v.free : Math.round((u / v.free) * 200) / 200 };
     return moveWall(from, v.id, at);
   }
   /**
@@ -448,6 +451,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const piece = planPieces(laid).find((p) => p.ids.includes(cell));
     if (!piece) return null;
     const line = v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
+    // No wall of its own on the line (#207): the whole line moves instead.
+    if (!pieceWallOn(piece.rect, v.axis, at === 0, line, d.wall)) return null;
     const pside: PieceSide = { axis: v.axis, high: at === 0 };
     return { ids: piece.ids, side: pside, line, range: pieceWallReach(d.layout, innerRegion(d), d.wall, piece.ids, pside, line, 0.25) };
   }
@@ -667,13 +672,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       if (seen.has(v.id)) continue;
       const vertical = v.axis === "x";
       const c = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
-      if (v.seam) {
+      // A seam joined to a line on its axis (#207) is marked like any locked line.
+      if (v.seam && (v.seamMode !== "on" || seamLocked(d.layout, v.id))) {
         if (v.seamMode === "on" && seamLocked(d.layout, v.id)) out.push(vertical ? { x: c, y: v.y + v.d / 2, axis: v.axis } : { x: v.x + v.w / 2, y: c, axis: v.axis });
         continue;
       }
       const ids = joinedTo(d, v.id).concat(v.id);
       ids.forEach((id) => seen.add(id));
-      const crossings = lineCrossings(d.layout, laid, ids, seams);
+      const crossings = lockCrossings(d, v.seam, ids, seams);
       if (!crossings.length || !lineLocked(crossings, v.axis)) continue;
       const members = r.layout.dividers.filter((x) => ids.includes(x.id));
       const a = Math.min(...members.map((x) => (vertical ? x.y : x.x)));
@@ -1228,7 +1234,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function lineLock(v: GeneratedDivider) {
     const d = good!.design;
     const ids = lineOf(d, v);
-    const crossings = lineCrossings(d.layout, layoutOf(d), ids, seamDividers(good!.result.layout.dividers));
+    const crossings = lockCrossings(d, v.seam, ids, seamDividers(good!.result.layout.dividers));
     if (!crossings.length) return null;
     const locked = lineLocked(crossings, v.axis);
     return { locked, toggle: () => act(setLineLock(d.layout, crossings, ids, v.axis, !locked)) };
@@ -1318,7 +1324,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const v = r.layout.dividers.find((x) => x.id === selection!.id);
     if (!v) return [];
     if (!v.seam) return [mergeAction(v), separateAction(v), lockAction(v)].filter((a): a is Action => !!a);
-    if (v.seamMode === "on") return [joinAction(v), seamLockAction(v)];
+    // Lock only where the seam lines up with another line on its axis (#207); an older seam lock can still be broken.
+    if (v.seamMode === "on") return [joinAction(v), lockAction(v) ?? (seamLocked(good.design.layout, v.id) ? seamLockAction(v) : null)].filter((a): a is Action => !!a);
     return [makeSeamAction(v)];
   }
 
