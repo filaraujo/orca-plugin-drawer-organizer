@@ -7,6 +7,7 @@
 // A layout becomes free on its first piece-wall drag (`toFree`). Every edit of a free root ends
 // settled (`settleLayout`): each piece is one planner piece, pieces an auto seam parts that
 // make a rectangle together are one piece again, and the walls and gaps are stored as laid out.
+import { innerRegion, type Design } from "./design.js";
 import {
   computeLayout,
   freeFloor,
@@ -260,24 +261,38 @@ export function pushPieceWall(root: LayoutNode, region: Rect, t: number, ids: re
       if (near(face(p), old)) return true;
       return high ? face(p) > old && face(p) < at + EPS : face(p) < old && face(p) > at - EPS;
     });
-  // A gap under MIN_GAP closes: the wall stopping that short of a piece across from it that stays
-  // (or the drawer's wall) goes onto it. Lines merely in line with it never pull it.
+  /**
+   * The lines a moved wall must not stop short of by less than a gap (MIN_GAP, wall face to wall
+   * face): the drawer's walls, and the facing walls of every piece that stays where it is beside a
+   * piece that moves (overlapping it along the wall by more than a wall), ahead of the old line or on
+   * it. A pushed piece wider than the one pushing it leaves the line its neighbours stay on.
+   */
+  const fixedLines = (at: number, moving: ReadonlySet<Placed>) => {
+    const dir = Math.sign(at - old);
+    const out = [lo(R, axis), hi(R, axis)];
+    for (const p of pieces) {
+      if (moving.has(p)) continue;
+      const beside = [...moving].some((q) => Math.min(hi(q.box, across), hi(p.box, across)) - Math.max(lo(q.box, across), lo(p.box, across)) > t + EPS);
+      if (!beside) continue;
+      for (const f of [lo(p.box, axis), hi(p.box, axis)]) if (dir * (f - old) >= -EPS) out.push(f);
+    }
+    return out;
+  };
+  const reachOf = (f: number) => (near(f, lo(R, axis)) || near(f, hi(R, axis)) ? t / 2 : t) + MIN_GAP;
+  /** A line `at` stops short of by less than a gap: closer than its reach, not on it. */
+  const short = (at: number, f: number) => {
+    const dd = Math.abs(f - at);
+    return dd > EPS && dd < reachOf(f) - EPS;
+  };
+  // A gap under MIN_GAP closes: the wall stopping that short of a line that stays goes onto it,
+  // whichever moved wall it is short by. Lines merely in line with it never pull it.
   const snap = (at: number, drop: ReadonlySet<Placed>) => {
     const moving = new Set<Placed>([own, ...movers(at, drop)]);
-    const fixed: number[] = [high ? hi(R, axis) : lo(R, axis)];
-    for (const p of pieces) {
-      // Beside the wall by less than a wall's thickness: any gap there is inside the walls.
-      const span = Math.min(hi(own.box, across), hi(p.box, across)) - Math.max(lo(own.box, across), lo(p.box, across));
-      if (moving.has(p) || span <= t + EPS) continue;
-      const f = face(p);
-      if (high ? f >= old - EPS : f <= old + EPS) fixed.push(f);
-    }
     let best = at;
     let dist = Infinity;
-    for (const f of fixed) {
-      const reach = (near(f, lo(R, axis)) || near(f, hi(R, axis)) ? t / 2 : t) + MIN_GAP;
+    for (const f of fixedLines(at, moving)) {
       const dd = Math.abs(f - at);
-      if (dd > EPS && dd < reach - EPS && dd < dist) [best, dist] = [f, dd];
+      if (short(at, f) && dd < dist) [best, dist] = [f, dd];
     }
     return best;
   };
@@ -288,6 +303,8 @@ export function pushPieceWall(root: LayoutNode, region: Rect, t: number, ids: re
       return p;
     });
     if (placed.some((p) => hi(p.box, axis) - lo(p.box, axis) < MIN_PIECE_PART)) return null;
+    // No moved wall stops a sliver short of a line that stays: walls overlapping, or a gap under MIN_GAP.
+    if (fixedLines(at, new Set([own, ...moved])).some((f) => short(at, f))) return null;
     for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) if (clash(placed[i].box, placed[j].box)) return null;
     const next = rootOf(placed, region, t, lines0, free.walls ?? [], free.gaps ?? []);
     const after = computeLayout(next, region, t);
@@ -297,27 +314,32 @@ export function pushPieceWall(root: LayoutNode, region: Rect, t: number, ids: re
     if (after.compartments.some((c) => movedIds.has(c.id) && (axis === "x" ? c.w : c.d) < MIN_PIECE_PART - EPS)) return null;
     return stored(joinedAuto(stored(next, region), region, t), region);
   };
+  /** Snapped back onto its old line: a gap under MIN_GAP closed, so the wall stays where it was. */
+  let closed = false;
   const tryWith = (drop: ReadonlySet<Placed>): LayoutNode | null => {
     const at = snap(to, drop);
-    if (near(at, old)) return root;
+    if (near(at, old)) {
+      closed = true;
+      return null;
+    }
     return attempt(at, movers(at, drop));
   };
   const out = tryWith(new Set());
   if (out) return out;
   const pulling = high ? to < old : to > old;
-  if (!pulling) return null;
-  // Pulled back: those back to back that would run into another piece stay where they are, a gap
-  // opening between; failing that, all of them stay.
-  const at = snap(to, new Set());
-  const blocked = movers(at, new Set()).filter((m) => {
-    const moved = { ...m.box, [high ? k0(axis) : k1(axis)]: at };
-    return pieces.some((p) => p !== m && p !== own && clash(moved, p.box));
-  });
-  if (blocked.length) {
-    const partial = tryWith(new Set(blocked));
+  if (pulling) {
+    // Pulled back: those back to back that would run into another piece stay where they are, a gap
+    // opening between; failing that, all of them stay.
+    const blocked = movers(to, new Set()).filter((m) => {
+      const moved = { ...m.box, [high ? k0(axis) : k1(axis)]: to };
+      return pieces.some((p) => p !== m && p !== own && clash(moved, p.box));
+    });
+    const partial = blocked.length ? tryWith(new Set(blocked)) : null;
     if (partial) return partial;
+    const alone = tryWith(new Set(pieces.filter((p) => p !== own && near(face(p), old))));
+    if (alone) return alone;
   }
-  return tryWith(new Set(pieces.filter((p) => p !== own && near(face(p), old))));
+  return closed ? root : null;
 }
 
 /** How far a piece's wall may go (`pushPieceWall`), found by halving, to `step` mm. */
@@ -440,4 +462,15 @@ export function refitFree(root: LayoutNode, from: Rect, to: Rect): LayoutNode {
   const fy = (v: number) => (near(v, from.y + from.d) ? to.y + to.d : round6(v - from.y + to.y));
   const fit = <B extends FreeBox>(b: B): B => ({ ...b, x0: fx(b.x0), y0: fy(b.y0), x1: fx(b.x1), y1: fy(b.y1) });
   return { ...root, free: root.free.map(fit), ...(root.gaps && { gaps: root.gaps.map(fit) }) };
+}
+
+/**
+ * A design edited outside its layout (the drawer, its clearance or its wall: the Design tab), its
+ * free pieces refitted from `was`'s inner region to its own (`refitFree`). A tree, or a layout the
+ * edit changed, is left as it is.
+ */
+export function refitDesign(was: Design, next: Design): Design {
+  if (!isFree(next.layout) || JSON.stringify(next.layout) !== JSON.stringify(was.layout)) return next;
+  const layout = refitFree(next.layout, innerRegion(was), innerRegion(next));
+  return layout === next.layout ? next : { ...next, layout };
 }

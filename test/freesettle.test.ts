@@ -11,6 +11,7 @@ import {
   layoutOf,
   loadDesign,
   newDesign,
+  refitDesign,
   refitFree,
   separateAt,
   serializeDesign,
@@ -279,5 +280,40 @@ describe("a typed size (#214)", () => {
     const before = generate(d).layout.compartments.find((c) => c.id === "cA")!.w;
     const n = { ...d, layout: dragPieceWall(d.layout, innerRegion(d), d.wall, p, sizedWallLine(d, p, 12.3))! };
     expect(generate(n).layout.compartments.find((c) => c.id === "cA")!.w).toBeCloseTo(before + 12.3, 6);
+  });
+});
+
+describe("the drawer resized in the Design tab (#215 review)", () => {
+  /** What the Design tab does: a structuredClone draft, its setter, then `refitDesign` as its flush applies it. */
+  const designTab = (d: Design, set: (x: Design) => void) => {
+    const draft = structuredClone(d);
+    set(draft);
+    return refitDesign(d, draft);
+  };
+
+  for (const by of [-40, 40]) {
+    it(`refits free pieces to a drawer ${Math.abs(by)} mm ${by < 0 ? "narrower" : "wider"}: no piece outside it, no gap at its far wall`, () => {
+      const d = drag(rows(), ["cA"], "y", true, 20);
+      const n = designTab(d, (x) => (x.drawer.w += by));
+      expect(layoutOf(n).problems).toEqual([]);
+      expect(() => validateDesign(n)).not.toThrow();
+      const [was, now] = [cells(d), cells(n)];
+      // The far-wall pieces take the change; the gap is the pinwheel's, as it was.
+      expect(now.get("cA")!.w).toBeCloseTo(was.get("cA")!.w, 6);
+      expect(now.get("cB")!.w).toBeCloseTo(was.get("cB")!.w + by, 6);
+      expect(now.get("cD")!.w).toBeCloseTo(was.get("cD")!.w + by, 6);
+      expect(layoutOf(n).compartments.filter((c) => c.empty).length).toBe(1);
+    });
+  }
+
+  it("refits for a new wall or clearance too, and leaves a tree, or a layout the edit changed, alone", () => {
+    const d = drag(rows(), ["cA"], "y", true, 20);
+    const thick = designTab(d, (x) => ((x.wall = 2), (x.clearance.x = 3)));
+    expect(layoutOf(thick).problems).toEqual([]);
+    const tree = rows();
+    const wider = designTab(tree, (x) => (x.drawer.w += 40));
+    expect(wider.layout).toEqual(tree.layout);
+    const other = { ...d, drawer: { ...d.drawer, w: d.drawer.w + 40 }, layout: rows().layout };
+    expect(refitDesign(d, other)).toBe(other);
   });
 });

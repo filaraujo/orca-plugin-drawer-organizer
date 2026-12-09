@@ -172,7 +172,12 @@ describe("the 3 × 3 grid's middle piece, small drags (owner's case)", () => {
           const n = drag(d, E.ids, "x", high, delta)!;
           expect(n, `${high} ${delta}`).not.toBeNull();
           const [was, now] = [cells(d), cells(n)];
-          for (const id of E.ids) expect(now.get(id)!.w - was.get(id)!.w, `${high} ${delta}`).toBeCloseTo(high ? delta : -delta, 4);
+          // No gap under 5 mm opens anywhere (#215 review).
+          for (const g of layoutOf(n).compartments.filter((c) => c.empty && c.d > d.wall)) expect(g.w, `${high} ${delta}`).toBeGreaterThanOrEqual(5 - 1e-6);
+          // Free, E.1 runs a sliver past its neighbours' tops into the pieces above: pushing those 3 mm
+          // would leave a 3 mm gap beside the piece above E.1, so the wall stays; 20 mm, it moves.
+          const stays = before && Math.abs(delta) === 3 && n.layout === d.layout;
+          if (!stays) for (const id of E.ids) expect(now.get(id)!.w - was.get(id)!.w, `${high} ${delta}`).toBeCloseTo(high ? delta : -delta, 4);
         }
       }
       // A pull that leaves a sliver thinner than a wall (E.1's top 1 mm off its neighbours') still builds, closed.

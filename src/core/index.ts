@@ -123,6 +123,7 @@ export {
   joinFreeWall,
   pushPieceWall,
   pushPieceWallRange,
+  refitDesign,
   refitFree,
   settleLayout,
   toFree,

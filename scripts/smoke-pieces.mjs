@@ -77,6 +77,18 @@ function drive() {
     if (w) { w.value = String(Number(w.value) - 12); w.dispatchEvent(new Event("change", { bubbles: true })); await sleep(500); out.log.push("W -12: " + size().slice(0, 9).join(" | ")); }
     const dd = document.querySelector('.selp input[aria-label="Depth"]');
     if (dd) { dd.value = String(Number(dd.value) + 8); dd.dispatchEvent(new Event("change", { bubbles: true })); await sleep(500); out.log.push("D +8: " + size().slice(0, 9).join(" | ")); }
+    // The drawer 40 mm narrower in the Design tab (#215 review): the free pieces refit, the right column on the drawer's wall.
+    await sleep(500);
+    out.log.push("before resize: " + size().slice(0, 9).join(" | "));
+    [...document.querySelectorAll("#editor .seg button")].find((b) => b.textContent === "Design").click();
+    const field = '#editor input[aria-label="Drawer width"]';
+    await until(() => document.querySelector(field));
+    const dw = document.querySelector(field);
+    dw.value = "460";
+    dw.dispatchEvent(new Event("input", { bubbles: true }));
+    dw.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(800);
+    out.log.push("W 460: " + size().slice(0, 9).join(" | "));
     done();
   })().catch((e) => { out.errors.push(String(e)); done(); });
 }
@@ -136,6 +148,12 @@ if (!near(s4[4][0], at("top 3")[4][0] - 10) || !near(s4[3][0], at("top 3")[3][0]
 if (!near(s6[4][0], s4[4][0] - 10 + 4 + 10, 0.6) && !near(s6[4][0], at("right -10")[4][0] + 4)) fails.push("left grip 4 mm, free");
 if (!r.log.some((l) => l.startsWith("free") && !l.includes("none"))) fails.push("no Size rows on a free piece");
 if (!near(at("W -12")[4][0], s6[4][0] - 12)) fails.push("Size W on a free piece");
+const d8 = at("before resize"), w460 = at("W 460");
+if (w460.length !== 9) fails.push(`the drawer made narrower showed ${w460.length} sizes, expected 9 (the pieces don't fit)`);
+else for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
+  const right = i % 3 === 2;
+  if (!near(w460[i][0], d8[i][0] - (right ? 40 : 0), 0.05) || !near(w460[i][1], d8[i][1], 0.05)) fails.push(`the drawer made narrower: piece ${i} ${w460[i]} after ${d8[i]}, expected the right column 40 mm narrower and the rest as it was`);
+}
 if (fails.length) throw new Error("pieces smoke test failed: " + fails.join("; "));
 console.log("pieces smoke test passed");
 async function run(html) {

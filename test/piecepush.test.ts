@@ -283,3 +283,47 @@ describe("D.1's bottom wall pulled up (owner's screenshot)", () => {
     expect(dragPieceWall(d.layout, innerRegion(d), d.wall, got, got.line + 2)).toBe(d.layout);
   });
 });
+
+describe("a pushed piece wider than the one pushing it (#215 review)", () => {
+  /** 400 × 250: the seam d1 at x 150, the left side split front | back at y 120; c3 the whole right side. */
+  function split(): Design {
+    const d = newDesign("t", { w: 400, d: 250, h: 40 }, { w: 256, d: 256 });
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
+    d.layout = setSeam(d.layout, "d1", "on");
+    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 120 }]);
+    return d;
+  }
+  /** Every gap's width across the axis, face to face, and every pair of walls closer than a wall. */
+  const gaps = (d: Design) => layoutOf(d).compartments.filter((c) => c.empty).map((c) => c.w);
+
+  for (const delta of [1, 3, 6]) {
+    it(`pushing c1's right wall ${delta} mm leaves no gap under 5 mm beside c3, nor walls overlapping`, () => {
+      const d = split();
+      const front = planPieces(layoutOf(d), new Set(generate(d).layout.dividers.filter((v) => v.seam).map((v) => v.id))).find((p) => p.ids.includes("c1"))!;
+      const p = printedPieceWall(d, generate(d).layout.dividers, front.ids, { axis: "x", high: true })!;
+      const next = dragPieceWall(d.layout, innerRegion(d), d.wall, p, p.line + delta);
+      expect(next).not.toBeNull();
+      const n = { ...d, layout: next! };
+      expect(layoutOf(n).problems).toEqual([]);
+      for (const w of gaps(n)) expect(w).toBeGreaterThanOrEqual(5 - 1e-6);
+      // Under a gap's width it doesn't move at all.
+      if (delta < 5 + d.wall) expect(next).toBe(d.layout);
+      // Every built tile is closed: no walls overlapping.
+      expect(generate(n).tiles.length).toBeGreaterThan(0);
+    });
+  }
+
+  it("pushed further, c3 follows and a gap at least 5 mm wide opens beside the back piece", () => {
+    const d = split();
+    const p = printedPieceWall(d, generate(d).layout.dividers, ["c1"], { axis: "x", high: true })!;
+    const n = { ...d, layout: dragPieceWall(d.layout, innerRegion(d), d.wall, p, p.line + 20)! };
+    const g = gaps(n);
+    expect(g.length).toBe(1);
+    expect(g[0]).toBeCloseTo(20 - d.wall, 6);
+    // Its range stops nowhere in the sliver zone: anything it allows leaves no gap under 5 mm.
+    for (const v of [p.line + 2, p.line + 4]) {
+      const r = dragPieceWall(d.layout, innerRegion(d), d.wall, p, v);
+      expect(r === d.layout || gaps({ ...d, layout: r! }).every((w) => w >= 5 - 1e-6)).toBe(true);
+    }
+  });
+});

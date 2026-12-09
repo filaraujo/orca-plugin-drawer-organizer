@@ -38,7 +38,7 @@ import {
   isFree,
   isFreeWall,
   joinFreeWall,
-  refitFree,
+  refitDesign,
   settleLayout,
   withoutLocks,
   type PieceSide,
@@ -239,14 +239,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   // ---- generating ------------------------------------------------------------ //
 
-  /**
-   * A design as the editor keeps it: no wall locks (#214), its crossing links and older seam
-   * locks dropped; free pieces fitted to the drawer when its size, clearance or wall changed.
-   */
+  /** A design as the editor keeps it: no wall locks (#214), its crossing links and older seam locks dropped. */
   function prepared(candidate: Design): Design {
-    const was = design;
-    let layout = withoutLocks(candidate.layout);
-    if (was && isFree(layout) && layout === withoutLocks(was.layout)) layout = refitFree(layout, innerRegion(was), innerRegion(candidate));
+    const layout = withoutLocks(candidate.layout);
     return layout === candidate.layout ? candidate : { ...candidate, layout };
   }
 
@@ -460,7 +455,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     clearTimeout(formTimer);
     formTimer = undefined;
     if (!draft) return;
-    const d = draft;
+    // Free pieces fitted to the drawer when its size, clearance or wall changed (#214).
+    const d = design ? refitDesign(design, draft) : draft;
     draft = undefined;
     apply(d);
     commit();
