@@ -87,7 +87,7 @@ import { dragPieceWall, pieceWallLine, pieceWallTo, printedPieceWall, sizedWallD
 import { ACTION_ICONS, actionTray, pillButtons, placePill, type Action } from "./actionbar.js";
 import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
-import { barItems, pieceOf, printedPieces, withTileNames, type BarItem, type BarProblem, type Dim, type Piece } from "./tilebar.js";
+import { barItems, pieceOf, planPick, printedPieces, withTileNames, type BarItem, type BarProblem, type Dim, type Piece } from "./tilebar.js";
 import { assemblyMap, tileColors } from "./tiles.js";
 import { pieceColoredCells, pieceColors } from "./cellcolors.js";
 import { floorRects, mainPart, notchAxes, sizeTexts, type Floor } from "./floorshape.js";
@@ -787,11 +787,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function pieces() {
     return good ? printedPieces(good.design, good.result) : [];
   }
-  /** The strip key of the piece holding a compartment. */
-  function pieceKey(id: string) {
-    const p = pieceOf(pieces(), id);
-    return p ? `piece:${p.id}` : null;
-  }
   /** The printed piece (its compartment ids) holding a compartment. */
   const pieceIds: PieceOf = (id) => pieceOf(pieces(), id)?.ids;
   /**
@@ -865,9 +860,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     syncStrip();
   }
 
-  /** Select a compartment, show it in the Selection tab and open its popover. */
+  /** Select a compartment and show it in the Selection tab; its piece's popover opens only on a problem (#218). */
   function pickCell(id: string) {
-    selectCell({ kind: "cell", id }, pieceKey(id));
+    selectCell({ kind: "cell", id }, design ? planPick(barItems(design, result, problems), id) : null);
   }
 
   function selectCell(sel: Selection, key: string | null) {
