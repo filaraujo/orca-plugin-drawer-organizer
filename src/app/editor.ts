@@ -50,14 +50,12 @@ import {
   lineLocked,
   mergeAt,
   movePieceWall,
-  pieceWallRange as pieceWallReach,
   planPieces,
   seamLocked,
   separateAt,
   tileSeams,
   setLineLock,
   setSeamLock,
-  type PieceSide,
 } from "../core/index.js";
 import { call } from "./bridge.js";
 import { dimField, h, icon, isTextEntry, menuItem, glyphSeg, pictureToggles, popMenu, selectField, seg, type Child } from "./dom.js";
@@ -72,7 +70,6 @@ import {
   lockCrossings,
   seamLockKind,
   movePart,
-  pieceWallOn,
   moveWall as movedWall,
   partKeys,
   partLength,
@@ -86,7 +83,7 @@ import {
 import { mmAfter, properties, times } from "./properties.js";
 import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { glyph } from "./glyphs.js";
-import { dragBase } from "./dragstart.js";
+import { dragBase, pieceWallTo, seamDrag, type PieceWallDrag } from "./dragstart.js";
 import { ACTION_ICONS, actionTray, pillButtons, placePill, type Action } from "./actionbar.js";
 import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
@@ -207,12 +204,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       const d = design;
       // A seam (#202): the piece's wall on the side pressed moves alone, unless the seam is locked
       // or joined to a line on its axis (#207): then all of that line moves.
-      if (divider.seam && divider.seamMode === "on" && side !== undefined && !seamLocked(d.layout, divider.id) && !joinedTo(d, divider.id).length) {
-        const wall = pieceWallAt(d, divider, along, side);
-        if (wall) {
-          dragStart = { layout: d.layout, divider, piece: wall, limit: false };
-          return;
-        }
+      const wall = seamDrag(d, divider, along, side);
+      if (wall) {
+        dragStart = { layout: d.layout, divider, piece: wall, limit: false };
+        return;
       }
       // An auto seam (#202) dragged becomes a seam, then moves as a whole.
       // Only once the drag moves: a tap leaves the plan and the undo stack alone.
@@ -317,8 +312,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     prepare?: (l: LayoutNode) => LayoutNode;
     divider: GeneratedDivider;
     run?: { segments: readonly WallSegment[]; range: { min: number; max: number }; move?: (root: LayoutNode, delta: number) => LayoutNode };
-    /** A piece's wall on a seam (#202), moving alone: its compartments, which wall, its line and how far it may go. */
-    piece?: { ids: string[]; side: PieceSide; line: number; range: { min: number; max: number } };
+    /** A piece's wall on a seam (#202), moving alone. */
+    piece?: PieceWallDrag;
     limit: boolean;
   } | null = null;
   let frame = 0;
@@ -334,9 +329,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     let next = from;
     if (deltaMm !== 0 && drag.piece) {
       const p = drag.piece;
-      const want = p.line + (snapped ? Math.round(deltaMm * 1000) / 1000 : Math.round(deltaMm * 2) / 2);
-      const to = Math.min(p.range.max, Math.max(p.range.min, want));
-      next = movePieceWall(from, innerRegion(design), design.wall, p.ids, p.side, to) ?? from;
+      next = movePieceWall(from, innerRegion(design), design.wall, p.ids, p.side, pieceWallTo(p, deltaMm, snapped)) ?? from;
     } else if (deltaMm !== 0 && run) {
       const r = runDragged(from, run, deltaMm, snapped);
       next = r.layout;
@@ -435,27 +428,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       rough = false;
       apply(design);
     }
-  }
-
-  /**
-   * The piece's wall a press on a seam picked (#202): the piece on the side pressed, at
-   * the point pressed along the seam; across a gap, the piece on the other side.
-   */
-  function pieceWallAt(d: Design, v: GeneratedDivider, along: number, side: 0 | 1): NonNullable<NonNullable<typeof dragStart>["piece"]> | null {
-    const laid = layoutOf(d);
-    const segs = laid.segments.filter((x) => x.dividerId === v.id);
-    if (!segs.length) return null;
-    const seg = segs.find((x) => along >= x.from - 1e-6 && along <= x.to + 1e-6) ?? segs.reduce((a, b) => (Math.abs((a.from + a.to) / 2 - along) < Math.abs((b.from + b.to) / 2 - along) ? a : b));
-    const empty = (id: string) => laid.compartments.some((c) => c.id === id && c.empty);
-    const at = empty(seg.cells[side]) ? ((1 - side) as 0 | 1) : side;
-    const cell = seg.cells[at];
-    const piece = planPieces(laid).find((p) => p.ids.includes(cell));
-    if (!piece) return null;
-    const line = v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
-    // No wall of its own on the line (#207): the whole line moves instead.
-    if (!pieceWallOn(piece.rect, v.axis, at === 0, line, d.wall)) return null;
-    const pside: PieceSide = { axis: v.axis, high: at === 0 };
-    return { ids: piece.ids, side: pside, line, range: pieceWallReach(d.layout, innerRegion(d), d.wall, piece.ids, pside, line, 0.25) };
   }
 
   /** A forced floor seam made a seam (#202): a divider on its line, set to Split; null where its piece doesn't allow that. */
