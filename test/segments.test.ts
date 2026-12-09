@@ -274,19 +274,19 @@ describe("wall segments: design files", () => {
     return d;
   };
 
-  it("are schema v2, and keep moved segments through save and load", () => {
+  it("are schema v3, and keep moved segments through save and load", () => {
     const d = design();
-    expect(d.schemaVersion).toBe(2);
+    expect(d.schemaVersion).toBe(3);
     expect(loadDesign(serializeDesign(d))).toEqual(d);
     expect(() => validateDesign(d)).not.toThrow();
   });
 
-  it("opens v1 files unchanged, as v2", () => {
+  it("opens v1 files unchanged, as v3", () => {
     const d = design();
     d.layout = rows();
     const v1 = { ...JSON.parse(serializeDesign(d)), schemaVersion: 1 };
     const loaded = loadDesign(JSON.stringify(v1));
-    expect(loaded).toEqual({ ...v1, schemaVersion: 2 });
+    expect(loaded).toEqual({ ...v1, schemaVersion: 3 });
     expect(() => validateDesign(loaded)).not.toThrow();
   });
 

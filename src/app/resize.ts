@@ -14,6 +14,8 @@ export type WallSide = 0 | 1;
 /** A wall the compartment's size can move. */
 export interface MovingWall {
   dividerId: string;
+  /** Prototype: the wall is its piece's own (no divider), moved by the pieces' box edit, pushing or pulling the pieces it touches. */
+  piece?: { ids: string[]; side: { axis: Axis; high: boolean }; line: number };
   /** The divider's position now, in its split's free space, mm. */
   u: number;
   /** How much the compartment's size changes per mm the divider moves. */

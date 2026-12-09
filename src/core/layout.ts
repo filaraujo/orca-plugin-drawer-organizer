@@ -109,6 +109,79 @@ export interface Split {
     /** `lock`: on a tile seam (#202), the pieces' walls along it move together; else each piece's wall moves on its own. */
     lock?: true;
   }[];
+  /**
+   * Free pieces (schema v3), on the root only: the children are pieces placed by these boxes
+   * (one each, the lines round them), not along `axis`, and `dividers` is empty. The walls
+   * between pieces, and the gaps where no piece stands, follow from the boxes.
+   */
+  free?: FreeBox[];
+}
+
+/**
+ * A piece's box on a free root: the lines round it, each a wall's centre, or the drawer's
+ * inner face where it stands against the drawer's wall.
+ */
+export interface FreeBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** A free root (schema v3): pieces placed by boxes. */
+export const isFree = (n: LayoutNode | undefined): n is Split & { free: FreeBox[] } => n?.kind === "split" && Array.isArray(n.free);
+
+/** A box's floor: inside its walls, or out to the drawer's inner face. */
+export function freeFloor(b: FreeBox, region: Rect, t: number): Rect {
+  const near = (a: number, c: number) => Math.abs(a - c) < 1e-6;
+  const x0 = near(b.x0, region.x) ? b.x0 : b.x0 + t / 2;
+  const y0 = near(b.y0, region.y) ? b.y0 : b.y0 + t / 2;
+  const x1 = near(b.x1, region.x + region.w) ? b.x1 : b.x1 - t / 2;
+  const y1 = near(b.y1, region.y + region.d) ? b.y1 : b.y1 - t / 2;
+  return { x: x0, y: y0, w: x1 - x0, d: y1 - y0 };
+}
+
+/**
+ * The drawer's space no box covers, as boxes: cut on the grid of every box's lines, row by
+ * row, runs joined across rows where they line up.
+ */
+export function freeGaps(region: Rect, boxes: readonly FreeBox[]): FreeBox[] {
+  const R = { x0: region.x, y0: region.y, x1: region.x + region.w, y1: region.y + region.d };
+  const uniq = (vs: number[]) => [...new Set(vs.map((v) => Math.round(v * 1e6) / 1e6))].sort((a, b) => a - b);
+  const xs = uniq([R.x0, R.x1, ...boxes.flatMap((b) => [b.x0, b.x1])]).filter((v) => v >= R.x0 - 1e-6 && v <= R.x1 + 1e-6);
+  const ys = uniq([R.y0, R.y1, ...boxes.flatMap((b) => [b.y0, b.y1])]).filter((v) => v >= R.y0 - 1e-6 && v <= R.y1 + 1e-6);
+  const covered = (i: number, j: number) => {
+    const cx = (xs[i] + xs[i + 1]) / 2;
+    const cy = (ys[j] + ys[j + 1]) / 2;
+    return boxes.some((b) => cx > b.x0 && cx < b.x1 && cy > b.y0 && cy < b.y1);
+  };
+  const out: FreeBox[] = [];
+  let open: FreeBox[] = [];
+  for (let j = 0; j + 1 < ys.length; j++) {
+    const runs: [number, number][] = [];
+    for (let i = 0; i + 1 < xs.length; i++) {
+      if (covered(i, j)) continue;
+      const last = runs[runs.length - 1];
+      if (last && last[1] === i) last[1] = i + 1;
+      else runs.push([i, i + 1]);
+    }
+    const next: FreeBox[] = [];
+    for (const [a, b] of runs) {
+      const x0 = xs[a];
+      const x1 = xs[b];
+      const grow = open.find((g) => g.x0 === x0 && g.x1 === x1);
+      if (grow) {
+        grow.y1 = ys[j + 1];
+        next.push(grow);
+      } else {
+        const g = { x0, y0: ys[j], x1, y1: ys[j + 1] };
+        out.push(g);
+        next.push(g);
+      }
+    }
+    open = next;
+  }
+  return out;
 }
 
 export type LayoutNode = Cell | Split;
@@ -200,6 +273,72 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
     else seen.add(id);
   };
 
+  /**
+   * A free root (schema v3): each piece laid out in its box; then the gaps where no piece stands,
+   * and a wall (a seam) along every stretch where two boxes, or a box and a gap, meet.
+   */
+  const walkFree = (node: Split & { free: FreeBox[] }) => {
+    const n = node.children?.length ?? 0;
+    if (n < 1 || node.free.length !== n || node.dividers?.length) {
+      out.problems.push("layout: free pieces need one box per piece and no dividers of their own");
+      return;
+    }
+    const R = { x0: region.x, y0: region.y, x1: region.x + region.w, y1: region.y + region.d };
+    for (const b of node.free) {
+      const ok = [b?.x0, b?.y0, b?.x1, b?.y1].every((v) => typeof v === "number" && Number.isFinite(v));
+      const floor = ok ? freeFloor(b, region, t) : null;
+      if (!ok || b.x0 < R.x0 - 1e-6 || b.y0 < R.y0 - 1e-6 || b.x1 > R.x1 + 1e-6 || b.y1 > R.y1 + 1e-6 || !floor || floor.w <= 0 || floor.d <= 0) {
+        out.problems.push("layout: a free piece's box is outside the drawer or too small");
+        return;
+      }
+    }
+    const boxes = node.free;
+    for (let i = 0; i < n; i++)
+      for (let j = i + 1; j < n; j++) {
+        const [a, b] = [boxes[i], boxes[j]];
+        if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1e-6 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1e-6) {
+          out.problems.push("layout: free pieces overlap");
+          return;
+        }
+      }
+    node.children.forEach((child, k) => walk(child, freeFloor(boxes[k], region, t)));
+    const gaps = freeGaps(region, boxes);
+    const gapIds = gaps.map((_, i) => `g${i + 1}`);
+    gaps.forEach((g, i) => {
+      const f = freeFloor(g, region, t);
+      claim(gapIds[i], "gap");
+      // Thinner than the walls round it: the walls fill it, no floor shows.
+      if (f.w <= 1e-6 || f.d <= 1e-6) return;
+      out.compartments.push({ id: gapIds[i], ...f, empty: true });
+    });
+    const all = [...boxes.map((b, k) => ({ b, cells: cellIds(node.children[k]), gap: false })), ...gaps.map((b, i) => ({ b, cells: [gapIds[i]], gap: true }))];
+    const near = (a: number, c: number) => Math.abs(a - c) < 1e-6;
+    let w = 0;
+    for (let i = 0; i < all.length; i++)
+      for (let j = 0; j < all.length; j++) {
+        if (i === j || (all[i].gap && all[j].gap)) continue;
+        const [lo, hi] = [all[i], all[j]];
+        for (const axis of ["x", "y"] as Axis[]) {
+          const [l1, h0] = axis === "x" ? [lo.b.x1, hi.b.x0] : [lo.b.y1, hi.b.y0];
+          if (!near(l1, h0)) continue;
+          const [a0, a1] = axis === "x" ? [Math.max(lo.b.y0, hi.b.y0), Math.min(lo.b.y1, hi.b.y1)] : [Math.max(lo.b.x0, hi.b.x0), Math.min(lo.b.x1, hi.b.x1)];
+          if (a1 - a0 <= 1e-6) continue;
+          // Out over the walls it meets at either end, so the corners are closed; not into the drawer's wall.
+          const [e0, e1] = axis === "x" ? [R.y0, R.y1] : [R.x0, R.x1];
+          const s0 = near(a0, e0) ? a0 : a0 - t / 2;
+          const s1 = near(a1, e1) ? a1 : a1 + t / 2;
+          const id = `w${++w}`;
+          claim(id, "wall");
+          const box: DividerBox =
+            axis === "x"
+              ? { id, axis, x: l1 - t / 2, y: s0, w: t, d: s1 - s0, u: 0, free: 0, seamMode: "on" }
+              : { id, axis, x: s0, y: l1 - t / 2, w: s1 - s0, d: t, u: 0, free: 0, seamMode: "on" };
+          out.dividers.push(box);
+          sides.set(id, { low: lo.cells, high: hi.cells, offsets: [] });
+        }
+      }
+  };
+
   const walk = (node: LayoutNode, r: Rect) => {
     if (node?.kind === "cell") {
       claim(node.id, "compartment");
@@ -278,7 +417,8 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
     });
   };
 
-  walk(root, region);
+  if (isFree(root)) walkFree(root);
+  else walk(root, region);
   if (!out.problems.length) out.problems.push(...unknownLinkProblems(root, new Set(out.dividers.map((d) => d.id))));
   const merged = new Map<string, string>();
   for (const [id, to] of into) {
@@ -824,6 +964,8 @@ function boundsOf(root: LayoutNode, dividerId: string) {
       found = { axis: node.axis, bounds: b };
       return;
     }
+    // Free pieces: the walls round a piece aren't dividers of the tree.
+    if (isFree(node)) return node.children.forEach((child) => visit(child, b));
     node.children.forEach((child, k) => {
       const lo = k > 0 ? node.dividers[k - 1].id : b[node.axis][0];
       const hi = k < node.dividers.length ? node.dividers[k].id : b[node.axis][1];
@@ -915,6 +1057,8 @@ export function cellWalls(root: LayoutNode, cellId: string): Record<Axis, [strin
       if (node.id === cellId) found = b;
       return;
     }
+    // Free pieces: the walls round a piece aren't dividers of the tree.
+    if (isFree(node)) return node.children.forEach((child) => visit(child, b));
     node.children.forEach((child, k) => {
       const lo = k > 0 ? node.dividers[k - 1].id : b[node.axis][0];
       const hi = k < node.dividers.length ? node.dividers[k].id : b[node.axis][1];

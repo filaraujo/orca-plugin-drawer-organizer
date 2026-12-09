@@ -400,7 +400,8 @@ for (const mode of ["web", "plugin"]) {
     mode === "plugin" && r.inBrowser && "the design was saved in the browser, not the plugin",
     r.guide?.join() !== "Your first insert,Settings" && `the guide showed ${JSON.stringify(r.guide)}`,
     !r.guideBack && "the guide's Back did not return to the design",
-    !(r.size?.rows.join() === "Width" && r.size.picture === "x1" && r.size.moving > 0 && r.size.hatched > 0) &&
+    // Prototype (free pieces): a piece's sides on the drawer's wall move too, so a Depth row shows beside the Width one.
+    !(r.size?.rows.includes("Width") && r.size.picture.split(",").includes("x1") && r.size.moving > 0 && r.size.hatched > 0) &&
       `the selected column's Size showed ${JSON.stringify(r.size)}, expected a Width row, the picture's right wall teal, the wall teal on the plan and the other column hatched (#134)`,
     r.bar?.join() !== "Split into columns,Split into rows" && `the action bar over a compartment showed ${JSON.stringify(r.bar)}, expected Split into columns and rows (#202)`,
     r.barSplit !== 3 && `Split into rows on the action bar left ${r.barSplit} compartments, expected 3 (#202)`,

@@ -86,10 +86,10 @@ describe("a press on a seam", () => {
     expect(seamDrag(broken, div(broken, "d2"), mid(broken, "d2"), 0)?.ids).toEqual(["c1"]);
   });
 
-  it("drags the whole line on an older seam lock", () => {
+  it("ignores an older seam lock (prototype: no locks)", () => {
     const d = rows();
     const old = { ...d, layout: setSeamLock(d.layout, "d2", true) };
-    expect(seamDrag(old, div(old, "d2"), mid(old, "d2"), 0)).toBeNull();
+    expect(seamDrag(old, div(old, "d2"), mid(old, "d2"), 0)).toEqual(seamDrag(d, div(d, "d2"), mid(d, "d2"), 0));
   });
 
   it("drags the whole line where the piece has no wall of its own on it (#207)", () => {

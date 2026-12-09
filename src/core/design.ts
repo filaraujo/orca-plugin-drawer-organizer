@@ -13,7 +13,7 @@ export interface Junction {
 
 export interface Design {
   /** 2 since moved wall segments (#148); v1 files migrate unchanged. */
-  schemaVersion: 2;
+  schemaVersion: 3;
   name: string;
   /** Drawer inner size, mm. */
   drawer: { w: number; d: number; h: number };
@@ -89,7 +89,7 @@ export function newDesign(
   defaults: UserDefaults = DEFAULTS,
 ): Design {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     name,
     drawer: { ...drawer },
     bed: { ...bed },
@@ -370,7 +370,7 @@ export function validateDesign(input: unknown): Design {
   const ratio = (path: string, value: unknown) =>
     isRatio(value) || (problems.push(`${path} must be more than 0 and less than 1`), false);
 
-  if (d.schemaVersion !== 2) problems.push(`schemaVersion must be 2 (got ${JSON.stringify(d.schemaVersion)})`);
+  if (d.schemaVersion !== 3) problems.push(`schemaVersion must be 3 (got ${JSON.stringify(d.schemaVersion)})`);
   if (typeof d.name !== "string") problems.push("name must be a string");
   const sizesOk = [
     num("drawer.w", d.drawer?.w, "positive"),
