@@ -257,6 +257,15 @@ export function withTileNames(design: Design, result: GenerateResult): GenerateR
 /** The piece holding a compartment. */
 export const pieceOf = (pieces: readonly Piece[], id: string) => pieces.find((p) => p.ids.includes(id));
 
+/**
+ * The strip item a click on a compartment in the plan opens (#218): its piece's card when that
+ * piece has a problem; a valid piece opens nothing.
+ */
+export function planPick(items: readonly BarItem[], id: string): string | null {
+  const item = items.find((i) => i.kind === "piece" && i.ids.includes(id));
+  return item && item.problems.length > 0 ? item.key : null;
+}
+
 /** Whether a divider runs inside a rect (not along its edge). */
 const inside = (v: Rect, r: Rect) => {
   const cx = v.x + v.w / 2;

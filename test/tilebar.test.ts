@@ -4,7 +4,7 @@ import { compartmentColors, pieceColors } from "../src/app/cellcolors.js";
 import { planInput } from "../src/app/thumb.js";
 import { cellSelected } from "../src/app/plan.js";
 import { safeFileName } from "../src/app/exportfiles.js";
-import { barItems, pieceLetter, printedPieces, tileNames, withTileNames, type BarItem } from "../src/app/tilebar.js";
+import { barItems, pieceLetter, planPick, printedPieces, tileNames, withTileNames, type BarItem } from "../src/app/tilebar.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -320,5 +320,25 @@ describe("tile names (#122)", () => {
     expect(r.tiles.map((t) => t.id)).toEqual(["A.1"]);
     expect(r.warnings).toEqual([{ kind: "tileTooLarge", tileId: "A.1" }]);
     expect(cards(barItems(d, r, [])).map((c) => rows(c))).toEqual([[["Wider than the bed: 398 > 246 mm", true]]]);
+  });
+});
+
+describe("planPick: a click on the plan opens the strip popover only on a problem (#218)", () => {
+  it("a piece with an error opens its card's popover", () => {
+    const d = make({ w: 398, d: 397, h: 30 });
+    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 194.6 }]);
+    const items = barItems(d, generate(d), []);
+    const a = cards(items).find((c) => c.ids.includes("c1"))!;
+    expect(a.problems.length).toBeGreaterThan(0);
+    expect(planPick(items, "c1")).toBe(a.key);
+  });
+
+  it("a valid piece opens nothing", () => {
+    const d = make({ w: 240, d: 397, h: 30 });
+    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 194.6 }]);
+    const items = barItems(d, generate(d), []);
+    expect(cards(items).every((c) => c.problems.length === 0)).toBe(true);
+    expect(planPick(items, "c1")).toBeNull();
+    expect(planPick(items, "c2")).toBeNull();
   });
 });
