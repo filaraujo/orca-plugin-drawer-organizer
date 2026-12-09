@@ -452,6 +452,9 @@ export function joinFreeWall(root: LayoutNode, region: Rect, t: number, wallId: 
  * compartment is a rectangle. Null otherwise. Works on a tree's seam and a free root's wall alike.
  */
 export function mergePieces(root: LayoutNode, region: Rect, t: number, wallId: string): LayoutNode | null {
+  // One stretch of wall, one compartment each side: a full shared edge. `mergeAt` alone lets a
+  // legacy notched compartment through along several.
+  if (computeLayout(root, region, t).segments.filter((s) => s.dividerId === wallId).length !== 1) return null;
   const joined = isFreeWall(root, wallId) ? joinFreeWall(root, region, t, wallId) : joinSeam(root, region, t, wallId);
   const merged = joined && mergeAt(joined, region, t, wallId);
   if (!merged) return null;

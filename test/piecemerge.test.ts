@@ -93,3 +93,33 @@ describe("an auto seam the tile plan cuts (#219)", () => {
     expect(generate(merged).seams.some((s) => s.kind === "forced")).toBe(true);
   });
 });
+
+describe("a legacy notched compartment along a seam (#219)", () => {
+  it("no merge across a seam with several stretches, whichever side is selected", () => {
+    // Left: cX | cA over cB merged into cA (#182), an L; right: cC over cD. d1 runs cA|cC twice and cA|cD.
+    const d = newDesign("m", { w: 300, d: 300, h: 40 }, { w: 256, d: 256 });
+    d.layout = {
+      kind: "split",
+      axis: "x",
+      children: [
+        {
+          kind: "split",
+          axis: "y",
+          children: [
+            { kind: "split", axis: "x", children: [{ kind: "cell", id: "cX" }, { kind: "cell", id: "cA" }], dividers: [{ id: "d3", at: { mm: 60 } }] },
+            { kind: "cell", id: "cB", into: "cA" },
+          ],
+          dividers: [{ id: "d2", at: { mm: 100 } }],
+        },
+        { kind: "split", axis: "y", children: [{ kind: "cell", id: "cC" }, { kind: "cell", id: "cD" }], dividers: [{ id: "d4", at: { mm: 150 }, seam: "on" }] },
+      ],
+      dividers: [{ id: "d1", at: { mm: 150 }, seam: "on" }],
+    };
+    const laid = layoutOf(d);
+    expect(laid.compartments.find((c) => c.id === "cA")!.parts).toBeTruthy();
+    expect(laid.segments.filter((s) => s.dividerId === "d1").length).toBeGreaterThan(1);
+    expect(mergePieces(d.layout, innerRegion(d), d.wall, "d1")).toBeNull();
+    const seams = new Set(generate(d).layout.dividers.filter((v) => v.seam).map((v) => v.id));
+    for (const c of ["cA", "cC", "cD"]) expect(pieceMerges(d.layout, innerRegion(d), d.wall, c, seams).map((m) => m.wallId)).not.toContain("d1");
+  });
+});
