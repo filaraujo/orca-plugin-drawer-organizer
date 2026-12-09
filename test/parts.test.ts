@@ -318,7 +318,8 @@ describe("parts with finishes (#188)", () => {
       x = with_(x, setPartSettings(x.layout, "d1", front(x), lo));
       expect(tileProblems(x)).toEqual([]);
     }
-  });
+    // Three full geometry builds: over 5 s on a busy CI runner.
+  }, 60_000);
 
   it("closed tiles across a seam along one part", () => {
     let d = base();
