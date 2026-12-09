@@ -35,10 +35,8 @@ import {
   tileSeams,
   type Design,
   type LayoutNode,
-  loadDesign,
 } from "../src/core/index.js";
 import { joinedTo, lockCrossings, moveWall, pieceWallOn, seamDividers } from "../src/app/crossingmarks.js";
-import { TEMPLATES } from "../src/app/templates.js";
 
 beforeAll(async () => {
   await initGeometry();
