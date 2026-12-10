@@ -405,7 +405,9 @@ for (const mode of ["web", "plugin"]) {
     // A printed piece's sides on the drawer's wall move too (#214), so a Depth row shows beside the Width one.
     !(r.size?.rows.includes("Width") && r.size.picture.split(",").includes("x1") && r.size.moving > 0 && r.size.hatched > 0) &&
       `the selected column's Size showed ${JSON.stringify(r.size)}, expected a Width row, the picture's right wall teal, the wall teal on the plan and the other column hatched (#134)`,
-    r.bar?.join() !== "Split into columns,Split into rows" && `the action bar over a compartment showed ${JSON.stringify(r.bar)}, expected Split into columns and rows (#202)`,
+    // Merge with a piece sharing a full edge may follow (#219).
+    !(r.bar?.slice(0, 2).join() === "Split into columns,Split into rows" && r.bar.slice(2).every((x) => x.startsWith("Merge with "))) &&
+      `the action bar over a compartment showed ${JSON.stringify(r.bar)}, expected Split into columns and rows, then any Merge with (#202, #219)`,
     r.barSplit !== 3 && `Split into rows on the action bar left ${r.barSplit} compartments, expected 3 (#202)`,
     !(r.downloads.length === 1 && r.downloads[0].endsWith(".zip")) && `expected one zip download, got ${JSON.stringify(r.downloads)}`,
     ...r.errors,

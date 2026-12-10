@@ -1,6 +1,6 @@
 {
   "name": "orca-plugin-drawer-organizer",
-  "version": "0.25.2",
+  "version": "0.25.3",
   "description": "OrcaSlicer plugin: parametric cabinet drawer inserts",
   "scripts": {
     "test": "vitest run",

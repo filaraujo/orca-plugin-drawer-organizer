@@ -38,6 +38,8 @@ import {
   isFree,
   isFreeWall,
   joinFreeWall,
+  mergePieces,
+  pieceMerges,
   refitDesign,
   settleLayout,
   withoutLocks,
@@ -1222,6 +1224,46 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     };
   }
 
+  /**
+   * Merge the compartment selected with the piece across a seam beside it (#219): one action per
+   * piece sharing a full edge with it, none for the others.
+   */
+  function mergePieceActions(id: string): Action[] {
+    const d = good!.design;
+    const r = good!.result;
+    const all = pieces();
+    const seams = new Set(r.layout.dividers.filter((v) => v.seam).map((v) => v.id));
+    return pieceMerges(d.layout, innerRegion(d), d.wall, id, seams).map((m): Action => ({
+      key: `merge:${m.wallId}`,
+      label: `Merge with ${pieceOf(all, m.other)?.name ?? ""}`.trim(),
+      icon: "merge",
+      turn: turnOf(r.layout.dividers.find((v) => v.id === m.wallId)?.axis ?? "x"),
+      dot: pieceColor(m.other),
+      run: () => act(m.layout, () => ({ kind: "cell", id: good?.result.layout.compartments.some((c) => c.id === id) ? id : m.other })),
+    }));
+  }
+
+  /** Merge the two pieces either side of the seam selected (#219), when they share a full edge: none otherwise. */
+  function seamMergeAction(v: GeneratedDivider): Action[] {
+    const d = good!.design;
+    const next = mergePieces(d.layout, innerRegion(d), d.wall, v.id);
+    if (!next) return [];
+    const cells = layoutOf(d).segments.find((x) => x.dividerId === v.id)?.cells ?? [];
+    return [
+      {
+        key: "merge",
+        label: "Merge",
+        icon: "merge",
+        turn: turnOf(v.axis),
+        run: () =>
+          act(next, () => {
+            const kept = cells.find((c) => good?.result.layout.compartments.some((x) => x.id === c));
+            return kept ? { kind: "cell", id: kept } : null;
+          }),
+      },
+    ];
+  }
+
   /** Make the divider selected a seam: its piece becomes two. */
   function separateAction(v: GeneratedDivider, label = "Separate"): Action {
     const d = good!.design;
@@ -1315,14 +1357,15 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function actionsNow(): Action[] {
     if (!good || !selection) return [];
     const r = good.result;
-    if (selection.kind === "cell") return [splitTwo(selection.id, "x"), splitTwo(selection.id, "y")];
+    if (selection.kind === "cell") return [splitTwo(selection.id, "x"), splitTwo(selection.id, "y"), ...mergePieceActions(selection.id)];
     if (selection.kind === "gap") return gapActions(selection.id);
     if (selection.kind === "forced") return [makeSeamAction(null)];
     const v = r.layout.dividers.find((x) => x.id === selection!.id);
     if (!v) return [];
     if (!v.seam) return [mergeAction(v), separateAction(v)].filter((a): a is Action => !!a);
-    if (v.seamMode === "on") return [joinAction(v)];
-    return [makeSeamAction(v)];
+    const merge = seamMergeAction(v);
+    if (v.seamMode === "on") return [joinAction(v), ...merge];
+    return [makeSeamAction(v), ...merge];
   }
 
   // ---- the action bar on the plan (#202) ---- //

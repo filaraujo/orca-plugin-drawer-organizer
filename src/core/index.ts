@@ -121,6 +121,8 @@ export {
   growFreePiece,
   isFreeWall,
   joinFreeWall,
+  mergePieces,
+  pieceMerges,
   pushPieceWall,
   pushPieceWallRange,
   refitDesign,
@@ -128,6 +130,7 @@ export {
   settleLayout,
   toFree,
   type FreeGrowOption,
+  type PieceMerge,
 } from "./free.js";
 export { MIN_SEGMENT_LENGTH, MIN_SEGMENT_ROOM, segmentKey, segmentRange, type WallSegment } from "./segments.js";
 
