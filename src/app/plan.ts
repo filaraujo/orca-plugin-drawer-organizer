@@ -4,6 +4,8 @@
 //   nothing printed). Seams are inert (#214): no select, no drag, no hover (an
 //   auto seam is drawn like any other; dashed only through one compartment's
 //   floor). A tap on empty space clears the selection. Walls have wide hit zones
+// - a selected compartment's piece shows a round seam button in the gap of each
+//   seam on it where Join or Merge applies (#222): a tap selects that seam
 // - a divider drags as a whole, whatever is selected, and a selected
 //   compartment's printed piece shows a grip on each of its four walls: dragged,
 //   that wall pushes or pulls only the pieces it touches (#214). Drags snap to
@@ -83,6 +85,40 @@ export interface PlanInput {
    * from `a` to `b` along it, placed by `probe` (just inside the piece). `on`: the wall its Size row moves, teal.
    */
   pieceWalls?: readonly { axis: Axis; line: number; probe: number; a: number; b: number; on?: boolean }[];
+  /**
+   * The seams on the selected compartment's piece where Join or Merge applies (#222), each a round
+   * button in its gap: divider `id` on `line` (mm) across `axis`, the stretch it shares with the piece
+   * from `a` to `b` along it, `grip` the piece's wall grip there (along, mm), `probe` just inside the
+   * piece (across, mm) for its tile. `label`: its accessible name.
+   */
+  seamButtons?: readonly SeamButton[];
+}
+
+/** A seam button (#222): see `PlanInput.seamButtons`. */
+export interface SeamButton {
+  id: string;
+  axis: Axis;
+  line: number;
+  probe: number;
+  a: number;
+  b: number;
+  grip: number;
+  label: string;
+}
+
+/** A seam button's radius and its ring, px (#222). */
+const SEAM_BTN_R = 14;
+/** A seam button this close to its piece's wall grip, px, moves this far off it along the seam (#222). */
+const SEAM_BTN_OFF = 34;
+
+/**
+ * Where a seam button sits along its seam (#222), mm: the shared stretch's midpoint, or, within
+ * `off` px of the grip (`k` px per mm), `off` px from it toward the stretch's longer side.
+ */
+export function seamButtonAt(b: Pick<SeamButton, "a" | "b" | "grip">, k: number, off = SEAM_BTN_OFF): number {
+  const mid = (b.a + b.b) / 2;
+  if (Math.abs(mid - b.grip) * k >= off) return mid;
+  return b.grip + (b.b - b.grip >= b.grip - b.a ? 1 : -1) * (off / k);
 }
 
 /** Where and how the view shows the plan. */
@@ -532,7 +568,15 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         // A divider: a thick teal line. A seam (#202): both its walls teal, one on each piece.
         const lines = !v.seam ? [stepped ?? parts] : [wallParts(-1), wallParts(1)];
         for (const ps of lines) {
-          for (const { l } of ps) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": v.seam ? DIV_PX : DIV_PX + 2, class: "nohit sel-anchor" }));
+          for (const { l } of ps) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": v.seam ? DIV_PX : DIV_PX + 2, class: v.seam ? "nohit" : "nohit sel-anchor" }));
+        }
+        // A seam's pill stands over its midpoint (#222).
+        if (v.seam) {
+          const m = (a + b) / 2;
+          const [dx, dy] = ex.offsetAt(vertical ? c : m, vertical ? m : c);
+          const x = vertical ? X(c + dx) : X(m + dx);
+          const y = vertical ? Y(m + dy) : Y(c + dy);
+          overlays.push(s("rect", { x, y, width: 0.01, height: 0.01, fill: "none", class: "nohit sel-anchor seam-anchor" }));
         }
         // A stepped seam divider's pieces off the seam (#152), teal too.
         for (const { l } of offSeam) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit" }));
@@ -604,6 +648,36 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       }
     });
 
+    // The seam buttons (#222): over the grips' hit zones, a tap selects the seam.
+    const seamBtns = (input.seamButtons ?? []).map((sb) => {
+      const vertical = sb.axis === "x";
+      const t = seamButtonAt(sb, k);
+      const [dx, dy] = ex.offsetAt(vertical ? sb.probe : t, vertical ? t : sb.probe);
+      const cx = vertical ? X(sb.line + dx) : X(t + dx);
+      const cy = vertical ? Y(t + dy) : Y(sb.line + dy);
+      // The Join icon, 24 × 17 scaled to 16 wide, turned with the seam.
+      const icon = s(
+        "g",
+        { transform: `translate(${cx} ${cy})${vertical ? "" : " rotate(90)"} scale(0.68) translate(-12 -8.5)`, fill: "none", stroke: "currentColor", "stroke-width": 2.4, "stroke-linecap": "round", "stroke-linejoin": "round", class: "nohit" },
+        s("rect", { x: 1, y: 1, width: 22, height: 15, rx: 1.5 }),
+        s("path", { d: "M12 1v15" }),
+      );
+      const g = s("g", { class: "seam-btn", tabindex: "0", role: "button", "aria-label": sb.label, "data-seam-btn": sb.id }, s("circle", { cx, cy, r: SEAM_BTN_R }), icon);
+      const pick = (e: Event) => {
+        e.stopPropagation();
+        if (editable()) events.select({ kind: "divider", id: sb.id });
+      };
+      // Pressed, it starts no drag of the wall under it.
+      g.addEventListener("pointerdown", (e: PointerEvent) => e.stopPropagation());
+      g.addEventListener("click", pick);
+      g.addEventListener("keydown", (e: KeyboardEvent) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        pick(e);
+      });
+      return g;
+    });
+
     // The seam gaps, white over everything below; then each tile's wall, same weight as the dividers.
     for (const p of pieces) {
       for (const g of p.strips) {
@@ -670,7 +744,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         overlays.push(s("line", { ...lineAt(vertical, guide.at, q.a, q.b, q.dx, q.dy), stroke: TEAL, "stroke-width": 1.5, "stroke-dasharray": "6 4", class: "nohit snap-guide" }));
       }
     }
-    out.push(...drawerHits, ...outlines, ...overlays, ...heightTags, ...forcedHits, ...hits, ...pieceHits, ...dragTag());
+    out.push(...drawerHits, ...outlines, ...overlays, ...heightTags, ...forcedHits, ...hits, ...pieceHits, ...seamBtns, ...dragTag());
 
     // Compartment sizes
     labelEls.clear();
