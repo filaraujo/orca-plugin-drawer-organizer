@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Features
 
-- **plan:** a seam button selects a seam where Join or Merge applies (#222)
+- **plan:** a seam button selects seams for Join and Merge (#222)
 
 ## 0.25.3
 
