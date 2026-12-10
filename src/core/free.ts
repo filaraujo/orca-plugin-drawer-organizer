@@ -461,31 +461,6 @@ export function mergePieces(root: LayoutNode, region: Rect, t: number, wallId: s
   return isFree(merged) ? settleLayout(merged, region, t) : merged;
 }
 
-/** A merge `pieceMerges` offers: across wall `wallId` with compartment `other`, giving `layout`. */
-export interface PieceMerge {
-  wallId: string;
-  other: string;
-  layout: LayoutNode;
-}
-
-/**
- * The merges compartment `cellId` can make across the seams beside it (`seams`, the divider ids the
- * plan shows as seams; #219): one per piece sharing a full edge with it, none for a gap or a piece
- * that doesn't.
- */
-export function pieceMerges(root: LayoutNode, region: Rect, t: number, cellId: string, seams: ReadonlySet<string>): PieceMerge[] {
-  const laid = computeLayout(root, region, t);
-  const empty = new Set(laid.compartments.filter((c) => c.empty).map((c) => c.id));
-  const out: PieceMerge[] = [];
-  for (const s of laid.segments) {
-    if (!s.cells.includes(cellId) || !seams.has(s.dividerId) || s.cells.some((c) => empty.has(c))) continue;
-    if (out.some((m) => m.wallId === s.dividerId)) continue;
-    const layout = mergePieces(root, region, t, s.dividerId);
-    if (layout) out.push({ wallId: s.dividerId, other: s.cells.find((c) => c !== cellId)!, layout });
-  }
-  return out;
-}
-
 /** Whether a divider is a wall between a free root's pieces (or beside its gaps): not a divider of its tree. */
 export const isFreeWall = (root: LayoutNode, id: string): boolean => isFree(root) && (root.walls ?? []).some((w) => w.id === id);
 

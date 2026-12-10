@@ -36,9 +36,6 @@ import {
   freeGrowOptions,
   growFreePiece,
   isFree,
-  isFreeWall,
-  joinFreeWall,
-  mergePieces,
   refitDesign,
   settleLayout,
   withoutLocks,
@@ -55,7 +52,6 @@ import {
   fillGap,
   growOptions,
   growPiece,
-  joinSeam,
   mergeAt,
   planPieces,
   separateAt,
@@ -68,6 +64,7 @@ import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from 
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { mm } from "./format.js";
 import { draggedPosition } from "./placement.js";
+import { seamJoin, seamMerge, seamsWithButtons } from "./seamjoin.js";
 import type { SeamButton, Selection } from "./plan.js";
 import {
   joinedTo,
@@ -831,15 +828,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const piece = printedPieceOf(selection.id);
     const buttons: SeamButton[] = [];
     if (piece) {
-      const laid = layoutOf(d);
       const all = pieces();
       const name = (id: string) => pieceOf(all, id)?.name ?? "";
-      for (const v of good.result.layout.dividers) {
-        if (!v.seam) continue;
-        const segs = laid.segments.filter((x) => x.dividerId === v.id && x.cells.some((c) => piece.ids.includes(c)));
-        if (!segs.length) continue;
-        const join = v.seamMode === "on" && !joinAction(v).why;
-        if (!join && !seamMergeAction(v).length) continue;
+      for (const { v, segs } of seamsWithButtons(d, good.result.layout.dividers, piece.ids)) {
         const vertical = v.axis === "x";
         const line = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
         const low = piece.ids.includes(segs[0].cells[0]);
@@ -1270,7 +1261,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   /** Merge the two pieces either side of the seam selected (#219), when they share a full edge: none otherwise. */
   function seamMergeAction(v: GeneratedDivider): Action[] {
     const d = good!.design;
-    const next = mergePieces(d.layout, innerRegion(d), d.wall, v.id);
+    const next = seamMerge(d, v);
     if (!next) return [];
     const cells = layoutOf(d).segments.find((x) => x.dividerId === v.id)?.cells ?? [];
     return [
@@ -1309,12 +1300,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function joinAction(v: GeneratedDivider): Action {
-    const d = good!.design;
-    const laid = layoutOf(d);
-    const byGap = laid.segments.some((x) => x.dividerId === v.id && x.cells.some((c) => laid.compartments.some((q) => q.id === c && q.empty)));
-    // Between free pieces (#214): they join where they make a rectangle together.
-    const join = isFreeWall(d.layout, v.id) ? joinFreeWall : joinSeam;
-    const next = byGap ? null : join(d.layout, innerRegion(d), d.wall, v.id);
+    const { next, byGap } = seamJoin(good!.design, v);
     return {
       key: "join",
       label: "Join",

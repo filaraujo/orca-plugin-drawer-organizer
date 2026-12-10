@@ -200,6 +200,11 @@ function drive() {
       await until(() => document.querySelector('.abar:not([hidden]) .pb[aria-label="Merge"]'), 5000).catch(() => {});
       out.seamBar = [...document.querySelectorAll(".abar:not([hidden]) .pb")].map((b) => b.getAttribute("aria-label"));
       out.seamBtnsAfter = document.querySelectorAll("svg.plan .seam-btn").length;
+      // From the keyboard, the focus stays on the seam it selects.
+      await pickC1();
+      document.querySelector("svg.plan .seam-btn")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await until(() => document.querySelector('.abar:not([hidden]) .pb[aria-label="Merge"]'), 5000).catch(() => {});
+      out.seamKeyFocus = document.activeElement?.classList.contains("seam-anchor") ?? false;
       await pickC1();
     }
     // The strip: one card per compartment, named by grid position, never one per tile; both
@@ -421,6 +426,7 @@ for (const mode of ["web", "plugin"]) {
     r.bar?.join() !== "Split into columns,Split into rows" && `the action bar over a compartment showed ${JSON.stringify(r.bar)}, expected Split into columns and rows (#202, #222)`,
     !(r.seamBtns?.length === 1 && /^Select seam \S+ \| \S+$/.test(r.seamBtns[0])) && `the selected column showed seam buttons ${JSON.stringify(r.seamBtns)}, expected one, "Select seam A | B" (#222)`,
     !r.seamBar?.includes("Merge") && `the seam button selected a seam whose action bar showed ${JSON.stringify(r.seamBar)}, expected Merge (#222)`,
+    !r.seamKeyFocus && "a seam button pressed with Enter left the focus off the seam it selected (#222)",
     r.seamBtnsAfter !== 0 && `with the seam selected the plan still showed ${r.seamBtnsAfter} seam buttons, expected none (#222)`,
     r.barSplit !== 3 && `Split into rows on the action bar left ${r.barSplit} compartments, expected 3 (#202)`,
     !(r.downloads.length === 1 && r.downloads[0].endsWith(".zip")) && `expected one zip download, got ${JSON.stringify(r.downloads)}`,

@@ -217,6 +217,15 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   let justDragged = false;
   /** Called after each draw: the action bar follows the selection on screen (#202). */
   let afterDraw: (() => void) | null = null;
+  /** A seam picked from the keyboard (#222): focused once it's drawn selected. */
+  let focusSeam: string | null = null;
+  function refocusSeam() {
+    if (!focusSeam) return;
+    const el = svg.querySelector<SVGElement>(`.seam-anchor[data-seam="${focusSeam}"]`);
+    if (!el) return;
+    focusSeam = null;
+    el.focus({ preventScroll: true });
+  }
   /** Where the dragged wall stands now (mm), for its tag (#202). */
   let dragAt: number | null = null;
   /** The inspector's split preview: hidden while a ghost shows. */
@@ -576,7 +585,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           const [dx, dy] = ex.offsetAt(vertical ? c : m, vertical ? m : c);
           const x = vertical ? X(c + dx) : X(m + dx);
           const y = vertical ? Y(m + dy) : Y(c + dy);
-          overlays.push(s("rect", { x, y, width: 0.01, height: 0.01, fill: "none", class: "nohit sel-anchor seam-anchor" }));
+          // Focusable, so a seam picked from the keyboard keeps the focus (#222).
+          overlays.push(s("rect", { x, y, width: 0.01, height: 0.01, fill: "none", class: "nohit sel-anchor seam-anchor", tabindex: "-1", "data-seam": v.id }));
         }
         // A stepped seam divider's pieces off the seam (#152), teal too.
         for (const { l } of offSeam) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit" }));
@@ -665,7 +675,11 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       const g = s("g", { class: "seam-btn", tabindex: "0", role: "button", "aria-label": sb.label, "data-seam-btn": sb.id }, s("circle", { cx, cy, r: SEAM_BTN_R }), icon);
       const pick = (e: Event) => {
         e.stopPropagation();
-        if (editable()) events.select({ kind: "divider", id: sb.id });
+        if (!editable()) return;
+        // From the keyboard the button goes with the redraw: the focus moves to the seam selected.
+        if (e instanceof KeyboardEvent) focusSeam = sb.id;
+        events.select({ kind: "divider", id: sb.id });
+        refocusSeam();
       };
       // Pressed, it starts no drag of the wall under it.
       g.addEventListener("pointerdown", (e: PointerEvent) => e.stopPropagation());
@@ -799,6 +813,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     out.push(hiLayer);
     svg.replaceChildren(...out);
     paintHighlight();
+    refocusSeam();
     afterDraw?.();
   }
 
