@@ -467,10 +467,15 @@ export function tileSeams(dividers: readonly { id: string; seam: boolean; seamMo
   );
 }
 
+const sameSeam = (a: TileSeam, b: TileSeam) => a.id === b.id && (a.keys ?? []).join() === (b.keys ?? []).join();
+const pinSeam = (r: LayoutNode, s: TileSeam) => (s.keys ? setPartSettings(r, s.id, s.keys, { seam: "on" }) : setSeam(r, s.id, "on"));
+
 /**
  * Make a divider a seam (#202): the pieces either side each a rectangle. A part of a wall cut at crossings by its keys.
  * Inside a piece the tile plan cuts with auto seams (#206), the fewest of those `tileSeams` it needs are made seams too:
  * the piece shown is a tile, its edges seams already, so nothing is cut that wasn't, and the rest stay auto.
+ * Given `planSeams` (the auto seams a layout's tile plan cuts), any of `tileSeams` the new plan would drop is made a
+ * seam too (#227): only the piece separated changes, a neighbour never takes in its new part.
  */
 export function separateAt(
   root: LayoutNode,
@@ -479,15 +484,31 @@ export function separateAt(
   dividerId: string,
   keys?: readonly string[],
   tileSeams: readonly TileSeam[] = [],
+  planSeams?: (root: LayoutNode) => readonly TileSeam[],
 ): LayoutNode | null {
   const seam = (r: LayoutNode) => (keys?.length ? setPartSettings(r, dividerId, keys, { seam: "on" }) : setSeam(r, dividerId, "on"));
   // A merged piece (#226) the seam cuts through parts there too.
-  const parted = (r: LayoutNode | null) => r && splitPieceKeys(r, region, t, dividerId);
+  const parted = (r: LayoutNode | null) => r && kept(splitPieceKeys(r, region, t, dividerId));
+  /** The neighbours' seams kept where the new plan would move them: each one it drops pinned, till it drops none. */
+  const kept = (r: LayoutNode): LayoutNode => {
+    if (!planSeams) return r;
+    // A seam pinned (or the divider separated) is set on: the plan no longer lists it as auto.
+    let left = tileSeams.filter((s) => s.id !== dividerId);
+    while (left.length) {
+      const now = planSeams(r);
+      const lost = left.filter((s) => !now.some((x) => sameSeam(x, s)));
+      if (!lost.length) return r;
+      const next = checked(lost.reduce(pinSeam, r), region, t, root);
+      if (!next) return r;
+      [r, left] = [next, left.filter((s) => !lost.includes(s))];
+    }
+    return r;
+  };
   const plain = checked(seam(root), region, t, root);
   if (plain || !tileSeams.length) return parted(plain);
   const pin = (pins: readonly TileSeam[]) => {
     let r = root;
-    for (const s of pins) r = s.keys ? setPartSettings(r, s.id, s.keys, { seam: "on" }) : setSeam(r, s.id, "on");
+    for (const s of pins) r = pinSeam(r, s);
     return checked(seam(r), region, t, root);
   };
   // The divider itself is made a seam anyway; of the rest, only those it needs (#208 review): each that can go, goes.
@@ -504,7 +525,7 @@ export function separateAt(
 
 /**
  * Make a line of dividers a seam (#202): those joined across crossings, `ids`, the last made one by
- * `separateAt` (its `keys` and `tileSeams`), the rest set on. Every merged piece (#226) any of them
+ * `separateAt` (its `keys`, `tileSeams` and `planSeams`), the rest set on. Every merged piece (#226) any of them
  * cuts through parts there.
  */
 export function separateLine(
@@ -514,10 +535,11 @@ export function separateLine(
   ids: readonly string[],
   keys?: readonly string[],
   tileSeams: readonly TileSeam[] = [],
+  planSeams?: (root: LayoutNode) => readonly TileSeam[],
 ): LayoutNode | null {
   let next = root;
   for (const id of ids.slice(0, -1)) next = splitPieceKeys(setSeam(next, id, "on"), region, t, id);
-  return separateAt(next, region, t, ids[ids.length - 1], keys, tileSeams);
+  return separateAt(next, region, t, ids[ids.length - 1], keys, tileSeams, planSeams);
 }
 
 /**

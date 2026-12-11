@@ -3,6 +3,7 @@ import Module from "manifold-3d/manifold.js";
 import { dividerHeight, dividerNotch, innerRegion, insertSize, validateDesign, type Design } from "./design.js";
 import { crossingsOf, joinedWall } from "./crossings.js";
 import { computeLayout, isFree, type Compartment, type ComputedLayout, type DividerBox, type EffectiveNotch, type LayoutNode, type Rect, type WallPart } from "./layout.js";
+import { tileSeams, type TileSeam } from "./planner.js";
 import { encodeStl } from "./stl.js";
 import { cutDividers, planTiles, type Cut, type TilePlan } from "./tiles.js";
 
@@ -249,6 +250,27 @@ export function tileSeamDividers(design: Design): Set<string> {
   const compartments = laid.compartments.filter((c) => !c.empty);
   const { cuts } = planLayoutTiles(design, { ...laid, compartments, joined: joinedWalls(design.layout, laid) }, usable, design.wall, design.tileGap);
   return throughSeams(laid.dividers, cuts);
+}
+
+/**
+ * The auto seams a design's tile plan cuts, as `tileSeams` finds them on generate()'s dividers,
+ * without building anything: what Separate keeps where its neighbours part (#227).
+ */
+export function planTileSeams(design: Design): TileSeam[] {
+  const laid = computeLayout(design.layout, innerRegion(design), design.wall);
+  if (laid.problems.length) return [];
+  const usable = { w: design.bed.w - 2 * design.bedMargin, d: design.bed.d - 2 * design.bedMargin };
+  const compartments = laid.compartments.filter((c) => !c.empty);
+  const { cuts } = planLayoutTiles(design, { ...laid, compartments, joined: joinedWalls(design.layout, laid) }, usable, design.wall, design.tileGap);
+  const along = (id: string) => cuts.filter((k) => cutDividers(k).includes(id));
+  return tileSeams(
+    laid.dividers.map((v) => ({
+      id: v.id,
+      seam: along(v.id).length > 0,
+      seamMode: v.seamMode,
+      parts: v.parts?.map((q) => ({ keys: q.keys, seamMode: q.seamMode, seam: along(v.id).some((k) => alongPart(k, q.from, q.to)) })),
+    })),
+  );
 }
 
 /**

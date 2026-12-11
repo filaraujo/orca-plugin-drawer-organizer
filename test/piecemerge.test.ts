@@ -1,7 +1,7 @@
 // Two printed pieces sharing a full edge merge into one piece, every compartment kept (#219, #226);
 // pieces that don't aren't offered it.
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, innerRegion, isFree, layoutOf, loadDesign, mergePieces, newDesign, separateAt, separateLine, tileSeams, type Design } from "../src/core/index.js";
+import { generate, initGeometry, innerRegion, isFree, layoutOf, loadDesign, mergePieces, newDesign, planTileSeams, separateAt, separateLine, tileSeams, type Design } from "../src/core/index.js";
 import { pieceColors } from "../src/app/cellcolors.js";
 import { TEMPLATES } from "../src/app/templates.js";
 import { printedPieces, tileNames } from "../src/app/tilebar.js";
@@ -196,3 +196,40 @@ describe("a tap selects a seam where Join or Merge applies (#224)", () => {
     expect(taps(d).map(([id]) => id)).not.toContain("d2");
   });
 });
+
+describe("separating a piece splits only that piece (#227)", () => {
+  const spice = () => loadDesign(TEMPLATES.find((t) => t.name === "Spice rows")!.text);
+  /** Separate as the editor does: the tile plan's auto seams, kept where the new plan would drop them. */
+  const separate = (d: Design, ids: string[]) =>
+    separateLine(d.layout, innerRegion(d), d.wall, ids, undefined, tileSeams(generate(d).layout.dividers), (layout) => planTileSeams({ ...d, layout }));
+
+  it("finds the auto seams generate() cuts, without building", () => {
+    const d = spice();
+    expect(planTileSeams(d)).toEqual(tileSeams(generate(d).layout.dividers));
+    const m = { ...d, layout: merge(d, "d3")! };
+    expect(planTileSeams(m)).toEqual(tileSeams(generate(m).layout.dividers));
+  });
+
+  it("spice rows: Separate inside B (d5) makes its front compartment a piece; D keeps its compartments, letter and colour", () => {
+    const d = spice();
+    const before = pieceColors(d, generate(d));
+    const next = separate(d, ["d5"]);
+    expect(next).not.toBeNull();
+    const s = { ...d, layout: next! };
+    expect(layoutOf(s).problems).toEqual([]);
+    expect(cells(s)).toEqual(cells(d));
+    // B parts into c2 and c6; D (c7, c8) as it was: c6 never joins c7.
+    expect(piecesOf(s).map(([, x]) => x).sort()).toEqual(["c1,c3", "c2", "c4,c5", "c6", "c7,c8"]);
+    const after = pieceColors(s, generate(s));
+    for (const id of ["c1", "c3", "c4", "c5", "c7", "c8", "c2"]) expect(after.get(id)).toEqual(before.get(id));
+  });
+
+  it("spice rows: Separate inside D (d7) leaves B as it was", () => {
+    const d = spice();
+    const s = { ...d, layout: separate(d, ["d7"])! };
+    expect(layoutOf(s).problems).toEqual([]);
+    const ids = piecesOf(s).map(([, x]) => x);
+    expect(ids).toEqual(expect.arrayContaining(["c2,c6", "c7", "c8", "c1,c3", "c4,c5"]));
+  });
+});
+
