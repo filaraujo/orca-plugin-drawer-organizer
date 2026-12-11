@@ -256,21 +256,41 @@ export function tileSeamDividers(design: Design): Set<string> {
  * The auto seams a design's tile plan cuts, as `tileSeams` finds them on generate()'s dividers,
  * without building anything: what Separate keeps where its neighbours part (#227).
  */
-export function planTileSeams(design: Design): TileSeam[] {
-  const laid = computeLayout(design.layout, innerRegion(design), design.wall);
+export function planTileSeams(input: Design): TileSeam[] {
+  const { laid, dividers, seamIds, partSeam } = plannedLayout(onGrid(input));
   if (laid.problems.length) return [];
+  return tileSeams(dividers.map((v) => ({ ...v, seam: seamIds.has(v.id), parts: v.parts?.map((q) => ({ ...q, seam: partSeam(v.id, q) })) })));
+}
+
+/** A design with its sizes on the generator's grid, so a face worked out from the wall (a centre less half a wall) lands where the laid-out rects put it. */
+function onGrid(input: Design): Design {
+  const valid = validateDesign(input);
+  return {
+    ...valid,
+    drawer: { w: snap(valid.drawer.w), d: snap(valid.drawer.d), h: snap(valid.drawer.h) },
+    clearance: { x: snap(valid.clearance.x), y: snap(valid.clearance.y), z: snap(valid.clearance.z) },
+    wall: snap(valid.wall),
+    floor: snap(valid.floor),
+    tileGap: snap(valid.tileGap),
+  };
+}
+
+/**
+ * A design's layout laid out on the grid and its tile plan: what generate() builds, and which
+ * dividers (`seamIds`) and parts of them (`partSeam`, #188) a seam runs along. Gaps (#202): nothing
+ * is built in them, so no tile of them is printed and none needs to fit.
+ */
+function plannedLayout(design: Design) {
+  const laid = computeLayout(design.layout, innerRegion(design), design.wall);
+  const compartments = laid.compartments.map((c) => ({ ...snapRect(c), ...(c.parts && { parts: c.parts.map(snapRect) }) }));
+  const dividers = laid.dividers.map((v) => ({ ...snapRect(v), ...(v.pieces && { pieces: v.pieces.map(snapRect) }) }));
   const usable = { w: design.bed.w - 2 * design.bedMargin, d: design.bed.d - 2 * design.bedMargin };
-  const compartments = laid.compartments.filter((c) => !c.empty);
-  const { cuts } = planLayoutTiles(design, { ...laid, compartments, joined: joinedWalls(design.layout, laid) }, usable, design.wall, design.tileGap);
-  const along = (id: string) => cuts.filter((k) => cutDividers(k).includes(id));
-  return tileSeams(
-    laid.dividers.map((v) => ({
-      id: v.id,
-      seam: along(v.id).length > 0,
-      seamMode: v.seamMode,
-      parts: v.parts?.map((q) => ({ keys: q.keys, seamMode: q.seamMode, seam: along(v.id).some((k) => alongPart(k, q.from, q.to)) })),
-    })),
-  );
+  const gaps = compartments.filter((c) => c.empty);
+  const filled = compartments.filter((c) => !c.empty);
+  const plan = planLayoutTiles(design, { dividers, compartments: filled, joined: joinedWalls(design.layout, laid) }, usable, design.wall, design.tileGap);
+  const seamIds = new Set(plan.cuts.flatMap(cutDividers));
+  const partSeam = (id: string, q: WallPart) => plan.cuts.some((k) => cutDividers(k).includes(id) && alongPart(k, q.from, q.to));
+  return { laid, compartments, dividers, gaps, filled, usable, plan, seamIds, partSeam };
 }
 
 /**
@@ -431,17 +451,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     onPhase(phase, now - mark);
     mark = now;
   };
-  const valid = validateDesign(input);
-  // Sizes on the grid too, so a face worked out from the wall (a centre less half a
-  // wall) lands where the laid-out rects put it.
-  const design: Design = {
-    ...valid,
-    drawer: { w: snap(valid.drawer.w), d: snap(valid.drawer.d), h: snap(valid.drawer.h) },
-    clearance: { x: snap(valid.clearance.x), y: snap(valid.clearance.y), z: snap(valid.clearance.z) },
-    wall: snap(valid.wall),
-    floor: snap(valid.floor),
-    tileGap: snap(valid.tileGap),
-  };
+  const design = onGrid(input);
   const { CrossSection, Manifold } = wasm;
   // WASM objects are not garbage collected; free every intermediate.
   const owned: Deletable[] = [];
@@ -494,19 +504,10 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     // Pocket runs past the top so the boolean never leaves a sliver skin.
     const pocket = own(own(pocketProfile.extrude(size.h - floor + 1)).translate([0, 0, floor]));
     const shell = own(outer.subtract(pocket));
-    const laid = computeLayout(design.layout, innerRegion(design), wall);
-    const compartments = laid.compartments.map((c) => ({ ...snapRect(c), ...(c.parts && { parts: c.parts.map(snapRect) }) }));
-    const dividers = laid.dividers.map((v) => ({ ...snapRect(v), ...(v.pieces && { pieces: v.pieces.map(snapRect) }) }));
+    const { laid, compartments, dividers, gaps, filled, usable, plan, seamIds, partSeam } = plannedLayout(design);
     const gap = design.tileGap;
-    const usable = { w: design.bed.w - 2 * design.bedMargin, d: design.bed.d - 2 * design.bedMargin };
-    // Gaps (#202): nothing is built in them, so no tile of them is printed and none needs to fit.
-    const gaps = compartments.filter((c) => c.empty);
-    const filled = compartments.filter((c) => !c.empty);
-    const { tiles: allPlanned, cuts, unmet, unmetParts } = planLayoutTiles(design, { dividers, compartments: filled, joined: joinedWalls(design.layout, laid) }, usable, wall, gap);
+    const { tiles: allPlanned, cuts, unmet, unmetParts } = plan;
     const planned = gaps.length ? allPlanned.filter((t) => filled.some((c) => floorOverlaps(c, t))) : allPlanned;
-    const seamIds = new Set(cuts.flatMap(cutDividers));
-    /** Where a cut runs along a divider's part (#188). */
-    const partSeam = (id: string, q: WallPart) => cuts.some((k) => cutDividers(k).includes(id) && alongPart(k, q.from, q.to));
     // A divider cut into parts with settings of their own (#188) is built part by part.
     const heightOf = (h: number | undefined) => dividerHeight(design, h);
     /** How tall a laid-out divider stands at a point along it: its part's height there (#188), or its own. */
