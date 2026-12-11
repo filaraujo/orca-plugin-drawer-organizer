@@ -7,7 +7,7 @@ import pkg from "./package.json" with { type: "json" };
 
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
-  // Only the stories tagged `play` (the Splits and Merges rungs): the others are static.
+  // Only the stories tagged `play` (the Splits, Merges, Seams and Pieces and gaps rungs): the others are static.
   plugins: [storybookTest({ configDir: ".storybook", tags: { include: ["play"] } })],
   test: {
     name: "stories",
