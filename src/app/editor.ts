@@ -67,6 +67,7 @@ import { mm } from "./format.js";
 import { draggedPosition } from "./placement.js";
 import { seamJoin, seamMerge, tappableSeams } from "./seamjoin.js";
 import type { Selection } from "./plan.js";
+import { planInput } from "./planinput.js";
 import {
   joinedTo,
   movePart,
@@ -616,11 +617,13 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return new Map<string, Rect & { parts?: Rect[] }>(layoutOf(d).compartments.map((c) => [c.id, c]));
   }
 
-  function splitPreview(d: Design, raw: Map<string, Rect>) {
+  /** `laid`: `d`'s layout, as renderPlan has it. */
+  function splitPreview(d: Design, laid: ReturnType<typeof layoutOf>) {
     if (!(inInspector.mouse || inInspector.focus) || tab !== "sel" || selection?.kind !== "cell") return null;
     // Several compartments, or a merged one (#182): no Split, so no preview.
     if (mergedCells(d.layout).has(selection.id)) return null;
-    const c = raw.get(selection.id);
+    const id = selection.id;
+    const c = laid.compartments.find((x) => x.id === id && !x.empty);
     return c ? previewSplit(c, d.wall, hoverAxis ?? split.axis, splitSpec()) : null;
   }
 
@@ -635,30 +638,22 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const withPart = part && selection?.kind === "divider" ? partMove(d, selection.id, part) : undefined;
     const joined = selection?.kind === "divider" ? (withPart ? withPart.dividers : joinedTo(d, selection.id)) : [];
     const joinedSegments = withPart?.joinedParts ?? [];
-    const raw = new Map<string, Rect & { parts?: Rect[] }>(laid.compartments.filter((c) => !c.empty).map((c) => [c.id, c]));
-    const showTiles = r.tiles.length > 1 || r.tiles.some((t) => !t.fits);
-    plan.render({
-      size: insertSize(d),
-      cornerRadius: d.cornerRadius,
-      wall: d.wall,
-      tileGap: d.tileGap,
-      compartments: r.layout.compartments,
-      raw,
-      colors: pieceColors(d, r),
-      dividers: r.layout.dividers,
-      segments: laid.segments,
-      forcedSeams: r.seams.filter((s) => s.kind === "forced"),
-      tiles: showTiles ? r.tiles.map((t) => ({ id: t.id, ...t.footprint, fits: t.fits })) : [],
-      selection: withPiece(selection),
-      preview: splitPreview(d, raw),
-      resize: resizeMarks(),
-      joined,
-      joinedSegments,
-      merged: new Set(mergedCells(d.layout).keys()),
-      gaps: laid.compartments.filter((c) => c.empty),
-      pieceWalls: selectedPieceWalls(d).map((w) => w.mark),
-      seamTaps: seamTaps(),
-    });
+    plan.render(
+      planInput(
+        d,
+        r,
+        withPiece(selection),
+        {
+          preview: splitPreview(d, laid),
+          resize: resizeMarks(),
+          joined,
+          joinedSegments,
+          pieceWalls: selectedPieceWalls(d).map((w) => w.mark),
+          seamTaps: seamTaps(),
+        },
+        laid,
+      ),
+    );
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
     // Shift-clicked compartments (#182) washed in 3D together, as the plan marks them.
     const cell = find("cell", r.layout.compartments);
