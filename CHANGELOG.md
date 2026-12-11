@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Bug Fixes
 
-- **plan:** a tap on a seam's line selects it for Merge, no seam buttons (#224)
+- **plan:** select a seam by tapping its line, no seam buttons (#224)
 
 ## 0.26.0
 
