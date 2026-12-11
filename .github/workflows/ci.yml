@@ -29,6 +29,9 @@ jobs:
         run: npx vitest run test/profile.test.ts -t "time budget"
         env:
           PERF: "1"
+      # Dev-only plan stories (docs/adr/0019): built so a broken story fails the PR, never deployed.
+      - name: Storybook builds
+        run: npm run build-storybook -- --quiet
       - name: Guide pictures match the generator
         run: npm run guide-images -- --check
       - run: npm run test:host

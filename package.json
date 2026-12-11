@@ -13,7 +13,9 @@
     "test:host": "npm run build && node scripts/test-host.mjs",
     "profile": "node scripts/profile.mjs",
     "serve": "npm run build:web && node scripts/serve.mjs",
-    "guide-images": "node scripts/guide-images.mjs"
+    "guide-images": "node scripts/guide-images.mjs",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build"
   },
   "repository": {
     "type": "git",
@@ -25,11 +27,14 @@
   },
   "homepage": "https://github.com/filaraujo/orca-plugin-drawer-organizer#readme",
   "devDependencies": {
+    "@storybook/html-vite": "^11.0.5",
     "@types/node": "^26.6.11",
     "@types/three": "^0.187.0",
     "esbuild": "^0.28.2",
     "marked": "^18.4.0",
+    "storybook": "^11.0.5",
     "typescript": "^7.0.2",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   },
   "dependencies": {
