@@ -262,6 +262,18 @@ export function planTileSeams(input: Design): TileSeam[] {
   return tileSeams(dividers.map((v) => ({ ...v, seam: seamIds.has(v.id), parts: v.parts?.map((q) => ({ ...q, seam: partSeam(v.id, q) })) })));
 }
 
+/**
+ * How many tiles a design's tile plan makes, without building anything: what Merge weighs a joined
+ * wall by (#231). A tile too big for the bed outweighs any number that fit, and a seam set on that
+ * no cut can follow counts as a tile, so a plan that fails either is never the smaller.
+ */
+export function planTileCount(input: Design): number {
+  const { laid, plan } = plannedLayout(onGrid(input));
+  if (laid.problems.length) return Infinity;
+  const oversize = plan.tiles.filter((x) => !x.fits).length;
+  return oversize * 1e6 + plan.tiles.length + plan.unmet.length + plan.unmetParts.length;
+}
+
 /** A design with its sizes on the generator's grid, so a face worked out from the wall (a centre less half a wall) lands where the laid-out rects put it. */
 function onGrid(input: Design): Design {
   const valid = validateDesign(input);

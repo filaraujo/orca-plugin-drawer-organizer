@@ -1,6 +1,6 @@
 // Join and Merge on a seam (#219, #222, #224): whether they apply, and the layout
 // each gives. The seam panel's actions and the plan's tappable seams both ask here.
-import { innerRegion, isFreeWall, joinFreeWall, joinSeam, layoutOf, mergePieces, type Design, type GenerateResult, type GeneratedDivider, type LayoutNode } from "../core/index.js";
+import { innerRegion, isFreeWall, joinFreeWall, joinSeam, layoutOf, mergePieces, planTileCount, type Design, type GenerateResult, type GeneratedDivider, type LayoutNode } from "../core/index.js";
 import { printedPieces } from "./tilebar.js";
 
 /** Join on seam `v`: the layout it gives, or null and `byGap` when a gap beside it stops it. */
@@ -14,7 +14,7 @@ export function seamJoin(d: Design, v: GeneratedDivider): { next: LayoutNode | n
 
 /** Merge across seam `v` (#219, #226): the printed pieces either side (of `r`, as generated) one piece; null where they don't share a full edge. */
 export const seamMerge = (d: Design, r: GenerateResult, v: GeneratedDivider, pieces = printedPieces(d, r).map((p) => p.ids)): LayoutNode | null =>
-  mergePieces(d.layout, innerRegion(d), d.wall, v.id, pieces);
+  mergePieces(d.layout, innerRegion(d), d.wall, v.id, pieces, (layout) => planTileCount({ ...d, layout }));
 
 /**
  * The seams of `r` (as generated) a tap on their line selects (#224): those where Join or Merge
@@ -29,7 +29,8 @@ export function tappableSeams(d: Design, r: GenerateResult): { v: GeneratedDivid
     if (!v.seam) continue;
     const seg = laid.segments.find((x) => x.dividerId === v.id);
     if (!seg) continue;
-    if ((v.seamMode === "on" && seamJoin(d, v).next) || seamMerge(d, r, v, pieces)) out.push({ v, cells: [seg.cells[0], seg.cells[1]] });
+    // Whether Merge applies, not its result: no tile plans weighed.
+    if ((v.seamMode === "on" && seamJoin(d, v).next) || mergePieces(d.layout, innerRegion(d), d.wall, v.id, pieces)) out.push({ v, cells: [seg.cells[0], seg.cells[1]] });
   }
   return out;
 }
