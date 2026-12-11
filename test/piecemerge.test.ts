@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, innerRegion, isFree, layoutOf, mergePieces, newDesign, type Design } from "../src/core/index.js";
 import { dragPieceWall, printedPieceWall } from "../src/app/dragstart.js";
+import { seamMerge, tappableSeams } from "../src/app/seamjoin.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -105,5 +106,39 @@ describe("a legacy notched compartment along a seam (#219)", () => {
     expect(laid.compartments.find((c) => c.id === "cA")!.parts).toBeTruthy();
     expect(laid.segments.filter((s) => s.dividerId === "d1").length).toBeGreaterThan(1);
     expect(mergePieces(d.layout, innerRegion(d), d.wall, "d1")).toBeNull();
+  });
+});
+
+describe("a tap selects a seam where Join or Merge applies (#224)", () => {
+  const seamOf = (d: Design, id: string) => generate(d).layout.dividers.find((v) => v.id === id)!;
+  const taps = (d: Design) => tappableSeams(d, generate(d).layout.dividers).map(({ v, cells }) => [v.id, [...cells].sort().join("|")]);
+
+  it("a seam between pieces sharing a full edge offers Merge; one between pieces that don't, none", () => {
+    const d = column();
+    expect(seamMerge(d, seamOf(d, "d1"))).not.toBeNull();
+    expect(seamMerge(d, seamOf(d, "d3"))).not.toBeNull();
+    expect(seamMerge(d, seamOf(d, "d2"))).toBeNull();
+  });
+
+  it("seams set on are tappable, each named by the compartments either side", () => {
+    expect(Object.fromEntries(taps(column()))).toMatchObject({ d1: "cB|cF", d3: "cG|cH" });
+  });
+
+  it("an auto seam between pieces sharing a full edge is tappable: Merge applies", () => {
+    const d = column();
+    const col = d.layout.kind === "split" ? d.layout.children[0] : null;
+    if (col?.kind === "split") col.dividers[0] = { id: "d1", at: { mm: 122.3 } };
+    expect(seamOf(d, "d1").seam).toBe(true);
+    expect(seamOf(d, "d1").seamMode).not.toBe("on");
+    expect(seamMerge(d, seamOf(d, "d1"))).not.toBeNull();
+    expect(Object.fromEntries(taps(d))).toMatchObject({ d1: "cB|cF" });
+  });
+
+  it("an auto seam between pieces that don't share a full edge isn't tappable", () => {
+    const d = column();
+    if (d.layout.kind === "split") d.layout.dividers[0] = { id: "d2", at: { mm: 151.5 } };
+    expect(seamOf(d, "d2").seam).toBe(true);
+    expect(seamOf(d, "d2").seamMode).not.toBe("on");
+    expect(taps(d).map(([id]) => id)).not.toContain("d2");
   });
 });

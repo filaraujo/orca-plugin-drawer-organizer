@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.26.1
+
+### Bug Fixes
+
+- **plan:** select a seam by tapping its line, no seam buttons (#224)
+
 ## 0.26.0
 
 ### Features

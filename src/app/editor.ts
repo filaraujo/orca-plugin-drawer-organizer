@@ -64,8 +64,8 @@ import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from 
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { mm } from "./format.js";
 import { draggedPosition } from "./placement.js";
-import { seamJoin, seamMerge, seamsWithButtons } from "./seamjoin.js";
-import type { SeamButton, Selection } from "./plan.js";
+import { seamJoin, seamMerge, tappableSeams } from "./seamjoin.js";
+import type { Selection } from "./plan.js";
 import {
   joinedTo,
   movePart,
@@ -656,7 +656,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       merged: new Set(mergedCells(d.layout).keys()),
       gaps: laid.compartments.filter((c) => c.empty),
       pieceWalls: selectedPieceWalls(d).map((w) => w.mark),
-      seamButtons: seamButtons(),
+      seamTaps: seamTaps(),
     });
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
     // Shift-clicked compartments (#182) washed in 3D together, as the plan marks them.
@@ -814,41 +814,23 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return out;
   }
 
-  /** The last seam buttons worked out, for the design and selection they were for (#222). */
-  let seamBtnMemo: { design: Design; key: string; buttons: SeamButton[] } | null = null;
+  /** The last tappable seams worked out, for the design they were for (#224). */
+  let seamTapMemo: { design: Design; taps: Map<string, string> } | null = null;
   /**
-   * The seams on the selected compartment's printed piece where Join or Merge applies (#222), each a
-   * button on the plan that selects it. None with no compartment selected.
+   * The seams a tap on their line selects (#224): where Join or Merge applies, each by its divider id
+   * with the accessible name of its line, "Select seam <piece> | <piece>". Worked out once per design,
+   * and not during a drag.
    */
-  function seamButtons(): SeamButton[] {
-    if (selection?.kind !== "cell" || !good || !design || design !== good.design) return [];
-    const key = JSON.stringify(selection);
-    if (seamBtnMemo?.design === design && seamBtnMemo.key === key) return seamBtnMemo.buttons;
-    const d = good.design;
-    const piece = printedPieceOf(selection.id);
-    const buttons: SeamButton[] = [];
-    if (piece) {
-      const all = pieces();
-      const name = (id: string) => pieceOf(all, id)?.name ?? "";
-      for (const { v, segs } of seamsWithButtons(d, good.result.layout.dividers, piece.ids)) {
-        const vertical = v.axis === "x";
-        const line = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
-        const low = piece.ids.includes(segs[0].cells[0]);
-        const r = piece.rect;
-        buttons.push({
-          id: v.id,
-          axis: v.axis,
-          line,
-          probe: line + (low ? -1 : 1) * d.wall,
-          a: Math.min(...segs.map((x) => x.from)),
-          b: Math.max(...segs.map((x) => x.to)),
-          grip: vertical ? r.y + r.d / 2 : r.x + r.w / 2,
-          label: `Select seam ${name(segs[0].cells[0])} | ${name(segs[0].cells[1])}`,
-        });
-      }
-    }
-    seamBtnMemo = { design, key, buttons };
-    return buttons;
+  function seamTaps(): Map<string, string> {
+    if (!good || !design || design !== good.design) return new Map();
+    if (seamTapMemo?.design === design) return seamTapMemo.taps;
+    // A live drag builds a new design every frame and taps none: the last seams stand until it ends.
+    if (dragStart && seamTapMemo) return seamTapMemo.taps;
+    const all = pieces();
+    const name = (id: string) => pieceOf(all, id)?.name ?? "";
+    const taps = new Map(tappableSeams(good.design, good.result.layout.dividers).map(({ v, cells }) => [v.id, `Select seam ${name(cells[0])} | ${name(cells[1])}`]));
+    seamTapMemo = { design, taps };
+    return taps;
   }
 
   /** A piece selection with its compartments as they are now (an edit may have joined or parted some). */
