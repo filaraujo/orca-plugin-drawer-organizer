@@ -1,6 +1,6 @@
-// Every scenario step with an `expect` (#238), checked without a browser: it
-// generates with the problems it expects (none unless it says), every tile is
-// closed, and its printed pieces, tile names and colours are as expected.
+// Every scenario step (#238), checked without a browser: it generates with the
+// problems it expects (none unless its `expect` says), every tile is closed, and
+// a step with an `expect` has the printed pieces, tile names and colours it says.
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry } from "../src/core/index.js";
 import { pieceColors } from "../src/app/cellcolors.js";
@@ -12,15 +12,12 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-const checked = scenarios.filter((s) => s.steps.some((step) => step.expect));
-
-it("has steps to check", () => {
-  expect(checked.length).toBeGreaterThan(0);
+it("has steps with an expect", () => {
+  expect(scenarios.some((s) => s.steps.some((step) => step.expect))).toBe(true);
 });
 
-describe.each(checked.map((s) => [s.id, s] as const))("scenario %s", (_, s) => {
-  const steps = s.steps.flatMap(({ label, design, expect: want }, i) => (want ? [[`${i + 1}. ${label}`, design, want] as const] : []));
-  it.each(steps)("%s", (_, design, want) => {
+describe.each(scenarios.map((s) => [s.id, s] as const))("scenario %s", (_, s) => {
+  it.each(s.steps.map((step, i) => [`${i + 1}. ${step.label}`, step] as const))("%s", (_, { design, expect: want = {} }) => {
     const r = generate(design);
     expect(r.warnings, "problems").toHaveLength(want.problems ?? 0);
     expect(tileProblems(design), "tiles closed").toEqual([]);
