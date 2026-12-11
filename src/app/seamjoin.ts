@@ -4,7 +4,7 @@ import { innerRegion, isFreeWall, joinFreeWall, joinSeam, layoutOf, mergePieces,
 import { printedPieces } from "./tilebar.js";
 
 /** Join on seam `v`: the layout it gives, or null and `byGap` when a gap beside it stops it. */
-export function seamJoin(d: Design, v: GeneratedDivider): { next: LayoutNode | null; byGap: boolean } {
+export function seamJoin(d: Design, v: Pick<GeneratedDivider, "id">): { next: LayoutNode | null; byGap: boolean } {
   const laid = layoutOf(d);
   const byGap = laid.segments.some((x) => x.dividerId === v.id && x.cells.some((c) => laid.compartments.some((q) => q.id === c && q.empty)));
   // Between free pieces (#214): they join where they make a rectangle together.

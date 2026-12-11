@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, loadDesign, setNotch, setSeam, setSegmentOffset, splitCell } from "../src/core/index.js";
 import { plainDesign } from "./fixtures.js";
 import { FLOOR, H, moved, rows, stls } from "./stepped-fixtures.js";
-import { REPROS } from "./stepped-repros.js";
+import { REPROS } from "../src/scenarios/repros.js";
 import { tileProblems } from "./tile-check.js";
 
 beforeAll(async () => {

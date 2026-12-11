@@ -1,6 +1,6 @@
-// Every scenario step (#238), checked without a browser: it generates with the
-// problems it expects (none unless its `expect` says), every tile is closed, and
-// a step with an `expect` has the printed pieces, tile names and colours it says.
+// Every scenario step (#238), checked without a browser: it generates, with the
+// warnings and gaps it expects (none unless its `expect` says), every tile is closed,
+// and a step with an `expect` has the printed pieces, tile names and colours it says.
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry } from "../src/core/index.js";
 import { pieceColors } from "../src/app/cellcolors.js";
@@ -19,7 +19,8 @@ it("has steps with an expect", () => {
 describe.each(scenarios.map((s) => [s.id, s] as const))("scenario %s", (_, s) => {
   it.each(s.steps.map((step, i) => [`${i + 1}. ${step.label}`, step] as const))("%s", (_, { design, expect: want = {} }) => {
     const r = generate(design);
-    expect(r.warnings, "problems").toHaveLength(want.problems ?? 0);
+    expect(r.warnings, "warnings").toHaveLength(want.warnings ?? 0);
+    expect(r.layout.gaps, "gaps").toHaveLength(want.gaps ?? 0);
     expect(tileProblems(design), "tiles closed").toEqual([]);
     if (want.pieces !== undefined) expect(printedPieces(design, r), "printed pieces").toHaveLength(want.pieces);
     if (want.tiles) expect([...tileNames(design, r).values()], "tile names").toEqual(want.tiles);

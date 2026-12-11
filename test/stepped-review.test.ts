@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { initGeometry, generate, loadDesign } from "../src/core/index.js";
 import { stls } from "./stepped-fixtures.js";
-import { REPROS } from "./stepped-repros.js";
+import { REPROS } from "../src/scenarios/repros.js";
 import { tileProblems } from "./tile-check.js";
 
 beforeAll(async () => {

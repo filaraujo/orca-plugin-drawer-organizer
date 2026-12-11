@@ -58,8 +58,11 @@ export function pieceWallLine(piece: Rect, region: Rect, t: number, side: PieceS
  * move, and the pieces whose walls stand back to back with it there. Null where there's no such piece.
  * Unless `probe`, its range isn't probed (a few dozen layouts) and is left open (#216: mid-drag).
  */
-export function printedPieceWall(d: Design, dividers: readonly GeneratedDivider[], ids: readonly string[], side: PieceSide, probe = true): PieceWallDrag | null {
-  const seams = tileSeamIds(dividers);
+export const printedPieceWall = (d: Design, dividers: readonly GeneratedDivider[], ids: readonly string[], side: PieceSide, probe = true): PieceWallDrag | null =>
+  pieceWallOf(d, tileSeamIds(dividers), ids, side, probe);
+
+/** `printedPieceWall` given the ids of the dividers a tile seam runs along (`seams`), so nothing needs building. */
+export function pieceWallOf(d: Design, seams: string[], ids: readonly string[], side: PieceSide, probe = true): PieceWallDrag | null {
   const pieces = planPieces(layoutOf(d), new Set(seams));
   const piece = pieces.find((p) => ids.every((x) => p.ids.includes(x)));
   if (!piece) return null;

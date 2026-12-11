@@ -2,16 +2,40 @@
 // one plan per step, and what to look for. The plan stories (.storybook) draw
 // them side by side; nothing here ships in the app.
 import {
+  enableSeam,
   equalParts,
+  fillFreeGap,
+  fillGap,
+  freeGrowOptions,
+  growFreePiece,
+  growOptions,
+  growPiece,
   innerRegion,
+  isFree,
+  layoutOf,
+  loadDesign,
+  mergeAt,
+  mergePieces,
   newDesign,
+  pieceKeys,
+  planPieces,
+  planTileCount,
+  planTileSeams,
+  separateLine,
+  serializeDesign,
+  setSeam,
   settleLayout,
   splitCell,
+  tileSeamDividers,
   withoutLocks,
   type Axis,
   type Design,
   type LayoutNode,
+  type PieceSide,
+  type SeamMode,
 } from "../core/index.js";
+import { dragPieceWall, pieceWallOf, pieceWallTo } from "../app/dragstart.js";
+import { seamJoin } from "../app/seamjoin.js";
 import type { Selection } from "../app/plan.js";
 
 export type Rung = "splits" | "merges" | "seams" | "pieces" | "older" | "hard" | "examples";
@@ -26,8 +50,13 @@ export interface Expect {
   sameColour?: string[][];
   /** Compartment ids, each group in as many colours as ids. */
   distinctColour?: string[][];
-  /** Warnings generate() reports; 0 when absent. Every tile is closed either way. */
-  problems?: number;
+  /**
+   * Warnings generate() reports (oversizeCompartment, tileTooLarge, seamNotPossible); 0 when absent.
+   * A problem (GLOSSARY.md) stops generate(), so a step with one fails whatever it expects.
+   */
+  warnings?: number;
+  /** Gaps the plan shows (generate()'s `layout.gaps`); 0 when absent. */
+  gaps?: number;
 }
 
 export interface Step {
@@ -67,3 +96,113 @@ export const splitEqual = (d: Design, cell: string, axis: Axis, n: number): Desi
 
 /** Split compartment `cell` across `axis` with dividers `mm` from its start, each past the walls before it (Split by mm). */
 export const splitMm = (d: Design, cell: string, axis: Axis, ...mm: number[]): Design => edit(d, splitCell(d.layout, cell, axis, mm.map((x) => ({ mm: x }))));
+
+/** An op's result, or a throw naming the op: a scenario whose op is refused fails loudly, never draws the step before. */
+export function must<T>(what: string, x: T | null | undefined): T {
+  if (x == null) throw new Error(`${what} is refused`);
+  return x;
+}
+
+/** Merge the two compartments either side of divider `id` (the editor's Merge on a divider, `mergeAt`). */
+export const merge = (d: Design, id: string): Design => edit(d, must(`Merge on ${id}`, mergeAt(d.layout, innerRegion(d), d.wall, id)));
+
+/** Set divider `id`'s seam mode (the panel's Auto / Split / Joined, `setSeam`). */
+export const seamMode = (d: Design, id: string, mode: SeamMode): Design => edit(d, setSeam(d.layout, id, mode));
+
+/** Make divider `id` Split, and each divider it ends at too, so its seam runs right across (`enableSeam`). */
+export const enable = (d: Design, id: string): Design => edit(d, enableSeam(d.layout, id));
+
+/**
+ * Separate on a line of dividers `ids` (the editor's Separate, `separateLine`): the tile plan's auto
+ * seams as generate() finds them, and only the piece separated changes (#227).
+ */
+export const separate = (d: Design, ...ids: string[]): Design =>
+  edit(
+    d,
+    must(
+      `Separate on ${ids.join(", ")}`,
+      separateLine(d.layout, innerRegion(d), d.wall, ids, undefined, planTileSeams(d), (layout) => planTileSeams({ ...d, layout })),
+    ),
+  );
+
+/** Join on seam `id` (the editor's Join, `seamJoin`): the pieces either side one piece; refused beside a gap. */
+export const join = (d: Design, id: string): Design => edit(d, must(`Join on ${id}`, seamJoin(d, { id }).next));
+
+/**
+ * The printed pieces, as groups of compartment ids, without building anything: compartments joined
+ * across walls no tile seam runs along, then those a Merge keyed together (#226). Merge across a seam
+ * takes these where the editor takes `printedPieces`, which needs the geometry kernel: a scenario is
+ * built when its module loads, before the kernel does. The two agree where no floor seam cuts a piece.
+ */
+export function pieceGroups(d: Design): string[][] {
+  const groups = planPieces(layoutOf(d), tileSeamDividers(d)).map((p) => p.ids);
+  const keys = pieceKeys(d.layout);
+  const out: string[][] = [];
+  for (const g of groups) {
+    const key = g.map((id) => keys.get(id)).find((k) => k !== undefined);
+    const into = key === undefined ? undefined : out.find((o) => o.some((id) => keys.get(id) === key));
+    if (into) into.push(...g);
+    else out.push([...g]);
+  }
+  return out;
+}
+
+/** Merge across seam `id` (the editor's Merge on a seam, `seamMerge`): the printed pieces either side one piece (#226, #231, #233). */
+export const mergeAcross = (d: Design, id: string): Design =>
+  edit(
+    d,
+    must(
+      `Merge across ${id}`,
+      mergePieces(
+        d.layout,
+        innerRegion(d),
+        d.wall,
+        id,
+        pieceGroups(d),
+        (layout) => planTileCount({ ...d, layout }),
+        (layout) => planTileSeams({ ...d, layout }),
+      ),
+    ),
+  );
+
+/** A piece's side by name: left / right across x, front / back across y. */
+export type Side = "left" | "right" | "front" | "back";
+const sides: Record<Side, PieceSide> = { left: { axis: "x", high: false }, right: { axis: "x", high: true }, front: { axis: "y", high: false }, back: { axis: "y", high: true } };
+
+/**
+ * Drag the `side` wall of the printed piece holding compartment `cell` by `mm` (+ right or back), as the
+ * plan's piece wall grip does (#214): rounded to 0.5 mm and held in the wall's range (`pieceWallTo`), it
+ * pushes or pulls only the pieces it touches. A drag past the range stops at its end, as in the editor.
+ */
+export function push(d: Design, cell: string, side: Side, mm: number): Design {
+  const wall = must(`A piece wall on ${cell}'s ${side}`, pieceWallOf(d, [...tileSeamDividers(d)], [cell], sides[side]));
+  return edit(d, must(`Pushing ${cell}'s ${side} wall by ${mm} mm`, dragPieceWall(d.layout, innerRegion(d), d.wall, wall, pieceWallTo(wall, mm, false))));
+}
+
+/** The gaps' ids, front left first. */
+export const gaps = (d: Design): string[] =>
+  layoutOf(d)
+    .compartments.filter((c) => c.empty)
+    .sort((a, b) => a.y - b.y || a.x - b.x)
+    .map((c) => c.id);
+
+/** Fill gap `id` with a new piece (the gap's Fill). */
+export function fill(d: Design, id: string): Design {
+  const free = isFree(d.layout);
+  return edit(d, must(`Fill ${id}`, free ? fillFreeGap(d.layout, innerRegion(d), d.wall, id)?.layout : fillGap(d.layout, id)));
+}
+
+/** Grow the piece holding compartment `cell` over gap `id` (the gap's Grow). */
+export function grow(d: Design, id: string, cell: string): Design {
+  const region = innerRegion(d);
+  const free = isFree(d.layout);
+  const options = free ? freeGrowOptions(d.layout, region, d.wall, id) : growOptions(d.layout, region, d.wall, id);
+  const o = must(`Grow ${cell} over ${id}`, options.find((x) => x.ids.includes(cell)));
+  return edit(d, must(`Grow ${cell} over ${id}`, free ? growFreePiece(d.layout, region, d.wall, id, o) : growPiece(d.layout, region, d.wall, id, o)));
+}
+
+/** A design saved by an older plugin (schema v2) and opened in this one: loaded, migrated, its crossing links dropped as the editor does. */
+export function opened(d: Design, schemaVersion = 2): Design {
+  const loaded = loadDesign(serializeDesign({ ...d, schemaVersion } as Design));
+  return { ...loaded, layout: withoutLocks(loaded.layout) };
+}
