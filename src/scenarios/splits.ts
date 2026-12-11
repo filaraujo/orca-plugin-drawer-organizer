@@ -17,7 +17,7 @@ export const splits: Scenario[] = [
       "No tile ids: the tray fits the bed as one tile",
       "Rounded outer corners; rulers read the insert's size, 238 × 177",
     ],
-    steps: [{ label: "240 × 180 drawer", design: empty }],
+    steps: [{ label: "240 × 180 drawer", design: empty, expect: { pieces: 1, tiles: ["A.1"] } }],
   },
   {
     id: "split-1x2",
@@ -26,7 +26,7 @@ export const splits: Scenario[] = [
     check: ["One divider down the middle", "Two compartments of the same width, one colour: one printed piece"],
     steps: [
       { label: "Empty", design: empty },
-      { label: "Split into 2 columns", design: cols },
+      { label: "Split into 2 columns", design: cols, expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2"]] } },
     ],
   },
   {
@@ -36,7 +36,7 @@ export const splits: Scenario[] = [
     check: ["Three columns, left to right 60, 80 and what's left", "The labels read those widths", "Dividers full depth, front to back"],
     steps: [
       { label: "Empty", design: empty },
-      { label: "Split at 60 and 140 mm", design: splitMm(empty, "c1", "x", 60, 140) },
+      { label: "Split at 60 and 140 mm", design: splitMm(empty, "c1", "x", 60, 140), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3"]] } },
     ],
   },
   {
@@ -47,7 +47,7 @@ export const splits: Scenario[] = [
     steps: [
       { label: "Empty", design: empty },
       { label: "Split into 2 rows", design: rows },
-      { label: "Each row into 2 columns", design: splitEqual(splitEqual(rows, "c1", "x", 2), "c2", "x", 2) },
+      { label: "Each row into 2 columns", design: splitEqual(splitEqual(rows, "c1", "x", 2), "c2", "x", 2), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3", "c4"]] } },
     ],
   },
   {
@@ -63,7 +63,7 @@ export const splits: Scenario[] = [
     steps: [
       { label: "Split into 2 columns", design: cols },
       { label: "Left column into 3 rows", design: leftRows },
-      { label: "Front-left into 2 columns", design: splitEqual(leftRows, "c1", "x", 2) },
+      { label: "Front-left into 2 columns", design: splitEqual(leftRows, "c1", "x", 2), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3", "c4", "c5"]] } },
     ],
   },
 ];
