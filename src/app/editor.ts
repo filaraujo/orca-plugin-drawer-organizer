@@ -55,6 +55,7 @@ import {
   planPieces,
   separateAt,
   separateLine,
+  planTileSeams,
   tileSeams,
 } from "../core/index.js";
 import { call } from "./bridge.js";
@@ -1255,7 +1256,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     // A line joined across crossings becomes one seam, all of it.
     const ids = part ? [v.id] : lineOf(d, v);
     // Inside a piece the tile plan cuts (#206), its auto seams are made seams too.
-    const next = separateLine(d.layout, innerRegion(d), d.wall, ids, part ? partKeys(part) : undefined, tileSeams(good!.result.layout.dividers));
+    // Only that piece changes (#227): a seam its neighbours part at stays where it is.
+    const planSeams = (layout: LayoutNode) => planTileSeams({ ...d, layout });
+    const next = separateLine(d.layout, innerRegion(d), d.wall, ids, part ? partKeys(part) : undefined, tileSeams(good!.result.layout.dividers), planSeams);
     return {
       key: "separate",
       label,
