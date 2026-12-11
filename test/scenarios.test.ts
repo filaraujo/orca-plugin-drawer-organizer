@@ -4,6 +4,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry } from "../src/core/index.js";
 import { pieceColors } from "../src/app/cellcolors.js";
+import { planInput } from "../src/app/planinput.js";
 import { printedPieces, tileNames } from "../src/app/tilebar.js";
 import { scenarios } from "../src/scenarios/index.js";
 import { tileProblems } from "./tile-check.js";
@@ -24,6 +25,10 @@ describe.each(scenarios.map((s) => [s.id, s] as const))("scenario %s", (_, s) =>
     expect(tileProblems(design), "tiles closed").toEqual([]);
     if (want.pieces !== undefined) expect(printedPieces(design, r), "printed pieces").toHaveLength(want.pieces);
     if (want.tiles) expect([...tileNames(design, r).values()], "tile names").toEqual(want.tiles);
+    if (want.floorSeams !== undefined) {
+      const p = planInput(design, r, null);
+      expect(p.forcedSeams.length + (p.floorSeams?.length ?? 0), "floor seams").toBe(want.floorSeams);
+    }
     const colors = pieceColors(design, r);
     const tint = (id: string) => {
       const c = colors.get(id);

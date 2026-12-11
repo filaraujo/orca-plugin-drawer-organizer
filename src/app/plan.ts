@@ -29,6 +29,7 @@ import { INK, TEAL } from "./modelface.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
 import { floorRects, mainPart, notchAxes, notchCentre, outlineEdges, outlinedByFloor, fillGaps, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
 import { DRAG_MM, inlineSnap } from "./wallpick.js";
+import { tagSlide } from "./tagclear.js";
 import { SEAM_GAP_PX, forcedTicks, outerWallLines, roundRect, tilePiece, wallOutlines, type Box, type ForcedSeam } from "./tileshape.js";
 
 /**
@@ -62,6 +63,8 @@ export interface PlanInput {
   /** Every divider's wall segments, as laid out (#148). */
   segments: WallSegment[];
   forcedSeams: ForcedSeam[];
+  /** Where a stepped tile seam runs through a floor (#242): no wall either side, dashed like a forced seam, never picked. */
+  floorSeams?: ForcedSeam[];
   /** Tiles to label (and outline when too large); empty for a single tile that fits. */
   tiles: { id: string; x: number; y: number; w: number; d: number; fits: boolean }[];
   selection: Selection;
@@ -333,7 +336,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       [o.left && o.back, o.right && o.back, o.right && o.front, o.left && o.front].map((round) => (round ? rad : 0));
     const whole = { id: "", region: { x0: 0, y0: 0, x1: w, y1: d }, outer: { left: true, right: true, front: true, back: true }, dx: 0, dy: 0 };
     // Every tile its own piece, assembled or apart: pulled in by half the seam gap on each cut edge.
-    const pieces = (ex.tiles.length ? ex.tiles : [whole]).map((t) => ({ t, ...tilePiece(t, input!.forcedSeams, X, Y, { radius: r, stroke: DIV_PX }) }));
+    const pieces = (ex.tiles.length ? ex.tiles : [whole]).map((t) => ({ t, ...tilePiece(t, [...input!.forcedSeams, ...(input!.floorSeams ?? [])], X, Y, { radius: r, stroke: DIV_PX }) }));
     /** A compartment's floor, notched or not, cut per tile. */
     const floorPieces = (c: Rect & { parts?: Rect[] }) => (c.parts ?? [c]).flatMap((r) => ex.pieces(r));
     const box = (b: Box) => ({ x: b.l, y: b.t, width: Math.max(b.r - b.l, 0), height: Math.max(b.b - b.t, 0) });
@@ -452,6 +455,22 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         }
       }
     }
+
+    // Compartment sizes, placed before the walls so their height tags keep off them (#242).
+    const labels = input.compartments.map((c) => {
+      const sel = cellSelected(input!.selection, c.id);
+      // A notched compartment (#152): a range along the axis a moved segment notches, in its largest part.
+      const [tw, td] = sizeTexts(floorRects(c), notchAxes(input!.segments, c.id, input!.merged));
+      const text = `${tw} × ${td}`;
+      const m = mainPart(c);
+      const [dx, dy] = ex.offsetAt(m.x + m.w / 2, m.y + m.d / 2);
+      const cx = X(m.x + m.w / 2 + dx);
+      const cy = Y(m.y + m.d / 2 + dy);
+      const fits = m.w * k > text.length * 6.6 + 8 && m.d * k > 18;
+      return { c, sel, text, cx, cy, fits };
+    });
+    /** The size labels shown, px: the text and its underline. */
+    const labelBoxes: Box[] = labels.filter((q) => q.fits || q.sel).map(({ text, cx, cy }) => ({ l: cx - (text.length * 6.6) / 2, r: cx + (text.length * 6.6) / 2, t: cy - 7, b: cy + 10 }));
 
     // Dividers; a seam divider has no line of its own (the gap and both tiles' walls show it).
     const overlays: SVGElement[] = [];
@@ -605,8 +624,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       };
       // Each part of a wall cut at a crossing with settings of its own (#188): its notch and height, centred on it.
       const marks = v.parts
-        ? v.parts.map((q) => ({ at: (q.from + q.to) / 2, notchAt: q.notchAt ?? (q.from + q.to) / 2, notch: q.effectiveNotch, seam: q.seam, height: q.height === undefined ? undefined : q.effectiveHeight }))
-        : [{ at: mid, notchAt: mid, notch: v.effectiveNotch, seam: v.seam, height: v.height === undefined ? undefined : v.effectiveHeight }];
+        ? v.parts.map((q) => ({ at: (q.from + q.to) / 2, from: q.from, to: q.to, notchAt: q.notchAt ?? (q.from + q.to) / 2, notch: q.effectiveNotch, seam: q.seam, height: q.height === undefined ? undefined : q.effectiveHeight }))
+        : [{ at: mid, from: a, to: b, notchAt: mid, notch: v.effectiveNotch, seam: v.seam, height: v.height === undefined ? undefined : v.effectiveHeight }];
       for (const mark of marks) {
         if (mark.notch) {
           // The notch section of the wall, light grey; a seam divider's on both tiles' walls.
@@ -621,9 +640,14 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           }
         }
         if (mark.height !== undefined) {
-          // Bare "H40": above a left-to-right divider, right of a front-to-back one; clear of the line and the notch.
+          // Bare "H40": above a left-to-right divider, right of a front-to-back one; clear of the line and the notch,
+          // slid along the wall off any size label (#242).
           const m = at(mark.at);
-          const pos = vertical ? { x: m.x + DIV_PX / 2 + 4.5, y: m.y, "text-anchor": "start" } : { x: m.x, y: m.y - 11, "text-anchor": "middle" };
+          const tw = 7 + mm(mark.height).length * 6.8;
+          const box: Box = vertical ? { l: m.x + DIV_PX / 2 + 4.5, r: m.x + DIV_PX / 2 + 4.5 + tw, t: m.y - 7, b: m.y + 7 } : { l: m.x - tw / 2, r: m.x + tw / 2, t: m.y - 18, b: m.y - 4 };
+          const ends = [at(mark.from), at(mark.to)].map((p) => (vertical ? p.y : p.x));
+          const slide = tagSlide(box, vertical ? "y" : "x", [ends[0], ends[1]], labelBoxes);
+          const pos = vertical ? { x: m.x + DIV_PX / 2 + 4.5, y: m.y + slide, "text-anchor": "start" } : { x: m.x + slide, y: m.y - 11, "text-anchor": "middle" };
           const tag = s("text", { ...pos, class: "hlbl" }, s("tspan", { class: "hlbl-h" }, "H"), s("tspan", { class: "hlbl-v" }, mm(mark.height)));
           heightTags.push(tag);
           hiMarks.height.push(tag.cloneNode(true) as SVGElement);
@@ -688,6 +712,15 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         forcedHits.push(hit);
       }
     });
+    // A stepped seam where its wall moved off the line (#242): through that compartment's floor, dashed too.
+    for (const f of input.floorSeams ?? []) {
+      const vertical = f.axis === "x";
+      for (const q of lineParts(vertical, f.position, ...f.span)) {
+        const l = lineAt(vertical, f.position, q.a, q.b, q.dx, q.dy);
+        hiMarks.forced.push(s("line", { ...l, stroke: TEAL, "stroke-width": SEAM_GAP_PX }));
+        overlays.push(s("line", { ...l, stroke: INK, "stroke-width": 1.6, "stroke-dasharray": "7 5", class: "nohit floor-seam" }));
+      }
+    }
     for (const f of input.forcedSeams) {
       const vertical = f.axis === "x";
       if (split) continue;
@@ -729,17 +762,8 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
 
     // Compartment sizes
     labelEls.clear();
-    for (const c of input.compartments) {
+    for (const { c, sel, text, cx, cy, fits } of labels) {
       const raw = input.raw.get(c.id);
-      const sel = cellSelected(input.selection, c.id);
-      // A notched compartment (#152): a range along the axis a moved segment notches, in its largest part.
-      const [tw, td] = sizeTexts(floorRects(c), notchAxes(input.segments, c.id, input.merged));
-      const text = `${tw} × ${td}`;
-      const m = mainPart(c);
-      const [dx, dy] = ex.offsetAt(m.x + m.w / 2, m.y + m.d / 2);
-      const cx = X(m.x + m.w / 2 + dx);
-      const cy = Y(m.y + m.d / 2 + dy);
-      const fits = m.w * k > text.length * 6.6 + 8 && m.d * k > 18;
       const shrunk = isShrunk(c, raw);
       const g = s("g", { class: `lbl${fits || sel ? "" : " small"}${sel ? " sel" : ""}`, "data-cell": c.id });
       g.append(s("text", { x: cx, y: cy }, text));
