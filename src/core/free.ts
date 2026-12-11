@@ -26,8 +26,9 @@ import {
   type Split,
   lowestId,
   setPieceKey,
+  setSeam,
 } from "./layout.js";
-import { MIN_GAP, MIN_PIECE_PART, cellIds, dividerLines, grouped, pinLayout, planPieces, sameSet, type PieceSide } from "./planner.js";
+import { MIN_GAP, MIN_PIECE_PART, cellIds, dividerLines, grouped, joinSeam, pinLayout, planPieces, sameSet, type PieceSide } from "./planner.js";
 
 const EPS = 1e-6;
 const near = (a: number, b: number) => Math.abs(a - b) < EPS;
@@ -449,9 +450,9 @@ export function joinFreeWall(root: LayoutNode, region: Rect, t: number, wallId: 
 }
 
 /**
- * The two printed pieces either side of a seam merged into one (#219, #226): each compartment keeps
- * its size and the seam stays, but every compartment of both prints as one piece (`piece` on its
- * cell, named by the lowest id). `pieces` are the printed pieces as groups of compartment ids. Only
+ * The two printed pieces either side of a seam merged into one (#219, #226, #231): each compartment
+ * keeps its size, the seam becomes a joined wall (seam "off"), and every compartment of both prints
+ * as one piece (`piece` on its cell, named by the lowest id). `pieces` are the printed pieces as groups of compartment ids. Only
  * where one piece stands either side all along the seam and the two share a full edge, so together
  * they are a rectangle. Null otherwise. Works on a tree's seam and a free root's wall alike.
  */
@@ -475,7 +476,11 @@ export function mergePieces(root: LayoutNode, region: Rect, t: number, wallId: s
   const [ea, eb] = [extent(a), extent(b)];
   if (!ea || !eb || Math.abs(ea[0] - eb[0]) > 0.01 || Math.abs(ea[1] - eb[1]) > 0.01) return null;
   const ids = [...a, ...b];
-  return setPieceKey(root, ids, lowestId(ids));
+  const keyed = setPieceKey(root, ids, lowestId(ids));
+  // The split between them becomes one joined wall (#231): never a tile seam, so the tile plan cuts
+  // elsewhere where the piece is too big for the bed. The key keeps the piece one across those cuts.
+  const joined = isFreeWall(keyed, wallId) ? joinFreeWall(keyed, region, t, wallId) : joinSeam(keyed, region, t, wallId);
+  return joined && setSeam(joined, wallId, "off");
 }
 
 /** Whether a divider is a wall between a free root's pieces (or beside its gaps): not a divider of its tree. */
