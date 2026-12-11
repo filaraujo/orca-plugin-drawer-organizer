@@ -1,6 +1,10 @@
-// Two pieces sharing a full edge merge into one compartment (#219); pieces that don't aren't offered it.
+// Two printed pieces sharing a full edge merge into one piece, every compartment kept (#219, #226);
+// pieces that don't aren't offered it.
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, innerRegion, isFree, layoutOf, mergePieces, newDesign, type Design } from "../src/core/index.js";
+import { generate, initGeometry, innerRegion, isFree, layoutOf, loadDesign, mergePieces, newDesign, type Design } from "../src/core/index.js";
+import { pieceColors } from "../src/app/cellcolors.js";
+import { TEMPLATES } from "../src/app/templates.js";
+import { printedPieces, tileNames } from "../src/app/tilebar.js";
 import { dragPieceWall, printedPieceWall } from "../src/app/dragstart.js";
 import { seamMerge, tappableSeams } from "../src/app/seamjoin.js";
 
@@ -23,22 +27,52 @@ function column(): Design {
   };
   return d;
 }
-const cells = (d: Design) => new Map(layoutOf(d).compartments.map((c) => [c.id, c]));
+const cells = (d: Design) => new Map(layoutOf(d).compartments.filter((c) => !c.empty).map((c) => [c.id, { x: c.x, y: c.y, w: c.w, d: c.d }]));
+/** Merge across seam `wall` as the editor does: the printed pieces of the design as generated. */
+const merge = (d: Design, wall: string) => mergePieces(d.layout, innerRegion(d), d.wall, wall, printedPieces(d, generate(d)).map((p) => p.ids));
+const piecesOf = (d: Design) => printedPieces(d, generate(d)).map((p) => [p.name, p.ids.join(",")]);
 
-describe("merging two pieces (#219)", () => {
-  it("F and B stacked, the same width, merge into one 151.5 × (122.3 + wall + 240.6) compartment", () => {
+describe("merging across a split joins the whole pieces (#226)", () => {
+  const spice = () => loadDesign(TEMPLATES.find((t) => t.name === "Spice rows")!.text);
+
+  it("spice rows: C over A merge into one piece of four compartments, each its size, no new letter", () => {
+    const d = spice();
+    // The left column is too deep for the bed: the tile plan cuts it at d3, between c3 (A) and c4 (C).
+    expect(piecesOf(d)).toEqual([["A", "c1,c3"], ["B", "c2,c6"], ["C", "c4,c5"], ["D", "c7,c8"]]);
+    const next = merge(d, "d3");
+    expect(next).not.toBeNull();
+    const m = { ...d, layout: next! };
+    const r = generate(m);
+    expect(layoutOf(m).problems).toEqual([]);
+    // Every compartment as it was; the seam stays a seam.
+    expect(cells(m)).toEqual(cells(d));
+    expect(r.layout.dividers.find((v) => v.id === "d3")!.seam).toBe(true);
+    // One piece, one letter: A, the front left; no E.
+    expect(piecesOf(m)).toEqual([["A", "c1,c3,c4,c5"], ["B", "c2,c6"], ["C", "c7,c8"]]);
+    const colors = pieceColors(m, r);
+    expect(new Set(["c1", "c3", "c4", "c5"].map((id) => colors.get(id)))).toHaveProperty("size", 1);
+    expect(colors.get("c1")).not.toEqual(colors.get("c2"));
+    // Its two tiles are A.1 and A.2.
+    expect([...tileNames(m, r).values()].sort()).toEqual(["A.1", "A.2", "B.1", "C.1"]);
+  });
+
+  it("the merged piece's seam offers no Merge; it survives saving", () => {
+    const d = spice();
+    const m = { ...d, layout: merge(d, "d3")! };
+    expect(merge(m, "d3")).toBeNull();
+    const back = loadDesign(JSON.stringify(m));
+    expect(piecesOf(back)).toEqual(piecesOf(m));
+  });
+
+  it("merges the pieces either side of a seam set on, which stays on", () => {
     const d = column();
-    expect(cells(d).get("cF")).toMatchObject({ w: expect.closeTo(151.5, 6), d: expect.closeTo(122.3, 6) });
-    expect(cells(d).get("cB")).toMatchObject({ w: expect.closeTo(151.5, 6), d: expect.closeTo(240.6, 6) });
-    const next = mergePieces(d.layout, innerRegion(d), d.wall, "d1");
+    const next = merge(d, "d1");
     expect(next).not.toBeNull();
     const m = { ...d, layout: next! };
     expect(layoutOf(m).problems).toEqual([]);
-    const merged = layoutOf(m).compartments.filter((c) => !c.empty && c.x < 151.5);
-    expect(merged).toHaveLength(1);
-    expect(merged[0].w).toBeCloseTo(151.5, 6);
-    expect(merged[0].d).toBeCloseTo(122.3 + d.wall + 240.6, 6);
-    expect(layoutOf(m).dividers.some((v) => v.id === "d1")).toBe(false);
+    expect(cells(m)).toEqual(cells(d));
+    expect(generate(m).layout.dividers.find((v) => v.id === "d1")).toMatchObject({ seam: true, seamMode: "on" });
+    expect(piecesOf(m).map(([, ids]) => ids)).toContain("cB,cF");
   });
 
   it("merges on a free layout too", () => {
@@ -47,42 +81,24 @@ describe("merging two pieces (#219)", () => {
     const p = printedPieceWall(d, generate(d).layout.dividers, ["cG"], { axis: "y", high: true })!;
     const free = { ...d, layout: dragPieceWall(d.layout, innerRegion(d), d.wall, p, p.line - 20)! };
     expect(isFree(free.layout)).toBe(true);
-    const laid = layoutOf(free);
-    const wall = laid.segments.find((s) => s.cells.includes("cF") && s.cells.includes("cB"))!.dividerId;
-    const next = mergePieces(free.layout, innerRegion(free), free.wall, wall);
+    const wall = layoutOf(free).segments.find((s) => s.cells.includes("cF") && s.cells.includes("cB"))!.dividerId;
+    const next = merge(free, wall);
     expect(next).not.toBeNull();
     const m = { ...free, layout: next! };
     expect(layoutOf(m).problems).toEqual([]);
-    const merged = layoutOf(m).compartments.filter((c) => !c.empty && c.x < 151.5);
-    expect(merged).toHaveLength(1);
-    expect(merged[0].d).toBeCloseTo(122.3 + d.wall + 240.6, 6);
+    expect(cells(m)).toEqual(cells(free));
+    expect(piecesOf(m).map(([, ids]) => ids)).toContain("cB,cF");
   });
 
   it("pieces that don't share a full edge don't merge", () => {
     const d = column();
     // F is 122.3 deep, G 200: the wall between the columns runs past both.
-    expect(mergePieces(d.layout, innerRegion(d), d.wall, "d2")).toBeNull();
-  });
-});
-
-describe("an auto seam the tile plan cuts (#219)", () => {
-  it("F and B parted by an auto seam merge too; the merged compartment gets a floor seam", () => {
-    const d = column();
-    const split = d.layout.kind === "split" ? d.layout : null;
-    const col = split!.children[0];
-    if (col.kind === "split") col.dividers[0] = { id: "d1", at: { mm: 122.3 } };
-    const g = generate(d);
-    expect(g.layout.dividers.find((v) => v.id === "d1")!.seam).toBe(true);
-    const next = mergePieces(d.layout, innerRegion(d), d.wall, "d1");
-    expect(next).not.toBeNull();
-    const merged = { ...d, layout: next! };
-    expect(layoutOf(merged).problems).toEqual([]);
-    expect(generate(merged).seams.some((s) => s.kind === "forced")).toBe(true);
+    expect(merge(d, "d2")).toBeNull();
   });
 });
 
 describe("a legacy notched compartment along a seam (#219)", () => {
-  it("no merge across a seam with several stretches", () => {
+  it("no merge across a seam with several pieces on one side", () => {
     // Left: cX | cA over cB merged into cA (#182), an L; right: cC over cD. d1 runs cA|cC twice and cA|cD.
     const d = newDesign("m", { w: 300, d: 300, h: 40 }, { w: 256, d: 256 });
     d.layout = {
@@ -105,19 +121,19 @@ describe("a legacy notched compartment along a seam (#219)", () => {
     const laid = layoutOf(d);
     expect(laid.compartments.find((c) => c.id === "cA")!.parts).toBeTruthy();
     expect(laid.segments.filter((s) => s.dividerId === "d1").length).toBeGreaterThan(1);
-    expect(mergePieces(d.layout, innerRegion(d), d.wall, "d1")).toBeNull();
+    expect(merge(d, "d1")).toBeNull();
   });
 });
 
 describe("a tap selects a seam where Join or Merge applies (#224)", () => {
   const seamOf = (d: Design, id: string) => generate(d).layout.dividers.find((v) => v.id === id)!;
-  const taps = (d: Design) => tappableSeams(d, generate(d).layout.dividers).map(({ v, cells }) => [v.id, [...cells].sort().join("|")]);
+  const taps = (d: Design) => tappableSeams(d, generate(d)).map(({ v, cells }) => [v.id, [...cells].sort().join("|")]);
 
   it("a seam between pieces sharing a full edge offers Merge; one between pieces that don't, none", () => {
     const d = column();
-    expect(seamMerge(d, seamOf(d, "d1"))).not.toBeNull();
-    expect(seamMerge(d, seamOf(d, "d3"))).not.toBeNull();
-    expect(seamMerge(d, seamOf(d, "d2"))).toBeNull();
+    expect(seamMerge(d, generate(d), seamOf(d, "d1"))).not.toBeNull();
+    expect(seamMerge(d, generate(d), seamOf(d, "d3"))).not.toBeNull();
+    expect(seamMerge(d, generate(d), seamOf(d, "d2"))).toBeNull();
   });
 
   it("seams set on are tappable, each named by the compartments either side", () => {
@@ -130,7 +146,7 @@ describe("a tap selects a seam where Join or Merge applies (#224)", () => {
     if (col?.kind === "split") col.dividers[0] = { id: "d1", at: { mm: 122.3 } };
     expect(seamOf(d, "d1").seam).toBe(true);
     expect(seamOf(d, "d1").seamMode).not.toBe("on");
-    expect(seamMerge(d, seamOf(d, "d1"))).not.toBeNull();
+    expect(seamMerge(d, generate(d), seamOf(d, "d1"))).not.toBeNull();
     expect(Object.fromEntries(taps(d))).toMatchObject({ d1: "cB|cF" });
   });
 

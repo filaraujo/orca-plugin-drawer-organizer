@@ -828,7 +828,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (dragStart && seamTapMemo) return seamTapMemo.taps;
     const all = pieces();
     const name = (id: string) => pieceOf(all, id)?.name ?? "";
-    const taps = new Map(tappableSeams(good.design, good.result.layout.dividers).map(({ v, cells }) => [v.id, `Select seam ${name(cells[0])} | ${name(cells[1])}`]));
+    const taps = new Map(tappableSeams(good.design, good.result).map(({ v, cells }) => [v.id, `Select seam ${name(cells[0])} | ${name(cells[1])}`]));
     seamTapMemo = { design, taps };
     return taps;
   }
@@ -1240,25 +1240,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     };
   }
 
-  /** Merge the two pieces either side of the seam selected (#219), when they share a full edge: none otherwise. */
+  /** Merge the two printed pieces either side of the seam selected into one (#219, #226), when they share a full edge: none otherwise. */
   function seamMergeAction(v: GeneratedDivider): Action[] {
-    const d = good!.design;
-    const next = seamMerge(d, v);
+    const next = seamMerge(good!.design, good!.result, v);
     if (!next) return [];
-    const cells = layoutOf(d).segments.find((x) => x.dividerId === v.id)?.cells ?? [];
-    return [
-      {
-        key: "merge",
-        label: "Merge",
-        icon: "merge",
-        turn: turnOf(v.axis),
-        run: () =>
-          act(next, () => {
-            const kept = cells.find((c) => good?.result.layout.compartments.some((x) => x.id === c));
-            return kept ? { kind: "cell", id: kept } : null;
-          }),
-      },
-    ];
+    // The pieces print as one, every compartment as it was: nothing stays selected, as after Join.
+    return [{ key: "merge", label: "Merge", icon: "merge", turn: turnOf(v.axis), run: () => act(next, () => null) }];
   }
 
   /** Make the divider selected a seam: its piece becomes two. */
