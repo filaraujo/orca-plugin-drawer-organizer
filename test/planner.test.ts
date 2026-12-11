@@ -247,6 +247,16 @@ describe("seams and dividers", () => {
       }
     }
   });
+  it("merge moves no other wall at mm and ratio + mm positions (#241)", () => {
+    const d = base();
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 60 }, { ratio: 0.4, plusMm: 10 }, { mm: 220 }, { ratio: 0.8, plusMm: -5 }]);
+    expect(layoutOf(d).problems).toEqual([]);
+    const before = layoutOf(d).dividers.map((v) => [v.id, v.x] as const);
+    for (const k of [1, 2, 3, 4]) {
+      const after = new Map(layoutOf(withLayout(d, mergeAt(d.layout, innerRegion(d), t, `d${k}`))).dividers.map((v) => [v.id, v.x]));
+      for (const [id, x] of before) if (id !== `d${k}`) expect(after.get(id), `merge at d${k}: ${id}`).toBeCloseTo(x, 9);
+    }
+  });
 });
 
 describe("an older design's notched compartment (#202 review)", () => {
