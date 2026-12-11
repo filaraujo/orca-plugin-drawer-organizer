@@ -44,8 +44,10 @@ export const hard: Scenario[] = [
       seed57.why,
       "No fin: the floor seam clears the jog",
       "Where d1 jogs away from the seam, a floor seam (dashed) through the long middle compartment, not two walls (#242)",
+      "The H29 on the wall right of the front-middle compartment clear of the size label beside it (#242)",
     ],
-    steps: [{ label: "seed57", design: seed57.design, expect: { warnings: 2 } }],
+    // The forced seam across the left, and d1's seam through the middle compartment's floor (#242).
+    steps: [{ label: "seed57", design: seed57.design, expect: { warnings: 2, dashedSeams: 2 } }],
   },
   {
     id: "seed40",

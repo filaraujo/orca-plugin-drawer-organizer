@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.26.7
+
+### Bug Fixes
+
+- **plan:** floor seam where a stepped seam's wall jogs away (#242)
+
 ## 0.26.6
 
 ### Bug Fixes

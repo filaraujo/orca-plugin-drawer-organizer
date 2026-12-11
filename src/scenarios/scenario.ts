@@ -57,6 +57,8 @@ export interface Expect {
   warnings?: number;
   /** Gaps the plan shows (generate()'s `layout.gaps`); 0 when absent. */
   gaps?: number;
+  /** Seams the plan draws dashed (#242): forced floor seams (`forcedSeams`) and a stepped seam's stretches through a floor (`floorSeams`). */
+  dashedSeams?: number;
 }
 
 export interface Step {

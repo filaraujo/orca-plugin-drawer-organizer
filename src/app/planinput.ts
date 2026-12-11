@@ -4,6 +4,7 @@
 // wall grips, seam taps) through `extras`.
 import { insertSize, layoutOf, mergedCells, type Design, type GenerateResult, type Rect } from "../core/index.js";
 import { pieceColors } from "./cellcolors.js";
+import { seamFloorSpans } from "./floorshape.js";
 import type { PlanInput, Selection } from "./plan.js";
 
 /** The editor-only parts of a plan's input: none by default. */
@@ -27,6 +28,10 @@ export function planInput(d: Design, r: GenerateResult, selection: Selection, ex
     dividers: r.layout.dividers,
     segments: laid.segments,
     forcedSeams: r.seams.filter((s) => s.kind === "forced"),
+    floorSeams: r.seams.flatMap((s) => {
+      const v = s.kind === "divider" ? r.layout.dividers.find((v) => v.id === s.dividerId) : undefined;
+      return v ? seamFloorSpans(v, s.position, s.span, d.tileGap / 2 + d.wall).map((span) => ({ axis: s.axis, position: s.position, span })) : [];
+    }),
     tiles: showTiles ? r.tiles.map((t) => ({ id: t.id, ...t.footprint, fits: t.fits })) : [],
     selection,
     preview: null,

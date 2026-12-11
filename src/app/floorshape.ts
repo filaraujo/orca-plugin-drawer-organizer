@@ -208,3 +208,30 @@ export function wallPieces(v: Rect & { axis: Axis; pieces?: readonly Rect[] }): 
   if (!v.pieces?.length) return [{ axis: v.axis, rect: { x: v.x, y: v.y, w: v.w, d: v.d } }];
   return v.pieces.map((r) => ({ axis: r.d > r.w ? "x" : r.w > r.d ? "y" : v.axis, rect: r }));
 }
+
+/**
+ * Where a stepped tile seam's line runs through a floor (#242), mm along it: the stretches of
+ * `span` (the seam's, from the tile plan) its wall pieces leave, where a segment moved off the
+ * line. The tiles have no wall there, so the plan draws them as floor seams, dashed. A piece
+ * within `reach` of the line (half the tile gap and a wall: where a tile's doubled wall would
+ * stand) still walls the seam there, and a jog crossing the line does too.
+ */
+export function seamFloorSpans(v: Rect & { axis: Axis; pieces?: readonly Rect[] }, at: number, span: readonly [number, number], reach: number): [number, number][] {
+  if (!v.pieces?.length) return [];
+  const vertical = v.axis === "x";
+  /** The stretches along the line a wall piece stands on or beside it. */
+  const on = v.pieces
+    .filter((r) => (vertical ? r.x < at + reach - EPS && at - reach + EPS < r.x + r.w : r.y < at + reach - EPS && at - reach + EPS < r.y + r.d))
+    .map((r): [number, number] => (vertical ? [r.y, r.y + r.d] : [r.x, r.x + r.w]))
+    .sort((p, q) => p[0] - q[0]);
+  // Within the divider's own length: past its ends the seam crosses the drawer's walls.
+  const end = Math.min(span[1], vertical ? v.y + v.d : v.x + v.w);
+  const out: [number, number][] = [];
+  let from = Math.max(span[0], vertical ? v.y : v.x);
+  for (const [a, b] of on) {
+    if (a - from > EPS) out.push([from, Math.min(a, end)]);
+    from = Math.max(from, b);
+  }
+  if (end - from > EPS) out.push([from, end]);
+  return out.filter(([a, b]) => b - a > EPS);
+}
