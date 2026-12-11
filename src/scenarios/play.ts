@@ -1,8 +1,8 @@
-// What the Splits and Merges stories' `play` functions do (#249, #251): tap the
+// What the Splits, Merges and Seams stories' `play` functions do (#249, #251, #257): tap the
 // live plan as a person would, and check it against a scenario step, in the
 // browser, with Storybook's `expect`. `npm run test:stories` runs them headless.
 import { expect, userEvent } from "storybook/test";
-import { generate, type Axis, type Compartment } from "../core/index.js";
+import { enableSeam, generate, setSeam, type Axis, type Compartment, type SeamMode } from "../core/index.js";
 import { splitBy, splitSelection } from "../app/planactions.js";
 import type { SplitSpec } from "../app/split.js";
 import { stepChecks } from "./check.js";
@@ -96,6 +96,18 @@ export async function splitSelected(root: HTMLElement, axis: Axis, spec: SplitSp
   if (sel?.kind !== "cell") throw new Error("no compartment selected");
   const before = live.result;
   await expect(live.edit(splitBy(live.design, sel.id, axis, spec).next(), (after) => splitSelection(before, after)), `split ${sel.id}`).toBe(true);
+}
+
+/**
+ * Set divider `id`'s seam mode to `mode` as the inspector's Auto / Split / Joined did (`setSeam`; Split
+ * through `enableSeam`, the dividers it ends at too), then select it. The plan has no control for it
+ * since #202: the bar's Separate and Join go between Split and Auto, and a tap on an auto seam's line
+ * selects nothing where neither Join nor Merge applies (#224).
+ */
+export async function setSeamMode(root: HTMLElement, id: string, mode: SeamMode) {
+  const live = liveOf(root);
+  const next = mode === "on" ? enableSeam(live.design.layout, id) : setSeam(live.design.layout, id, mode);
+  await expect(live.edit(next, () => ({ kind: "divider", id })), `${id} seam ${mode}`).toBe(true);
 }
 
 /** Compartment `id`'s inner width (`x`) or depth (`y`) on the live plan, mm, as its size label reads it. */
