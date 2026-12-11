@@ -1,15 +1,101 @@
-// The Seams rung (#237): one story per scenario, static, plan only. Storybook
-// reads each story's name from the source, so it is written out here.
+// The Seams rung (#237, #257): one story per scenario, two plans, as the Splits
+// and Merges rungs' (story.ts). Actual is a live plan: it starts from the
+// scenario's first step and reacts to taps as the editor does (a wall, a seam,
+// the action bar's Separate and Join). The story's `play`, which Storybook runs
+// as it opens and `npm run test:stories` runs headless, taps its way through the
+// steps, checking each, so Actual ends where Expected (the last step) is; Start
+// over takes it back to step 1 to try by hand. Storybook reads each story's name
+// from the source, so it is written out here.
 import type { Meta, StoryObj } from "@storybook/html-vite";
-import { drawScenario } from "./draw.js";
-import { scenario } from "./index.js";
+import { expect } from "storybook/test";
+import { liveOf } from "./live.js";
+import { atStep, press, setSeamMode, sized, sizeOf, tapSeam, tapWall } from "./play.js";
+import { drawActual, play } from "./story.js";
 
-export default { title: "Plan/3 Seams" } satisfies Meta;
+export default { title: "Plan/3 Seams", tags: ["play"] } satisfies Meta;
 
-const draw = (id: string) => () => drawScenario(scenario(id));
+const draw = (id: string) => drawActual(id, "tap a wall or a seam, then Separate or Join");
 
-export const SeamModes: StoryObj = { name: "Auto, Split and Joined on one divider", render: draw("seam-modes") };
-export const SeamJoinedTooBig: StoryObj = { name: "Joined on a tray too wide for the bed", render: draw("seam-joined-too-big") };
-export const SeamNestedEnable: StoryObj = { name: "Split on a nested divider turns its parent on too", render: draw("seam-nested-enable") };
-export const SeparateOnlyThatPiece: StoryObj = { name: "Separate splits only that piece", render: draw("separate-only-that-piece") };
-export const SeparateThenJoin: StoryObj = { name: "Separate, then Join", render: draw("separate-then-join") };
+/** Divider `id`'s seam on the live plan, Split (`on`) or the tile plan's (`auto`); undefined where it is a plain wall. */
+const seamOn = (root: HTMLElement, id: string) => {
+  const v = liveOf(root).result.layout.dividers.find((x) => x.id === id);
+  return v?.seam ? v.seamMode : undefined;
+};
+
+/** Separate on wall `id`: tap it, then the bar's Separate; the new seam stays selected. */
+async function separateWall(root: HTMLElement, id: string) {
+  await tapWall(root, id);
+  await press(root, "Separate");
+  await expect(liveOf(root).selection).toEqual({ kind: "divider", id });
+}
+
+export const SeamModes: StoryObj = {
+  name: "Auto, Split and Joined on one divider",
+  render: draw("seam-modes"),
+  play: play("seam-modes", async (root, [auto, split, joined]) => {
+    await atStep(root, auto);
+    await separateWall(root, "d1");
+    await atStep(root, split);
+    await expect(seamOn(root, "d1")).toBe("on");
+    // Joined: the inspector's, which the plan has no control for since #202.
+    await setSeamMode(root, "d1", "off");
+    await atStep(root, joined);
+    await expect(seamOn(root, "d1")).toBeUndefined();
+  }),
+};
+
+export const SeamJoinedTooBig: StoryObj = {
+  name: "Joined on a tray too wide for the bed",
+  render: draw("seam-joined-too-big"),
+  play: play("seam-joined-too-big", async (root, [auto, joined]) => {
+    await atStep(root, auto);
+    // Over the bed, the tile plan cuts along the divider.
+    await expect(seamOn(root, "d1")).toBe("auto");
+    await expect(liveOf(root).result.tiles).toHaveLength(2);
+    await setSeamMode(root, "d1", "off");
+    await atStep(root, joined);
+    await expect(seamOn(root, "d1")).toBeUndefined();
+  }),
+};
+
+export const SeamNestedEnable: StoryObj = {
+  name: "Split on a nested divider turns its parent on too",
+  render: draw("seam-nested-enable"),
+  play: play("seam-nested-enable", async (root, [start, split]) => {
+    await atStep(root, start);
+    // Split: the inspector's (the bar's Separate needs a divider across the whole piece).
+    await setSeamMode(root, "d2", "on");
+    await atStep(root, split);
+    await expect(seamOn(root, "d2")).toBe("on");
+    await expect(seamOn(root, "d1")).toBe("on");
+  }),
+};
+
+export const SeparateOnlyThatPiece: StoryObj = {
+  name: "Separate splits only that piece",
+  render: draw("separate-only-that-piece"),
+  play: play("separate-only-that-piece", async (root, [start, parted]) => {
+    await atStep(root, start);
+    await separateWall(root, "d5");
+    await atStep(root, parted);
+  }),
+};
+
+export const SeparateThenJoin: StoryObj = {
+  name: "Separate, then Join",
+  render: draw("separate-then-join"),
+  play: play("separate-then-join", async (root, [start, parted, joined]) => {
+    await atStep(root, start);
+    const width = sizeOf(root, "c1", "x");
+    await separateWall(root, "d1");
+    await atStep(root, parted);
+    // The seam takes its room from both alike: still equal.
+    await sized(root, "x", ["c1", "c2"]);
+    await tapSeam(root, "d1");
+    await press(root, "Join");
+    // The pieces print as one: nothing stays selected (#222).
+    await expect(liveOf(root).selection).toBeNull();
+    await atStep(root, joined);
+    await sized(root, "x", ["c1", "c2"], width);
+  }),
+};
