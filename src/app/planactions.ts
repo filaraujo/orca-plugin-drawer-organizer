@@ -172,13 +172,13 @@ export function separateAction(d: Design, r: GenerateResult, v: GeneratedDivider
 
 /** Join the two pieces either side of the seam selected: one piece (#259). */
 export function joinAction(d: Design, r: GenerateResult, v: GeneratedDivider): PlanAction {
-  const { next, byGap } = seamJoinPieces(d, r, v);
+  const { next, byGap, apart } = seamJoinPieces(d, r, v);
   return {
     key: "join",
     label: "Join",
     icon: "join",
     turn: turnOf(v.axis),
-    why: next ? null : byGap ? "A gap is beside it. Fill it or grow a piece first." : "Edges don’t line up. Match them first.",
+    why: next ? null : byGap ? "A gap is beside it. Fill it or grow a piece first." : apart ? "Joined, the tile plan would still cut these pieces apart." : "Edges don’t line up. Match them first.",
     next: () => next,
     // The pieces print as one: nothing stays selected (#222).
     then: () => null,

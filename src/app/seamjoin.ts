@@ -16,9 +16,10 @@ export function seamJoin(d: Design, v: Pick<GeneratedDivider, "id">): { next: La
 /**
  * Join on seam `v` (of `r`, as generated) as the bar runs it: the two pieces either side one piece (#259). Where the
  * plan would cut the joined piece again (too big for the bed, it moves the seam to another divider), they join as
- * Merge joins them (#254): the seam Joined, the piece keyed. Null and `byGap` as `seamJoin`.
+ * Merge joins them (#254): the seam Joined, the piece keyed. Null and `byGap` as `seamJoin`; null and `apart` where
+ * the seam joins but Merge can't keep them one piece either (more than one piece a side, or a neighbour's seam moves).
  */
-export function seamJoinPieces(d: Design, r: GenerateResult, v: GeneratedDivider): { next: LayoutNode | null; byGap: boolean } {
+export function seamJoinPieces(d: Design, r: GenerateResult, v: GeneratedDivider): { next: LayoutNode | null; byGap: boolean; apart?: true } {
   const { next, byGap } = seamJoin(d, v);
   if (!next) return { next, byGap };
   const pieces = printedPieces(d, r).map((p) => p.ids);
@@ -26,7 +27,9 @@ export function seamJoinPieces(d: Design, r: GenerateResult, v: GeneratedDivider
   const ids = pieces.filter((p) => p.some((c) => cells.includes(c))).flat();
   const after = { ...d, layout: next };
   const one = planPieces(layoutOf(after), tileSeamDividers(after)).some((p) => ids.every((c) => p.ids.includes(c)));
-  return { next: one ? next : seamMerge(d, r, v, pieces), byGap };
+  if (one) return { next, byGap };
+  const merged = seamMerge(d, r, v, pieces);
+  return merged ? { next: merged, byGap } : { next: null, byGap, apart: true };
 }
 
 /**
@@ -86,7 +89,8 @@ export function tappableSeams(d: Design, r: GenerateResult): SeamTap[] {
     const seg = laid.segments.find((x) => x.dividerId === v.id);
     if (!seg) continue;
     // Merge as the seam panel offers it: not where it would move a neighbour's seam (#233).
-    if ((v.seamMode === "on" && seamJoin(d, v).next) || seamMerge(d, r, v, pieces)) out.push({ v, cells: [seg.cells[0], seg.cells[1]] });
+    // Join as the bar runs it (#259): where it makes the two pieces one, else a stretch of it.
+    if ((v.seamMode === "on" && seamJoinPieces(d, r, v).next) || seamMerge(d, r, v, pieces)) out.push({ v, cells: [seg.cells[0], seg.cells[1]] });
     else for (const { cells, keys } of stretches(laid, v, pieces)) if (seamMerge(d, r, v, pieces, keys)) out.push({ v, cells, stretch: keys });
   }
   return out;
