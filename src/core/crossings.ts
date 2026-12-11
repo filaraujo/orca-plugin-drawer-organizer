@@ -507,11 +507,14 @@ export function flipCrossing(root: LayoutNode, region: Rect, t: number, ref: Cro
 export function isolateStretch(root: LayoutNode, region: Rect, t: number, id: string, keys: readonly string[]): { root: LayoutNode; id: string } | null {
   let out = root;
   let at = id;
-  for (let guard = 0; guard < 2; guard++) {
+  // One flip per pass, each leaving the stretch's divider fewer segments; checked after every flip.
+  for (let had = Infinity; ; ) {
     const laid = computeLayout(out, region, t);
     const segs = laid.segments.filter((s) => s.dividerId === at).sort((a, b) => a.from - b.from);
     const inside = segs.map((s) => keys.includes(segmentKey(s.cells)));
     if (inside.every(Boolean)) return { root: out, id: at };
+    if (segs.length >= had) return null;
+    had = segs.length;
     const first = inside.indexOf(true);
     const last = inside.lastIndexOf(true);
     if (first < 0) return null;
@@ -536,7 +539,6 @@ export function isolateStretch(root: LayoutNode, region: Rect, t: number, id: st
     // The low part keeps the id: the stretch is the high part where it starts after the crossing.
     if (first > 0) at = added;
   }
-  return null;
 }
 
 /** The states a crossing can take, in CROSSING_CYCLE order: all three, or across a tile seam joined or not. */
