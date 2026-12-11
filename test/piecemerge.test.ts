@@ -1,7 +1,7 @@
 // Two printed pieces sharing a full edge merge into one piece, every compartment kept (#219, #226);
 // pieces that don't aren't offered it.
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, innerRegion, isFree, layoutOf, loadDesign, mergePieces, newDesign, type Design } from "../src/core/index.js";
+import { generate, initGeometry, innerRegion, isFree, layoutOf, loadDesign, mergePieces, newDesign, separateAt, tileSeams, type Design } from "../src/core/index.js";
 import { pieceColors } from "../src/app/cellcolors.js";
 import { TEMPLATES } from "../src/app/templates.js";
 import { printedPieces, tileNames } from "../src/app/tilebar.js";
@@ -62,6 +62,20 @@ describe("merging across a split joins the whole pieces (#226)", () => {
     expect(merge(m, "d3")).toBeNull();
     const back = loadDesign(JSON.stringify(m));
     expect(piecesOf(back)).toEqual(piecesOf(m));
+  });
+
+  it.each([
+    ["d2", [["A", "c1"], ["B", "c2,c6"], ["C", "c3,c4,c5"], ["D", "c7,c8"]]],
+    ["d4", [["A", "c1,c3,c4"], ["B", "c2,c6"], ["C", "c7,c8"], ["D", "c5"]]],
+  ])("spice rows: Separate on %s inside the merged piece parts it there again", (id, pieces) => {
+    const d = spice();
+    const m = { ...d, layout: merge(d, "d3")! };
+    const next = separateAt(m.layout, innerRegion(m), m.wall, id, undefined, tileSeams(generate(m).layout.dividers));
+    expect(next).not.toBeNull();
+    const s = { ...m, layout: next! };
+    expect(layoutOf(s).problems).toEqual([]);
+    expect(cells(s)).toEqual(cells(d));
+    expect(piecesOf(s)).toEqual(pieces);
   });
 
   it("merges the pieces either side of a seam set on, which stays on", () => {

@@ -24,6 +24,7 @@ import {
   type LayoutNode,
   type Rect,
   type Split,
+  lowestId,
   setPieceKey,
 } from "./layout.js";
 import { MIN_GAP, MIN_PIECE_PART, cellIds, dividerLines, grouped, pinLayout, planPieces, sameSet, type PieceSide } from "./planner.js";
@@ -474,8 +475,7 @@ export function mergePieces(root: LayoutNode, region: Rect, t: number, wallId: s
   const [ea, eb] = [extent(a), extent(b)];
   if (!ea || !eb || Math.abs(ea[0] - eb[0]) > 0.01 || Math.abs(ea[1] - eb[1]) > 0.01) return null;
   const ids = [...a, ...b];
-  const key = [...ids].sort((x, y) => (Number(/(\d+)$/.exec(x)?.[1] ?? Infinity) - Number(/(\d+)$/.exec(y)?.[1] ?? Infinity)) || x.localeCompare(y))[0];
-  return setPieceKey(root, ids, key);
+  return setPieceKey(root, ids, lowestId(ids));
 }
 
 /** Whether a divider is a wall between a free root's pieces (or beside its gaps): not a divider of its tree. */

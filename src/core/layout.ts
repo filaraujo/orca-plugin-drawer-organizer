@@ -975,10 +975,46 @@ export function pieceKeys(root: LayoutNode): Map<string, string> {
   return out;
 }
 
-/** The layout with compartments `ids` (and the cells merged into them) printed as one piece (#226): each cell names `key`. */
-export function setPieceKey(root: LayoutNode, ids: readonly string[], key: string): LayoutNode {
+/** The lowest of compartment ids by number (`c2` before `c10`): the key a merged piece is named by (#226). */
+export const lowestId = (ids: readonly string[]): string =>
+  [...ids].sort((x, y) => Number(/(\d+)$/.exec(x)?.[1] ?? Infinity) - Number(/(\d+)$/.exec(y)?.[1] ?? Infinity) || x.localeCompare(y))[0];
+
+/** The layout with compartments `ids` (and the cells merged into them) printed as one piece (#226): each cell names `key`; none, their key dropped. */
+export function setPieceKey(root: LayoutNode, ids: readonly string[], key: string | undefined): LayoutNode {
   const all = new Set(ids);
-  return map(root, (node) => (node.kind === "cell" && all.has(node.into ?? node.id) ? { ...node, piece: key } : undefined));
+  return map(root, (node) => {
+    if (node.kind !== "cell" || !all.has(node.into ?? node.id)) return undefined;
+    const { piece: _old, ...cell } = node;
+    return key === undefined ? cell : { ...cell, piece: key };
+  });
+}
+
+/**
+ * A merged piece (#226) a seam on divider `dividerId` cuts through parted there: its compartments
+ * either side of the divider's line each one piece again (their own key; a lone one none). The same
+ * layout where the divider borders no merged piece.
+ */
+export function splitPieceKeys(root: LayoutNode, region: Rect, t: number, dividerId: string): LayoutNode {
+  const keys = pieceKeys(root);
+  if (!keys.size) return root;
+  const laid = computeLayout(root, region, t);
+  const v = laid.dividers.find((x) => x.id === dividerId);
+  if (!v) return root;
+  const cut = new Set(laid.segments.filter((s) => s.dividerId === dividerId).flatMap((s) => s.cells.map((c) => keys.get(c))));
+  cut.delete(undefined);
+  const line = v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
+  const centre = (id: string) => {
+    const c = laid.compartments.find((q) => q.id === id)!;
+    return v.axis === "x" ? c.x + c.w / 2 : c.y + c.d / 2;
+  };
+  let out = root;
+  for (const key of cut) {
+    const ids = [...keys].filter(([id, k]) => k === key && laid.compartments.some((q) => q.id === id)).map(([id]) => id);
+    for (const side of [ids.filter((id) => centre(id) < line), ids.filter((id) => centre(id) >= line)]) {
+      out = setPieceKey(out, side, side.length > 1 ? lowestId(side) : undefined);
+    }
+  }
+  return out;
 }
 
 /**

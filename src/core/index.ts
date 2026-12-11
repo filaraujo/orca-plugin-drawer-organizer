@@ -48,6 +48,7 @@ export {
   mergedCells,
   pieceKeys,
   setPieceKey,
+  splitPieceKeys,
   moveDivider,
   removeDivider,
   setDividerHeight,
