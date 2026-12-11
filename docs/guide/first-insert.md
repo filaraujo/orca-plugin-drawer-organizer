@@ -14,7 +14,7 @@ Designs save as you go and are listed under **Your designs**.
 
 The **plan** shows the drawer from above, front at the bottom. Everything works with a tap and a drag: tap a compartment, a divider or a gap, and its actions pop up above it in a small bar. The panel on the right (a sheet at the bottom on a phone) has the same actions and the settings. Tap empty space, or ✕, to clear the selection.
 
-Each printed **piece** is its own box with four walls. Where two pieces meet, the **seam** is two walls back to back; a seam can't be tapped or dragged. Inside a piece, a **divider** is one wall.
+Each printed **piece** is its own box with four walls. Where two pieces meet, the **seam** is two walls back to back; a seam can't be dragged, and where its two pieces can be joined or merged, a tap on it selects it: **Join** prints them as one, **Merge** (when they share a full edge) makes them one compartment. Inside a piece, a **divider** is one wall.
 
 - **Add a divider**: select a compartment and press **Split into columns** or **Split into rows** in the bar (two equal parts), or use **Split** in the panel for more parts or a size.
 - **Move a wall**: drag a divider, whatever is selected, or type its **Position**. To move a piece's own wall, select one of its compartments: each of the piece's four walls shows a grip. Drag a grip and only that wall moves; a piece back to back with it is pushed or pulled along, and nothing else moves. Drags snap onto a wall in line within 4 mm, and a dark tag shows where it is.

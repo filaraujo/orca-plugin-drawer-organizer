@@ -67,9 +67,8 @@ function drive() {
     for (const e of [...svg.querySelectorAll("path, rect, circle, ellipse, polygon")].reverse()) {
       const cs = getComputedStyle(e);
       if (cs.fill === "none" || cs.fill === "transparent" || cs.display === "none" || cs.visibility === "hidden") continue;
-      // The Size row's marks (#134) are not colours: the hatching on compartments it resizes, the band along the wall that moves;
-      // nor is a seam button (#222).
-      if (cs.fill.startsWith("url(") || e.classList.contains("moving-band") || e.closest(".seam-btn")) continue;
+      // The Size row's marks (#134) are not colours: the hatching on compartments it resizes, the band along the wall that moves.
+      if (cs.fill.startsWith("url(") || e.classList.contains("moving-band")) continue;
       const [r, g, b, a = 1] = cs.fill.match(/[\d.]+/g).map(Number);
       const alpha = a * +cs.fillOpacity * +cs.opacity;
       if (alpha === 0) continue;
@@ -193,16 +192,23 @@ function drive() {
         await until(() => document.querySelector('svg.plan rect.cmp.selected[data-cell="c1"]'));
       };
       await pickC1();
-      // The seam between the columns (#222): a button on it while c1 is selected; a tap selects the
-      // seam, its pill offering Merge. Then pick c1 again.
-      out.seamBtns = [...document.querySelectorAll("svg.plan .seam-btn")].map((b) => b.getAttribute("aria-label"));
-      document.querySelector("svg.plan .seam-btn")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      // c1 selected shows no seam buttons (#224). The seam between the columns: a tap on its line selects
+      // it, its pill offering Merge (the columns share a full edge). Then pick c1 again.
+      out.seamBtns = document.querySelectorAll("svg.plan .seam-btn").length;
+      const seamLine = () => document.querySelector("svg.plan .seam-hit.tap");
+      out.seamTap = seamLine()?.getAttribute("aria-label");
+      {
+        const r = seamLine()?.getBoundingClientRect();
+        const at = r && { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, bubbles: true, pointerId: 1 };
+        seamLine()?.dispatchEvent(new PointerEvent("pointerdown", at));
+        seamLine()?.dispatchEvent(new PointerEvent("pointerup", at));
+      }
       await until(() => document.querySelector('.abar:not([hidden]) .pb[aria-label="Merge"]'), 5000).catch(() => {});
       out.seamBar = [...document.querySelectorAll(".abar:not([hidden]) .pb")].map((b) => b.getAttribute("aria-label"));
-      out.seamBtnsAfter = document.querySelectorAll("svg.plan .seam-btn").length;
+      out.seamSelected = document.querySelector(".selp")?.textContent?.includes("seam") ?? false;
       // From the keyboard, the focus stays on the seam it selects.
       await pickC1();
-      document.querySelector("svg.plan .seam-btn")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      seamLine()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       await until(() => document.querySelector('.abar:not([hidden]) .pb[aria-label="Merge"]'), 5000).catch(() => {});
       out.seamKeyFocus = document.activeElement?.classList.contains("seam-anchor") ?? false;
       await pickC1();
@@ -226,11 +232,12 @@ function drive() {
     out.planTiles = document.querySelectorAll(".plan .tile-id").length;
     out.tileTints = document.querySelectorAll(".plan .tint").length;
     // The cutlery tray's seams, C.1 | D.1 among them, lie between two compartments: drawn as
-    // seams, never dashed (only a floor seam is), and inert (#214): no tooltip, no hover, no drag cursor.
+    // seams, never dashed (only a floor seam is), and never dragged (#214): no tooltip, no drag cursor; a
+    // pointer only on one a tap selects (#224).
     out.tileIds = [...document.querySelectorAll(".plan .tile-id")].map((e) => e.textContent).sort();
     const seamHits = [...document.querySelectorAll("svg.plan .dv-hit[data-seam]")];
     out.seamHits = seamHits.length;
-    out.liveSeams = seamHits.filter((h) => h.querySelector("title") || !h.classList.contains("seam-hit") || getComputedStyle(h).cursor !== "default").length;
+    out.liveSeams = seamHits.filter((h) => h.querySelector("title") || !h.classList.contains("seam-hit") || getComputedStyle(h).cursor !== (h.classList.contains("tap") ? "pointer" : "default")).length;
     // A dashed line along a seam's line, overlapping it: a seam drawn dashed.
     const along = (l, h) => {
       const n = (e, a) => Number(e.getAttribute(a));
@@ -403,7 +410,7 @@ for (const mode of ["web", "plugin"]) {
     !(r.tileIds?.includes("C.1") && r.tileIds?.includes("D.1")) && `the cutlery tray showed tiles ${JSON.stringify(r.tileIds)}, expected C.1 and D.1`,
     r.dashedSeams !== 0 && `the cutlery tray's plan drew ${r.dashedSeams} seams dashed, expected none: they lie between compartments (#209)`,
     !(r.seamHits > 0) && "the cutlery tray's plan drew no seams",
-    r.liveSeams !== 0 && `the cutlery tray's plan had ${r.liveSeams} seams with a tooltip or a drag cursor, expected none: seams are inert (#214)`,
+    r.liveSeams !== 0 && `the cutlery tray's plan had ${r.liveSeams} seams with a tooltip or a drag cursor, expected none: seams never drag (#214, #224)`,
     ...colourProblems("the plan", r.plan),
     r.legendFills?.length !== 2 && `the legend's tile seam showed tiles in ${JSON.stringify(r.legendFills)}, expected two compartment colours`,
     ...(r.thumbs?.length ? r.thumbs.flatMap((t, i) => colourProblems(`Home's example thumbnail ${i + 1}`, t)) : ["Home showed no example thumbnails"]),
@@ -422,12 +429,12 @@ for (const mode of ["web", "plugin"]) {
     // A printed piece's sides on the drawer's wall move too (#214), so a Depth row shows beside the Width one.
     !(r.size?.rows.includes("Width") && r.size.picture.split(",").includes("x1") && r.size.moving > 0 && r.size.hatched > 0) &&
       `the selected column's Size showed ${JSON.stringify(r.size)}, expected a Width row, the picture's right wall teal, the wall teal on the plan and the other column hatched (#134)`,
-    // Merge is on the seam alone (#222).
+    // Merge is on the seam alone (#222, #224).
     r.bar?.join() !== "Split into columns,Split into rows" && `the action bar over a compartment showed ${JSON.stringify(r.bar)}, expected Split into columns and rows (#202, #222)`,
-    !(r.seamBtns?.length === 1 && /^Select seam \S+ \| \S+$/.test(r.seamBtns[0])) && `the selected column showed seam buttons ${JSON.stringify(r.seamBtns)}, expected one, "Select seam A | B" (#222)`,
-    !r.seamBar?.includes("Merge") && `the seam button selected a seam whose action bar showed ${JSON.stringify(r.seamBar)}, expected Merge (#222)`,
-    !r.seamKeyFocus && "a seam button pressed with Enter left the focus off the seam it selected (#222)",
-    r.seamBtnsAfter !== 0 && `with the seam selected the plan still showed ${r.seamBtnsAfter} seam buttons, expected none (#222)`,
+    r.seamBtns !== 0 && `the selected column showed ${r.seamBtns} seam buttons, expected none (#224)`,
+    !/^Select seam \S+ \| \S+$/.test(r.seamTap ?? "") && `the seam between the columns had the tap name ${JSON.stringify(r.seamTap)}, expected "Select seam A | B" (#224)`,
+    !(r.seamBar?.includes("Merge") && r.seamSelected) && `a tap on the seam's line left the action bar showing ${JSON.stringify(r.seamBar)}, expected the seam selected and Merge (#224)`,
+    !r.seamKeyFocus && "Enter on a seam's line left the focus off the seam it selected (#224)",
     r.barSplit !== 3 && `Split into rows on the action bar left ${r.barSplit} compartments, expected 3 (#202)`,
     !(r.downloads.length === 1 && r.downloads[0].endsWith(".zip")) && `expected one zip download, got ${JSON.stringify(r.downloads)}`,
     ...r.errors,
