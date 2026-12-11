@@ -1,6 +1,7 @@
 // A compartment's size label clear of floor seams through it (#244).
 import { describe, expect, it } from "vitest";
 import { labelHalf, labelSpot } from "../src/app/labelspot.js";
+import { sizeLabelAt } from "../src/app/plan.js";
 
 const part = { x: 0, y: 0, w: 240, d: 180 };
 const half = { w: 30, d: 8 };
@@ -56,5 +57,23 @@ describe("labelSpot at a small plan scale", () => {
     const part = { x: 0, y: 0, w: 116, d: 176 };
     const seams = [{ axis: "x" as const, position: 58, span: [0, 176] as [number, number] }];
     expect(labelSpot(part, seams, labelHalf("116 × 176", 1.2)).x).not.toBe(58);
+  });
+});
+
+describe("sizeLabelAt", () => {
+  const c = { id: "c1", x: 0, y: 0, w: 240, d: 180 };
+  const seam = { axis: "x" as const, position: 120, span: [0, 180] as [number, number] };
+  const away = (input: Parameters<typeof sizeLabelAt>[1]) => {
+    const { text, at } = sizeLabelAt(c, input, 1.2);
+    return Math.abs(at.x - seam.position) >= labelHalf(text, 1.2).w - 1e-9;
+  };
+
+  it("keeps off a forced floor seam", () => {
+    expect(away({ segments: [], forcedSeams: [seam] })).toBe(true);
+  });
+
+  // A stepped seam's stretch through a floor (#242) is dashed like a forced seam: the label keeps off it too.
+  it("keeps off a stepped seam's floor seam", () => {
+    expect(away({ segments: [], forcedSeams: [], floorSeams: [seam] })).toBe(true);
   });
 });
