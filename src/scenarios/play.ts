@@ -1,4 +1,4 @@
-// What the Splits, Merges and Seams stories' `play` functions do (#249, #251, #257): tap the
+// What the interactive rungs' stories' `play` functions do (#249, #251, #257, #260): tap the
 // live plan as a person would, and check it against a scenario step, in the
 // browser, with Storybook's `expect`. `npm run test:stories` runs them headless.
 import { expect, userEvent } from "storybook/test";
@@ -85,6 +85,31 @@ export async function tapSeam(root: HTMLElement, id: string) {
   await pressLine(hitLine(root, id, true), 0);
   await expect(liveOf(root).selection).toEqual({ kind: "divider", id });
 }
+
+/** A printed piece's side by name: left / right across x, front / back across y, in the order the plan's grips come. */
+const PIECE_SIDES = ["left", "right", "front", "back"] as const;
+
+/**
+ * Push the `side` wall of the printed piece holding compartment `cell` `mm` right or back (− pulls it
+ * left or front), as a person would (#214): tap the compartment, then drag its piece's wall grip.
+ */
+export async function pushWall(root: HTMLElement, cell: string, side: (typeof PIECE_SIDES)[number], mm: number) {
+  await tapCell(root, cell);
+  const hit = root.querySelector<SVGLineElement>(`.sc-live line.piece-hit[data-piece-wall="${PIECE_SIDES.indexOf(side)}"]`);
+  if (!hit) throw new Error(`no ${side} wall grip on ${cell}'s piece`);
+  await pressLine(hit, mm * liveScale(root));
+}
+
+/** Tap gap `id` on the live plan (#202): it is selected. */
+export async function tapGap(root: HTMLElement, id: string) {
+  const hit = root.querySelector(`.sc-live [data-gap="${id}"]`);
+  if (!hit) throw new Error(`no gap ${id} on the plan`);
+  await userEvent.click(hit);
+  await expect(liveOf(root).selection).toEqual({ kind: "gap", id });
+}
+
+/** The live plan's gaps' ids. */
+export const gapIds = (root: HTMLElement) => liveOf(root).result.layout.gaps.map((g) => g.id);
 
 /**
  * Split the compartment selected across `axis` as the inspector's Split does (`splitBy`, then its
