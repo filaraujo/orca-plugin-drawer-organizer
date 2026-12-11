@@ -499,15 +499,18 @@ export function mergePieces(
   // the new plan would move them; a layout that still moves one is no merge.
   const kept = (r: LayoutNode | null) => (r && planSeams ? keepNeighbours(r) : r);
   const merged = new Set(ids);
-  const ours = (s: TileSeam) =>
-    laid.segments
-      .filter((g) => g.dividerId === s.id && (!s.keys || s.keys.includes(`${g.cells[0]}|${g.cells[1]}`)))
-      .every((g) => merged.has(g.cells[0]) && merged.has(g.cells[1]));
-  const want = planSeams ? planSeams(root).filter((s) => s.id !== wallId && !ours(s)) : [];
+  /** Whether seam `s` of a layout laid out as `at` runs inside the merged piece only: a divider with no wall there is no one's. */
+  const ours = (s: TileSeam, at: ComputedLayout) => {
+    const segs = at.segments.filter((g) => g.dividerId === s.id && (!s.keys || s.keys.includes(`${g.cells[0]}|${g.cells[1]}`)));
+    return segs.length > 0 && segs.every((g) => merged.has(g.cells[0]) && merged.has(g.cells[1]));
+  };
+  const want = planSeams ? planSeams(root).filter((s) => s.id !== wallId && !ours(s, laid)) : [];
   const keepNeighbours = (r0: LayoutNode) => {
     const r = keepSeams(r0, region, t, root, want, planSeams!);
-    // Nor does the plan cut a neighbour where it didn't.
-    return r && planSeams!(r).every((s) => ours(s) || want.some((x) => sameSeam(x, s))) ? r : null;
+    if (!r) return null;
+    // Nor does the plan cut a neighbour where it didn't: read off the merged layout, whose walls a free root's join may renumber.
+    const after = computeLayout(r, region, t);
+    return planSeams!(r).every((s) => ours(s, after) || want.some((x) => sameSeam(x, s))) ? r : null;
   };
   const [k, j] = [kept(keyed), kept(joined)];
   if (!j) return k;

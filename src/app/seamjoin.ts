@@ -40,8 +40,8 @@ export function tappableSeams(d: Design, r: GenerateResult): { v: GeneratedDivid
     if (!v.seam) continue;
     const seg = laid.segments.find((x) => x.dividerId === v.id);
     if (!seg) continue;
-    // Whether Merge applies, not its result: no tile plans weighed.
-    if ((v.seamMode === "on" && seamJoin(d, v).next) || mergePieces(d.layout, innerRegion(d), d.wall, v.id, pieces)) out.push({ v, cells: [seg.cells[0], seg.cells[1]] });
+    // Merge as the seam panel offers it: not where it would move a neighbour's seam (#233).
+    if ((v.seamMode === "on" && seamJoin(d, v).next) || seamMerge(d, r, v, pieces)) out.push({ v, cells: [seg.cells[0], seg.cells[1]] });
   }
   return out;
 }
