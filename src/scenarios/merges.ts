@@ -1,5 +1,5 @@
 // Merges (#237), the ladder's second rung: two compartments in a piece made one,
-// and two printed pieces across a seam made one piece (#226, #231, #233, #234).
+// and two printed pieces across a seam made one piece (#226, #231, #233, #234, #254).
 import { example } from "./examples.js";
 import { merge, mergeAcross, seamMode, separate, splitEqual, splitMm, tray, type Scenario } from "./scenario.js";
 
@@ -75,7 +75,8 @@ export const merges: Scenario[] = [
     title: "Merge across a seam, too big for the bed",
     check: [
       "Spice rows: C merges onto A in front of it, one colour for all four left compartments",
-      "480 mm deep, so the seam between them stays a seam: tiles A.1 and A.2",
+      "The seam between them becomes a joined wall even at 480 mm deep (#254), A's and C's joins stay joins (#253)",
+      "A is one tile, too big for the bed, outlined as a warning",
       "The old D is now C; the right column keeps its pieces and colours",
       "Every compartment keeps its size",
     ],
@@ -83,7 +84,8 @@ export const merges: Scenario[] = [
       { label: "Spice rows", design: spice },
       { label: "Merge on the seam between A and C", design: mergeAcross(spice, "d3"), expect: {
       pieces: 3,
-      tiles: ["A.1", "B.1", "A.2", "C.1"],
+      tiles: ["A.1", "B.1", "C.1"],
+      warnings: 1,
       sameColour: [["c1", "c3", "c4", "c5"], ["c2", "c6"], ["c7", "c8"]],
       distinctColour: [["c1", "c2", "c7"]],
     } },

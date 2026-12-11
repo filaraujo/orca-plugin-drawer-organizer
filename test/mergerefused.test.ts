@@ -63,7 +63,7 @@ describe("Merge refused where a neighbour's seam would move (#233)", () => {
     const r = generate(d);
     const pieces = printedPieces(d, r).map((p) => p.ids);
     const m = (layout: LayoutNode) => ({ ...d, layout });
-    const merge = () => mergePieces(d.layout, innerRegion(d), d.wall, "d2", pieces, (l) => planTileCount(m(l)), (l) => planTileSeams(m(l)));
+    const merge = () => mergePieces(d.layout, innerRegion(d), d.wall, "d2", pieces, (l) => planTileSeams(m(l)));
     injected = undefined;
     expect(merge()).not.toBeNull();
     // A free root's join may lay out a wall under a new id: not inside the merged piece unless its walls say so.
