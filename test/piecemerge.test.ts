@@ -376,7 +376,7 @@ describe("merging two pieces keeps the neighbours' seams (#233)", () => {
   }
   const seams = (d: Design) => generate(d).layout.dividers.filter((v) => v.seam).map((v) => v.id);
 
-  it("c0 onto c1,c2: joined, the plan would cut at d1 and take c2 into c3's piece; d2 is pinned and c3 stays alone", () => {
+  it("c0 onto c1,c2: joined, the plan would cut at d1 and take c2 into c3's piece; c3 stays alone; d0 and c1,c2's join d1 both joined, too big for the bed (#253)", () => {
     const d = row();
     expect(piecesOf(d).map(([, ids]) => ids)).toEqual(["c0", "c1,c2", "c3"]);
     expect(seams(d)).toEqual(["d0", "d2"]);
@@ -390,11 +390,15 @@ describe("merging two pieces keeps the neighbours' seams (#233)", () => {
     const m = { ...d, layout: next! };
     expect(layoutOf(m).problems).toEqual([]);
     expect(cells(m)).toEqual(cells(d));
-    // d0 is joined; the merged piece is cut at d1, inside it; c3's seam stays at d2, now set on.
+    // d0 is joined, and c1,c2's join d1 stays a join (#253), set Joined: the merged piece is one
+    // tile, too big for the bed. c3's seam stays at d2.
     const r = generate(m);
     expect(r.layout.dividers.find((v) => v.id === "d0")).toMatchObject({ seam: false, seamMode: "off" });
-    expect(r.layout.dividers.find((v) => v.id === "d2")).toMatchObject({ seam: true, seamMode: "on" });
-    expect(piecesOf(m).map(([, ids]) => ids)).toEqual(["c0,c1,c2", "c3"]);
+    expect(r.layout.dividers.find((v) => v.id === "d1")).toMatchObject({ seam: false, seamMode: "off" });
+    expect(seams(m)).toEqual(["d2"]);
+    expect(piecesOf(m)).toEqual([["A", "c0,c1,c2"], ["B", "c3"]]);
+    expect([...tileNames(m, r).values()]).toEqual(["A.1", "B.1"]);
+    expect(r.warnings.map((w) => w.kind)).toEqual(["tileTooLarge"]);
   });
 
   it("the editor's Merge keeps them too", () => {

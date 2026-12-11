@@ -456,7 +456,8 @@ export function joinFreeWall(root: LayoutNode, region: Rect, t: number, wallId: 
  * planned (`planTileCount`): where the joined wall would need more than the seam, the seam stays.
  * `planSeams` gives the auto seams a layout's tile plan cuts (`planTileSeams`): a neighbour's seam
  * the merge would drop is set on, the fewest of them (#233, as Separate does, #227), and a merge that
- * would still change a neighbour's seams isn't offered. `pieces` are the printed pieces as groups of
+ * would still change a neighbour's seams isn't offered. A wall the two pieces joined stays joined
+ * (#253), even where the merged piece is then too big for the bed. `pieces` are the printed pieces as groups of
  * compartment ids. Only where one piece stands either side all along the seam and the two share a
  * full edge, so together they are a rectangle. Null otherwise. Works on a tree's seam and a free
  * root's wall alike.
@@ -512,9 +513,25 @@ export function mergePieces(
     const after = computeLayout(r, region, t);
     return planSeams!(r).every((s) => ours(s, after) || want.some((x) => sameSeam(x, s))) ? r : null;
   };
+  // Nor do the merged pieces' own joins (#253): once the split is joined, a wall inside one of them
+  // the old plan didn't cut stays a join, set Joined where the new plan would cut it, even where the
+  // piece is then too big for the bed. Whether the split joins is weighed as before, unpinned.
+  const cutBefore = planSeams ? planSeams(root) : [];
+  const keepJoins = (r0: LayoutNode | null) => {
+    let r = r0;
+    for (let guard = 0; r && planSeams && guard < 8; guard++) {
+      const at = computeLayout(r, region, t);
+      const cut = planSeams(r).filter(
+        (s) => s.id !== wallId && ours(s, at) && !isFreeWall(r!, s.id) && laid.dividers.some((v) => v.id === s.id) && !cutBefore.some((x) => x.id === s.id),
+      );
+      if (!cut.length) break;
+      r = cut.reduce((acc, s) => setSeam(acc, s.id, "off"), r);
+    }
+    return r;
+  };
   const [k, j] = [kept(keyed), kept(joined)];
   if (!j) return k;
-  return k && tiles && tiles(j) > tiles(k) ? k : j;
+  return k && tiles && tiles(j) > tiles(k) ? k : (kept(keepJoins(joined)) ?? k);
 }
 
 /** Whether a divider is a wall between a free root's pieces (or beside its gaps): not a divider of its tree. */

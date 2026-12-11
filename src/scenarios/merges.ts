@@ -124,7 +124,8 @@ export const merges: Scenario[] = [
     title: "A merge that must not move a neighbour's seams",
     check: [
       "One row 200 | 40 | 40 | 200, too wide for the bed: the first wall Split, the plan cutting at the last; three pieces",
-      "Merged across the first seam: the left three one piece, one colour, cut where the bed needs it (A.1, A.2)",
+      "Merged across the first seam: the left three one piece, one colour, the seam now a joined wall",
+      "B's join stays a join (#253): A is one tile, too big for the bed, outlined as a warning",
       "The right compartment stays its own piece B: the seam at its wall stays where it was",
       "Every compartment keeps its size",
     ],
@@ -133,7 +134,7 @@ export const merges: Scenario[] = [
       {
         label: "Merge on the first seam",
         design: mergeAcross(row, "d1"),
-        expect: { pieces: 2, tiles: ["A.1", "A.2", "B.1"], sameColour: [["c1", "c2", "c3"]], distinctColour: [["c3", "c4"]] },
+        expect: { pieces: 2, tiles: ["A.1", "B.1"], sameColour: [["c1", "c2", "c3"]], distinctColour: [["c3", "c4"]], warnings: 1 },
       },
     ],
   },
