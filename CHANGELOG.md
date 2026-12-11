@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Bug Fixes
 
-- **plan:** merge keeps the neighbouring pieces' seams where they are (#233)
+- **plan:** merge keeps neighbouring pieces' seams in place (#233)
 
 ## 0.26.4
 
