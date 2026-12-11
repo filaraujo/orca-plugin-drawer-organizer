@@ -2,7 +2,7 @@
 // (49k random merges), so the tile plan here is made to cut where it didn't once two pieces merge.
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as core from "../src/core/index.js";
-import { generate, initGeometry, innerRegion, mergePieces, newDesign, planTileCount, planTileSeams, type Design, type LayoutNode, type TileSeam } from "../src/core/index.js";
+import { generate, initGeometry, innerRegion, mergePieces, newDesign, planTileSeams, type Design, type LayoutNode, type TileSeam } from "../src/core/index.js";
 import { printedPieces } from "../src/app/tilebar.js";
 import { seamMerge, tappableSeams } from "../src/app/seamjoin.js";
 

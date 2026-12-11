@@ -1,7 +1,7 @@
 // Two printed pieces sharing a full edge merge into one piece, every compartment kept (#219, #226);
 // pieces that don't aren't offered it.
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, innerRegion, isFree, isFreeWall, layoutOf, loadDesign, mergePieces, newDesign, planTileCount, planTileSeams, separateAt, separateLine, tileSeams, type Design } from "../src/core/index.js";
+import { generate, initGeometry, innerRegion, isFree, isFreeWall, layoutOf, loadDesign, mergePieces, newDesign, planTileSeams, separateAt, separateLine, tileSeams, type Design } from "../src/core/index.js";
 import { pieceColors } from "../src/app/cellcolors.js";
 import { TEMPLATES } from "../src/app/templates.js";
 import { printedPieces, tileNames } from "../src/app/tilebar.js";
