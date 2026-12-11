@@ -74,9 +74,13 @@ export function drawLive(start: Design): HTMLElement {
   /** Show a design that built, keeping the selection while what it picks is still there. */
   function show(next: { design: Design; result: GenerateResult }) {
     ({ design, result } = next);
+    // The editor's rule (editor.ts, apply): kept inline there, so build:web stays as it was.
     const r = result;
     const ids = new Set([...r.layout.compartments, ...r.layout.dividers, ...r.layout.gaps].map((x) => x.id));
-    if (selection && selection.kind !== "forced" && !ids.has(selection.id)) selection = null;
+    // A forced seam by its place among them; it goes when there's no seam there any more.
+    const forced = r.seams.filter((x) => x.kind === "forced").length;
+    if (selection?.kind === "forced" ? Number(selection.id) >= forced : selection && !ids.has(selection.id)) selection = null;
+    if (selection?.kind === "gap" && !r.layout.gaps.some((g) => g.id === selection!.id)) selection = null;
   }
 
   /** A layout edit, settled into free pieces as the editor's are (#214). */

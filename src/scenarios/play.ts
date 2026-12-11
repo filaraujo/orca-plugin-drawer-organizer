@@ -2,11 +2,10 @@
 // person would, and check it against a scenario step, in the browser, with
 // Storybook's `expect`. `npm run test:stories` runs them headless.
 import { expect, userEvent } from "storybook/test";
-import { generate, type Axis, type Compartment, type Design, type GenerateResult } from "../core/index.js";
-import { pieceColors } from "../app/cellcolors.js";
+import { generate, type Axis, type Compartment } from "../core/index.js";
 import { splitBy, splitSelection } from "../app/planactions.js";
 import type { SplitSpec } from "../app/split.js";
-import { printedPieces, tileNames } from "../app/tilebar.js";
+import { stepChecks } from "./check.js";
 import { liveOf } from "./live.js";
 import type { Step } from "./scenario.js";
 
@@ -80,25 +79,11 @@ const boxes = (cs: Compartment[]) =>
 
 /**
  * The live plan is at `step`: its compartments where the step's are (the same ids and boxes, however
- * the layout got there), and what the step's `expect` says: printed pieces, tile names, colours.
+ * the layout got there), and the step's checks (check.ts): warnings, gaps, closed tiles, size labels
+ * clear of floor seams, and what its `expect` says.
  */
 export async function atStep(root: HTMLElement, step: Step) {
   const { design, result } = liveOf(root);
   await expect(boxes(result.layout.compartments), `compartments at "${step.label}"`).toEqual(boxes(generate(step.design).layout.compartments));
-  const want = step.expect;
-  if (!want) return;
-  if (want.pieces !== undefined) await expect(printedPieces(design, result), "printed pieces").toHaveLength(want.pieces);
-  if (want.tiles) await expect([...tileNames(design, result).values()], "tile names").toEqual(want.tiles);
-  const tints = tintOf(design, result);
-  for (const group of want.sameColour ?? []) await expect(new Set(group.map(tints)).size, `same colour: ${group}`).toBe(1);
-  for (const group of want.distinctColour ?? []) await expect(new Set(group.map(tints)).size, `distinct colours: ${group}`).toBe(group.length);
+  for (const c of stepChecks(design, result, step.expect)) await expect(c.got, `${c.what} at "${step.label}"`).toEqual(c.want);
 }
-
-const tintOf = (d: Design, r: GenerateResult) => {
-  const colors = pieceColors(d, r);
-  return (id: string) => {
-    const c = colors.get(id);
-    if (!c) throw new Error(`no compartment ${id}`);
-    return c.tint;
-  };
-};
