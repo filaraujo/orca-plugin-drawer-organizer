@@ -230,6 +230,33 @@ describe("seams and dividers", () => {
     const merged = withLayout(d, mergeAt(d.layout, region, t, "d2"));
     expect(layoutOf(merged).compartments).toHaveLength(2);
   });
+  it("merge moves no other wall in equal parts (#241)", () => {
+    // 240 × 180, three equal columns: merging on d1 leaves d2 at 157.60, the right column 77.2 wide.
+    const cols = newDesign("t", { w: 240, d: 180, h: 40 }, { w: 256, d: 256 });
+    cols.layout = splitCell(cols.layout, "c1", "x", [{ ratio: 1 / 3 }, { ratio: 2 / 3 }]);
+    const merged = withLayout(cols, mergeAt(cols.layout, innerRegion(cols), t, "d1"));
+    expect(layoutOf(merged).dividers.find((v) => v.id === "d2")!.x).toBeCloseTo(157.6, 9);
+    expect(layoutOf(merged).compartments.find((c) => c.id === "c3")!.w).toBeCloseTo(77.2, 9);
+    for (const n of [3, 4, 5]) {
+      for (let k = 1; k < n; k++) {
+        const d = base();
+        d.layout = splitCell(d.layout, "c1", "x", Array.from({ length: n - 1 }, (_, i) => ({ ratio: (i + 1) / n })));
+        const before = layoutOf(d).dividers.map((v) => [v.id, v.x] as const);
+        const after = new Map(layoutOf(withLayout(d, mergeAt(d.layout, innerRegion(d), t, `d${k}`))).dividers.map((v) => [v.id, v.x]));
+        for (const [id, x] of before) if (id !== `d${k}`) expect(after.get(id), `${n} parts, merge at d${k}: ${id}`).toBeCloseTo(x, 9);
+      }
+    }
+  });
+  it("merge moves no other wall at mm and ratio + mm positions (#241)", () => {
+    const d = base();
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 60 }, { ratio: 0.4, plusMm: 10 }, { mm: 220 }, { ratio: 0.8, plusMm: -5 }]);
+    expect(layoutOf(d).problems).toEqual([]);
+    const before = layoutOf(d).dividers.map((v) => [v.id, v.x] as const);
+    for (const k of [1, 2, 3, 4]) {
+      const after = new Map(layoutOf(withLayout(d, mergeAt(d.layout, innerRegion(d), t, `d${k}`))).dividers.map((v) => [v.id, v.x]));
+      for (const [id, x] of before) if (id !== `d${k}`) expect(after.get(id), `merge at d${k}: ${id}`).toBeCloseTo(x, 9);
+    }
+  });
 });
 
 describe("an older design's notched compartment (#202 review)", () => {

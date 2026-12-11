@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.26.6
+
+### Bug Fixes
+
+- **plan:** merge in a piece moves no other ratio divider (#241)
+
 ## 0.26.5
 
 ### Bug Fixes

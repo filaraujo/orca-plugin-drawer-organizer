@@ -894,7 +894,8 @@ export function setNotch(root: LayoutNode, dividerId: string, notch: NotchOverri
 /**
  * Remove a divider: its two neighbours become one empty compartment (any
  * splits inside them are dropped). A split left with one child collapses.
- * Moved segments beside the merged compartments line up again.
+ * Moved segments beside the merged compartments line up again. No other wall
+ * moves: `t` is the divider thickness the dropped divider gives back.
  */
 export function removeDivider(root: LayoutNode, dividerId: string, t = 0): LayoutNode {
   const firstCell = (n: LayoutNode): string => (n.kind === "cell" ? n.id : firstCell(n.children[0]));
@@ -914,7 +915,9 @@ export function removeDivider(root: LayoutNode, dividerId: string, t = 0): Layou
     mergedId = merged.id;
     gone = new Set([...cellIds(node.children[k]), ...cellIds(node.children[k + 1])]);
     const children = [...node.children.slice(0, k), merged, ...node.children.slice(k + 2)];
-    const dividers = node.dividers.filter((_, i) => i !== k);
+    // The dropped divider gives its thickness back to the free space (#241): every kept one
+    // is measured again so that it stays where it stood, as in mergeCells.
+    const dividers = node.dividers.flatMap((div, i) => (i === k ? [] : [{ ...div, at: shifted(div.at, i > k ? t : 0, t) }]));
     return children.length === 1 ? children[0] : { ...node, children, dividers };
   });
   if (!mergedId) return removed;
