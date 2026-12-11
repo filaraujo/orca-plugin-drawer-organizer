@@ -12,7 +12,7 @@ Regressions in the plan model (merges, separates, seams, piece walls, gaps) show
 - **Plan only.** A story mounts the editor's own plan (`createPlan`, `src/app/plan.ts`) read-only, at Top, assembled; no editor, inspector, strip or 3D view. The page takes the app's styles from `src/app/index.html`.
 - **One plan input.** `planInput(design, result, selection, extras)` (`src/app/planinput.ts`) is the pure part of what the editor passes the plan. The editor and the stories both call it; the editor's own marks (split preview, Size rows, joined walls, piece wall grips, seam taps) come in `extras`, off by default. So a story draws what the editor draws for the same design.
 - **Real tile plan.** Stories run `generate()` on manifold's WASM, loaded once in `.storybook/preview.ts`, as the editor does, not a geometry-free shortcut.
-- **Scenarios in code.** `src/scenarios/` holds the registry: each `Scenario` is a list of labelled steps built from `newDesign` with the core ops the editor calls (`scenario.ts`), and a check list. A story draws the steps side by side with the checks. Stories are static: no `play` functions (the Splits rung is interactive since 0020).
+- **Scenarios in code.** `src/scenarios/` holds the registry: each `Scenario` is a list of labelled steps built from `newDesign` with the core ops the editor calls (`scenario.ts`), and a check list. A story draws the steps side by side with the checks. Stories are static: no `play` functions (the Splits and Merges rungs are interactive since 0020).
 - **Checked by eye.** No screenshot baselines, no Chromatic: nothing uploads the stories. CI runs `storybook build`, not deployed, so a story that stops compiling fails the PR.
 
 ## Consequences

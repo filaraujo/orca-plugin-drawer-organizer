@@ -93,7 +93,7 @@ npm run preview     # build:web, then open dist/preview.html in a browser with a
 npm run guide-images  # redraw the user guide's pictures in docs/guide/img (CI checks them with -- --check)
 npm run profile     # generate() ms per template × finish setting (-- --runs N, -- --phases [setting])
 npm run storybook   # dev only: the plan scenarios (src/scenarios), one plan per step, to check by eye (docs/adr/0019); never deployed
-npm run test:stories # the Splits stories' play functions, headless in Chromium (docs/adr/0020); once: npx playwright install chromium
+npm run test:stories # the Splits and Merges stories' play functions, headless in Chromium (docs/adr/0020); once: npx playwright install chromium
 ```
 
 The profiler's `--phases` table splits each template's time under one setting (`all` unless named, e.g. `-- --phases "scoop 8"`) into the stages of `generate()` (the same breakdown `generate(design, { onPhase })` gives). `profile.test.ts` holds a loose time budget that fails on a large slowdown; it runs only under `PERF=1` (CI runs it in a step of its own).
