@@ -5,7 +5,7 @@
 // problem; an invalid design gets one per problem. Each problem carries its short
 // message (all the strip's wording lives here) and, when there is one, its fix as
 // the layout it leads to. Core warnings carry no text of their own (#131).
-import { addDividerAtSeam, insertSize, layoutOf, mergedCells, setPartSettings, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
+import { addDividerAtSeam, insertSize, layoutOf, mergedCells, pieceKeys, setPartSettings, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
 import { joinedGroups, pieceColors, type CellColor } from "./cellcolors.js";
 import { fillGaps, floorRects, notchAxes, pieceGap, sizeTexts, wallPieces, type WallPiece } from "./floorshape.js";
 import { mm } from "./format.js";
@@ -200,7 +200,7 @@ export function printedPieces(design: Design, result: GenerateResult): Piece[] {
   const rawById = new Map(raw.map((c) => [c.id, c]));
   const cut = new Map(result.layout.compartments.map((c) => [c.id, c]));
   const merged = new Set(mergedCells(design.layout).keys());
-  const groups = joinedGroups(raw, design.wall, result.tiles.map((t) => t.footprint)).map((ids) => {
+  const groups = joinedGroups(raw, design.wall, result.tiles.map((t) => t.footprint), pieceKeys(design.layout)).map((ids) => {
     const sorted = [...ids].sort((a, b) => idNum(a) - idNum(b) || a.localeCompare(b));
     const floor = sorted.flatMap((id) => floorRects(cut.get(id) ?? rawById.get(id)!));
     const notched = new Set(sorted.flatMap((id) => [...notchAxes(laid.segments, id, merged)]));
@@ -225,8 +225,8 @@ export function printedPieces(design: Design, result: GenerateResult): Piece[] {
 /**
  * Each tile's name (by its grid id): the letter of the printed piece on it and its
  * number among that piece's tiles, in tile order: A.1, A.2, B.1… (#122). A tile holds
- * one piece; a piece spans several tiles only across floor seams. A tile on no
- * compartment (none expected) is X.1, X.2…, still a safe file name.
+ * one piece; a piece spans several tiles across floor seams, and across the seams a merge
+ * kept (#226). A tile on no compartment (none expected) is X.1, X.2…, still a safe file name.
  */
 export function tileNames(design: Design, result: GenerateResult): Map<string, string> {
   const pieces = printedPieces(design, result);

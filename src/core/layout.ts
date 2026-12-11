@@ -79,6 +79,11 @@ export interface Cell {
   id: string;
   into?: string;
   /**
+   * Printed as one piece with every compartment whose cell names the same key (#226), across the
+   * tile seams parting them: one colour, one strip card, one letter. Merge across a seam writes it.
+   */
+  piece?: string;
+  /**
    * A gap (#202): empty space, not printed. The pieces round it keep their own
    * walls, so every divider beside it is a tile seam, and nothing is built in it.
    */
@@ -475,6 +480,7 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
       if (node.into !== undefined) into.set(node.id, node.into);
       if (node.empty !== undefined && node.empty !== true) out.problems.push(`compartment ${node.id} empty must be true`);
       if (node.empty && node.into !== undefined) out.problems.push(`compartment ${node.id} is empty and can't be merged`);
+      if (node.piece !== undefined && (typeof node.piece !== "string" || !node.piece)) out.problems.push(`compartment ${node.id} piece must be a string`);
       out.compartments.push({ id: node.id, ...r, ...(node.empty && { empty: true as const }) });
       return;
     }
@@ -903,7 +909,8 @@ export function removeDivider(root: LayoutNode, dividerId: string, t = 0): Layou
     // and stays part of a merged compartment (#182) either side was part of.
     const sides = [...cellsOf(node.children[k]), ...cellsOf(node.children[k + 1])];
     const into = sides.map((c) => c.into).find((x) => x !== undefined);
-    const merged: Cell = { kind: "cell", id: firstCell(node.children[k]), ...(into !== undefined && { into }) };
+    const piece = sides.map((c) => c.piece).find((x) => x !== undefined);
+    const merged: Cell = { kind: "cell", id: firstCell(node.children[k]), ...(into !== undefined && { into }), ...(piece !== undefined && { piece }) };
     mergedId = merged.id;
     gone = new Set([...cellIds(node.children[k]), ...cellIds(node.children[k + 1])]);
     const children = [...node.children.slice(0, k), merged, ...node.children.slice(k + 2)];
@@ -958,6 +965,55 @@ function cellsOf(node: LayoutNode): Cell[] {
 export function mergedCells(root: LayoutNode): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const c of cellsOf(root)) if (c.into) out.set(c.into, [...(out.get(c.into) ?? [c.into]), c.id]);
+  return out;
+}
+
+/** Each compartment's printed-piece key (#226), by its id: cells naming one key print as one piece. A merged compartment's by its head cell. */
+export function pieceKeys(root: LayoutNode): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const c of cellsOf(root)) if (typeof c.piece === "string" && c.piece && !c.into) out.set(c.id, c.piece);
+  return out;
+}
+
+/** The lowest of compartment ids by number (`c2` before `c10`): the key a merged piece is named by (#226). */
+export const lowestId = (ids: readonly string[]): string =>
+  [...ids].sort((x, y) => Number(/(\d+)$/.exec(x)?.[1] ?? Infinity) - Number(/(\d+)$/.exec(y)?.[1] ?? Infinity) || x.localeCompare(y))[0];
+
+/** The layout with compartments `ids` (and the cells merged into them) printed as one piece (#226): each cell names `key`; none, their key dropped. */
+export function setPieceKey(root: LayoutNode, ids: readonly string[], key: string | undefined): LayoutNode {
+  const all = new Set(ids);
+  return map(root, (node) => {
+    if (node.kind !== "cell" || !all.has(node.into ?? node.id)) return undefined;
+    const { piece: _old, ...cell } = node;
+    return key === undefined ? cell : { ...cell, piece: key };
+  });
+}
+
+/**
+ * A merged piece (#226) a seam on divider `dividerId` cuts through parted there: its compartments
+ * either side of the divider's line each one piece again (their own key; a lone one none). The same
+ * layout where the divider borders no merged piece.
+ */
+export function splitPieceKeys(root: LayoutNode, region: Rect, t: number, dividerId: string): LayoutNode {
+  const keys = pieceKeys(root);
+  if (!keys.size) return root;
+  const laid = computeLayout(root, region, t);
+  const v = laid.dividers.find((x) => x.id === dividerId);
+  if (!v) return root;
+  const cut = new Set(laid.segments.filter((s) => s.dividerId === dividerId).flatMap((s) => s.cells.map((c) => keys.get(c))));
+  cut.delete(undefined);
+  const line = v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
+  const centre = (id: string) => {
+    const c = laid.compartments.find((q) => q.id === id)!;
+    return v.axis === "x" ? c.x + c.w / 2 : c.y + c.d / 2;
+  };
+  let out = root;
+  for (const key of cut) {
+    const ids = [...keys].filter(([id, k]) => k === key && laid.compartments.some((q) => q.id === id)).map(([id]) => id);
+    for (const side of [ids.filter((id) => centre(id) < line), ids.filter((id) => centre(id) >= line)]) {
+      out = setPieceKey(out, side, side.length > 1 ? lowestId(side) : undefined);
+    }
+  }
   return out;
 }
 

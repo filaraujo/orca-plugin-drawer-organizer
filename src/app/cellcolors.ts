@@ -7,7 +7,7 @@
 // Used wherever compartments are drawn: the plan, the 3D view, the export mini
 // plan, Home's thumbnails, the legend and the guide's pictures. Tiles keep their
 // own colours only where tiles are shown (tiles.ts).
-import { layoutOf, type Design, type GenerateResult, type Rect } from "../core/index.js";
+import { layoutOf, pieceKeys, type Design, type GenerateResult, type Rect } from "../core/index.js";
 import { floorRects, type Floor } from "./floorshape.js";
 
 export interface CellColor {
@@ -90,8 +90,11 @@ const floorsMeet = (a: Floor, b: Floor, wall: number) => floorRects(a).some((p) 
  * compartment, so it never parts one. Without `tiles`, each compartment is its own group.
  * A notched compartment (#152) meets its neighbours by its floor's parts: two
  * compartments join where parts of theirs face each other across a wall on one tile.
+ * Compartments naming one key in `together` (`pieceKeys`: pieces merged across a seam, #226)
+ * print as one piece across the tile seams between them, where they face each other across a
+ * wall: keyed compartments that no longer meet (a gap between) are pieces of their own.
  */
-export function joinedGroups(cells: readonly Cell[], wall: number, tiles?: readonly Rect[]): string[][] {
+export function joinedGroups(cells: readonly Cell[], wall: number, tiles?: readonly Rect[], together?: ReadonlyMap<string, string>): string[][] {
   const parent = new Map(cells.map((c) => [c.id, c.id]));
   const find = (id: string): string => {
     const p = parent.get(id)!;
@@ -108,6 +111,16 @@ export function joinedGroups(cells: readonly Cell[], wall: number, tiles?: reado
         parent.set(find(a.id), find(b.id));
       }),
     );
+  }
+  // A key joins only compartments that still meet: one a gap or a dropped wall parted stays apart.
+  if (together?.size) {
+    cells.forEach((a, i) => {
+      const key = together.get(a.id);
+      if (key === undefined) return;
+      cells.forEach((b, j) => {
+        if (j > i && together.get(b.id) === key && floorsMeet(a, b, wall)) parent.set(find(a.id), find(b.id));
+      });
+    });
   }
   const groups = new Map<string, string[]>();
   for (const c of cells) {
@@ -127,11 +140,11 @@ export function joinedGroups(cells: readonly Cell[], wall: number, tiles?: reado
  * a seam divider) never share a colour: with every palette slot held by a neighbour, a
  * group takes one of the extra colours past the palette.
  */
-export function compartmentColors(cells: readonly Cell[], wall: number, tiles?: readonly Rect[]): Map<string, CellColor> {
+export function compartmentColors(cells: readonly Cell[], wall: number, tiles?: readonly Rect[], together?: ReadonlyMap<string, string>): Map<string, CellColor> {
   const n = CELL_PALETTE.length;
   const byId = new Map(cells.map((c, i) => [c.id, { c, i, num: idNumber(c.id) }]));
   const rank = (num: number) => (Number.isFinite(num) ? num : Infinity);
-  const groups = joinedGroups(cells, wall, tiles).map((ids) => {
+  const groups = joinedGroups(cells, wall, tiles, together).map((ids) => {
     const members = ids.map((id) => byId.get(id)!).sort((a, b) => rank(a.num) - rank(b.num) || a.i - b.i);
     return { members, first: members[0] };
   });
@@ -171,8 +184,8 @@ export function cellAt<T extends Floor>(cells: readonly T[], x: number, y: numbe
 export type ColoredCell = Cell & { color: CellColor };
 
 /** The compartments with their colours. */
-export function coloredCells(cells: readonly Cell[], wall: number, tiles?: readonly Rect[]): ColoredCell[] {
-  const colors = compartmentColors(cells, wall, tiles);
+export function coloredCells(cells: readonly Cell[], wall: number, tiles?: readonly Rect[], together?: ReadonlyMap<string, string>): ColoredCell[] {
+  const colors = compartmentColors(cells, wall, tiles, together);
   return cells.map((c) => ({ id: c.id, x: c.x, y: c.y, w: c.w, d: c.d, ...(c.parts ? { parts: c.parts } : {}), color: colors.get(c.id)! }));
 }
 
@@ -184,7 +197,10 @@ export function coloredCells(cells: readonly Cell[], wall: number, tiles?: reado
 export function pieceColoredCells(d: Design, r: GenerateResult): ColoredCell[] {
   return coloredCells(
     layoutOf(d).compartments.filter((c) => !c.empty),
-    d.wall, r.tiles.map((t) => t.footprint));
+    d.wall,
+    r.tiles.map((t) => t.footprint),
+    pieceKeys(d.layout),
+  );
 }
 
 /** Each compartment's printed-piece colour (by id); see `pieceColoredCells`. */

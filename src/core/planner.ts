@@ -13,6 +13,7 @@ import {
   removeDivider,
   setPartSettings,
   setSeam,
+  splitPieceKeys,
   type Axis,
   type Cell,
   type ComputedLayout,
@@ -480,8 +481,10 @@ export function separateAt(
   tileSeams: readonly TileSeam[] = [],
 ): LayoutNode | null {
   const seam = (r: LayoutNode) => (keys?.length ? setPartSettings(r, dividerId, keys, { seam: "on" }) : setSeam(r, dividerId, "on"));
+  // A merged piece (#226) the seam cuts through parts there too.
+  const parted = (r: LayoutNode | null) => r && splitPieceKeys(r, region, t, dividerId);
   const plain = checked(seam(root), region, t, root);
-  if (plain || !tileSeams.length) return plain;
+  if (plain || !tileSeams.length) return parted(plain);
   const pin = (pins: readonly TileSeam[]) => {
     let r = root;
     for (const s of pins) r = s.keys ? setPartSettings(r, s.id, s.keys, { seam: "on" }) : setSeam(r, s.id, "on");
@@ -496,7 +499,25 @@ export function separateAt(
     const without = pin(fewer);
     if (without) [pins, next] = [fewer, without];
   }
-  return next;
+  return parted(next);
+}
+
+/**
+ * Make a line of dividers a seam (#202): those joined across crossings, `ids`, the last made one by
+ * `separateAt` (its `keys` and `tileSeams`), the rest set on. Every merged piece (#226) any of them
+ * cuts through parts there.
+ */
+export function separateLine(
+  root: LayoutNode,
+  region: Rect,
+  t: number,
+  ids: readonly string[],
+  keys?: readonly string[],
+  tileSeams: readonly TileSeam[] = [],
+): LayoutNode | null {
+  let next = root;
+  for (const id of ids.slice(0, -1)) next = splitPieceKeys(setSeam(next, id, "on"), region, t, id);
+  return separateAt(next, region, t, ids[ids.length - 1], keys, tileSeams);
 }
 
 /**

@@ -28,7 +28,6 @@ import {
   setDividerHeight,
   setNotch,
   setPartSettings,
-  setSeam,
   splitAt,
   splitCell,
   type Axis,
@@ -55,6 +54,7 @@ import {
   mergeAt,
   planPieces,
   separateAt,
+  separateLine,
   tileSeams,
 } from "../core/index.js";
 import { call } from "./bridge.js";
@@ -828,7 +828,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (dragStart && seamTapMemo) return seamTapMemo.taps;
     const all = pieces();
     const name = (id: string) => pieceOf(all, id)?.name ?? "";
-    const taps = new Map(tappableSeams(good.design, good.result.layout.dividers).map(({ v, cells }) => [v.id, `Select seam ${name(cells[0])} | ${name(cells[1])}`]));
+    const taps = new Map(tappableSeams(good.design, good.result).map(({ v, cells }) => [v.id, `Select seam ${name(cells[0])} | ${name(cells[1])}`]));
     seamTapMemo = { design, taps };
     return taps;
   }
@@ -1240,25 +1240,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     };
   }
 
-  /** Merge the two pieces either side of the seam selected (#219), when they share a full edge: none otherwise. */
+  /** Merge the two printed pieces either side of the seam selected into one (#219, #226), when they share a full edge: none otherwise. */
   function seamMergeAction(v: GeneratedDivider): Action[] {
-    const d = good!.design;
-    const next = seamMerge(d, v);
+    const next = seamMerge(good!.design, good!.result, v);
     if (!next) return [];
-    const cells = layoutOf(d).segments.find((x) => x.dividerId === v.id)?.cells ?? [];
-    return [
-      {
-        key: "merge",
-        label: "Merge",
-        icon: "merge",
-        turn: turnOf(v.axis),
-        run: () =>
-          act(next, () => {
-            const kept = cells.find((c) => good?.result.layout.compartments.some((x) => x.id === c));
-            return kept ? { kind: "cell", id: kept } : null;
-          }),
-      },
-    ];
+    // The pieces print as one, every compartment as it was: nothing stays selected, as after Join.
+    return [{ key: "merge", label: "Merge", icon: "merge", turn: turnOf(v.axis), run: () => act(next, () => null) }];
   }
 
   /** Make the divider selected a seam: its piece becomes two. */
@@ -1267,10 +1254,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const part = selection?.kind === "divider" && selection.part ? selectedPart(d, v.id, selection.part) : undefined;
     // A line joined across crossings becomes one seam, all of it.
     const ids = part ? [v.id] : lineOf(d, v);
-    let next: LayoutNode | null = d.layout;
-    for (const id of ids.slice(0, -1)) next = setSeam(next, id, "on");
     // Inside a piece the tile plan cuts (#206), its auto seams are made seams too.
-    next = separateAt(next, innerRegion(d), d.wall, ids[ids.length - 1], part ? partKeys(part) : undefined, tileSeams(good!.result.layout.dividers));
+    const next = separateLine(d.layout, innerRegion(d), d.wall, ids, part ? partKeys(part) : undefined, tileSeams(good!.result.layout.dividers));
     return {
       key: "separate",
       label,

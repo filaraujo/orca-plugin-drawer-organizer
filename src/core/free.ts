@@ -24,8 +24,10 @@ import {
   type LayoutNode,
   type Rect,
   type Split,
+  lowestId,
+  setPieceKey,
 } from "./layout.js";
-import { MIN_GAP, MIN_PIECE_PART, cellIds, dividerLines, grouped, joinSeam, mergeAt, pinLayout, planPieces, sameSet, type PieceSide } from "./planner.js";
+import { MIN_GAP, MIN_PIECE_PART, cellIds, dividerLines, grouped, pinLayout, planPieces, sameSet, type PieceSide } from "./planner.js";
 
 const EPS = 1e-6;
 const near = (a: number, b: number) => Math.abs(a - b) < EPS;
@@ -447,18 +449,33 @@ export function joinFreeWall(root: LayoutNode, region: Rect, t: number, wallId: 
 }
 
 /**
- * Two pieces merged across the wall between them (#219): it goes, and the compartments either side
- * are one. Only where the pieces share a full edge, each one compartment along it, so the merged
- * compartment is a rectangle. Null otherwise. Works on a tree's seam and a free root's wall alike.
+ * The two printed pieces either side of a seam merged into one (#219, #226): each compartment keeps
+ * its size and the seam stays, but every compartment of both prints as one piece (`piece` on its
+ * cell, named by the lowest id). `pieces` are the printed pieces as groups of compartment ids. Only
+ * where one piece stands either side all along the seam and the two share a full edge, so together
+ * they are a rectangle. Null otherwise. Works on a tree's seam and a free root's wall alike.
  */
-export function mergePieces(root: LayoutNode, region: Rect, t: number, wallId: string): LayoutNode | null {
-  // One stretch of wall, one compartment each side: a full shared edge. `mergeAt` alone lets a
-  // legacy notched compartment through along several.
-  if (computeLayout(root, region, t).segments.filter((s) => s.dividerId === wallId).length !== 1) return null;
-  const joined = isFreeWall(root, wallId) ? joinFreeWall(root, region, t, wallId) : joinSeam(root, region, t, wallId);
-  const merged = joined && mergeAt(joined, region, t, wallId);
-  if (!merged) return null;
-  return isFree(merged) ? settleLayout(merged, region, t) : merged;
+export function mergePieces(root: LayoutNode, region: Rect, t: number, wallId: string, pieces: readonly (readonly string[])[]): LayoutNode | null {
+  const laid = computeLayout(root, region, t);
+  const v = laid.dividers.find((x) => x.id === wallId);
+  const segs = laid.segments.filter((s) => s.dividerId === wallId);
+  if (!v || !segs.length) return null;
+  const side = (k: 0 | 1) => {
+    const ps = new Set(segs.map((s) => pieces.find((p) => p.includes(s.cells[k]))));
+    return ps.size === 1 ? [...ps][0] : undefined;
+  };
+  const [a, b] = [side(0), side(1)];
+  if (!a || !b || a === b) return null;
+  const across: Axis = v.axis === "x" ? "y" : "x";
+  const extent = (ids: readonly string[]) => {
+    const cs = laid.compartments.filter((c) => ids.includes(c.id));
+    if (cs.length !== ids.length || cs.some((c) => c.empty)) return null;
+    return [Math.min(...cs.map((c) => (across === "x" ? c.x : c.y))), Math.max(...cs.map((c) => (across === "x" ? c.x + c.w : c.y + c.d)))];
+  };
+  const [ea, eb] = [extent(a), extent(b)];
+  if (!ea || !eb || Math.abs(ea[0] - eb[0]) > 0.01 || Math.abs(ea[1] - eb[1]) > 0.01) return null;
+  const ids = [...a, ...b];
+  return setPieceKey(root, ids, lowestId(ids));
 }
 
 /** Whether a divider is a wall between a free root's pieces (or beside its gaps): not a divider of its tree. */
