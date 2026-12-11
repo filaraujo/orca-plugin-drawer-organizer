@@ -32,11 +32,15 @@ export async function press(root: HTMLElement, label: string) {
   await userEvent.click(button);
 }
 
-/** The action bar offers `label` but can't run it: its button is there, disabled, saying why. */
+/** The action bar offers `label` but can't run it: its button is there, disabled, saying why, and a click on it changes nothing. */
 export async function refused(root: HTMLElement, label: string, why: string) {
   const button = barButton(root, label);
   await expect(button).toBeDisabled();
   await expect(button.title).toBe(`${label} · ${why}`);
+  const { design, selection } = liveOf(root);
+  button.click();
+  await expect(liveOf(root).design, `${label} refused`).toBe(design);
+  await expect(liveOf(root).selection).toEqual(selection);
 }
 
 /** The live plan's scale, px per mm. */

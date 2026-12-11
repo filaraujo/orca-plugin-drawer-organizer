@@ -1,6 +1,5 @@
 // Merges (#237), the ladder's second rung: two compartments in a piece made one,
 // and two printed pieces across a seam made one piece (#226, #231, #233, #234).
-import { mergeCells } from "../core/index.js";
 import { example } from "./examples.js";
 import { merge, mergeAcross, seamMode, separate, splitEqual, splitMm, tray, type Scenario } from "./scenario.js";
 
@@ -38,18 +37,22 @@ export const merges: Scenario[] = [
     ],
   },
   {
-    id: "merge-leaves-l",
+    id: "merge-refused-l",
     rung: "merges",
-    title: "A merge that leaves an L",
+    title: "A merge that would leave an L is refused",
     check: [
-      "The front-left and right compartments make one L: drawn, coloured and outlined by its floor's parts, never its box",
-      "Its size reads a range along the notched side",
-      "The back-left compartment keeps its walls on both sides of the L",
-      "One colour: one printed piece",
+      "The wall between the left column and the right compartment selected: the bar's Merge is there, disabled, saying why",
+      "Since #202 a merge never leaves an L: pressing Merge changes nothing",
+      "The three compartments stay as they were, each a rectangle; one colour, one printed piece",
     ],
     steps: [
       { label: "Left column into 2 rows", design: leftRows },
-      { label: "Front left merged with the right (as before #202)", design: { ...leftRows, layout: mergeCells(leftRows.layout, ["c1", "c2"], leftRows.wall) }, expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c3"]] } },
+      {
+        label: "Merge on the wall: refused, nothing changes",
+        design: leftRows,
+        select: { kind: "divider", id: "d1" },
+        expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3"]] },
+      },
     ],
   },
   {

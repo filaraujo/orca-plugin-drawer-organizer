@@ -8,7 +8,6 @@
 // source, so it is written out here.
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect } from "storybook/test";
-import { mergeCells } from "../core/index.js";
 import { liveOf } from "./live.js";
 import { atStep, press, refused, sized, sizeOf, tapSeam, tapWall } from "./play.js";
 import { drawActual, play } from "./story.js";
@@ -41,18 +40,15 @@ export const MergeInPiece: StoryObj = {
   }),
 };
 
-// Since #202 the bar's Merge never leaves an L: it is refused on the wall, and the play merges
-// the two as designs from before it did (`mergeCells`), for the plan to draw.
-export const MergeLeavesL: StoryObj = {
-  name: "A merge that leaves an L",
-  render: draw("merge-leaves-l"),
-  play: play("merge-leaves-l", async (root, [start, l]) => {
+// Since #202 the bar's Merge never leaves an L: on the wall it is refused, and pressing it changes nothing.
+export const MergeRefusedL: StoryObj = {
+  name: "A merge that would leave an L is refused",
+  render: draw("merge-refused-l"),
+  play: play("merge-refused-l", async (root, [start, refusedStep]) => {
     await atStep(root, start);
     await tapWall(root, "d1");
     await refused(root, "Merge", "Merge would leave a compartment that isn’t a rectangle.");
-    const live = liveOf(root);
-    await expect(live.edit(mergeCells(live.design.layout, ["c1", "c2"], live.design.wall)), "merge c1 and c2").toBe(true);
-    await atStep(root, l);
+    await atStep(root, refusedStep);
   }),
 };
 
