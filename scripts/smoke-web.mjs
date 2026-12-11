@@ -67,8 +67,9 @@ function drive() {
     for (const e of [...svg.querySelectorAll("path, rect, circle, ellipse, polygon")].reverse()) {
       const cs = getComputedStyle(e);
       if (cs.fill === "none" || cs.fill === "transparent" || cs.display === "none" || cs.visibility === "hidden") continue;
-      // The Size row's marks (#134) are not colours: the hatching on compartments it resizes, the band along the wall that moves.
-      if (cs.fill.startsWith("url(") || e.classList.contains("moving-band")) continue;
+      // The Size row's marks (#134) are not colours: the hatching on compartments it resizes, the band along the wall that moves;
+      // nor is a seam button (#222).
+      if (cs.fill.startsWith("url(") || e.classList.contains("moving-band") || e.closest(".seam-btn")) continue;
       const [r, g, b, a = 1] = cs.fill.match(/[\d.]+/g).map(Number);
       const alpha = a * +cs.fillOpacity * +cs.opacity;
       if (alpha === 0) continue;
@@ -187,8 +188,24 @@ function drive() {
       out.barSplit = cells();
       document.querySelector('[aria-label="Undo"]').click();
       await until(() => cells() === 2);
-      document.querySelector('svg.plan rect.cmp[data-cell="c1"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      await until(() => document.querySelector('svg.plan rect.cmp.selected[data-cell="c1"]'));
+      const pickC1 = async () => {
+        document.querySelector('svg.plan rect.cmp[data-cell="c1"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        await until(() => document.querySelector('svg.plan rect.cmp.selected[data-cell="c1"]'));
+      };
+      await pickC1();
+      // The seam between the columns (#222): a button on it while c1 is selected; a tap selects the
+      // seam, its pill offering Merge. Then pick c1 again.
+      out.seamBtns = [...document.querySelectorAll("svg.plan .seam-btn")].map((b) => b.getAttribute("aria-label"));
+      document.querySelector("svg.plan .seam-btn")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await until(() => document.querySelector('.abar:not([hidden]) .pb[aria-label="Merge"]'), 5000).catch(() => {});
+      out.seamBar = [...document.querySelectorAll(".abar:not([hidden]) .pb")].map((b) => b.getAttribute("aria-label"));
+      out.seamBtnsAfter = document.querySelectorAll("svg.plan .seam-btn").length;
+      // From the keyboard, the focus stays on the seam it selects.
+      await pickC1();
+      document.querySelector("svg.plan .seam-btn")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await until(() => document.querySelector('.abar:not([hidden]) .pb[aria-label="Merge"]'), 5000).catch(() => {});
+      out.seamKeyFocus = document.activeElement?.classList.contains("seam-anchor") ?? false;
+      await pickC1();
     }
     // The strip: one card per compartment, named by grid position, never one per tile; both
     // columns are deeper than the bed (red). The one selected on the plan is on, its popover
@@ -405,9 +422,12 @@ for (const mode of ["web", "plugin"]) {
     // A printed piece's sides on the drawer's wall move too (#214), so a Depth row shows beside the Width one.
     !(r.size?.rows.includes("Width") && r.size.picture.split(",").includes("x1") && r.size.moving > 0 && r.size.hatched > 0) &&
       `the selected column's Size showed ${JSON.stringify(r.size)}, expected a Width row, the picture's right wall teal, the wall teal on the plan and the other column hatched (#134)`,
-    // Merge with a piece sharing a full edge may follow (#219).
-    !(r.bar?.slice(0, 2).join() === "Split into columns,Split into rows" && r.bar.slice(2).every((x) => x.startsWith("Merge with "))) &&
-      `the action bar over a compartment showed ${JSON.stringify(r.bar)}, expected Split into columns and rows, then any Merge with (#202, #219)`,
+    // Merge is on the seam alone (#222).
+    r.bar?.join() !== "Split into columns,Split into rows" && `the action bar over a compartment showed ${JSON.stringify(r.bar)}, expected Split into columns and rows (#202, #222)`,
+    !(r.seamBtns?.length === 1 && /^Select seam \S+ \| \S+$/.test(r.seamBtns[0])) && `the selected column showed seam buttons ${JSON.stringify(r.seamBtns)}, expected one, "Select seam A | B" (#222)`,
+    !r.seamBar?.includes("Merge") && `the seam button selected a seam whose action bar showed ${JSON.stringify(r.seamBar)}, expected Merge (#222)`,
+    !r.seamKeyFocus && "a seam button pressed with Enter left the focus off the seam it selected (#222)",
+    r.seamBtnsAfter !== 0 && `with the seam selected the plan still showed ${r.seamBtnsAfter} seam buttons, expected none (#222)`,
     r.barSplit !== 3 && `Split into rows on the action bar left ${r.barSplit} compartments, expected 3 (#202)`,
     !(r.downloads.length === 1 && r.downloads[0].endsWith(".zip")) && `expected one zip download, got ${JSON.stringify(r.downloads)}`,
     ...r.errors,

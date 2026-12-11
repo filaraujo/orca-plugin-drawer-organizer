@@ -36,10 +36,6 @@ import {
   freeGrowOptions,
   growFreePiece,
   isFree,
-  isFreeWall,
-  joinFreeWall,
-  mergePieces,
-  pieceMerges,
   refitDesign,
   settleLayout,
   withoutLocks,
@@ -56,7 +52,6 @@ import {
   fillGap,
   growOptions,
   growPiece,
-  joinSeam,
   mergeAt,
   planPieces,
   separateAt,
@@ -69,7 +64,8 @@ import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from 
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { mm } from "./format.js";
 import { draggedPosition } from "./placement.js";
-import type { Selection } from "./plan.js";
+import { seamJoin, seamMerge, seamsWithButtons } from "./seamjoin.js";
+import type { SeamButton, Selection } from "./plan.js";
 import {
   joinedTo,
   movePart,
@@ -660,6 +656,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       merged: new Set(mergedCells(d.layout).keys()),
       gaps: laid.compartments.filter((c) => c.empty),
       pieceWalls: selectedPieceWalls(d).map((w) => w.mark),
+      seamButtons: seamButtons(),
     });
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
     // Shift-clicked compartments (#182) washed in 3D together, as the plan marks them.
@@ -815,6 +812,43 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       }
     }
     return out;
+  }
+
+  /** The last seam buttons worked out, for the design and selection they were for (#222). */
+  let seamBtnMemo: { design: Design; key: string; buttons: SeamButton[] } | null = null;
+  /**
+   * The seams on the selected compartment's printed piece where Join or Merge applies (#222), each a
+   * button on the plan that selects it. None with no compartment selected.
+   */
+  function seamButtons(): SeamButton[] {
+    if (selection?.kind !== "cell" || !good || !design || design !== good.design) return [];
+    const key = JSON.stringify(selection);
+    if (seamBtnMemo?.design === design && seamBtnMemo.key === key) return seamBtnMemo.buttons;
+    const d = good.design;
+    const piece = printedPieceOf(selection.id);
+    const buttons: SeamButton[] = [];
+    if (piece) {
+      const all = pieces();
+      const name = (id: string) => pieceOf(all, id)?.name ?? "";
+      for (const { v, segs } of seamsWithButtons(d, good.result.layout.dividers, piece.ids)) {
+        const vertical = v.axis === "x";
+        const line = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
+        const low = piece.ids.includes(segs[0].cells[0]);
+        const r = piece.rect;
+        buttons.push({
+          id: v.id,
+          axis: v.axis,
+          line,
+          probe: line + (low ? -1 : 1) * d.wall,
+          a: Math.min(...segs.map((x) => x.from)),
+          b: Math.max(...segs.map((x) => x.to)),
+          grip: vertical ? r.y + r.d / 2 : r.x + r.w / 2,
+          label: `Select seam ${name(segs[0].cells[0])} | ${name(segs[0].cells[1])}`,
+        });
+      }
+    }
+    seamBtnMemo = { design, key, buttons };
+    return buttons;
   }
 
   /** A piece selection with its compartments as they are now (an edit may have joined or parted some). */
@@ -1224,29 +1258,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     };
   }
 
-  /**
-   * Merge the compartment selected with the piece across a seam beside it (#219): one action per
-   * piece sharing a full edge with it, none for the others.
-   */
-  function mergePieceActions(id: string): Action[] {
-    const d = good!.design;
-    const r = good!.result;
-    const all = pieces();
-    const seams = new Set(r.layout.dividers.filter((v) => v.seam).map((v) => v.id));
-    return pieceMerges(d.layout, innerRegion(d), d.wall, id, seams).map((m): Action => ({
-      key: `merge:${m.wallId}`,
-      label: `Merge with ${pieceOf(all, m.other)?.name ?? ""}`.trim(),
-      icon: "merge",
-      turn: turnOf(r.layout.dividers.find((v) => v.id === m.wallId)?.axis ?? "x"),
-      dot: pieceColor(m.other),
-      run: () => act(m.layout, () => ({ kind: "cell", id: good?.result.layout.compartments.some((c) => c.id === id) ? id : m.other })),
-    }));
-  }
-
   /** Merge the two pieces either side of the seam selected (#219), when they share a full edge: none otherwise. */
   function seamMergeAction(v: GeneratedDivider): Action[] {
     const d = good!.design;
-    const next = mergePieces(d.layout, innerRegion(d), d.wall, v.id);
+    const next = seamMerge(d, v);
     if (!next) return [];
     const cells = layoutOf(d).segments.find((x) => x.dividerId === v.id)?.cells ?? [];
     return [
@@ -1285,19 +1300,15 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function joinAction(v: GeneratedDivider): Action {
-    const d = good!.design;
-    const laid = layoutOf(d);
-    const byGap = laid.segments.some((x) => x.dividerId === v.id && x.cells.some((c) => laid.compartments.some((q) => q.id === c && q.empty)));
-    // Between free pieces (#214): they join where they make a rectangle together.
-    const join = isFreeWall(d.layout, v.id) ? joinFreeWall : joinSeam;
-    const next = byGap ? null : join(d.layout, innerRegion(d), d.wall, v.id);
+    const { next, byGap } = seamJoin(good!.design, v);
     return {
       key: "join",
       label: "Join",
       icon: "join",
       turn: turnOf(v.axis),
       why: next ? null : byGap ? "A gap is beside it. Fill it or grow a piece first." : "Edges don’t line up. Match them first.",
-      run: () => act(next, () => ({ kind: "divider", id: v.id })),
+      // The pieces print as one: nothing stays selected (#222).
+      run: () => act(next, () => null),
     };
   }
 
@@ -1357,7 +1368,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function actionsNow(): Action[] {
     if (!good || !selection) return [];
     const r = good.result;
-    if (selection.kind === "cell") return [splitTwo(selection.id, "x"), splitTwo(selection.id, "y"), ...mergePieceActions(selection.id)];
+    // Merge across a seam is on the seam alone (#222).
+    if (selection.kind === "cell") return [splitTwo(selection.id, "x"), splitTwo(selection.id, "y")];
     if (selection.kind === "gap") return gapActions(selection.id);
     if (selection.kind === "forced") return [makeSeamAction(null)];
     const v = r.layout.dividers.find((x) => x.id === selection!.id);
@@ -1433,7 +1445,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       "div",
       { class: "selp" },
       panelHead("Seam", [side(0), h("small", {}, " | "), side(1)], ["Two walls back to back"], [clearBtn()]),
-      section("Pieces", null, actionTray([joinAction(v)])),
+      section("Pieces", null, actionTray([joinAction(v), ...seamMergeAction(v)])),
     );
   }
 
@@ -1443,7 +1455,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       "div",
       { class: "selp" },
       panelHead("Auto seam", [v ? (v.axis === "x" ? "Front to back" : "Left to right") : "Through a floor"], ["Over the print bed, so the piece prints in tiles."], [clearBtn()]),
-      section("Seam", null, actionTray([makeSeamAction(v)]), h("p", { class: "why" }, "It becomes a normal seam.")),
+      section("Seam", null, actionTray([makeSeamAction(v), ...(v ? seamMergeAction(v) : [])]), h("p", { class: "why" }, "It becomes a normal seam.")),
     );
   }
 
