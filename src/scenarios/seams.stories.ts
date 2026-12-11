@@ -9,7 +9,7 @@
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect } from "storybook/test";
 import { liveOf } from "./live.js";
-import { atStep, press, setSeamMode, sized, sizeOf, tapSeam, tapWall } from "./play.js";
+import { atStep, press, refused, setSeamMode, sized, sizeOf, tapSeam, tapWall } from "./play.js";
 import { drawActual, play } from "./story.js";
 
 export default { title: "Plan/3 Seams", tags: ["play"] } satisfies Meta;
@@ -63,7 +63,10 @@ export const SeamNestedEnable: StoryObj = {
   render: draw("seam-nested-enable"),
   play: play("seam-nested-enable", async (root, [start, split]) => {
     await atStep(root, start);
-    // Split: the inspector's (the bar's Separate needs a divider across the whole piece).
+    // The bar's Separate needs a divider across the whole piece: the row divider ends at the column one.
+    await tapWall(root, "d2");
+    await refused(root, "Separate", "Separate needs a divider across the whole piece.");
+    // Split: the inspector's, which the plan has no control for since #202.
     await setSeamMode(root, "d2", "on");
     await atStep(root, split);
     await expect(seamOn(root, "d2")).toBe("on");
