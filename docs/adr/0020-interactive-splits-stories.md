@@ -19,4 +19,5 @@ Status: accepted, records the code at 0.26.8. Issues: #170, #249. Amends 0019 fo
 - An action the bar offers is written once, in `planactions.ts`; the editor wires it to its edit, undo and panels.
 - The other rungs stay static until a story needs a tap.
 - The Merges rung followed (#251), the same way, the two sharing the story's layout and `play` (`src/scenarios/story.ts`): its plays tap a wall or a seam's line (#224), then the bar's Merge. The live plan works out the seams a tap selects as the editor does (`tappableSeams`), inline, so `build:web` stays as it was. A merge that would leave an L is refused by the bar since #202: its scenario expects the button disabled, a click on it changing nothing, and the layout as it was.
+- The Pieces and gaps rung followed (#260): its plays select a compartment and drag its printed piece's wall grip (#214), or tap a gap, then the bar's Fill or Grow. The live plan draws the selected piece's grips and starts their drag as the editor does (`printedPieceWall`, `draggedLayout`), inline, so `build:web` stays as it was.
 - CI installs Chromium for one step.

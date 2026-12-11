@@ -1,13 +1,15 @@
-// An interactive plan for the Splits and Merges stories (#249, #251): the editor's
+// An interactive plan for the interactive rungs' stories (#249, #251, #257, #260): the editor's
 // plan, at Top and editable, with its action bar, starting from a scenario's first
-// step. A tap selects (a compartment, a wall, a seam), the bar's actions
-// (planactions.ts) and a wall drag (walldrag.ts) edit the design as the editor does. No inspector, strip, 3D view, undo or
-// save. A story's `play` drives it with clicks and reads it back with `liveOf`.
-import { generate, innerRegion, insertSize, settleLayout, withoutLocks, type Design, type GenerateResult, type LayoutNode } from "../core/index.js";
+// step. A tap selects (a compartment, a wall, a seam, a gap), the bar's actions
+// (planactions.ts), a wall drag (walldrag.ts) and a printed piece's wall grip (#214) edit the design as
+// the editor does. No inspector, strip, 3D view, undo or save. A story's `play` drives it with clicks
+// and reads it back with `liveOf`.
+import { generate, innerRegion, insertSize, layoutOf, planPieces, settleLayout, withoutLocks, type Design, type GenerateResult, type LayoutNode, type PieceSide } from "../core/index.js";
 import { h } from "../app/dom.js";
 import { showPill, type Action } from "../app/actionbar.js";
 import { partKeys } from "../app/crossingmarks.js";
 import { PAD as STEP_PAD, planScale } from "./draw.js";
+import { pieceWallLine, printedPieceWall, tileSeamIds } from "../app/dragstart.js";
 import { createPlan, type PlanEvents, type PlanFrame, type Selection } from "../app/plan.js";
 import { planActions, type PlanAction } from "../app/planactions.js";
 import { planInput } from "../app/planinput.js";
@@ -128,6 +130,28 @@ export function drawLive(start: Design): HTMLElement {
     return new Map(tappableSeams(design, result).map(({ v, cells }) => [v.id, `Select seam ${name(cells[0])} | ${name(cells[1])}`]));
   }
 
+  /**
+   * The four walls of the printed piece holding the selected compartment (#214), each a grip: left,
+   * right, front, back. As the editor's (editor.ts, selectedPieceWalls), less the Size row's mark:
+   * kept inline there, so build:web stays as it was.
+   */
+  function pieceWalls(): { ids: string[]; side: PieceSide; mark: { axis: "x" | "y"; line: number; probe: number; a: number; b: number } }[] {
+    if (selection?.kind !== "cell") return [];
+    const id = selection.id;
+    const piece = planPieces(layoutOf(design), new Set(tileSeamIds(result.layout.dividers))).find((p) => p.ids.includes(id));
+    if (!piece) return [];
+    const region = innerRegion(design);
+    const r = piece.rect;
+    return (["x", "y"] as const).flatMap((axis) => {
+      const [lo, hi] = axis === "x" ? [r.x, r.x + r.w] : [r.y, r.y + r.d];
+      const [a, b] = axis === "x" ? [r.y, r.y + r.d] : [r.x, r.x + r.w];
+      return [false, true].map((high) => {
+        const side = { axis, high };
+        return { ids: piece.ids, side, mark: { axis, line: pieceWallLine(r, region, design.wall, side), probe: high ? hi - design.wall / 2 : lo + design.wall / 2, a, b } };
+      });
+    });
+  }
+
   /** The result the frame's tiles were laid out for: an edit can change the tile plan. */
   let framed: GenerateResult | null = null;
   /** The seam taps, and the result they were for: none worked out during a drag, the last stand until it ends, as in the editor. */
@@ -142,7 +166,7 @@ export function drawLive(start: Design): HTMLElement {
       tapped = result;
       taps = seamTaps();
     }
-    plan.render(planInput(design, result, withPiece(selection), { seamTaps: taps }));
+    plan.render(planInput(design, result, withPiece(selection), { seamTaps: taps, pieceWalls: pieceWalls().map((w) => w.mark) }));
   }
 
   const events: PlanEvents = {
@@ -159,8 +183,13 @@ export function drawLive(start: Design): HTMLElement {
         render();
       }
     },
-    // No piece wall grips here: the plan gets none to press.
-    pieceWallStart() {},
+    pieceWallStart(index) {
+      cancelAnimationFrame(frameId);
+      const w = pieceWalls()[index];
+      // The printed piece's wall (#214): it moves on its own, pushing or pulling only the pieces it touches.
+      const piece = w && printedPieceWall(design, result.layout.dividers, w.ids, w.side);
+      if (piece) drag = { layout: design.layout, piece, limit: false };
+    },
     drag(delta, done, snapped) {
       if (!drag) return;
       const moved = draggedLayout(design, drag, delta, !!snapped);
