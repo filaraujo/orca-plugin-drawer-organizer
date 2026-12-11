@@ -91,7 +91,8 @@ const floorsMeet = (a: Floor, b: Floor, wall: number) => floorRects(a).some((p) 
  * A notched compartment (#152) meets its neighbours by its floor's parts: two
  * compartments join where parts of theirs face each other across a wall on one tile.
  * Compartments naming one key in `together` (`pieceKeys`: pieces merged across a seam, #226)
- * print as one piece across the tile seams between them.
+ * print as one piece across the tile seams between them, where they face each other across a
+ * wall: keyed compartments that no longer meet (a gap between) are pieces of their own.
  */
 export function joinedGroups(cells: readonly Cell[], wall: number, tiles?: readonly Rect[], together?: ReadonlyMap<string, string>): string[][] {
   const parent = new Map(cells.map((c) => [c.id, c.id]));
@@ -111,12 +112,15 @@ export function joinedGroups(cells: readonly Cell[], wall: number, tiles?: reado
       }),
     );
   }
-  const first = new Map<string, string>();
-  for (const c of cells) {
-    const key = together?.get(c.id);
-    if (key === undefined) continue;
-    if (first.has(key)) parent.set(find(c.id), find(first.get(key)!));
-    else first.set(key, c.id);
+  // A key joins only compartments that still meet: one a gap or a dropped wall parted stays apart.
+  if (together?.size) {
+    cells.forEach((a, i) => {
+      const key = together.get(a.id);
+      if (key === undefined) return;
+      cells.forEach((b, j) => {
+        if (j > i && together.get(b.id) === key && floorsMeet(a, b, wall)) parent.set(find(a.id), find(b.id));
+      });
+    });
   }
   const groups = new Map<string, string[]>();
   for (const c of cells) {

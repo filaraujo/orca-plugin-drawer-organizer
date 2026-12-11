@@ -28,7 +28,6 @@ import {
   setDividerHeight,
   setNotch,
   setPartSettings,
-  setSeam,
   splitAt,
   splitCell,
   type Axis,
@@ -55,6 +54,7 @@ import {
   mergeAt,
   planPieces,
   separateAt,
+  separateLine,
   tileSeams,
 } from "../core/index.js";
 import { call } from "./bridge.js";
@@ -1254,10 +1254,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const part = selection?.kind === "divider" && selection.part ? selectedPart(d, v.id, selection.part) : undefined;
     // A line joined across crossings becomes one seam, all of it.
     const ids = part ? [v.id] : lineOf(d, v);
-    let next: LayoutNode | null = d.layout;
-    for (const id of ids.slice(0, -1)) next = setSeam(next, id, "on");
     // Inside a piece the tile plan cuts (#206), its auto seams are made seams too.
-    next = separateAt(next, innerRegion(d), d.wall, ids[ids.length - 1], part ? partKeys(part) : undefined, tileSeams(good!.result.layout.dividers));
+    const next = separateLine(d.layout, innerRegion(d), d.wall, ids, part ? partKeys(part) : undefined, tileSeams(good!.result.layout.dividers));
     return {
       key: "separate",
       label,

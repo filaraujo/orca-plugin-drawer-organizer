@@ -503,6 +503,24 @@ export function separateAt(
 }
 
 /**
+ * Make a line of dividers a seam (#202): those joined across crossings, `ids`, the last made one by
+ * `separateAt` (its `keys` and `tileSeams`), the rest set on. Every merged piece (#226) any of them
+ * cuts through parts there.
+ */
+export function separateLine(
+  root: LayoutNode,
+  region: Rect,
+  t: number,
+  ids: readonly string[],
+  keys?: readonly string[],
+  tileSeams: readonly TileSeam[] = [],
+): LayoutNode | null {
+  let next = root;
+  for (const id of ids.slice(0, -1)) next = splitPieceKeys(setSeam(next, id, "on"), region, t, id);
+  return separateAt(next, region, t, ids[ids.length - 1], keys, tileSeams);
+}
+
+/**
  * Remove a divider (#202), merging the compartments either side: only where
  * each side is one compartment and the merged one is a rectangle. Beside a
  * compartment that is already notched (merged or stepped in an older design)

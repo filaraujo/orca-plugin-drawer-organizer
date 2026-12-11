@@ -111,6 +111,7 @@ export {
   pinLayout,
   planPieces,
   separateAt,
+  separateLine,
   tileSeams,
   withoutLocks,
   type GrowOption,

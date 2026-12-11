@@ -1,7 +1,7 @@
 // Two printed pieces sharing a full edge merge into one piece, every compartment kept (#219, #226);
 // pieces that don't aren't offered it.
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, innerRegion, isFree, layoutOf, loadDesign, mergePieces, newDesign, separateAt, tileSeams, type Design } from "../src/core/index.js";
+import { generate, initGeometry, innerRegion, isFree, layoutOf, loadDesign, mergePieces, newDesign, separateAt, separateLine, tileSeams, type Design } from "../src/core/index.js";
 import { pieceColors } from "../src/app/cellcolors.js";
 import { TEMPLATES } from "../src/app/templates.js";
 import { printedPieces, tileNames } from "../src/app/tilebar.js";
@@ -76,6 +76,30 @@ describe("merging across a split joins the whole pieces (#226)", () => {
     expect(layoutOf(s).problems).toEqual([]);
     expect(cells(s)).toEqual(cells(d));
     expect(piecesOf(s)).toEqual(pieces);
+  });
+
+  it("spice rows: Separate on a joined line (d2 then d5) parts the merged piece its first divider cuts too", () => {
+    const d = spice();
+    const m = { ...d, layout: merge(d, "d3")! };
+    // d2 (left column) and d5 (right column) stand in line; d5, the last, is in piece B, not the merged one.
+    const next = separateLine(m.layout, innerRegion(m), m.wall, ["d2", "d5"], undefined, tileSeams(generate(m).layout.dividers));
+    expect(next).not.toBeNull();
+    const s = { ...m, layout: next! };
+    expect(layoutOf(s).problems).toEqual([]);
+    expect(piecesOf(s).map(([, ids]) => ids)).toEqual(expect.arrayContaining(["c1", "c3,c4,c5", "c2"]));
+  });
+
+  it("spice rows: a merged compartment made a gap parts the merged piece where it no longer meets", () => {
+    const d = spice();
+    const m = { ...d, layout: merge(d, "d3")! };
+    // c3 emptied: c1 no longer meets c4 and c5, though all three keep the key.
+    const layout = JSON.parse(JSON.stringify(m.layout).replace('"id":"c3",', '"id":"c3","empty":true,'));
+    const g = { ...m, layout };
+    expect(layoutOf(g).problems).toEqual([]);
+    expect(layoutOf(g).compartments.find((c) => c.id === "c3")!.empty).toBe(true);
+    const ids = piecesOf(g).map(([, x]) => x);
+    expect(ids).toEqual(expect.arrayContaining(["c1", "c4,c5"]));
+    expect(ids).not.toContain("c1,c4,c5");
   });
 
   it("merges the pieces either side of a seam set on, which stays on", () => {
