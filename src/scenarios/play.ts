@@ -49,7 +49,7 @@ async function pressLine(hit: SVGLineElement, px: number) {
   const x = box.left + box.width / 2;
   const y = box.top + box.height / 2;
   // A seam's line has no axis class: it runs the way its box is long.
-  const across = hit.classList.contains("x") || box.height > box.width;
+  const across = hit.classList.contains("seam-hit") ? box.height > box.width : hit.classList.contains("x");
   const at = (t: number) => ({ clientX: across ? x + t : x, clientY: across ? y : y - t, pointerId: 1, button: 0, bubbles: true, isPrimary: true });
   hit.dispatchEvent(new PointerEvent("pointerdown", at(0)));
   for (const t of px ? [px / 4, px / 2, px] : []) {

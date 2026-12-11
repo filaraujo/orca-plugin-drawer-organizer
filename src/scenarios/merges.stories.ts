@@ -9,40 +9,13 @@
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect } from "storybook/test";
 import { mergeCells } from "../core/index.js";
-import { h } from "../app/dom.js";
-import { drawPlan } from "./draw.js";
-import { scenario, type Step } from "./index.js";
-import { BAR_ROOM, drawLive, liveOf } from "./live.js";
+import { liveOf } from "./live.js";
 import { atStep, press, refused, sized, sizeOf, tapSeam, tapWall } from "./play.js";
+import { drawActual, play } from "./story.js";
 
 export default { title: "Plan/2 Merges", tags: ["play"] } satisfies Meta;
 
-/** Actual, the live plan, and Expected, the last step, side by side; then what to check. */
-const draw = (id: string) => () => {
-  const s = scenario(id);
-  const last = s.steps[s.steps.length - 1];
-  const live = drawLive(s.steps[0].design);
-  const expected = drawPlan(last.design, last.select);
-  expected.style.marginTop = `${BAR_ROOM}px`;
-  const startOver = h("button", { type: "button", class: "sc-reset", onClick: () => liveOf(live.parentElement!).reset() }, "Start over");
-  return h(
-    "div",
-    { class: "sc" },
-    h(
-      "div",
-      { class: "sc-steps" },
-      h("figure", { class: "sc-step" }, live, h("figcaption", {}, "Actual: tap a wall or a seam, then Merge ", startOver)),
-      h("figure", { class: "sc-step" }, expected, h("figcaption", {}, `Expected: ${last.label}`)),
-    ),
-    h("div", { class: "sc-check" }, h("p", { class: "h" }, "Check"), h("ul", {}, ...s.check.map((c) => h("li", {}, c)))),
-  );
-};
-
-/** A story's play, given its scenario's steps. */
-const play =
-  (id: string, run: (root: HTMLElement, steps: Step[]) => Promise<void>): StoryObj["play"] =>
-  ({ canvasElement }) =>
-    run(canvasElement, scenario(id).steps);
+const draw = (id: string) => drawActual(id, "tap a wall or a seam, then Merge");
 
 /** Merge on the seam on divider `id`: tap its line, then the bar's Merge; nothing stays selected (#222). */
 async function mergeSeam(root: HTMLElement, id: string) {

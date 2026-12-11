@@ -18,5 +18,5 @@ Status: accepted, records the code at 0.26.8. Issues: #170, #249. Amends 0019 fo
 
 - An action the bar offers is written once, in `planactions.ts`; the editor wires it to its edit, undo and panels.
 - The other rungs stay static until a story needs a tap.
-- The Merges rung followed (#251), the same way: its plays tap a wall or a seam's line (#224), then the bar's Merge. The live plan works out the seams a tap selects as the editor does (`tappableSeams`), inline, so `build:web` stays as it was. A merge that leaves an L, refused by the bar since #202, is checked refused, then made with `mergeCells` as older designs were.
+- The Merges rung followed (#251), the same way, the two sharing the story's layout and `play` (`src/scenarios/story.ts`): its plays tap a wall or a seam's line (#224), then the bar's Merge. The live plan works out the seams a tap selects as the editor does (`tappableSeams`), inline, so `build:web` stays as it was. A merge that leaves an L, refused by the bar since #202, is checked refused, then made with `mergeCells` as older designs were.
 - CI installs Chromium for one step.
