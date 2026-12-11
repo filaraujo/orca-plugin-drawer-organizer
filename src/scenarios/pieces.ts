@@ -41,7 +41,7 @@ export const pieces: Scenario[] = [
     ],
     steps: [
       { label: "Four pieces", design: four },
-      { label: "Front-left's back wall +20 mm", design: pinwheel, expect: { pieces: 4, distinctColour: [["c1", "c2", "c3", "c4"]] } },
+      { label: "Front-left's back wall +20 mm", design: pinwheel, expect: { pieces: 4, tiles: ["A.1", "B.1", "D.1", "C.1"], distinctColour: [["c1", "c2", "c3", "c4"]], gaps: 1 } },
     ],
   },
   {
@@ -54,8 +54,8 @@ export const pieces: Scenario[] = [
       "The gap gets 10 mm shallower; it keeps its width",
     ],
     steps: [
-      { label: "Pinwheel", design: pinwheel },
-      { label: "Front-right's back wall +10 mm", design: push(pinwheel, "c3", "back", 10), expect: { pieces: 4, distinctColour: [["c1", "c2", "c3", "c4"]] } },
+      { label: "Pinwheel", design: pinwheel, expect: { gaps: 1 } },
+      { label: "Front-right's back wall +10 mm", design: push(pinwheel, "c3", "back", 10), expect: { pieces: 4, distinctColour: [["c1", "c2", "c3", "c4"]], gaps: 1 } },
     ],
   },
   {
@@ -69,8 +69,8 @@ export const pieces: Scenario[] = [
     ],
     steps: [
       { label: "Two pieces", design: pair },
-      { label: "Right piece's back wall −40 mm", design: opened, expect: { pieces: 2, tiles: ["A.1", "B.1"] } },
-      { label: "Fill the gap", design: fill(opened, gap), expect: { pieces: 3, distinctColour: [["c1", "c2"]] } },
+      { label: "Right piece's back wall −40 mm", design: opened, expect: { pieces: 2, tiles: ["A.1", "B.1"], gaps: 1 } },
+      { label: "Fill the gap", design: fill(opened, gap), expect: { pieces: 3, distinctColour: [["c1", "c2", "c3"]], gaps: 0 } },
     ],
   },
   {
@@ -79,8 +79,8 @@ export const pieces: Scenario[] = [
     title: "Grow over a gap",
     check: ["The gap behind the right piece", "Grow the right piece: it stretches back over all of the gap, full depth again", "No gap left; two pieces, as before the pull"],
     steps: [
-      { label: "Gap behind the right piece", design: opened },
-      { label: "Grow the right piece", design: grow(opened, gap, "c2"), expect: { pieces: 2, tiles: ["A.1", "B.1"], distinctColour: [["c1", "c2"]] } },
+      { label: "Gap behind the right piece", design: opened, expect: { gaps: 1 } },
+      { label: "Grow the right piece", design: grow(opened, gap, "c2"), expect: { pieces: 2, tiles: ["A.1", "B.1"], distinctColour: [["c1", "c2"]], gaps: 0 } },
     ],
   },
   {
@@ -90,7 +90,7 @@ export const pieces: Scenario[] = [
     check: ["The right piece's back wall pulled in 3 mm", "No 3 mm gap: the wall stays where it was, the plan the same as before"],
     steps: [
       { label: "Two pieces", design: pair },
-      { label: "Right piece's back wall −3 mm", design: push(pair, "c2", "back", -3), expect: { pieces: 2, tiles: ["A.1", "B.1"] } },
+      { label: "Right piece's back wall −3 mm", design: push(pair, "c2", "back", -3), expect: { pieces: 2, tiles: ["A.1", "B.1"], gaps: 0 } },
     ],
   },
 ];

@@ -2,7 +2,7 @@
 // editor no longer makes (stepped walls, notched compartments, crossing links)
 // still draws once opened.
 import { crossingsOf, joinCrossing, layoutOf, mergeCells, setSegmentOffset, type Design } from "../core/index.js";
-import { opened, splitEqual, tray, type Scenario } from "./scenario.js";
+import { must, opened, splitEqual, tray, type Scenario } from "./scenario.js";
 
 // A left column of two rows beside a full-depth right column: c1 front left, c3 back left, c2 right; d1 the column wall.
 const leftRows = splitEqual(splitEqual(tray(240, 180), "c1", "x", 2), "c1", "y", 2);
@@ -16,8 +16,8 @@ const grid = splitEqual(splitEqual(splitEqual(tray(240, 180), "c1", "y", 2), "c1
 const merged = layout(grid, mergeCells(grid.layout, ["c1", "c3", "c4"], grid.wall));
 
 // The 2 × 2's column walls joined across the row wall (a crossing link).
-const cross = crossingsOf(grid.layout, layoutOf(grid))[0];
-const linked = cross ? layout(grid, joinCrossing(grid.layout, cross)) : grid;
+const cross = must("A crossing on the 2 × 2", crossingsOf(grid.layout, layoutOf(grid))[0]);
+const linked = layout(grid, joinCrossing(grid.layout, cross));
 
 export const older: Scenario[] = [
   {

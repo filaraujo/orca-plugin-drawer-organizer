@@ -21,7 +21,11 @@ export const seams: Scenario[] = [
     ],
     steps: [
       { label: "1 × 3, Auto", design: cols3 },
-      { label: "Left divider Split", design: seamMode(cols3, "d1", "on") },
+      {
+        label: "Left divider Split",
+        design: seamMode(cols3, "d1", "on"),
+        expect: { pieces: 2, tiles: ["A.1", "B.1"], sameColour: [["c2", "c3"]], distinctColour: [["c1", "c2"]] },
+      },
       { label: "Left divider Joined", design: seamMode(cols3, "d1", "off"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3"]] } },
     ],
   },
@@ -32,11 +36,11 @@ export const seams: Scenario[] = [
     check: [
       "Auto: 398 mm wide on a 246 mm bed, the plan cuts along the divider: a seam, two pieces",
       "Joined: no cut there, and neither compartment is too big for the bed, so nothing else is cut",
-      "One piece, one tile too big for the bed: drawn as not fitting, a warning",
+      "One piece, one tile too big for the bed: outlined red as not fitting, a warning",
     ],
     steps: [
       { label: "400 mm wide, 1 × 2, Auto", design: wide },
-      { label: "Divider Joined", design: seamMode(wide, "d1", "off"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2"]], problems: 1 } },
+      { label: "Divider Joined", design: seamMode(wide, "d1", "off"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2"]], warnings: 1 } },
     ],
   },
   {

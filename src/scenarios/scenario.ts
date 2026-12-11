@@ -12,9 +12,6 @@ import {
   growPiece,
   innerRegion,
   isFree,
-  isFreeWall,
-  joinFreeWall,
-  joinSeam,
   layoutOf,
   loadDesign,
   mergeAt,
@@ -24,7 +21,6 @@ import {
   planPieces,
   planTileCount,
   planTileSeams,
-  pushPieceWall,
   separateLine,
   serializeDesign,
   setSeam,
@@ -38,7 +34,8 @@ import {
   type PieceSide,
   type SeamMode,
 } from "../core/index.js";
-import { pieceWallLine } from "../app/dragstart.js";
+import { dragPieceWall, pieceWallOf, pieceWallTo } from "../app/dragstart.js";
+import { seamJoin } from "../app/seamjoin.js";
 import type { Selection } from "../app/plan.js";
 
 export type Rung = "splits" | "merges" | "seams" | "pieces" | "older" | "hard" | "examples";
@@ -53,8 +50,13 @@ export interface Expect {
   sameColour?: string[][];
   /** Compartment ids, each group in as many colours as ids. */
   distinctColour?: string[][];
-  /** Warnings generate() reports; 0 when absent. Every tile is closed either way. */
-  problems?: number;
+  /**
+   * Warnings generate() reports (oversizeCompartment, tileTooLarge, seamNotPossible); 0 when absent.
+   * A problem (GLOSSARY.md) stops generate(), so a step with one fails whatever it expects.
+   */
+  warnings?: number;
+  /** Gaps the plan shows (generate()'s `layout.gaps`); 0 when absent. */
+  gaps?: number;
 }
 
 export interface Step {
@@ -96,7 +98,7 @@ export const splitEqual = (d: Design, cell: string, axis: Axis, n: number): Desi
 export const splitMm = (d: Design, cell: string, axis: Axis, ...mm: number[]): Design => edit(d, splitCell(d.layout, cell, axis, mm.map((x) => ({ mm: x }))));
 
 /** An op's result, or a throw naming the op: a scenario whose op is refused fails loudly, never draws the step before. */
-function must<T>(what: string, x: T | null | undefined): T {
+export function must<T>(what: string, x: T | null | undefined): T {
   if (x == null) throw new Error(`${what} is refused`);
   return x;
 }
@@ -123,9 +125,8 @@ export const separate = (d: Design, ...ids: string[]): Design =>
     ),
   );
 
-/** Join on seam `id` (`seamJoin`): the pieces either side one piece, the seam back to Auto. */
-export const join = (d: Design, id: string): Design =>
-  edit(d, must(`Join on ${id}`, (isFreeWall(d.layout, id) ? joinFreeWall : joinSeam)(d.layout, innerRegion(d), d.wall, id)));
+/** Join on seam `id` (the editor's Join, `seamJoin`): the pieces either side one piece; refused beside a gap. */
+export const join = (d: Design, id: string): Design => edit(d, must(`Join on ${id}`, seamJoin(d, { id }).next));
 
 /**
  * The printed pieces, as groups of compartment ids, without building anything: compartments joined
@@ -170,15 +171,12 @@ const sides: Record<Side, PieceSide> = { left: { axis: "x", high: false }, right
 
 /**
  * Drag the `side` wall of the printed piece holding compartment `cell` by `mm` (+ right or back), as the
- * plan's piece wall grip does (`pushPieceWall`, #214): it pushes or pulls only the pieces it touches.
+ * plan's piece wall grip does (#214): rounded to 0.5 mm and held in the wall's range (`pieceWallTo`), it
+ * pushes or pulls only the pieces it touches. A drag past the range stops at its end, as in the editor.
  */
 export function push(d: Design, cell: string, side: Side, mm: number): Design {
-  const region = innerRegion(d);
-  const seams = tileSeamDividers(d);
-  const piece = must(`A piece holding ${cell}`, planPieces(layoutOf(d), seams).find((p) => p.ids.includes(cell)));
-  const s = sides[side];
-  const to = pieceWallLine(piece.rect, region, d.wall, s) + mm;
-  return edit(d, must(`Pushing ${cell}'s ${side} wall by ${mm} mm`, pushPieceWall(d.layout, region, d.wall, piece.ids, s, to, seams)));
+  const wall = must(`A piece wall on ${cell}'s ${side}`, pieceWallOf(d, [...tileSeamDividers(d)], [cell], sides[side]));
+  return edit(d, must(`Pushing ${cell}'s ${side} wall by ${mm} mm`, dragPieceWall(d.layout, innerRegion(d), d.wall, wall, pieceWallTo(wall, mm, false))));
 }
 
 /** The gaps' ids, front left first. */
