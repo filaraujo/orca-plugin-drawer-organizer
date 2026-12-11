@@ -29,6 +29,7 @@ import { INK, TEAL } from "./modelface.js";
 import type { Exploded, ExplodedTile } from "./pieces.js";
 import { floorRects, mainPart, notchAxes, notchCentre, outlineEdges, outlinedByFloor, fillGaps, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
 import { DRAG_MM, inlineSnap } from "./wallpick.js";
+import { labelHalf, labelSpot } from "./labelspot.js";
 import { tagSlide } from "./tagclear.js";
 import { SEAM_GAP_PX, forcedTicks, outerWallLines, roundRect, tilePiece, wallOutlines, type Box, type ForcedSeam } from "./tileshape.js";
 
@@ -128,6 +129,23 @@ export interface PlanEvents {
   drag(deltaMm: number, done: boolean, snapped?: boolean): void;
   /** A click on the drawer's own wall: it can't be picked here (#180). */
   outerWall(): void;
+}
+
+/**
+ * A compartment's size label (#244): its text, the floor part it labels (the largest) and its centre
+ * there, mm, at `k` px per mm, clear of the dashed floor seams through it. The plan draws it here; the
+ * scenario check (test/scenarios.test.ts) places it the same way.
+ */
+export function sizeLabelAt(
+  c: Compartment,
+  input: Pick<PlanInput, "segments" | "merged" | "forcedSeams" | "floorSeams">,
+  k: number,
+): { text: string; part: Rect; at: { x: number; y: number } } {
+  // A notched compartment (#152): a range along the axis a moved segment notches, in its largest part.
+  const [tw, td] = sizeTexts(floorRects(c), notchAxes(input.segments, c.id, input.merged));
+  const text = `${tw} × ${td}`;
+  const part = mainPart(c);
+  return { text, part, at: labelSpot(part, [...input.forcedSeams, ...(input.floorSeams ?? [])], labelHalf(text, k)) };
 }
 
 const ORANGE = "#C2410C";
@@ -462,13 +480,10 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     // Compartment sizes, placed before the walls so their height tags keep off them (#242).
     const labels = input.compartments.map((c) => {
       const sel = cellSelected(input!.selection, c.id);
-      // A notched compartment (#152): a range along the axis a moved segment notches, in its largest part.
-      const [tw, td] = sizeTexts(floorRects(c), notchAxes(input!.segments, c.id, input!.merged));
-      const text = `${tw} × ${td}`;
-      const m = mainPart(c);
-      const [dx, dy] = ex.offsetAt(m.x + m.w / 2, m.y + m.d / 2);
-      const cx = X(m.x + m.w / 2 + dx);
-      const cy = Y(m.y + m.d / 2 + dy);
+      const { text, part: m, at } = sizeLabelAt(c, input!, k);
+      const [dx, dy] = ex.offsetAt(at.x, at.y);
+      const cx = X(at.x + dx);
+      const cy = Y(at.y + dy);
       const fits = m.w * k > text.length * 6.6 + 8 && m.d * k > 18;
       return { c, sel, text, cx, cy, fits };
     });
