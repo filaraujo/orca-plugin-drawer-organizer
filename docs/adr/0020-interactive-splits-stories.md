@@ -1,0 +1,20 @@
+# Interactive Splits stories, with play tests
+
+Status: accepted, records the code at 0.26.8. Issues: #170, #249. Amends 0019 for the Splits rung.
+
+## Context
+
+0019 made every plan story static: one read-only plan per step. A static story shows what a core op builds, not what a tap on the plan does: a regression in the editor's own handlers (the action bar's Split, a wall drag) shows up in no story and no test. The Splits rung is the simplest place to start.
+
+## Decision
+
+- **Live plan from step 1.** Each Splits story mounts a live plan (`src/scenarios/live.ts`): the editor's `createPlan`, at Top and editable, with the action bar, starting from the scenario's first step. The steps and checks are drawn beside it, as in 0019. No inspector, strip, 3D view, undo or save.
+- **The editor's own handlers.** What a selection can do (`planActions`, `splitBy`) moved out of the editor closure into `src/app/planactions.ts`, a wall drag (`wallDragStart`, `draggedLayout`) into `src/app/walldrag.ts`, and the bar's placement (`showPill`) into `src/app/actionbar.ts`, as `planInput` was (#236). The editor and the live plan call the same functions; the editor's behaviour is unchanged.
+- **Play tests.** Each Splits story has a `play` function that taps the plan (a compartment, then the bar's Split into columns / rows) and checks each step: the compartments' boxes match the step's, its `expect` holds (pieces, tile names, colours), and the sizes its check list names (equal parts, 60 and 80 mm). Where the plan has no control for a step (a split by mm, three equal parts), the play selects by tap and runs the inspector's Split through `splitBy`, as its button does.
+- **Headless, in Vitest.** `@storybook/addon-vitest` runs the stories tagged `play` in Chromium through Playwright: `npm run test:stories` (its own config, `vitest.stories.config.ts`; `npm test` needs no browser), and a CI step. No screenshots, even on failure; still no baselines or Chromatic.
+
+## Consequences
+
+- An action the bar offers is written once, in `planactions.ts`; the editor wires it to its edit, undo and panels.
+- The other rungs stay static until a story needs a tap.
+- CI installs Chromium for one step.

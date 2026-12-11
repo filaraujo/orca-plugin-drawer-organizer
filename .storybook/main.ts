@@ -14,6 +14,7 @@ const scenarioStyle = `<style>
   .sc-step { margin:0; display:flex; flex-direction:column; gap:6px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:8px; }
   .sc-step figcaption { font-size:13px; font-weight:500; color:var(--ink2); padding:0 4px; }
   .sc-plan { position:relative; }
+  .sc-live { position:relative; }
   .sc-plan svg { display:block; overflow:visible; }
   .sc-check ul { margin:6px 0 0; padding-left:20px; font-size:13px; line-height:1.6; }
 </style>`;

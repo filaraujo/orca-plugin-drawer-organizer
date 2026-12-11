@@ -1,0 +1,187 @@
+// An interactive plan for the Splits stories (#249): the editor's plan, at Top
+// and editable, with its action bar, starting from a scenario's first step. A
+// tap selects, the bar's actions (planactions.ts) and a wall drag (walldrag.ts)
+// edit the design as the editor does. No inspector, strip, 3D view, undo or
+// save. A story's `play` drives it with clicks and reads it back with `liveOf`.
+import { generate, innerRegion, insertSize, settleLayout, withoutLocks, type Design, type GenerateResult, type LayoutNode } from "../core/index.js";
+import { h } from "../app/dom.js";
+import { showPill, type Action } from "../app/actionbar.js";
+import { partKeys } from "../app/crossingmarks.js";
+import { createPlan, STRIP_GAP, STRIP_PX, type PlanEvents, type PlanFrame, type Selection } from "../app/plan.js";
+import { planActions, type PlanAction } from "../app/planactions.js";
+import { planInput } from "../app/planinput.js";
+import { explodeLayout } from "../app/pieces.js";
+import { pieceOf, printedPieces, withTileNames } from "../app/tilebar.js";
+import { draggedLayout, wallDragStart, type WallDrag } from "../app/walldrag.js";
+
+/** The live plan fits this box, px. */
+const BOX = { w: 560, h: 440 };
+/** Room round the insert: the rulers on the front and left, room for the action bar on top, px. */
+const PAD = { l: STRIP_GAP + STRIP_PX + 8, b: STRIP_GAP + STRIP_PX + 8, r: 12, t: 64 };
+
+/** A live plan, as a play function reads and drives it. */
+export interface Live {
+  /** The design shown, and what it generated as. */
+  readonly design: Design;
+  readonly result: GenerateResult;
+  readonly selection: Selection;
+  /** px per mm. */
+  readonly k: number;
+  /** Apply a layout as one edit, as the editor does (settled, then built); false when it is refused. `then`: what is selected after it. */
+  edit(next: LayoutNode | null, then?: (after: GenerateResult) => Selection): boolean;
+}
+
+const lives = new WeakMap<Element, Live>();
+
+/** The live plan inside `root` (a story's canvas). */
+export function liveOf(root: Element): Live {
+  const host = root.querySelector(".sc-live");
+  const live = host && lives.get(host);
+  if (!live) throw new Error("no live plan here");
+  return live;
+}
+
+/** A design as the editor builds it, with its tile names; null when it doesn't build. */
+function built(d: Design): { design: Design; result: GenerateResult } | null {
+  const design = { ...d, layout: withoutLocks(d.layout) };
+  try {
+    return { design, result: withTileNames(design, generate(design)) };
+  } catch {
+    return null;
+  }
+}
+
+/** A live plan of `start`, at Top, editable. */
+export function drawLive(start: Design): HTMLElement {
+  const first = built(start);
+  if (!first) throw new Error("the first step doesn't build");
+  let { design, result } = first;
+  let selection: Selection = null;
+  let drag: WallDrag | null = null;
+  let frameId = 0;
+
+  const size = insertSize(design);
+  const k = Math.min((BOX.w - PAD.l - PAD.r) / size.w, (BOX.h - PAD.t - PAD.b) / size.d);
+  const host = h("div", { class: "sc-live" });
+  const planEl = h("div", { class: "sc-plan" });
+  const pill = h("div", { class: "abar", role: "toolbar", "aria-label": "Actions", hidden: true });
+  host.append(planEl, pill);
+
+  /** Show a design that built, keeping the selection while what it picks is still there. */
+  function show(next: { design: Design; result: GenerateResult }) {
+    ({ design, result } = next);
+    const r = result;
+    const ids = new Set([...r.layout.compartments, ...r.layout.dividers, ...r.layout.gaps].map((x) => x.id));
+    if (selection && selection.kind !== "forced" && !ids.has(selection.id)) selection = null;
+  }
+
+  /** A layout edit, settled into free pieces as the editor's are (#214). */
+  function edit(layout: LayoutNode | null, then?: (after: GenerateResult) => Selection): boolean {
+    if (!layout) return false;
+    const settled = settleLayout(layout, innerRegion(design), design.wall);
+    const next = settled && built({ ...design, layout: settled });
+    if (!next) return false;
+    show(next);
+    if (then) selection = then(result);
+    render();
+    return true;
+  }
+
+  /** A piece selection with its compartments as they are now. */
+  function withPiece(sel: Selection): Selection {
+    if (sel?.kind !== "cell" || !sel.piece) return sel;
+    return { ...sel, piece: pieceOf(printedPieces(design, result), sel.id)?.ids ?? [sel.id] };
+  }
+
+  const wire = ({ next, then, ...a }: PlanAction): Action => ({ ...a, run: () => void edit(next(), then) });
+
+  /** The actions worked out last, for the design and selection they were for: every draw places the bar. */
+  let memo: { design: Design; key: string; acts: Action[] } | null = null;
+  function renderBar() {
+    const key = JSON.stringify(selection);
+    if (memo?.design !== design || memo.key !== key) memo = { design, key, acts: planActions(design, result, selection).map(wire) };
+    const acts = memo.acts;
+    const box = plan.selectionBox();
+    if (!acts.length || !box || plan.dragging()) {
+      pill.hidden = true;
+      return;
+    }
+    showPill(pill, acts, box, host);
+  }
+
+  /** The result the frame's tiles were laid out for: an edit can change the tile plan. */
+  let framed: GenerateResult | null = null;
+  function render() {
+    if (framed !== result) {
+      framed = result;
+      plan.setFrame({ ...frame, exploded: explodeLayout(result.tiles.map((t) => ({ id: t.id, ...t.footprint })), size, design.tileGap, 0) });
+    }
+    plan.render(planInput(design, result, withPiece(selection)));
+  }
+
+  const events: PlanEvents = {
+    select(sel) {
+      selection = sel;
+      render();
+    },
+    dragStart(divider, along) {
+      cancelAnimationFrame(frameId);
+      const started = wallDragStart(design, divider, along);
+      drag = started.drag;
+      if (started.part) {
+        selection = { kind: "divider", id: divider.id, part: partKeys(started.part) };
+        render();
+      }
+    },
+    // No piece wall grips here: the plan gets none to press.
+    pieceWallStart() {},
+    drag(delta, done, snapped) {
+      if (!drag) return;
+      const moved = draggedLayout(design, drag, delta, !!snapped);
+      if (!moved) return;
+      if (moved.held !== undefined) drag.limit = moved.held;
+      const base = design;
+      const next = moved.layout;
+      cancelAnimationFrame(frameId);
+      if (done) drag = null;
+      const step = () => {
+        const b = base.layout === next ? null : built({ ...base, layout: next });
+        if (b) show(b);
+        render();
+      };
+      if (done) step();
+      else frameId = requestAnimationFrame(step);
+    },
+    outerWall() {},
+  };
+
+  const plan = createPlan(planEl, events, () => {});
+  const frame: Omit<PlanFrame, "exploded"> = {
+    width: Math.ceil(PAD.l + size.w * k + PAD.r),
+    height: Math.ceil(PAD.t + size.d * k + PAD.b),
+    k,
+    ox: PAD.l,
+    oy: PAD.t + size.d * k,
+    editable: true,
+    labelOpacity: 1,
+  };
+  planEl.style.width = `${frame.width}px`;
+  planEl.style.height = `${frame.height}px`;
+  plan.setAfterDraw(renderBar);
+  render();
+
+  lives.set(host, {
+    get design() {
+      return design;
+    },
+    get result() {
+      return result;
+    },
+    get selection() {
+      return selection;
+    },
+    k,
+    edit,
+  });
+  return host;
+}

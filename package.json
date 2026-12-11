@@ -4,6 +4,7 @@
   "description": "OrcaSlicer plugin: parametric cabinet drawer inserts",
   "scripts": {
     "test": "vitest run",
+    "test:stories": "vitest run --config vitest.stories.config.ts",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.mjs",
     "build:web": "node scripts/build-web.mjs",
@@ -27,11 +28,15 @@
   },
   "homepage": "https://github.com/filaraujo/orca-plugin-drawer-organizer#readme",
   "devDependencies": {
+    "@storybook/addon-vitest": "^11.0.5",
     "@storybook/html-vite": "^11.0.5",
     "@types/node": "^26.6.11",
     "@types/three": "^0.187.0",
+    "@vitest/browser": "^5.1.2",
+    "@vitest/browser-playwright": "^5.1.2",
     "esbuild": "^0.28.2",
     "marked": "^18.4.0",
+    "playwright": "^1.66.0",
     "storybook": "^11.0.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
