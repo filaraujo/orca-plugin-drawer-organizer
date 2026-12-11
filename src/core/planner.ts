@@ -467,8 +467,50 @@ export function tileSeams(dividers: readonly { id: string; seam: boolean; seamMo
   );
 }
 
-const sameSeam = (a: TileSeam, b: TileSeam) => a.id === b.id && (a.keys ?? []).join() === (b.keys ?? []).join();
+export const sameSeam = (a: TileSeam, b: TileSeam) => a.id === b.id && (a.keys ?? []).join() === (b.keys ?? []).join();
 const pinSeam = (r: LayoutNode, s: TileSeam) => (s.keys ? setPartSettings(r, s.id, s.keys, { seam: "on" }) : setSeam(r, s.id, "on"));
+
+/**
+ * `want`, the neighbours' auto seams, kept where the plan of `r0` would drop them (#227, #233): the
+ * fewest of them set on (#206: the rest stay auto), none if the plan keeps them all. `planSeams` gives
+ * the auto seams a layout's tile plan cuts. Null when no pinning keeps them, so a neighbour never
+ * changes unnoticed.
+ */
+export function keepSeams(
+  r0: LayoutNode,
+  region: Rect,
+  t: number,
+  before: LayoutNode,
+  want: readonly TileSeam[],
+  planSeams: (root: LayoutNode) => readonly TileSeam[],
+): LayoutNode | null {
+  const lost = (r: LayoutNode) => {
+    const now = planSeams(r);
+    const laid = computeLayout(r, region, t);
+    const on = (s: TileSeam) => {
+      const v = laid.dividers.find((x) => x.id === s.id);
+      const q = s.keys ? v?.parts?.find((p) => p.keys.join() === s.keys!.join()) : v;
+      return q?.seamMode === "on";
+    };
+    return want.filter((s) => !on(s) && !now.some((x) => sameSeam(x, s)));
+  };
+  const pinned = (pins: readonly TileSeam[]) => checked(pins.reduce(pinSeam, r0), region, t, before);
+  let pins: TileSeam[] = [];
+  let r: LayoutNode | null = r0;
+  for (let missing = lost(r0); missing.length; missing = lost(r)) {
+    if (missing.some((s) => pins.some((p) => sameSeam(p, s)))) return null;
+    pins = [...pins, ...missing];
+    r = pinned(pins);
+    if (!r) return null;
+  }
+  // Of those, each one the plan keeps without it goes back to auto.
+  for (const s of [...pins]) {
+    const fewer = pins.filter((x) => x !== s);
+    const without = pinned(fewer);
+    if (without && !lost(without).length) [pins, r] = [fewer, without];
+  }
+  return r;
+}
 
 /**
  * Make a divider a seam (#202): the pieces either side each a rectangle. A part of a wall cut at crossings by its keys.
@@ -489,42 +531,9 @@ export function separateAt(
   const seam = (r: LayoutNode) => (keys?.length ? setPartSettings(r, dividerId, keys, { seam: "on" }) : setSeam(r, dividerId, "on"));
   // A merged piece (#226) the seam cuts through parts there too.
   const parted = (r: LayoutNode | null) => r && kept(splitPieceKeys(r, region, t, dividerId));
-  /**
-   * The neighbours' seams kept where the new plan would drop them: the fewest of them set on (#206: the
-   * rest stay auto), none if the plan keeps them all. Null when no pinning keeps them, so a neighbour
-   * never changes unnoticed.
-   */
-  const kept = (r0: LayoutNode): LayoutNode | null => {
-    if (!planSeams) return r0;
-    // The divider separated is set on: no longer the plan's.
-    const want = tileSeams.filter((s) => s.id !== dividerId);
-    const lost = (r: LayoutNode) => {
-      const now = planSeams(r);
-      const laid = computeLayout(r, region, t);
-      const on = (s: TileSeam) => {
-        const v = laid.dividers.find((x) => x.id === s.id);
-        const q = s.keys ? v?.parts?.find((p) => p.keys.join() === s.keys!.join()) : v;
-        return q?.seamMode === "on";
-      };
-      return want.filter((s) => !on(s) && !now.some((x) => sameSeam(x, s)));
-    };
-    const pinned = (pins: readonly TileSeam[]) => checked(pins.reduce(pinSeam, r0), region, t, root);
-    let pins: TileSeam[] = [];
-    let r: LayoutNode | null = r0;
-    for (let missing = lost(r0); missing.length; missing = lost(r)) {
-      if (missing.some((s) => pins.some((p) => sameSeam(p, s)))) return null;
-      pins = [...pins, ...missing];
-      r = pinned(pins);
-      if (!r) return null;
-    }
-    // Of those, each one the plan keeps without it goes back to auto.
-    for (const s of [...pins]) {
-      const fewer = pins.filter((x) => x !== s);
-      const without = pinned(fewer);
-      if (without && !lost(without).length) [pins, r] = [fewer, without];
-    }
-    return r;
-  };
+  // The divider separated is set on: no longer the plan's.
+  const kept = (r0: LayoutNode): LayoutNode | null =>
+    planSeams ? keepSeams(r0, region, t, root, tileSeams.filter((s) => s.id !== dividerId), planSeams) : r0;
   const plain = checked(seam(root), region, t, root);
   if (plain || !tileSeams.length) return parted(plain);
   const pin = (pins: readonly TileSeam[]) => {

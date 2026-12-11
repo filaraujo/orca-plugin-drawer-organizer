@@ -30,8 +30,16 @@ function column(): Design {
 const mm = (x: number) => Math.round(x * 1e6) / 1e6;
 const cells = (d: Design) => new Map(layoutOf(d).compartments.filter((c) => !c.empty).map((c) => [c.id, { x: mm(c.x), y: mm(c.y), w: mm(c.w), d: mm(c.d) }]));
 /** Merge across seam `wall` as the editor does: the printed pieces of the design as generated. */
-const merge = (d: Design, wall: string) =>
-  mergePieces(d.layout, innerRegion(d), d.wall, wall, printedPieces(d, generate(d)).map((p) => p.ids), (layout) => planTileCount({ ...d, layout }));
+const merge = (d: Design, wall: string, keepNeighbours = true) =>
+  mergePieces(
+    d.layout,
+    innerRegion(d),
+    d.wall,
+    wall,
+    printedPieces(d, generate(d)).map((p) => p.ids),
+    (layout) => planTileCount({ ...d, layout }),
+    keepNeighbours ? (layout) => planTileSeams({ ...d, layout }) : undefined,
+  );
 const piecesOf = (d: Design) => printedPieces(d, generate(d)).map((p) => [p.name, p.ids.join(",")]);
 
 describe("merging across a split joins the whole pieces (#226)", () => {
@@ -345,5 +353,55 @@ describe("separating a piece splits only that piece (#227)", () => {
     // A plan that drops a seam no pin can bring back.
     const next = separateLine(d.layout, innerRegion(d), d.wall, ["d5"], undefined, [...tileSeams(generate(d).layout.dividers), { id: "d99" }], () => []);
     expect(next).toBeNull();
+  });
+});
+
+describe("merging two pieces keeps the neighbours' seams (#233)", () => {
+  /** One row, 200 | 40 | 40 | 200 mm, too wide for the bed: c0 parted from c1 by the seam d0 set on, the tile plan cutting at d2. */
+  function row(): Design {
+    const ws = [200, 40, 40, 200];
+    const d = newDesign("m", { w: ws.reduce((a, b) => a + b, 0) + 3 * 1.6 + 2 * 1.6 + 2 * 1, d: 120 + 2 * 1.6 + 3, h: 40 }, { w: 256, d: 256 });
+    d.wall = 1.6;
+    d.layout = {
+      kind: "split",
+      axis: "x",
+      children: ws.map((_, i) => ({ kind: "cell" as const, id: `c${i}` })),
+      dividers: [
+        { id: "d0", at: { mm: 200 }, seam: "on" },
+        { id: "d1", at: { mm: 241.6 } },
+        { id: "d2", at: { mm: 283.2 } },
+      ],
+    };
+    return d;
+  }
+  const seams = (d: Design) => generate(d).layout.dividers.filter((v) => v.seam).map((v) => v.id);
+
+  it("c0 onto c1,c2: joined, the plan would cut at d1 and take c2 into c3's piece; d2 is pinned and c3 stays alone", () => {
+    const d = row();
+    expect(piecesOf(d).map(([, ids]) => ids)).toEqual(["c0", "c1,c2", "c3"]);
+    expect(seams(d)).toEqual(["d0", "d2"]);
+    // Without the neighbours' seams kept, the joined wall moves c3's seam from d2 to d1.
+    const moved = { ...d, layout: merge(d, "d0", false)! };
+    expect(seams(moved)).toEqual(["d1"]);
+    expect(piecesOf(moved).map(([, ids]) => ids)).not.toContain("c3");
+
+    const next = merge(d, "d0");
+    expect(next).not.toBeNull();
+    const m = { ...d, layout: next! };
+    expect(layoutOf(m).problems).toEqual([]);
+    expect(cells(m)).toEqual(cells(d));
+    // d0 is joined; the merged piece is cut at d1, inside it; c3's seam stays at d2, now set on.
+    const r = generate(m);
+    expect(r.layout.dividers.find((v) => v.id === "d0")).toMatchObject({ seam: false, seamMode: "off" });
+    expect(r.layout.dividers.find((v) => v.id === "d2")).toMatchObject({ seam: true, seamMode: "on" });
+    expect(piecesOf(m).map(([, ids]) => ids)).toEqual(["c0,c1,c2", "c3"]);
+  });
+
+  it("the editor's Merge keeps them too", () => {
+    const d = row();
+    const r = generate(d);
+    const next = seamMerge(d, r, r.layout.dividers.find((v) => v.id === "d0")!);
+    expect(next).not.toBeNull();
+    expect(piecesOf({ ...d, layout: next! }).map(([, ids]) => ids)).toEqual(["c0,c1,c2", "c3"]);
   });
 });
