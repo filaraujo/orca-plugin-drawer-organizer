@@ -37,6 +37,6 @@ describe("planInput (#236)", () => {
 describe("scenarios", () => {
   it("have unique ids, and every step generates", () => {
     expect(new Set(scenarios.map((s) => s.id)).size).toBe(scenarios.length);
-    for (const s of scenarios) for (const step of s.steps) expect(generate(step.design).warnings, `${s.id}: ${step.label}`).toEqual([]);
+    for (const s of scenarios) for (const step of s.steps) expect(generate(step.design).warnings, `${s.id}: ${step.label}`).toHaveLength(step.expect?.problems ?? 0);
   });
 });

@@ -2,7 +2,7 @@
 import type { Scenario } from "./scenario.js";
 import { splits } from "./splits.js";
 
-export type { Rung, Scenario, Step } from "./scenario.js";
+export type { Expect, Rung, Scenario, Step } from "./scenario.js";
 
 export const scenarios: readonly Scenario[] = [...splits];
 

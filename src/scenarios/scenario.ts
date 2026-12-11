@@ -16,10 +16,25 @@ import type { Selection } from "../app/plan.js";
 
 export type Rung = "splits" | "merges" | "seams" | "pieces" | "older" | "hard" | "examples";
 
+/** What a step should generate, checked by test/scenarios.test.ts (#238) without a browser. */
+export interface Expect {
+  /** Printed pieces (`printedPieces`). */
+  pieces?: number;
+  /** Tile names, in tile order (`tileNames`): ["A.1", "A.2", "B.1"]. */
+  tiles?: string[];
+  /** Compartment ids, each group in one colour (`pieceColors`). */
+  sameColour?: string[][];
+  /** Compartment ids, each group in as many colours as ids. */
+  distinctColour?: string[][];
+  /** Warnings generate() reports; 0 when absent. Every tile is closed either way. */
+  problems?: number;
+}
+
 export interface Step {
   label: string;
   design: Design;
   select?: Selection;
+  expect?: Expect;
 }
 
 export interface Scenario {
@@ -30,7 +45,6 @@ export interface Scenario {
   /** What to look at, shown beside the plans. */
   check: string[];
   steps: Step[];
-  expect?: { pieces?: number; tiles?: string[]; sameColour?: string[][]; distinctColour?: string[][]; problems?: number };
 }
 
 /** A new design for a drawer `w` × `d` × `h` mm on a `bed` mm square bed, the app's defaults otherwise. */
