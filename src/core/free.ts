@@ -511,7 +511,8 @@ export function mergePieces(
     if (!r) return null;
     // Nor does the plan cut a neighbour where it didn't: read off the merged layout, whose walls a free root's join may renumber.
     const after = computeLayout(r, region, t);
-    return planSeams!(r).every((s) => ours(s, after) || want.some((x) => sameSeam(x, s))) ? r : null;
+    // A stretch's seam (#259) stays where it was, the tile plan's still.
+    return planSeams!(r).every((s) => ours(s, after) || want.some((x) => sameSeam(x, s)) || (stretch && s.id === wallId)) ? r : null;
   };
   // Nor do the merged pieces' own joins (#253): once the split is joined, a wall inside one of them
   // the old plan didn't cut stays a join, set Joined where the new plan would cut it, even where the

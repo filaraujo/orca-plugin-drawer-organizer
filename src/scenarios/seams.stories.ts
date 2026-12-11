@@ -93,6 +93,35 @@ export const SeparateOnlyThatPiece: StoryObj = {
   }),
 };
 
+export const JoinAutoStretch: StoryObj = {
+  name: "Join on a stretch of an auto seam",
+  render: draw("join-auto-stretch"),
+  play: play("join-auto-stretch", async (root, [start, joined]) => {
+    await atStep(root, start);
+    await expect(seamOn(root, "d1")).toBe("auto");
+    // C | D, the middle seam behind (#259): selectable with no Separate first, and Join there.
+    await tapSeam(root, "d1", backStretch);
+    await press(root, "Join");
+    await expect(liveOf(root).selection).toBeNull();
+    await atStep(root, joined);
+  }),
+};
+
+export const JoinTooBig: StoryObj = {
+  name: "Join where the joined piece is too big for the bed",
+  render: draw("join-too-big"),
+  play: play("join-too-big", async (root, [start, parted, joined]) => {
+    await atStep(root, start);
+    await separateWall(root, "d7");
+    await atStep(root, parted);
+    // B | D: Join makes them one piece, never a seam moved to another wall (#259).
+    await tapSeam(root, "d6");
+    await press(root, "Join");
+    await expect(liveOf(root).selection).toBeNull();
+    await atStep(root, joined);
+  }),
+};
+
 export const SeparateThenJoin: StoryObj = {
   name: "Separate, then Join",
   render: draw("separate-then-join"),

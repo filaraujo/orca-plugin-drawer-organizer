@@ -31,7 +31,7 @@ import {
 import type { Action } from "./actionbar.js";
 import { joinedTo, partKeys, partRemoval, selectedPart } from "./crossingmarks.js";
 import type { Selection } from "./plan.js";
-import { seamJoin, seamMerge } from "./seamjoin.js";
+import { seamJoinPieces, seamMerge } from "./seamjoin.js";
 import { planSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { pieceOf, printedPieces } from "./tilebar.js";
 import { pieceColors } from "./cellcolors.js";
@@ -170,9 +170,9 @@ export function separateAction(d: Design, r: GenerateResult, v: GeneratedDivider
   };
 }
 
-/** Join the two pieces either side of the seam selected. */
-export function joinAction(d: Design, v: GeneratedDivider): PlanAction {
-  const { next, byGap } = seamJoin(d, v);
+/** Join the two pieces either side of the seam selected: one piece (#259). */
+export function joinAction(d: Design, r: GenerateResult, v: GeneratedDivider): PlanAction {
+  const { next, byGap } = seamJoinPieces(d, r, v);
   return {
     key: "join",
     label: "Join",
@@ -272,6 +272,6 @@ export function planActions(d: Design, r: GenerateResult, selection: Selection):
   if (!v.seam) return [mergeAction(d, v, selection), separateAction(d, r, v, selection)];
   const merge = seamMergeActions(d, r, v);
   if (selection.stretch) return [stretchJoinAction(d, r, v, selection.stretch)];
-  if (v.seamMode === "on") return [joinAction(d, v), ...merge];
+  if (v.seamMode === "on") return [joinAction(d, r, v), ...merge];
   return [makeSeamAction(d, r, v, selection), ...merge];
 }

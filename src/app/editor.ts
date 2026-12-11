@@ -1067,7 +1067,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     }
     if (selection?.kind === "divider") {
       const v = r.layout.dividers.find((x) => x.id === selection!.id);
-      if (v) return !v.seam ? dividerPanel(v) : v.seamMode === "on" ? seamPanel(v) : autoSeamPanel(v);
+      // A stretch of a seam (#259), auto or not: Join there.
+      if (v) return !v.seam ? dividerPanel(v) : v.seamMode === "on" || selection.stretch ? seamPanel(v) : autoSeamPanel(v);
     }
     if (selection?.kind === "forced") return autoSeamPanel(null);
     if (selection?.kind === "gap") {
@@ -1097,7 +1098,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   /** A plan action (planactions.ts, #249) as the editor runs it: one edit, then what it selects. */
   const wired = ({ next, then, ...a }: PlanAction): Action => ({ ...a, run: () => act(next(), then && (() => then(good!.result))) });
-  const joinAction = (v: GeneratedDivider) => wired(joinPlanAction(good!.design, v));
+  const joinAction = (v: GeneratedDivider) => wired(joinPlanAction(good!.design, good!.result, v));
   const seamMergeAction = (v: GeneratedDivider) => seamMergeActions(good!.design, good!.result, v).map(wired);
   const makeSeamAction = (v: GeneratedDivider | null) => wired(makeSeamPlanAction(good!.design, good!.result, v, selection));
   const gapActions = (id: string) => planActions(good!.design, good!.result, { kind: "gap", id }).map(wired);
