@@ -9,9 +9,11 @@ import type { PlanInput, Selection } from "./plan.js";
 /** The editor-only parts of a plan's input: none by default. */
 export type PlanExtras = Partial<Pick<PlanInput, "preview" | "resize" | "joined" | "joinedSegments" | "pieceWalls" | "seamTaps">>;
 
-/** The plan's input for design `d`, generated as `r`, with `selection` (a piece selection's compartments as they are now). */
-export function planInput(d: Design, r: GenerateResult, selection: Selection, extras: PlanExtras = {}): PlanInput {
-  const laid = layoutOf(d);
+/**
+ * The plan's input for design `d`, generated as `r`, with `selection` (a piece selection's compartments as they are now).
+ * `laid`: `d`'s layout, when the caller has it already (the editor, once per frame).
+ */
+export function planInput(d: Design, r: GenerateResult, selection: Selection, extras: PlanExtras = {}, laid = layoutOf(d)): PlanInput {
   const raw = new Map<string, Rect & { parts?: Rect[] }>(laid.compartments.filter((c) => !c.empty).map((c) => [c.id, c]));
   const showTiles = r.tiles.length > 1 || r.tiles.some((t) => !t.fits);
   return {

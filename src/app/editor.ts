@@ -617,12 +617,13 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return new Map<string, Rect & { parts?: Rect[] }>(layoutOf(d).compartments.map((c) => [c.id, c]));
   }
 
-  function splitPreview(d: Design) {
+  /** `laid`: `d`'s layout, as renderPlan has it. */
+  function splitPreview(d: Design, laid: ReturnType<typeof layoutOf>) {
     if (!(inInspector.mouse || inInspector.focus) || tab !== "sel" || selection?.kind !== "cell") return null;
     // Several compartments, or a merged one (#182): no Split, so no preview.
     if (mergedCells(d.layout).has(selection.id)) return null;
     const id = selection.id;
-    const c = layoutOf(d).compartments.find((x) => x.id === id && !x.empty);
+    const c = laid.compartments.find((x) => x.id === id && !x.empty);
     return c ? previewSplit(c, d.wall, hoverAxis ?? split.axis, splitSpec()) : null;
   }
 
@@ -638,14 +639,20 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const joined = selection?.kind === "divider" ? (withPart ? withPart.dividers : joinedTo(d, selection.id)) : [];
     const joinedSegments = withPart?.joinedParts ?? [];
     plan.render(
-      planInput(d, r, withPiece(selection), {
-        preview: splitPreview(d),
-        resize: resizeMarks(),
-        joined,
-        joinedSegments,
-        pieceWalls: selectedPieceWalls(d).map((w) => w.mark),
-        seamTaps: seamTaps(),
-      }),
+      planInput(
+        d,
+        r,
+        withPiece(selection),
+        {
+          preview: splitPreview(d, laid),
+          resize: resizeMarks(),
+          joined,
+          joinedSegments,
+          pieceWalls: selectedPieceWalls(d).map((w) => w.mark),
+          seamTaps: seamTaps(),
+        },
+        laid,
+      ),
     );
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
     // Shift-clicked compartments (#182) washed in 3D together, as the plan marks them.
