@@ -452,9 +452,8 @@ export function joinFreeWall(root: LayoutNode, region: Rect, t: number, wallId: 
 /**
  * The two printed pieces either side of a seam merged into one (#219, #226, #231): each compartment
  * keeps its size, the seam becomes a joined wall (seam "off"), and every compartment of both prints
- * as one piece (`piece` on its cell, named by the lowest id). `tiles` counts a layout's tiles as
- * planned (`planTileCount`): where the joined wall would need more than the seam, the seam stays.
- * `planSeams` gives the auto seams a layout's tile plan cuts (`planTileSeams`): a neighbour's seam
+ * as one piece (`piece` on its cell, named by the lowest id), even where the joined wall then needs
+ * more tiles than the seam did (#254). `planSeams` gives the auto seams a layout's tile plan cuts (`planTileSeams`): a neighbour's seam
  * the merge would drop is set on, the fewest of them (#233, as Separate does, #227), and a merge that
  * would still change a neighbour's seams isn't offered. A wall the two pieces joined stays joined
  * (#253), even where the merged piece is then too big for the bed. `pieces` are the printed pieces as groups of
@@ -468,7 +467,6 @@ export function mergePieces(
   t: number,
   wallId: string,
   pieces: readonly (readonly string[])[],
-  tiles?: (layout: LayoutNode) => number,
   planSeams?: (layout: LayoutNode) => readonly TileSeam[],
 ): LayoutNode | null {
   const laid = computeLayout(root, region, t);
@@ -491,9 +489,8 @@ export function mergePieces(
   if (!ea || !eb || Math.abs(ea[0] - eb[0]) > 0.01 || Math.abs(ea[1] - eb[1]) > 0.01) return null;
   const ids = [...a, ...b];
   const keyed = setPieceKey(root, ids, lowestId(ids));
-  // The split between them becomes one joined wall (#231), never a tile seam. Where the piece is then
-  // too big for the bed and the old split was the only place a cut can go (joined, the plan needs more
-  // tiles), the seam stays there: the key still prints the two as one piece.
+  // The split between them becomes one joined wall (#231), never a tile seam, even where the piece is
+  // then too big for the bed and joined the plan needs more tiles (#254): the plan cuts elsewhere.
   const joinedRoot = isFreeWall(keyed, wallId) ? joinFreeWall(keyed, region, t, wallId) : joinSeam(keyed, region, t, wallId);
   const joined = joinedRoot && setSeam(joinedRoot, wallId, "off");
   // Only the merged piece changes (#233): its neighbours' seams stay where they are, pinned where
@@ -515,7 +512,7 @@ export function mergePieces(
   };
   // Nor do the merged pieces' own joins (#253): once the split is joined, a wall inside one of them
   // the old plan didn't cut stays a join, set Joined where the new plan would cut it, even where the
-  // piece is then too big for the bed. Whether the split joins is weighed as before, unpinned.
+  // piece is then too big for the bed.
   const cutBefore = planSeams ? planSeams(root) : [];
   const keepJoins = (r0: LayoutNode | null) => {
     let r = r0;
@@ -529,9 +526,9 @@ export function mergePieces(
     }
     return r;
   };
-  const [k, j] = [kept(keyed), kept(joined)];
-  if (!j) return k;
-  return k && tiles && tiles(j) > tiles(k) ? k : (kept(keepJoins(joined)) ?? k);
+  // Only where the split can't join (no rectangle, or it moves a neighbour's seam) does the key alone
+  // keep the two one piece, the seam where it was.
+  return (joined && kept(keepJoins(joined))) ?? kept(keyed);
 }
 
 /** Whether a divider is a wall between a free root's pieces (or beside its gaps): not a divider of its tree. */

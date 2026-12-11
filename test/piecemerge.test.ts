@@ -1,7 +1,7 @@
 // Two printed pieces sharing a full edge merge into one piece, every compartment kept (#219, #226);
 // pieces that don't aren't offered it.
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, innerRegion, isFree, isFreeWall, layoutOf, loadDesign, mergePieces, newDesign, planTileCount, planTileSeams, separateAt, separateLine, tileSeams, type Design } from "../src/core/index.js";
+import { generate, initGeometry, innerRegion, isFree, isFreeWall, layoutOf, loadDesign, mergePieces, newDesign, planTileSeams, separateAt, separateLine, tileSeams, type Design } from "../src/core/index.js";
 import { pieceColors } from "../src/app/cellcolors.js";
 import { TEMPLATES } from "../src/app/templates.js";
 import { printedPieces, tileNames } from "../src/app/tilebar.js";
@@ -37,7 +37,6 @@ const merge = (d: Design, wall: string, keepNeighbours = true) =>
     d.wall,
     wall,
     printedPieces(d, generate(d)).map((p) => p.ids),
-    (layout) => planTileCount({ ...d, layout }),
     keepNeighbours ? (layout) => planTileSeams({ ...d, layout }) : undefined,
   );
 const piecesOf = (d: Design) => printedPieces(d, generate(d)).map((p) => [p.name, p.ids.join(",")]);
@@ -45,7 +44,7 @@ const piecesOf = (d: Design) => printedPieces(d, generate(d)).map((p) => [p.name
 describe("merging across a split joins the whole pieces (#226)", () => {
   const spice = () => loadDesign(TEMPLATES.find((t) => t.name === "Spice rows")!.text);
 
-  it("spice rows: C over A merge into one piece of four compartments, each its size; too big for the bed, the seam stays at d3 (#231)", () => {
+  it("spice rows: C over A merge into one piece of four compartments, each its size; too big for the bed, d3 still joins (#231, #254)", () => {
     const d = spice();
     // The left column is too deep for the bed: the tile plan cuts it at d3, between c3 (A) and c4 (C).
     expect(piecesOf(d)).toEqual([["A", "c1,c3"], ["B", "c2,c6"], ["C", "c4,c5"], ["D", "c7,c8"]]);
@@ -54,18 +53,18 @@ describe("merging across a split joins the whole pieces (#226)", () => {
     const m = { ...d, layout: next! };
     const r = generate(m);
     expect(layoutOf(m).problems).toEqual([]);
-    // Every compartment as it was, none fused. 477 mm deep on a 246 mm bed, the old split is the only
-    // place a cut can go: joined, the plan would cut at d2 and d4 instead (3 tiles), so the seam stays (#231).
+    // Every compartment as it was, none fused. 477 mm deep on a 246 mm bed, d3 joins all the same (#254),
+    // and A's and C's own joins, d2 and d4, stay joins (#253): one tile, too big for the bed.
     expect(cells(m)).toEqual(cells(d));
-    expect(r.layout.dividers.find((v) => v.id === "d3")!.seam).toBe(true);
-    expect(r.seams.filter((s) => s.axis === "y" && s.span[0] < 1).map((s) => s.dividerId)).toEqual(["d3"]);
+    for (const id of ["d2", "d3", "d4"]) expect(r.layout.dividers.find((v) => v.id === id)).toMatchObject({ seam: false, seamMode: "off" });
+    expect(r.seams.filter((s) => s.axis === "y" && s.span[0] < 1)).toEqual([]);
+    expect(r.warnings).toEqual([{ kind: "tileTooLarge", tileId: expect.any(String) }]);
     // One piece, one letter: A, the front left; no E.
     expect(piecesOf(m)).toEqual([["A", "c1,c3,c4,c5"], ["B", "c2,c6"], ["C", "c7,c8"]]);
     const colors = pieceColors(m, r);
     expect(new Set(["c1", "c3", "c4", "c5"].map((id) => colors.get(id)))).toHaveProperty("size", 1);
     expect(colors.get("c1")).not.toEqual(colors.get("c2"));
-    // Its two tiles are A.1 and A.2.
-    expect([...tileNames(m, r).values()].sort()).toEqual(["A.1", "A.2", "B.1", "C.1"]);
+    expect([...tileNames(m, r).values()].sort()).toEqual(["A.1", "B.1", "C.1"]);
   });
 
   it("the merged piece's seam offers no Merge; it survives saving", () => {
@@ -115,14 +114,14 @@ describe("merging across a split joins the whole pieces (#226)", () => {
     expect(ids).not.toContain("c1,c4,c5");
   });
 
-  it("merges the pieces either side of a seam set on; too big for the bed as one, it stays on (#231)", () => {
+  it("merges the pieces either side of a seam set on; too big for the bed as one, it joins all the same (#254)", () => {
     const d = column();
     const next = merge(d, "d1");
     expect(next).not.toBeNull();
     const m = { ...d, layout: next! };
     expect(layoutOf(m).problems).toEqual([]);
     expect(cells(m)).toEqual(cells(d));
-    expect(generate(m).layout.dividers.find((v) => v.id === "d1")).toMatchObject({ seam: true, seamMode: "on" });
+    expect(generate(m).layout.dividers.find((v) => v.id === "d1")).toMatchObject({ seam: false, seamMode: "off" });
     expect(piecesOf(m).map(([, ids]) => ids)).toContain("cB,cF");
   });
 
@@ -139,8 +138,8 @@ describe("merging across a split joins the whole pieces (#226)", () => {
     expect(layoutOf(m).problems).toEqual([]);
     expect(cells(m)).toEqual(cells(free));
     expect(piecesOf(m).map(([, ids]) => ids)).toContain("cB,cF");
-    // 363 mm deep as one, the wall between them stays a seam (#231).
-    expect(generate(m).layout.dividers.find((v) => v.id === wall)!.seam).toBe(true);
+    // 363 mm deep as one, the wall between them joins all the same (#254).
+    expect(generate(m).layout.dividers.find((v) => v.id === wall)!.seam).toBe(false);
   });
 
   it("pieces that don't share a full edge don't merge", () => {

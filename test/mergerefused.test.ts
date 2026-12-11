@@ -2,7 +2,7 @@
 // (49k random merges), so the tile plan here is made to cut where it didn't once two pieces merge.
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as core from "../src/core/index.js";
-import { generate, initGeometry, innerRegion, mergePieces, newDesign, planTileCount, planTileSeams, type Design, type LayoutNode, type TileSeam } from "../src/core/index.js";
+import { generate, initGeometry, innerRegion, mergePieces, newDesign, planTileSeams, type Design, type LayoutNode, type TileSeam } from "../src/core/index.js";
 import { printedPieces } from "../src/app/tilebar.js";
 import { seamMerge, tappableSeams } from "../src/app/seamjoin.js";
 
@@ -63,7 +63,7 @@ describe("Merge refused where a neighbour's seam would move (#233)", () => {
     const r = generate(d);
     const pieces = printedPieces(d, r).map((p) => p.ids);
     const m = (layout: LayoutNode) => ({ ...d, layout });
-    const merge = () => mergePieces(d.layout, innerRegion(d), d.wall, "d2", pieces, (l) => planTileCount(m(l)), (l) => planTileSeams(m(l)));
+    const merge = () => mergePieces(d.layout, innerRegion(d), d.wall, "d2", pieces, (l) => planTileSeams(m(l)));
     injected = undefined;
     expect(merge()).not.toBeNull();
     // A free root's join may lay out a wall under a new id: not inside the merged piece unless its walls say so.

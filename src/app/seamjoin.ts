@@ -1,6 +1,6 @@
 // Join and Merge on a seam (#219, #222, #224): whether they apply, and the layout
 // each gives. The seam panel's actions and the plan's tappable seams both ask here.
-import { innerRegion, isFreeWall, joinFreeWall, joinSeam, layoutOf, mergePieces, planTileCount, planTileSeams, type Design, type GenerateResult, type GeneratedDivider, type LayoutNode } from "../core/index.js";
+import { innerRegion, isFreeWall, joinFreeWall, joinSeam, layoutOf, mergePieces, planTileSeams, type Design, type GenerateResult, type GeneratedDivider, type LayoutNode } from "../core/index.js";
 import { printedPieces } from "./tilebar.js";
 
 /** Join on seam `v`: the layout it gives, or null and `byGap` when a gap beside it stops it. */
@@ -23,7 +23,6 @@ export const seamMerge = (d: Design, r: GenerateResult, v: GeneratedDivider, pie
     d.wall,
     v.id,
     pieces,
-    (layout) => planTileCount({ ...d, layout }),
     (layout) => planTileSeams({ ...d, layout }),
   );
 
