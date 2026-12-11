@@ -1,25 +1,39 @@
-// The Splits rung (#236, #249): one story per scenario. A live plan starts from
-// the scenario's first step and reacts to taps as the editor does (select, the
-// action bar, wall drags); the steps are drawn beside it as targets. Each
-// story's `play` taps its way through the steps and checks each one; `npm run
-// test:stories` runs them headless. Storybook reads each story's name from the
-// source, so it is written out here.
+// The Splits rung (#236, #249): one story per scenario, two plans. Actual is a
+// live plan: it starts from the scenario's first step and reacts to taps as the
+// editor does (select, the action bar, wall drags). The story's `play`, which
+// Storybook runs as it opens and `npm run test:stories` runs headless, taps its
+// way through the steps, checking each, so Actual ends where Expected (the last
+// step) is; Start over takes it back to step 1 to try by hand. Storybook reads
+// each story's name from the source, so it is written out here.
 import type { Meta, StoryObj } from "@storybook/html-vite";
-import { drawScenario } from "./draw.js";
-import { scenario, type Step } from "./index.js";
-import { drawLive } from "./live.js";
 import { expect } from "storybook/test";
-import { atStep, dragWall, liveScale, press, sized, sizeOf, splitSelected, tapCell } from "./play.js";
 import { h } from "../app/dom.js";
+import { drawPlan } from "./draw.js";
+import { scenario, type Step } from "./index.js";
+import { BAR_ROOM, drawLive, liveOf } from "./live.js";
+import { atStep, dragWall, liveScale, press, sized, sizeOf, splitSelected, tapCell } from "./play.js";
 
 export default { title: "Plan/1 Splits", tags: ["play"] } satisfies Meta;
 
-/** The live plan from step 1, then the steps and checks as the other rungs draw them. */
+/** Actual, the live plan, and Expected, the last step, side by side; then what to check. */
 const draw = (id: string) => () => {
   const s = scenario(id);
-  const el = drawScenario(s);
-  el.prepend(h("figure", { class: "sc-step" }, drawLive(s.steps[0].design), h("figcaption", {}, "Try it: from step 1, tap a compartment, then split it")));
-  return el;
+  const last = s.steps[s.steps.length - 1];
+  const live = drawLive(s.steps[0].design);
+  const expected = drawPlan(last.design, last.select);
+  expected.style.marginTop = `${BAR_ROOM}px`;
+  const startOver = h("button", { type: "button", class: "sc-reset", onClick: () => liveOf(live.parentElement!).reset() }, "Start over");
+  return h(
+    "div",
+    { class: "sc" },
+    h(
+      "div",
+      { class: "sc-steps" },
+      h("figure", { class: "sc-step" }, live, h("figcaption", {}, "Actual: tap a compartment, then split it ", startOver)),
+      h("figure", { class: "sc-step" }, expected, h("figcaption", {}, `Expected: ${last.label}`)),
+    ),
+    h("div", { class: "sc-check" }, h("p", { class: "h" }, "Check"), h("ul", {}, ...s.check.map((c) => h("li", {}, c)))),
+  );
 };
 
 /** A story's play, given its scenario's steps. */
@@ -53,6 +67,9 @@ export const Split1x2: StoryObj = {
     await dragWall(root, "d1", 20 * liveScale(root));
     await expect(sizeOf(root, "c1", "x")).toBeGreaterThan(width + 15);
     await expect(sizeOf(root, "c1", "x") + sizeOf(root, "c2", "x")).toBeCloseTo(2 * width, 3);
+    // And back: the 0.5 % snap brings it home, so Actual ends as Expected.
+    await dragWall(root, "d1", -20 * liveScale(root));
+    await atStep(root, cols);
   }),
 };
 

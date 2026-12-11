@@ -12,7 +12,10 @@ import type { Scenario } from "./scenario.js";
 /** Each step's plan fits this box, px. */
 const BOX = { w: 340, h: 300 };
 /** Room round the insert: the rulers on the front and left, a little elsewhere, px. */
-const PAD = { l: STRIP_GAP + STRIP_PX + 8, b: STRIP_GAP + STRIP_PX + 8, r: 12, t: 12 };
+export const PAD = { l: STRIP_GAP + STRIP_PX + 8, b: STRIP_GAP + STRIP_PX + 8, r: 12, t: 12 };
+
+/** px per mm for an insert `size` mm across, so its plan fits the box. */
+export const planScale = (size: { w: number; d: number }) => Math.min((BOX.w - PAD.l - PAD.r) / size.w, (BOX.h - PAD.t - PAD.b) / size.d);
 
 /** Static: the plan is read-only here, so nothing calls these. */
 const inert: PlanEvents = { select() {}, dragStart() {}, pieceWallStart() {}, drag() {}, outerWall() {} };
@@ -21,7 +24,7 @@ const inert: PlanEvents = { select() {}, dragStart() {}, pieceWallStart() {}, dr
 export function drawPlan(design: Design, selection: Selection = null): HTMLElement {
   const r = withTileNames(design, generate(design));
   const size = insertSize(design);
-  const k = Math.min((BOX.w - PAD.l - PAD.r) / size.w, (BOX.h - PAD.t - PAD.b) / size.d);
+  const k = planScale(size);
   const frame: PlanFrame = {
     width: Math.ceil(PAD.l + size.w * k + PAD.r),
     height: Math.ceil(PAD.t + size.d * k + PAD.b),

@@ -7,17 +7,18 @@ import { generate, innerRegion, insertSize, settleLayout, withoutLocks, type Des
 import { h } from "../app/dom.js";
 import { showPill, type Action } from "../app/actionbar.js";
 import { partKeys } from "../app/crossingmarks.js";
-import { createPlan, STRIP_GAP, STRIP_PX, type PlanEvents, type PlanFrame, type Selection } from "../app/plan.js";
+import { PAD as STEP_PAD, planScale } from "./draw.js";
+import { createPlan, type PlanEvents, type PlanFrame, type Selection } from "../app/plan.js";
 import { planActions, type PlanAction } from "../app/planactions.js";
 import { planInput } from "../app/planinput.js";
 import { explodeLayout } from "../app/pieces.js";
 import { pieceOf, printedPieces, withTileNames } from "../app/tilebar.js";
 import { draggedLayout, wallDragStart, type WallDrag } from "../app/walldrag.js";
 
-/** The live plan fits this box, px. */
-const BOX = { w: 560, h: 440 };
-/** Room round the insert: the rulers on the front and left, room for the action bar on top, px. */
-const PAD = { l: STRIP_GAP + STRIP_PX + 8, b: STRIP_GAP + STRIP_PX + 8, r: 12, t: 64 };
+/** Room over the plan for the action bar, px: a plan drawn beside the live one leaves it too, to line up. */
+export const BAR_ROOM = 52;
+/** Room round the insert, px: as a step's plan (draw.ts), and the action bar's on top. */
+const PAD = { ...STEP_PAD, t: STEP_PAD.t + BAR_ROOM };
 
 /** A live plan, as a play function reads and drives it. */
 export interface Live {
@@ -29,6 +30,8 @@ export interface Live {
   readonly k: number;
   /** Apply a layout as one edit, as the editor does (settled, then built); false when it is refused. `then`: what is selected after it. */
   edit(next: LayoutNode | null, then?: (after: GenerateResult) => Selection): boolean;
+  /** Back to the first step, nothing selected. */
+  reset(): void;
 }
 
 const lives = new WeakMap<Element, Live>();
@@ -61,7 +64,8 @@ export function drawLive(start: Design): HTMLElement {
   let frameId = 0;
 
   const size = insertSize(design);
-  const k = Math.min((BOX.w - PAD.l - PAD.r) / size.w, (BOX.h - PAD.t - PAD.b) / size.d);
+  // The scale a step's plan has, so the live plan and the expected one match by eye.
+  const k = planScale(size);
   const host = h("div", { class: "sc-live" });
   const planEl = h("div", { class: "sc-plan" });
   const pill = h("div", { class: "abar", role: "toolbar", "aria-label": "Actions", hidden: true });
@@ -182,6 +186,13 @@ export function drawLive(start: Design): HTMLElement {
     },
     k,
     edit,
+    reset() {
+      cancelAnimationFrame(frameId);
+      drag = null;
+      selection = null;
+      show(first);
+      render();
+    },
   });
   return host;
 }
