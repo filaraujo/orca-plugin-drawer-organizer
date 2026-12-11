@@ -212,6 +212,42 @@ function drive() {
       await until(() => document.querySelector('.abar:not([hidden]) .pb[aria-label="Merge"]'), 5000).catch(() => {});
       out.seamKeyFocus = document.activeElement?.classList.contains("seam-anchor") ?? false;
       await pickC1();
+      // c1's grip on the seam (#224): a tap on it selects the seam, Merge offered; a drag of it still
+      // moves the wall (#214), the seam not selected. Then undo the drag and pick c1 again.
+      {
+        const seamX = () => {
+          const r = seamLine().getBoundingClientRect();
+          return r.left + r.width / 2;
+        };
+        const grip = () =>
+          [...document.querySelectorAll("svg.plan [data-piece-wall]")]
+            .map((e) => ({ e, r: e.getBoundingClientRect() }))
+            .filter(({ r }) => r.height > r.width)
+            .sort((a, b) => Math.abs(a.r.left + a.r.width / 2 - seamX()) - Math.abs(b.r.left + b.r.width / 2 - seamX()))[0];
+        const press = (dx) => {
+          const { e, r } = grip();
+          const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height * 0.3, button: 0, bubbles: true, pointerId: 1 };
+          e.dispatchEvent(new PointerEvent("pointerdown", at));
+          const svg = document.querySelector("svg.plan");
+          if (dx) svg.dispatchEvent(new PointerEvent("pointermove", { ...at, clientX: at.clientX + dx }));
+          svg.dispatchEvent(new PointerEvent("pointerup", { ...at, clientX: at.clientX + dx }));
+          // The press captured the pointer: the browser's click follows on the plan itself.
+          svg.dispatchEvent(new MouseEvent("click", { ...at, clientX: at.clientX + dx }));
+        };
+        const bar = () => [...document.querySelectorAll(".abar:not([hidden]) .pb")].map((b) => b.getAttribute("aria-label"));
+        press(0);
+        await until(() => bar().includes("Merge"), 5000).catch(() => {});
+        out.gripTap = { bar: bar(), seam: document.querySelector(".selp")?.textContent?.includes("seam") ?? false };
+        await pickC1();
+        const width = () => document.querySelector('svg.plan rect.cmp[data-cell="c1"]').getBoundingClientRect().width;
+        const before = width();
+        press(-60);
+        await until(() => Math.abs(width() - before) > 5, 5000).catch(() => {});
+        out.gripDrag = { moved: Math.round(before - width()), bar: bar() };
+        document.querySelector('[aria-label="Undo"]').click();
+        await until(() => Math.abs(width() - before) < 1, 5000).catch(() => {});
+        await pickC1();
+      }
     }
     // The strip: one card per compartment, named by grid position, never one per tile; both
     // columns are deeper than the bed (red). The one selected on the plan is on, its popover
@@ -435,6 +471,8 @@ for (const mode of ["web", "plugin"]) {
     !/^Select seam \S+ \| \S+$/.test(r.seamTap ?? "") && `the seam between the columns had the tap name ${JSON.stringify(r.seamTap)}, expected "Select seam A | B" (#224)`,
     !(r.seamBar?.includes("Merge") && r.seamSelected) && `a tap on the seam's line left the action bar showing ${JSON.stringify(r.seamBar)}, expected the seam selected and Merge (#224)`,
     !r.seamKeyFocus && "Enter on a seam's line left the focus off the seam it selected (#224)",
+    !(r.gripTap?.seam && r.gripTap.bar.includes("Merge")) && `a tap on c1's grip on the seam left ${JSON.stringify(r.gripTap)}, expected the seam selected and Merge (#224)`,
+    !(r.gripDrag?.moved > 5 && !r.gripDrag.bar.includes("Merge")) && `a drag of c1's grip on the seam gave ${JSON.stringify(r.gripDrag)}, expected the wall moved and the seam not selected (#214, #224)`,
     r.barSplit !== 3 && `Split into rows on the action bar left ${r.barSplit} compartments, expected 3 (#202)`,
     !(r.downloads.length === 1 && r.downloads[0].endsWith(".zip")) && `expected one zip download, got ${JSON.stringify(r.downloads)}`,
     ...r.errors,

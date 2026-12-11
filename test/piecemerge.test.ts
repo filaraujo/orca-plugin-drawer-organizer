@@ -124,7 +124,17 @@ describe("a tap selects a seam where Join or Merge applies (#224)", () => {
     expect(Object.fromEntries(taps(column()))).toMatchObject({ d1: "cB|cF", d3: "cG|cH" });
   });
 
-  it("an auto seam is tappable only where Merge applies", () => {
+  it("an auto seam between pieces sharing a full edge is tappable: Merge applies", () => {
+    const d = column();
+    const col = d.layout.kind === "split" ? d.layout.children[0] : null;
+    if (col?.kind === "split") col.dividers[0] = { id: "d1", at: { mm: 122.3 } };
+    expect(seamOf(d, "d1").seam).toBe(true);
+    expect(seamOf(d, "d1").seamMode).not.toBe("on");
+    expect(seamMerge(d, seamOf(d, "d1"))).not.toBeNull();
+    expect(Object.fromEntries(taps(d))).toMatchObject({ d1: "cB|cF" });
+  });
+
+  it("an auto seam between pieces that don't share a full edge isn't tappable", () => {
     const d = column();
     if (d.layout.kind === "split") d.layout.dividers[0] = { id: "d2", at: { mm: 151.5 } };
     expect(seamOf(d, "d2").seam).toBe(true);

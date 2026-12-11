@@ -818,11 +818,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let seamTapMemo: { design: Design; taps: Map<string, string> } | null = null;
   /**
    * The seams a tap on their line selects (#224): where Join or Merge applies, each by its divider id
-   * with the accessible name of its line, "Select seam <piece> | <piece>".
+   * with the accessible name of its line, "Select seam <piece> | <piece>". Worked out once per design,
+   * and not during a drag.
    */
   function seamTaps(): Map<string, string> {
     if (!good || !design || design !== good.design) return new Map();
     if (seamTapMemo?.design === design) return seamTapMemo.taps;
+    // A live drag builds a new design every frame and taps none: the last seams stand until it ends.
+    if (dragStart && seamTapMemo) return seamTapMemo.taps;
     const all = pieces();
     const name = (id: string) => pieceOf(all, id)?.name ?? "";
     const taps = new Map(tappableSeams(good.design, good.result.layout.dividers).map(({ v, cells }) => [v.id, `Select seam ${name(cells[0])} | ${name(cells[1])}`]));
