@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.26.4
+
+### Bug Fixes
+
+- **plan:** merging two pieces joins the wall between them, no seam (#231)
+
 ## 0.26.3
 
 ### Bug Fixes
