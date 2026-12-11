@@ -25,9 +25,9 @@ describe.each(scenarios.map((s) => [s.id, s] as const))("scenario %s", (_, s) =>
     expect(tileProblems(design), "tiles closed").toEqual([]);
     if (want.pieces !== undefined) expect(printedPieces(design, r), "printed pieces").toHaveLength(want.pieces);
     if (want.tiles) expect([...tileNames(design, r).values()], "tile names").toEqual(want.tiles);
-    if (want.floorSeams !== undefined) {
+    if (want.dashedSeams !== undefined) {
       const p = planInput(design, r, null);
-      expect(p.forcedSeams.length + (p.floorSeams?.length ?? 0), "floor seams").toBe(want.floorSeams);
+      expect(p.forcedSeams.length + (p.floorSeams?.length ?? 0), "dashed seams").toBe(want.dashedSeams);
     }
     const colors = pieceColors(design, r);
     const tint = (id: string) => {

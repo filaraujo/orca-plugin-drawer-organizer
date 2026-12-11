@@ -25,6 +25,17 @@ describe("tagSlide (#242)", () => {
     expect(tagSlide(tag, "x", [0, 400], [label, next])).toBe(100 - 170 - 2);
   });
 
+  it("clears tile ids and the tags placed before it too, not only size labels", () => {
+    const tag = { l: 95, r: 120, t: 90, b: 104 };
+    // Just off the label lands on the tile id above or the tag placed below: past the tile id, the nearer.
+    const tileId = { l: 90, r: 115, t: 70, b: 81 };
+    const placed = { l: 95, r: 120, t: 111, b: 125 };
+    const d = tagSlide(tag, "y", [0, 300], [label, tileId, placed]);
+    expect(d).toBe(70 - 104 - 2);
+    // A tag on its own is moved off another tag even with no label near.
+    expect(tagSlide(tag, "y", [0, 300], [{ l: 100, r: 125, t: 95, b: 109 }])).toBe(95 - 104 - 2);
+  });
+
   it("stays put when no slide clears", () => {
     expect(tagSlide({ l: 110, r: 130, t: 95, b: 105 }, "y", [95, 105], [label])).toBe(0);
   });

@@ -413,11 +413,14 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
 
     // Tile ids; outlines (too large) go on top of the walls later.
     const outlines: SVGElement[] = [];
+    /** The tile ids drawn, px, for the height tags to keep off (#242). */
+    const tileIdBoxes: Box[] = [];
     for (const t of input.tiles) {
       const p = pieces.find((x) => x.t.id === t.id);
       if (!p) continue;
       const b = p.drawn;
       out.push(s("text", { x: b.r - TILE_ID_INSET, y: b.b - TILE_ID_INSET, "text-anchor": "end", class: "tile-id" }, t.id));
+      tileIdBoxes.push({ l: b.r - TILE_ID_INSET - t.id.length * 6.5, r: b.r - TILE_ID_INSET, t: b.b - TILE_ID_INSET - 9, b: b.b - TILE_ID_INSET + 2 });
       if (!t.fits) {
         const o = box({ l: b.l + 1.5, t: b.t + 1.5, r: b.r - 1.5, b: b.b - 1.5 });
         outlines.push(s("rect", { ...o, fill: "none", stroke: ORANGE, "stroke-width": 3, class: "nohit" }));
@@ -469,8 +472,9 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       const fits = m.w * k > text.length * 6.6 + 8 && m.d * k > 18;
       return { c, sel, text, cx, cy, fits };
     });
-    /** The size labels shown, px: the text and its underline. */
-    const labelBoxes: Box[] = labels.filter((q) => q.fits || q.sel).map(({ text, cx, cy }) => ({ l: cx - (text.length * 6.6) / 2, r: cx + (text.length * 6.6) / 2, t: cy - 7, b: cy + 10 }));
+    /** What a height tag keeps off, px (#242): the size labels shown (text and underline), the tile ids, and the tags placed before it. */
+    const taken: Box[] = labels.filter((q) => q.fits || q.sel).map(({ text, cx, cy }) => ({ l: cx - (text.length * 6.6) / 2, r: cx + (text.length * 6.6) / 2, t: cy - 7, b: cy + 10 }));
+    taken.push(...tileIdBoxes);
 
     // Dividers; a seam divider has no line of its own (the gap and both tiles' walls show it).
     const overlays: SVGElement[] = [];
@@ -641,12 +645,13 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         }
         if (mark.height !== undefined) {
           // Bare "H40": above a left-to-right divider, right of a front-to-back one; clear of the line and the notch,
-          // slid along the wall off any size label (#242).
+          // slid along the wall off size labels, tile ids and the tags already placed (#242).
           const m = at(mark.at);
           const tw = 7 + mm(mark.height).length * 6.8;
           const box: Box = vertical ? { l: m.x + DIV_PX / 2 + 4.5, r: m.x + DIV_PX / 2 + 4.5 + tw, t: m.y - 7, b: m.y + 7 } : { l: m.x - tw / 2, r: m.x + tw / 2, t: m.y - 18, b: m.y - 4 };
           const ends = [at(mark.from), at(mark.to)].map((p) => (vertical ? p.y : p.x));
-          const slide = tagSlide(box, vertical ? "y" : "x", [ends[0], ends[1]], labelBoxes);
+          const slide = tagSlide(box, vertical ? "y" : "x", [ends[0], ends[1]], taken);
+          taken.push(vertical ? { ...box, t: box.t + slide, b: box.b + slide } : { ...box, l: box.l + slide, r: box.r + slide });
           const pos = vertical ? { x: m.x + DIV_PX / 2 + 4.5, y: m.y + slide, "text-anchor": "start" } : { x: m.x + slide, y: m.y - 11, "text-anchor": "middle" };
           const tag = s("text", { ...pos, class: "hlbl" }, s("tspan", { class: "hlbl-h" }, "H"), s("tspan", { class: "hlbl-v" }, mm(mark.height)));
           heightTags.push(tag);
