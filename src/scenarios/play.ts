@@ -1,6 +1,6 @@
-// What the Splits stories' `play` functions do (#249): tap the live plan as a
-// person would, and check it against a scenario step, in the browser, with
-// Storybook's `expect`. `npm run test:stories` runs them headless.
+// What the Splits and Merges stories' `play` functions do (#249, #251): tap the
+// live plan as a person would, and check it against a scenario step, in the
+// browser, with Storybook's `expect`. `npm run test:stories` runs them headless.
 import { expect, userEvent } from "storybook/test";
 import { generate, type Axis, type Compartment } from "../core/index.js";
 import { splitBy, splitSelection } from "../app/planactions.js";
@@ -17,35 +17,69 @@ export async function tapCell(root: HTMLElement, id: string) {
   await expect(liveOf(root).selection).toEqual({ kind: "cell", id });
 }
 
-/** Press the action bar's button named `label` ("Split into columns"). */
-export async function press(root: HTMLElement, label: string) {
+/** The action bar's button named `label` ("Split into columns"). */
+function barButton(root: HTMLElement, label: string): HTMLButtonElement {
   const bar = root.querySelector<HTMLElement>(".sc-live .abar");
   const button = bar && !bar.hidden ? [...bar.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.getAttribute("aria-label") === label) : undefined;
   if (!button) throw new Error(`no ${label} in the action bar`);
+  return button;
+}
+
+/** Press the action bar's button named `label` ("Split into columns"). */
+export async function press(root: HTMLElement, label: string) {
+  const button = barButton(root, label);
   await expect(button).toBeEnabled();
   await userEvent.click(button);
+}
+
+/** The action bar offers `label` but can't run it: its button is there, disabled, saying why. */
+export async function refused(root: HTMLElement, label: string, why: string) {
+  const button = barButton(root, label);
+  await expect(button).toBeDisabled();
+  await expect(button.title).toBe(`${label} · ${why}`);
 }
 
 /** The live plan's scale, px per mm. */
 export const liveScale = (root: HTMLElement) => liveOf(root).k;
 
-/** Drag divider `id` on the live plan `px` screen px right (`x`) or back (`y`), as a mouse would. */
-export async function dragWall(root: HTMLElement, id: string, px: number) {
-  const hit = root.querySelector<SVGLineElement>(`.sc-live line.dv-hit[data-div="${id}"]`);
-  if (!hit) throw new Error(`no divider ${id} on the plan`);
+/** Press hit line `hit` at its middle, move `px` screen px right (`x`) or back (`y`) and let go, as a mouse would: a tap when `px` is 0. */
+async function pressLine(hit: SVGLineElement, px: number) {
   const svg = hit.ownerSVGElement!;
   const box = hit.getBoundingClientRect();
   const x = box.left + box.width / 2;
   const y = box.top + box.height / 2;
-  const across = hit.classList.contains("x");
+  // A seam's line has no axis class: it runs the way its box is long.
+  const across = hit.classList.contains("x") || box.height > box.width;
   const at = (t: number) => ({ clientX: across ? x + t : x, clientY: across ? y : y - t, pointerId: 1, button: 0, bubbles: true, isPrimary: true });
   hit.dispatchEvent(new PointerEvent("pointerdown", at(0)));
-  for (const t of [px / 4, px / 2, px]) {
+  for (const t of px ? [px / 4, px / 2, px] : []) {
     svg.dispatchEvent(new PointerEvent("pointermove", at(t)));
     await new Promise(requestAnimationFrame);
   }
   svg.dispatchEvent(new PointerEvent("pointerup", at(px)));
-  svg.dispatchEvent(new MouseEvent("click", { ...at(px) }));
+  hit.dispatchEvent(new MouseEvent("click", { ...at(px) }));
+}
+
+/** Divider `id`'s hit line on the live plan: its wall's, or (`seam`) its seam's line where a tap selects it (#224). */
+function hitLine(root: HTMLElement, id: string, seam = false): SVGLineElement {
+  const hit = root.querySelector<SVGLineElement>(`.sc-live line.dv-hit${seam ? ".seam-hit.tap" : ":not(.seam-hit)"}[data-div="${id}"]`);
+  if (!hit) throw new Error(`no ${seam ? "tappable seam" : "divider"} ${id} on the plan`);
+  return hit;
+}
+
+/** Drag divider `id` on the live plan `px` screen px right (`x`) or back (`y`), as a mouse would. */
+export const dragWall = (root: HTMLElement, id: string, px: number) => pressLine(hitLine(root, id), px);
+
+/** Tap wall `id` on the live plan, at its middle: it is selected, the whole wall (#180). */
+export async function tapWall(root: HTMLElement, id: string) {
+  await pressLine(hitLine(root, id), 0);
+  await expect(liveOf(root).selection).toEqual({ kind: "divider", id });
+}
+
+/** Tap the seam on divider `id` (#224), on its line: it is selected. */
+export async function tapSeam(root: HTMLElement, id: string) {
+  await pressLine(hitLine(root, id, true), 0);
+  await expect(liveOf(root).selection).toEqual({ kind: "divider", id });
 }
 
 /**

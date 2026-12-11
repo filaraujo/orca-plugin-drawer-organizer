@@ -1,6 +1,6 @@
 // What a scenario step must be (#238, #249), as one list of checks: the vitest
-// pass over every step (test/scenarios.test.ts) and the Splits stories' play
-// functions (play.ts) run the same ones. Each check names what it looks at and
+// pass over every step (test/scenarios.test.ts) and the Splits and Merges
+// stories' play functions (play.ts) run the same ones. Each check names what it looks at and
 // gives what the step has and what it should have, compared deeply. Dev only:
 // tile closure comes from the tests' STL oracle (test/tile-check.ts).
 import type { Design, GenerateResult } from "../core/index.js";

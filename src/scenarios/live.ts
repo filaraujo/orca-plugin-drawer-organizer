@@ -1,7 +1,7 @@
-// An interactive plan for the Splits stories (#249): the editor's plan, at Top
-// and editable, with its action bar, starting from a scenario's first step. A
-// tap selects, the bar's actions (planactions.ts) and a wall drag (walldrag.ts)
-// edit the design as the editor does. No inspector, strip, 3D view, undo or
+// An interactive plan for the Splits and Merges stories (#249, #251): the editor's
+// plan, at Top and editable, with its action bar, starting from a scenario's first
+// step. A tap selects (a compartment, a wall, a seam), the bar's actions
+// (planactions.ts) and a wall drag (walldrag.ts) edit the design as the editor does. No inspector, strip, 3D view, undo or
 // save. A story's `play` drives it with clicks and reads it back with `liveOf`.
 import { generate, innerRegion, insertSize, settleLayout, withoutLocks, type Design, type GenerateResult, type LayoutNode } from "../core/index.js";
 import { h } from "../app/dom.js";
@@ -12,6 +12,7 @@ import { createPlan, type PlanEvents, type PlanFrame, type Selection } from "../
 import { planActions, type PlanAction } from "../app/planactions.js";
 import { planInput } from "../app/planinput.js";
 import { explodeLayout } from "../app/pieces.js";
+import { tappableSeams } from "../app/seamjoin.js";
 import { pieceOf, printedPieces, withTileNames } from "../app/tilebar.js";
 import { draggedLayout, wallDragStart, type WallDrag } from "../app/walldrag.js";
 
@@ -117,14 +118,31 @@ export function drawLive(start: Design): HTMLElement {
     showPill(pill, acts, box, host);
   }
 
+  /**
+   * The seams a tap on their line selects (#224), where Join or Merge applies, named as the editor
+   * names them (editor.ts, seamTaps): kept inline there, so build:web stays as it was.
+   */
+  function seamTaps(): Map<string, string> {
+    const all = printedPieces(design, result);
+    const name = (id: string) => pieceOf(all, id)?.name ?? "";
+    return new Map(tappableSeams(design, result).map(({ v, cells }) => [v.id, `Select seam ${name(cells[0])} | ${name(cells[1])}`]));
+  }
+
   /** The result the frame's tiles were laid out for: an edit can change the tile plan. */
   let framed: GenerateResult | null = null;
+  /** The seam taps, and the result they were for: none worked out during a drag, the last stand until it ends, as in the editor. */
+  let tapped: GenerateResult | null = null;
+  let taps = new Map<string, string>();
   function render() {
     if (framed !== result) {
       framed = result;
       plan.setFrame({ ...frame, exploded: explodeLayout(result.tiles.map((t) => ({ id: t.id, ...t.footprint })), size, design.tileGap, 0) });
     }
-    plan.render(planInput(design, result, withPiece(selection)));
+    if (!drag && tapped !== result) {
+      tapped = result;
+      taps = seamTaps();
+    }
+    plan.render(planInput(design, result, withPiece(selection), { seamTaps: taps }));
   }
 
   const events: PlanEvents = {
