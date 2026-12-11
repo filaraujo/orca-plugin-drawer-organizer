@@ -10,11 +10,11 @@ import { showPill, type Action } from "../app/actionbar.js";
 import { partKeys } from "../app/crossingmarks.js";
 import { PAD as STEP_PAD, planScale } from "./draw.js";
 import { pieceWallLine, printedPieceWall, tileSeamIds } from "../app/dragstart.js";
-import { createPlan, type PlanEvents, type PlanFrame, type Selection } from "../app/plan.js";
+import { createPlan, type PlanEvents, type PlanFrame, type SeamTapTarget, type Selection } from "../app/plan.js";
 import { planActions, type PlanAction } from "../app/planactions.js";
 import { planInput } from "../app/planinput.js";
 import { explodeLayout } from "../app/pieces.js";
-import { tappableSeams } from "../app/seamjoin.js";
+import { seamTapTargets, tappableSeams } from "../app/seamjoin.js";
 import { pieceOf, printedPieces, withTileNames } from "../app/tilebar.js";
 import { draggedLayout, wallDragStart, type WallDrag } from "../app/walldrag.js";
 
@@ -124,10 +124,10 @@ export function drawLive(start: Design): HTMLElement {
    * The seams a tap on their line selects (#224), where Join or Merge applies, named as the editor
    * names them (editor.ts, seamTaps): kept inline there, so build:web stays as it was.
    */
-  function seamTaps(): Map<string, string> {
+  function seamTaps(): Map<string, SeamTapTarget[]> {
     const all = printedPieces(design, result);
     const name = (id: string) => pieceOf(all, id)?.name ?? "";
-    return new Map(tappableSeams(design, result).map(({ v, cells }) => [v.id, `Select seam ${name(cells[0])} | ${name(cells[1])}`]));
+    return seamTapTargets(tappableSeams(design, result), name);
   }
 
   /**
@@ -156,7 +156,7 @@ export function drawLive(start: Design): HTMLElement {
   let framed: GenerateResult | null = null;
   /** The seam taps, and the result they were for: none worked out during a drag, the last stand until it ends, as in the editor. */
   let tapped: GenerateResult | null = null;
-  let taps = new Map<string, string>();
+  let taps = new Map<string, SeamTapTarget[]>();
   function render() {
     if (framed !== result) {
       framed = result;

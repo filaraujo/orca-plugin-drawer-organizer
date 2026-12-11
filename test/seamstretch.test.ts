@@ -1,0 +1,32 @@
+// A seam set on that parts more than two pieces (#259): a tap selects its stretch between two of them.
+import { beforeAll, describe, expect, it } from "vitest";
+import { generate, initGeometry } from "../src/core/index.js";
+import { tappableSeams } from "../src/app/seamjoin.js";
+import { planActions } from "../src/app/planactions.js";
+import { printedPieces } from "../src/app/tilebar.js";
+import { example } from "../src/scenarios/examples.js";
+import { separate } from "../src/scenarios/scenario.js";
+
+beforeAll(() => initGeometry());
+
+describe("seam stretches (#259)", () => {
+  const d = separate(example("Spice rows"), "d5");
+
+  it("the middle seam taps only between D and E; B | C whole", () => {
+    const taps = tappableSeams(d, generate(d)).map((x) => [x.v.id, x.stretch]);
+    expect(taps).toContainEqual(["d5", undefined]);
+    expect(taps.filter(([id]) => id === "d1")).toEqual([["d1", ["c4|c7", "c5|c8"]]]);
+  });
+
+  it("Join on that stretch makes D and E one piece, the others as they were", () => {
+    const r = generate(d);
+    const [join] = planActions(d, r, { kind: "divider", id: "d1", stretch: ["c4|c7", "c5|c8"] });
+    expect(join.label).toBe("Join");
+    const next = join.next();
+    expect(next).not.toBeNull();
+    const after = { ...d, layout: next! };
+    const groups = printedPieces(after, generate(after)).map((p) => [...p.ids].sort());
+    expect(groups).toEqual(expect.arrayContaining([["c1", "c3"], ["c2"], ["c6"], ["c4", "c5", "c7", "c8"]]));
+    expect(groups).toHaveLength(4);
+  });
+});

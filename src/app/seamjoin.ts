@@ -1,6 +1,7 @@
 // Join and Merge on a seam (#219, #222, #224): whether they apply, and the layout
 // each gives. The seam panel's actions and the plan's tappable seams both ask here.
-import { innerRegion, isFreeWall, joinFreeWall, joinSeam, layoutOf, mergePieces, planTileSeams, type Design, type GenerateResult, type GeneratedDivider, type LayoutNode } from "../core/index.js";
+import { innerRegion, isFreeWall, joinFreeWall, joinSeam, layoutOf, mergePieces, planTileSeams, type ComputedLayout, type Design, type GenerateResult, type GeneratedDivider, type LayoutNode } from "../core/index.js";
+import type { SeamTapTarget } from "./plan.js";
 import { printedPieces } from "./tilebar.js";
 
 /** Join on seam `v`: the layout it gives, or null and `byGap` when a gap beside it stops it. */
@@ -14,9 +15,10 @@ export function seamJoin(d: Design, v: Pick<GeneratedDivider, "id">): { next: La
 
 /**
  * Merge across seam `v` (#219, #226): the printed pieces either side (of `r`, as generated) one piece; null where they
- * don't share a full edge, or where it would move a neighbour's seam (#233).
+ * don't share a full edge, or where it would move a neighbour's seam (#233). `stretch` (#259): only those of its
+ * segments' keys, the seam kept.
  */
-export const seamMerge = (d: Design, r: GenerateResult, v: GeneratedDivider, pieces = printedPieces(d, r).map((p) => p.ids)): LayoutNode | null =>
+export const seamMerge = (d: Design, r: GenerateResult, v: GeneratedDivider, pieces = printedPieces(d, r).map((p) => p.ids), stretch?: readonly string[]): LayoutNode | null =>
   mergePieces(
     d.layout,
     innerRegion(d),
@@ -24,23 +26,63 @@ export const seamMerge = (d: Design, r: GenerateResult, v: GeneratedDivider, pie
     v.id,
     pieces,
     (layout) => planTileSeams({ ...d, layout }),
+    stretch,
   );
+
+/** A seam's line a tap selects (#224): all of it, or (`stretch`, #259) the keys of those of its segments between two pieces. */
+export interface SeamTap {
+  v: GeneratedDivider;
+  cells: readonly [string, string];
+  stretch?: string[];
+}
+
+/**
+ * Seam `v`'s stretches (#259): its runs of segments with one printed piece either side, each run's keys and
+ * first segment's compartments, where the seam parts more than two pieces. None where it parts only two.
+ */
+function stretches(laid: ComputedLayout, v: GeneratedDivider, pieces: readonly (readonly string[])[]): { cells: readonly [string, string]; keys: string[] }[] {
+  const segs = laid.segments.filter((x) => x.dividerId === v.id).sort((a, b) => a.from - b.from);
+  const pair = (cells: readonly [string, string]) => cells.map((c) => pieces.findIndex((p) => p.includes(c))).join();
+  if (new Set(segs.map((x) => pair(x.cells))).size < 2) return [];
+  const out: { cells: readonly [string, string]; keys: string[]; pair: string }[] = [];
+  for (const x of segs) {
+    const key = `${x.cells[0]}|${x.cells[1]}`;
+    const last = out[out.length - 1];
+    if (last?.pair === pair(x.cells)) last.keys.push(key);
+    else out.push({ cells: x.cells, keys: [key], pair: pair(x.cells) });
+  }
+  return out.map(({ cells, keys }) => ({ cells, keys }));
+}
 
 /**
  * The seams of `r` (as generated) a tap on their line selects (#224): those where Join or Merge
  * applies, each with the compartments either side of it. Join applies to a seam set on, not an auto seam.
+ * A seam set on that parts more than two pieces, where neither applies to all of it, gives its stretches
+ * between two pieces that share a full edge instead (#259): Join there makes those two one piece.
  */
-export function tappableSeams(d: Design, r: GenerateResult): { v: GeneratedDivider; cells: readonly [string, string] }[] {
+export function tappableSeams(d: Design, r: GenerateResult): SeamTap[] {
   const laid = layoutOf(d);
   const dividers = r.layout.dividers;
   const pieces = printedPieces(d, r).map((p) => p.ids);
-  const out: { v: GeneratedDivider; cells: readonly [string, string] }[] = [];
+  const out: SeamTap[] = [];
   for (const v of dividers) {
     if (!v.seam) continue;
     const seg = laid.segments.find((x) => x.dividerId === v.id);
     if (!seg) continue;
     // Merge as the seam panel offers it: not where it would move a neighbour's seam (#233).
     if ((v.seamMode === "on" && seamJoin(d, v).next) || seamMerge(d, r, v, pieces)) out.push({ v, cells: [seg.cells[0], seg.cells[1]] });
+    else if (v.seamMode === "on")
+      for (const { cells, keys } of stretches(laid, v, pieces)) if (seamMerge(d, r, v, pieces, keys)) out.push({ v, cells, stretch: keys });
+  }
+  return out;
+}
+
+/** Seam taps as the plan takes them (#224, #259): by divider id, each named "Select seam <piece> | <piece>" by `name`. */
+export function seamTapTargets(taps: readonly SeamTap[], name: (id: string) => string): Map<string, SeamTapTarget[]> {
+  const out = new Map<string, SeamTapTarget[]>();
+  for (const { v, cells, stretch } of taps) {
+    const label = `Select seam ${name(cells[0])} | ${name(cells[1])}`;
+    out.set(v.id, [...(out.get(v.id) ?? []), stretch ? { label, stretch } : { label }]);
   }
   return out;
 }

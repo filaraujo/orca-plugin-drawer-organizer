@@ -64,10 +64,14 @@ async function pressLine(hit: SVGLineElement, px: number) {
   hit.dispatchEvent(new MouseEvent("click", { ...at(px) }));
 }
 
-/** Divider `id`'s hit line on the live plan: its wall's, or (`seam`) its seam's line where a tap selects it (#224). */
-function hitLine(root: HTMLElement, id: string, seam = false): SVGLineElement {
-  const hit = root.querySelector<SVGLineElement>(`.sc-live line.dv-hit${seam ? ".seam-hit.tap" : ":not(.seam-hit)"}[data-div="${id}"]`);
-  if (!hit) throw new Error(`no ${seam ? "tappable seam" : "divider"} ${id} on the plan`);
+/**
+ * Divider `id`'s hit line on the live plan: its wall's, or (`seam`) its seam's line where a tap selects
+ * it (#224), all of it or (`stretch`, its segments' keys) only that stretch of it (#259).
+ */
+function hitLine(root: HTMLElement, id: string, seam = false, stretch?: readonly string[]): SVGLineElement {
+  const tap = stretch ? `[data-stretch="${stretch.join(" ")}"]` : ":not([data-stretch])";
+  const hit = root.querySelector<SVGLineElement>(`.sc-live line.dv-hit${seam ? `.seam-hit.tap${tap}` : ":not(.seam-hit)"}[data-div="${id}"]`);
+  if (!hit) throw new Error(`no ${seam ? `tappable seam${stretch ? ` stretch ${stretch.join(" ")}` : ""}` : "divider"} ${id} on the plan`);
   return hit;
 }
 
@@ -80,10 +84,10 @@ export async function tapWall(root: HTMLElement, id: string) {
   await expect(liveOf(root).selection).toEqual({ kind: "divider", id });
 }
 
-/** Tap the seam on divider `id` (#224), on its line: it is selected. */
-export async function tapSeam(root: HTMLElement, id: string) {
-  await pressLine(hitLine(root, id, true), 0);
-  await expect(liveOf(root).selection).toEqual({ kind: "divider", id });
+/** Tap the seam on divider `id` (#224), on its line: it is selected, all of it or (`stretch`) that stretch of it (#259). */
+export async function tapSeam(root: HTMLElement, id: string, stretch?: readonly string[]) {
+  await pressLine(hitLine(root, id, true, stretch), 0);
+  await expect(liveOf(root).selection).toEqual(stretch ? { kind: "divider", id, stretch } : { kind: "divider", id });
 }
 
 /** A printed piece's side by name: left / right across x, front / back across y, in the order the plan's grips come. */

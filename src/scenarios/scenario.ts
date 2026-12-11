@@ -148,8 +148,11 @@ export function pieceGroups(d: Design): string[][] {
   return out;
 }
 
-/** Merge across seam `id` (the editor's Merge on a seam, `seamMerge`): the printed pieces either side one piece (#226, #231, #233). */
-export const mergeAcross = (d: Design, id: string): Design =>
+/**
+ * Merge across seam `id` (the editor's Merge on a seam, `seamMerge`): the printed pieces either side one piece (#226, #231, #233).
+ * `stretch`: only those of its segments' keys, the editor's Join on a stretch of a seam (#259).
+ */
+export const mergeAcross = (d: Design, id: string, stretch?: string[]): Design =>
   edit(
     d,
     must(
@@ -161,6 +164,7 @@ export const mergeAcross = (d: Design, id: string): Design =>
         id,
         pieceGroups(d),
         (layout) => planTileSeams({ ...d, layout }),
+        stretch,
       ),
     ),
   );

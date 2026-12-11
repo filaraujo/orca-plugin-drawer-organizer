@@ -185,6 +185,12 @@ export function joinAction(d: Design, v: GeneratedDivider): PlanAction {
   };
 }
 
+/** Join the two pieces either side of a seam's stretch selected (#259): one piece, the seam kept, as Merge keeps one it can't join. */
+export function stretchJoinAction(d: Design, r: GenerateResult, v: GeneratedDivider, stretch: readonly string[]): PlanAction {
+  const next = seamMerge(d, r, v, undefined, stretch);
+  return { key: "join", label: "Join", icon: "join", turn: turnOf(v.axis), why: next ? null : "Edges don’t line up. Match them first.", next: () => next, then: () => null };
+}
+
 /** A forced floor seam made a seam (#202): a divider on its line, set to Split; null where its piece doesn't allow that. */
 function forcedToSeam(d: Design, r: GenerateResult, index: number): { layout: LayoutNode; id: string } | null {
   const f = r.seams.filter((x) => x.kind === "forced")[index];
@@ -265,6 +271,7 @@ export function planActions(d: Design, r: GenerateResult, selection: Selection):
   if (!v) return [];
   if (!v.seam) return [mergeAction(d, v, selection), separateAction(d, r, v, selection)];
   const merge = seamMergeActions(d, r, v);
+  if (selection.stretch) return [stretchJoinAction(d, r, v, selection.stretch)];
   if (v.seamMode === "on") return [joinAction(d, v), ...merge];
   return [makeSeamAction(d, r, v, selection), ...merge];
 }

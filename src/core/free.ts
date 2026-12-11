@@ -459,7 +459,8 @@ export function joinFreeWall(root: LayoutNode, region: Rect, t: number, wallId: 
  * (#253), even where the merged piece is then too big for the bed. `pieces` are the printed pieces as groups of
  * compartment ids. Only where one piece stands either side all along the seam and the two share a
  * full edge, so together they are a rectangle. Null otherwise. Works on a tree's seam and a free
- * root's wall alike.
+ * root's wall alike. `stretch` (#259): only those of the wall's segments (`low|high` keys), where other
+ * pieces stand along the rest of it; the seam stays, and the key alone keeps the two one piece.
  */
 export function mergePieces(
   root: LayoutNode,
@@ -468,10 +469,11 @@ export function mergePieces(
   wallId: string,
   pieces: readonly (readonly string[])[],
   planSeams?: (layout: LayoutNode) => readonly TileSeam[],
+  stretch?: readonly string[],
 ): LayoutNode | null {
   const laid = computeLayout(root, region, t);
   const v = laid.dividers.find((x) => x.id === wallId);
-  const segs = laid.segments.filter((s) => s.dividerId === wallId);
+  const segs = laid.segments.filter((s) => s.dividerId === wallId && (!stretch || stretch.includes(`${s.cells[0]}|${s.cells[1]}`)));
   if (!v || !segs.length) return null;
   const side = (k: 0 | 1) => {
     const ps = new Set(segs.map((s) => pieces.find((p) => p.includes(s.cells[k]))));
@@ -491,7 +493,8 @@ export function mergePieces(
   const keyed = setPieceKey(root, ids, lowestId(ids));
   // The split between them becomes one joined wall (#231), never a tile seam, even where the piece is
   // then too big for the bed and joined the plan needs more tiles (#254): the plan cuts elsewhere.
-  const joinedRoot = isFreeWall(keyed, wallId) ? joinFreeWall(keyed, region, t, wallId) : joinSeam(keyed, region, t, wallId);
+  // A stretch can't join: the wall's other pieces stand along the rest of it.
+  const joinedRoot = stretch ? null : isFreeWall(keyed, wallId) ? joinFreeWall(keyed, region, t, wallId) : joinSeam(keyed, region, t, wallId);
   const joined = joinedRoot && setSeam(joinedRoot, wallId, "off");
   // Only the merged piece changes (#233): its neighbours' seams stay where they are, pinned where
   // the new plan would move them; a layout that still moves one is no merge.

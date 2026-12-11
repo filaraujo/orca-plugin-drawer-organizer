@@ -10,6 +10,7 @@ import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect } from "storybook/test";
 import { liveOf } from "./live.js";
 import { atStep, press, refused, setSeamMode, sized, sizeOf, tapSeam, tapWall } from "./play.js";
+import { backStretch } from "./seams.js";
 import { drawActual, play } from "./story.js";
 
 export default { title: "Plan/3 Seams", tags: ["play"] } satisfies Meta;
@@ -77,10 +78,18 @@ export const SeamNestedEnable: StoryObj = {
 export const SeparateOnlyThatPiece: StoryObj = {
   name: "Separate splits only that piece",
   render: draw("separate-only-that-piece"),
-  play: play("separate-only-that-piece", async (root, [start, parted]) => {
+  play: play("separate-only-that-piece", async (root, [start, parted, joined]) => {
     await atStep(root, start);
     await separateWall(root, "d5");
     await atStep(root, parted);
+    // B | C: Join applies to all of it, so a tap selects it whole.
+    await tapSeam(root, "d5");
+    // The middle seam parts A from B and C in front and D from E behind (#259): a tap behind selects
+    // only that stretch, and Join there makes D and E one piece, the seam kept.
+    await tapSeam(root, "d1", backStretch);
+    await press(root, "Join");
+    await expect(liveOf(root).selection).toBeNull();
+    await atStep(root, joined);
   }),
 };
 
