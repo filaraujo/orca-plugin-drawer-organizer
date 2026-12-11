@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Bug Fixes
 
-- **plan:** separate splits only that piece, neighbours keep theirs (#227)
+- **plan:** separate splits only that piece, not its neighbours (#227)
 
 ## 0.26.2
 
