@@ -1,6 +1,6 @@
 // A seam set on that parts more than two pieces (#259): a tap selects its stretch between two of them.
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry } from "../src/core/index.js";
+import { generate, initGeometry, layoutOf } from "../src/core/index.js";
 import { tappableSeams } from "../src/app/seamjoin.js";
 import { planActions } from "../src/app/planactions.js";
 import { printedPieces } from "../src/app/tilebar.js";
@@ -28,5 +28,13 @@ describe("seam stretches (#259)", () => {
     const groups = printedPieces(after, generate(after)).map((p) => [...p.ids].sort());
     expect(groups).toEqual(expect.arrayContaining([["c1", "c3"], ["c2"], ["c6"], ["c4", "c5", "c7", "c8"]]));
     expect(groups).toHaveLength(4);
+    // A join behind (#259): no seam on the wall between D and E; the seam in front stays.
+    const built = generate(after).layout;
+    const seamOf = (low: string, high: string) => {
+      const seg = layoutOf(after).segments.find((x) => x.cells[0] === low && x.cells[1] === high)!;
+      return built.dividers.find((v) => v.id === seg.dividerId)!.seam;
+    };
+    expect([seamOf("c4", "c7"), seamOf("c5", "c8")]).toEqual([false, false]);
+    expect([seamOf("c1", "c2"), seamOf("c3", "c6")]).toEqual([true, true]);
   });
 });

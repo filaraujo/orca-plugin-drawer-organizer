@@ -7,6 +7,7 @@
 // A layout becomes free on its first piece-wall drag (`toFree`). Every edit of a free root ends
 // settled (`settleLayout`): each piece is one planner piece, pieces an auto seam parts that
 // make a rectangle together are one piece again, and the walls and gaps are stored as laid out.
+import { isolateStretch } from "./crossings.js";
 import { innerRegion, type Design } from "./design.js";
 import {
   computeLayout,
@@ -460,7 +461,8 @@ export function joinFreeWall(root: LayoutNode, region: Rect, t: number, wallId: 
  * compartment ids. Only where one piece stands either side all along the seam and the two share a
  * full edge, so together they are a rectangle. Null otherwise. Works on a tree's seam and a free
  * root's wall alike. `stretch` (#259): only those of the wall's segments (`low|high` keys), where other
- * pieces stand along the rest of it; the seam stays, and the key alone keeps the two one piece.
+ * pieces stand along the rest of it: the stretch becomes a divider of its own (`isolateStretch`) and joins,
+ * the rest of the wall as it was; where it can't, the seam stays and the key alone keeps the two one piece.
  */
 export function mergePieces(
   root: LayoutNode,
@@ -493,9 +495,16 @@ export function mergePieces(
   const keyed = setPieceKey(root, ids, lowestId(ids));
   // The split between them becomes one joined wall (#231), never a tile seam, even where the piece is
   // then too big for the bed and joined the plan needs more tiles (#254): the plan cuts elsewhere.
-  // A stretch can't join: the wall's other pieces stand along the rest of it.
-  const joinedRoot = stretch ? null : isFreeWall(keyed, wallId) ? joinFreeWall(keyed, region, t, wallId) : joinSeam(keyed, region, t, wallId);
-  const joined = joinedRoot && setSeam(joinedRoot, wallId, "off");
+  // A stretch (#259) is a divider of its own first, cut at the crossings either end: only it joins.
+  const isolated = stretch && !isFree(keyed) ? isolateStretch(keyed, region, t, wallId, stretch) : null;
+  const wall = isolated?.id ?? wallId;
+  const base = isolated?.root ?? keyed;
+  const joinedRoot = stretch && !isolated ? null : isFreeWall(base, wall) ? joinFreeWall(base, region, t, wall) : joinSeam(base, region, t, wall);
+  const joined = joinedRoot && setSeam(joinedRoot, wall, "off");
+  /** The stretch's wall (#259), or a divider it was cut into: the plan's where it was (the stretch, joined, isn't). */
+  const restOfWall = (id: string) => !!stretch && (id === wallId || !laid.dividers.some((v) => v.id === id));
+  /** Whether a divider stands in the layout joined: the pair a crossing flip made one wall keeps one id. */
+  const standing = isolated ? new Set(computeLayout(isolated.root, region, t).dividers.map((v) => v.id)) : undefined;
   // Only the merged piece changes (#233): its neighbours' seams stay where they are, pinned where
   // the new plan would move them; a layout that still moves one is no merge.
   const kept = (r: LayoutNode | null) => (r && planSeams ? keepNeighbours(r) : r);
@@ -505,14 +514,14 @@ export function mergePieces(
     const segs = at.segments.filter((g) => g.dividerId === s.id && (!s.keys || s.keys.includes(`${g.cells[0]}|${g.cells[1]}`)));
     return segs.length > 0 && segs.every((g) => merged.has(g.cells[0]) && merged.has(g.cells[1]));
   };
-  const want = planSeams ? planSeams(root).filter((s) => s.id !== wallId && !ours(s, laid)) : [];
+  const want = planSeams ? planSeams(root).filter((s) => s.id !== wallId && !ours(s, laid) && (!standing || standing.has(s.id))) : [];
   const keepNeighbours = (r0: LayoutNode) => {
     const r = keepSeams(r0, region, t, root, want, planSeams!);
     if (!r) return null;
     // Nor does the plan cut a neighbour where it didn't: read off the merged layout, whose walls a free root's join may renumber.
     const after = computeLayout(r, region, t);
-    // A stretch's seam (#259) stays where it was, the tile plan's still.
-    return planSeams!(r).every((s) => ours(s, after) || want.some((x) => sameSeam(x, s)) || (stretch && s.id === wallId)) ? r : null;
+    // The rest of a stretch's wall (#259) stays where it was, the tile plan's still.
+    return planSeams!(r).every((s) => ours(s, after) || want.some((x) => sameSeam(x, s)) || restOfWall(s.id)) ? r : null;
   };
   // Nor do the merged pieces' own joins (#253): once the split is joined, a wall inside one of them
   // the old plan didn't cut stays a join, set Joined where the new plan would cut it, even where the
@@ -523,7 +532,7 @@ export function mergePieces(
     for (let guard = 0; r && planSeams && guard < 8; guard++) {
       const at = computeLayout(r, region, t);
       const cut = planSeams(r).filter(
-        (s) => s.id !== wallId && ours(s, at) && !isFreeWall(r!, s.id) && laid.dividers.some((v) => v.id === s.id) && !cutBefore.some((x) => x.id === s.id),
+        (s) => s.id !== wall && ours(s, at) && !isFreeWall(r!, s.id) && laid.dividers.some((v) => v.id === s.id) && !cutBefore.some((x) => x.id === s.id),
       );
       if (!cut.length) break;
       r = cut.reduce((acc, s) => setSeam(acc, s.id, "off"), r);

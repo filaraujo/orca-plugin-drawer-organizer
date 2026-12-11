@@ -72,7 +72,8 @@ export const seams: Scenario[] = [
       "The back-right piece keeps its two compartments, its colour and its seam; the left column doesn't change",
       "Letters follow position, so the pieces behind shift a letter (#230)",
       "The B | C seam is selected whole; the middle seam behind, only its stretch between D and E (#259)",
-      "Join there: D and E one piece, one colour, two tiles; the seam stays, A, B and C don't change",
+      "Join there: D and E one piece, one colour, joined behind (no seam there), the seam in front as it was; A, B and C don't change",
+      "Too wide for the bed and joined, its tile is outlined red as not fitting: a warning (#254)",
     ],
     steps: [
       { label: "Spice rows", design: spice },
@@ -80,7 +81,7 @@ export const seams: Scenario[] = [
       {
         label: "Join D and E",
         design: mergeAcross(spiceParted, "d1", backStretch),
-        expect: { pieces: 4, sameColour: [["c4", "c5", "c7", "c8"], ["c1", "c3"]], distinctColour: [["c2", "c6", "c4"]] },
+        expect: { pieces: 4, sameColour: [["c4", "c5", "c7", "c8"], ["c1", "c3"]], distinctColour: [["c2", "c6", "c4"]], warnings: 1 },
       },
     ],
   },
@@ -91,11 +92,12 @@ export const seams: Scenario[] = [
     check: [
       "Spice rows: the middle seam is the tile plan's, A | B in front, C | D behind",
       "Its stretch behind is selected on its own, no Separate first (#259)",
-      "Join: C and D one piece, one colour, two tiles; the seam stays, A and B don't change",
+      "Join: C and D one piece, one colour, joined behind (no seam there), the seam in front as it was; A and B don't change",
+      "Too wide for the bed and joined, its tile is outlined red as not fitting: a warning (#254)",
     ],
     steps: [
       { label: "Spice rows", design: spice },
-      { label: "Join C and D", design: mergeAcross(spice, "d1", backStretch), expect: { pieces: 3, sameColour: [["c4", "c5", "c7", "c8"], ["c1", "c3"], ["c2", "c6"]], distinctColour: [["c1", "c2", "c4"]] } },
+      { label: "Join C and D", design: mergeAcross(spice, "d1", backStretch), expect: { pieces: 3, sameColour: [["c4", "c5", "c7", "c8"], ["c1", "c3"], ["c2", "c6"]], distinctColour: [["c1", "c2", "c4"]], warnings: 1 } },
     ],
   },
   {

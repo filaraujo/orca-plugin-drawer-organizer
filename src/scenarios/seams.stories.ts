@@ -8,6 +8,7 @@
 // from the source, so it is written out here.
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect } from "storybook/test";
+import { layoutOf } from "../core/index.js";
 import { liveOf } from "./live.js";
 import { atStep, press, refused, setSeamMode, sized, sizeOf, tapSeam, tapWall } from "./play.js";
 import { backStretch } from "./seams.js";
@@ -21,6 +22,15 @@ const draw = (id: string) => drawActual(id, "tap a wall or a seam, then Separate
 const seamOn = (root: HTMLElement, id: string) => {
   const v = liveOf(root).result.layout.dividers.find((x) => x.id === id);
   return v?.seam ? v.seamMode : undefined;
+};
+
+/** Whether the wall between compartments `low` and `high` on the live plan is a seam (#259): false where it is joined. */
+const seamBetween = (root: HTMLElement, low: string, high: string) => {
+  const { design, result } = liveOf(root);
+  const seg = layoutOf(design).segments.find((x) => x.cells[0] === low && x.cells[1] === high);
+  const v = result.layout.dividers.find((x) => x.id === seg?.dividerId);
+  if (!v) throw new Error(`no wall ${low}|${high}`);
+  return v.parts?.find((q) => q.keys.includes(`${low}|${high}`))?.seam ?? v.seam;
 };
 
 /** Separate on wall `id`: tap it, then the bar's Separate; the new seam stays selected. */
@@ -90,6 +100,9 @@ export const SeparateOnlyThatPiece: StoryObj = {
     await press(root, "Join");
     await expect(liveOf(root).selection).toBeNull();
     await atStep(root, joined);
+    // A join behind, no seam there; the seam in front as it was.
+    for (const [a, b] of [["c4", "c7"], ["c5", "c8"]]) await expect(seamBetween(root, a, b), `${a}|${b}`).toBe(false);
+    for (const [a, b] of [["c1", "c2"], ["c3", "c6"]]) await expect(seamBetween(root, a, b), `${a}|${b}`).toBe(true);
   }),
 };
 
@@ -104,6 +117,9 @@ export const JoinAutoStretch: StoryObj = {
     await press(root, "Join");
     await expect(liveOf(root).selection).toBeNull();
     await atStep(root, joined);
+    // A join behind, no seam there; the seam in front as it was.
+    for (const [a, b] of [["c4", "c7"], ["c5", "c8"]]) await expect(seamBetween(root, a, b), `${a}|${b}`).toBe(false);
+    for (const [a, b] of [["c1", "c2"], ["c3", "c6"]]) await expect(seamBetween(root, a, b), `${a}|${b}`).toBe(true);
   }),
 };
 
