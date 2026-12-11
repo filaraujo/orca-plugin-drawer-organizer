@@ -7,7 +7,6 @@ import {
   cellWalls,
   clearSegmentOffsets,
   createHistory,
-  dividerInfo,
   dividerRange,
   enableSeam,
   generate,
@@ -21,7 +20,6 @@ import {
   mergedCells,
   moveDivider,
   removeDivider,
-  removeWallPart,
   innerRegion,
   segmentKey,
   serializeDesign,
@@ -29,12 +27,7 @@ import {
   setNotch,
   setPartSettings,
   splitAt,
-  splitCell,
   type Axis,
-  fillFreeGap,
-  freeGrowOptions,
-  growFreePiece,
-  isFree,
   refitDesign,
   settleLayout,
   withoutLocks,
@@ -47,16 +40,7 @@ import {
   type Position,
   type Rect,
   type WallSegment,
-  addDividerAtSeam,
-  fillGap,
-  growOptions,
-  growPiece,
-  mergeAt,
   planPieces,
-  separateAt,
-  separateLine,
-  planTileSeams,
-  tileSeams,
 } from "../core/index.js";
 import { call } from "./bridge.js";
 import { dimField, h, icon, isTextEntry, menuItem, glyphSeg, pictureToggles, popMenu, selectField, seg, type Child } from "./dom.js";
@@ -64,27 +48,35 @@ import { allOrNone, exportSummary, miniPlan, miniPlanView } from "./exportpop.js
 import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from "./designsections.js";
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { mm } from "./format.js";
-import { draggedPosition } from "./placement.js";
-import { seamJoin, seamMerge, tappableSeams } from "./seamjoin.js";
+import { tappableSeams } from "./seamjoin.js";
 import type { Selection } from "./plan.js";
 import { planInput } from "./planinput.js";
 import {
   joinedTo,
-  movePart,
   moveWall as movedWall,
   partKeys,
   partLength,
   partMove,
-  partRemoval,
   partSettings,
-  pressedPart,
   selectedPart,
 } from "./crossingmarks.js";
 import { mmAfter, properties, times } from "./properties.js";
 import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { glyph } from "./glyphs.js";
-import { dragPieceWall, pieceWallLine, pieceWallTo, printedPieceWall, sizedWallDelta, sizedWallLine, tileSeamIds, type PieceWallDrag } from "./dragstart.js";
-import { ACTION_ICONS, actionTray, pillButtons, placePill, type Action } from "./actionbar.js";
+import { dragPieceWall, pieceWallLine, printedPieceWall, sizedWallDelta, sizedWallLine, tileSeamIds, type PieceWallDrag } from "./dragstart.js";
+import { ACTION_ICONS, actionTray, showPill, type Action } from "./actionbar.js";
+import {
+  MERGED_SPLIT_WHY,
+  joinAction as joinPlanAction,
+  makeSeamAction as makeSeamPlanAction,
+  mergeAction as mergePlanAction,
+  separateAction as separatePlanAction,
+  planActions,
+  seamMergeActions,
+  splitBy,
+  splitSelection,
+  type PlanAction,
+} from "./planactions.js";
 import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
 import { barItems, pieceOf, planPick, printedPieces, withTileNames, type BarItem, type BarProblem, type Dim, type Piece } from "./tilebar.js";
@@ -92,20 +84,16 @@ import { assemblyMap, tileColors } from "./tiles.js";
 import { pieceColoredCells, pieceColors } from "./cellcolors.js";
 import { floorRects, mainPart, notchAxes, sizeTexts, type Floor } from "./floorshape.js";
 
-/** Why a merged compartment (#182) can't be split: one reason, in the bar and the panel. */
-const MERGED_SPLIT_WHY = "A merged compartment can't be split. Merge it back from its dividers first.";
-/** Why an auto seam can't be made a seam: its piece wouldn't part in two rectangles. */
-const MAKE_SEAM_WHY = "It doesn't run across the whole piece, so it can't be a seam.";
-
 /** The middle of a compartment's largest floor part: inside it even when notched (#152). */
 const mainCentre = (c: Floor): [number, number] => {
   const m = mainPart(c);
   return [m.x + m.w / 2, m.y + m.d / 2];
 };
 import { createView } from "./view.js";
+import { draggedLayout, partRun as wallPartRun, probeRunRange, wallDragStart, type WallDrag } from "./walldrag.js";
 import { wallPicture, type WallState } from "./wallpicture.js";
 import { dividerFootprint, edgeFootprint, edgeRun, type PieceOf } from "./wallpick.js";
-import { hasMovedSegments, moveRun, runDelta, runRange } from "./segmove.js";
+import { hasMovedSegments, moveRun, runRange } from "./segmove.js";
 import { canMove, extentAt, sizeFail, type SizeFail, mergedWalls, resizeSettled, sizeAxis, type MovingWall, type SizeAxis, type WallSide, type WallStop } from "./resize.js";
 
 export interface EditorDeps {
@@ -201,17 +189,15 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       cancelAnimationFrame(frame);
       if (!design || !good) return;
       posError = sizeError = null;
-      const d = design;
-      const layout = d.layout;
       // A wall cut at a crossing (#181): the part pressed moves on its own, its segments together.
-      const part = pressedPart(d, divider.id, along);
+      const { drag, part } = wallDragStart(design, divider, along, pieceWallRange);
+      dragStart = drag;
       if (part) {
-        dragStart = { layout, divider, run: partRun(d, divider.id, part), limit: false };
         // That part is the wall selected, a wall of its own (#181).
         selection = { kind: "divider", id: divider.id, part: partKeys(part) };
         renderPlan();
         renderInspector();
-      } else dragStart = { layout, divider, limit: false };
+      }
     },
     pieceWallStart(index) {
       cancelAnimationFrame(frame);
@@ -297,38 +283,19 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return ok;
   }
 
-  // Dragging: positions snap to 0.5 mm (mm dividers) or 0.5 % (ratio dividers).
-  /**
-   * `run`: a compartment's edge dragged on its own (#180), its segments together, and how far they
-   * may go; else the whole divider. `limit`: the last frame stopped short of where it was dragged.
-   */
-  let dragStart: {
-    layout: LayoutNode;
-    divider?: GeneratedDivider;
-    run?: { segments: readonly WallSegment[]; range: { min: number; max: number }; move?: (root: LayoutNode, delta: number) => LayoutNode };
-    /** A printed piece's own wall (#214), pushing or pulling the pieces it touches. */
-    piece?: PieceWallDrag;
-    limit: boolean;
-  } | null = null;
+  // Dragging: positions snap to 0.5 mm (mm dividers) or 0.5 % (ratio dividers); see walldrag.ts.
+  let dragStart: WallDrag | null = null;
   let frame = 0;
   /** The preview shows a rough (unfinished) frame of the drag. */
   let rough = false;
   function dragTo(deltaMm: number, done: boolean, snapped = false) {
     if (!dragStart || !design) return;
     const drag = dragStart;
-    const { divider: v, run } = drag;
-    const from = drag.layout;
-    const info = v ? dividerInfo(from, v.id) : undefined;
-    if (!info && !drag.piece) return;
-    let next = from;
-    if (deltaMm !== 0 && drag.piece) {
-      const p = drag.piece;
-      next = dragPieceWall(from, innerRegion(design), design.wall, p, pieceWallTo(p, deltaMm, snapped)) ?? from;
-    } else if (deltaMm !== 0 && run) {
-      const r = runDragged(from, run, deltaMm, snapped);
-      next = r.layout;
-      drag.limit = r.held;
-    } else if (deltaMm !== 0 && v && info) next = dividerDragged(from, v, info.at, deltaMm, snapped);
+    const { run } = drag;
+    const moved = draggedLayout(design, drag, deltaMm, snapped);
+    if (!moved) return;
+    const next = moved.layout;
+    if (moved.held !== undefined) drag.limit = moved.held;
     cancelAnimationFrame(frame);
     const base = design;
     if (done) {
@@ -353,14 +320,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     } else if (!run) drag.limit = false;
   }
   /**
-   * A divider dragged `deltaMm`: snapped to 0.5 mm or 0.5 %; lined up with another wall (`snapped`),
-   * close enough to stand in line with it and make a crossing there (#207); see `draggedPosition`.
-   */
-  function dividerDragged(from: LayoutNode, v: GeneratedDivider, was: Position, deltaMm: number, snapped: boolean) {
-    const u = v.u + deltaMm;
-    return moveWall(from, v.id, draggedPosition(was, u, v.free, snapped));
-  }
-  /**
    * Move a divider to `at`, and every divider joined to it across crossings
    * (#181) by the same distance: the wall running through moves as one.
    */
@@ -374,34 +333,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const key = run.map((x) => `${x.dividerId}:${x.cells.join("|")}`).join(",");
     if (rangeMemo?.layout !== base.layout) rangeMemo = { layout: base.layout, ranges: new Map() };
     if (rangeMemo.ranges.has(key)) return rangeMemo.ranges.get(key)!;
-    const reach = Math.max(base.drawer.w, base.drawer.d);
-    const range = runRange((delta) => layoutOf({ ...base, layout: moveRun(base.layout, run, delta) }).problems.length === 0, reach);
+    const range = probeRunRange(base, run);
     rangeMemo.ranges.set(key, range);
     return range;
   }
-  /**
-   * An edge dragged `deltaMm` (#180): all its segments by one move, snapped to 0.5 mm (or lined up
-   * with another wall, `snapped`) and held in its range; `held` when the range stopped it.
-   */
-  function runDragged(from: LayoutNode, run: NonNullable<NonNullable<typeof dragStart>["run"]>, deltaMm: number, snapped: boolean) {
-    const want = snapped ? Math.round(deltaMm * 1000) / 1000 : runDelta(run.segments[0].offset, { min: -Infinity, max: Infinity }, deltaMm);
-    const delta = Math.min(run.range.max, Math.max(run.range.min, want));
-    const moved = run.move ?? ((root: LayoutNode, by: number) => moveRun(root, run.segments, by));
-    return { layout: delta === 0 ? from : moved(from, delta), held: Math.abs(delta - want) > 1e-6 };
-  }
-  /**
-   * A part of a wall cut at a crossing as a drag or a typed Position moves it (#181): with
-   * whatever is joined to it across other crossings, so the wall running through moves as one;
-   * how far that may go, probed on the layout.
-   */
-  function partRun(base: Design, id: string, part: readonly WallSegment[]) {
-    const m = partMove(base, id, part);
-    if (m.segments.length === part.length && !m.dividers.length && !m.shifted.length) return { segments: part, range: pieceWallRange(base, part) ?? { min: 0, max: 0 } };
-    const move = (root: LayoutNode, delta: number) => movePart({ ...base, layout: root }, m, delta);
-    const reach = Math.max(base.drawer.w, base.drawer.d);
-    const range = runRange((delta) => layoutOf({ ...base, layout: move(base.layout, delta) }).problems.length === 0, reach) ?? { min: 0, max: 0 };
-    return { segments: part, range, move };
-  }
+  /** A part of a wall cut at a crossing as a drag or a typed Position moves it (#181); see walldrag.ts. */
+  const partRun = (base: Design, id: string, part: readonly WallSegment[]) => wallPartRun(base, id, part, pieceWallRange);
   /** The compartments as shown after building a layout (seams re-planned; finishes left out: they don't move seams), or null. */
   const shownCells =
     (base: Design) =>
@@ -420,25 +357,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       rough = false;
       apply(design);
     }
-  }
-
-  /** A forced floor seam made a seam (#202): a divider on its line, set to Split; null where its piece doesn't allow that. */
-  function forcedToSeam(d: Design, r: GenerateResult, index: number): { layout: LayoutNode; id: string } | null {
-    const f = r.seams.filter((x) => x.kind === "forced")[index];
-    if (!f) return null;
-    const mid = (f.span[0] + f.span[1]) / 2;
-    const laid = layoutOf(d);
-    const c = laid.compartments.find((q) =>
-      f.axis === "x" ? q.x < f.position && f.position < q.x + q.w && q.y <= mid && mid <= q.y + q.d : q.y < f.position && f.position < q.y + q.d && q.x <= mid && mid <= q.x + q.w,
-    );
-    if (!c) return null;
-    const before = new Set(laid.dividers.map((v) => v.id));
-    const added = addDividerAtSeam(d, c.id, f.axis, f.position);
-    const id = layoutOf({ ...d, layout: added }).dividers.find((v) => !before.has(v.id))?.id;
-    if (!id) return null;
-    // A seam or nothing: never a plain wall where the auto seam was.
-    const layout = separateAt(added, innerRegion(d), d.wall, id);
-    return layout ? { layout, id } : null;
   }
 
   // Design-tab fields: edits collect in a draft, applied after a pause in typing.
@@ -1154,8 +1072,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   // ---- what a selection can do (#202): the action bar on the plan and the panel's buttons ---- //
 
-  /** A wall's icons turn with it: a left-to-right one's by 90°. */
-  const turnOf = (axis: Axis) => (axis === "y" ? 90 : 0);
   /** The printed piece's colour of a compartment. */
   const pieceColor = (id: string) => (good ? pieceColors(good.design, good.result).get(id)?.solid : undefined) ?? "#ccc";
 
@@ -1172,153 +1088,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     renderTiles();
   }
 
-  /** The dividers of the wall selected: it and those joined to it across crossings (#181). */
-  const lineOf = (d: Design, v: GeneratedDivider) => [v.id, ...joinedTo(d, v.id)];
-
-  /** Split compartment `id` in two equal parts across `axis`. */
-  function splitTwo(id: string, axis: Axis): Action {
-    const d = good!.design;
-    const raw = rawCells(d).get(id);
-    const plan2 = raw ? planSplit(axis === "x" ? raw.w : raw.d, d.wall, { mode: "equal", n: 2 }) : null;
-    const merged = mergedCells(d.layout).has(id);
-    const why = !plan2 || plan2.error ? "Too small to split in two." : merged ? MERGED_SPLIT_WHY : null;
-    return {
-      key: axis === "x" ? "cols" : "rows",
-      label: axis === "x" ? "Split into columns" : "Split into rows",
-      icon: axis === "x" ? "cols" : "rows",
-      why,
-      run: () => {
-        if (why || !plan2 || !design) return;
-        const before = new Set(good?.result.layout.dividers.map((v) => v.id));
-        act(splitCell(design.layout, id, axis, plan2.positions), () => {
-          const added = good?.result.layout.dividers.find((v) => !before.has(v.id));
-          return added ? { kind: "divider", id: added.id } : null;
-        });
-      },
-    };
-  }
-
-  /** Merge the compartments either side of the divider selected (its part, on a wall cut at a crossing). */
-  function mergeAction(v: GeneratedDivider): Action {
-    const d = good!.design;
-    const part = selection?.kind === "divider" && selection.part ? selectedPart(d, v.id, selection.part) : undefined;
-    const region = innerRegion(d);
-    let next: LayoutNode | null = null;
-    let cells: string[] = [];
-    if (part) {
-      const removal = partRemoval(part);
-      if (!("why" in removal)) {
-        cells = removal.cells;
-        const tryPart = (keep: boolean) => removeWallPart(d.layout, region, d.wall, v.id, partKeys(part), keep) ?? null;
-        // No compartment newly notched: one already notched (an older design's) is left as it was.
-        const notched = new Set(layoutOf(d).compartments.filter((c) => c.parts).map((c) => c.id));
-        const ok = (l: LayoutNode | null) => !!l && !layoutOf({ ...d, layout: l }).compartments.some((c) => c.parts && !notched.has(c.id));
-        next = [tryPart(true), tryPart(false)].find(ok) ?? null;
-      }
-    } else {
-      // A line joined across crossings goes whole: each of its dividers merges its two compartments.
-      const ids = lineOf(d, v);
-      next = d.layout;
-      for (const id of ids) next = next && mergeAt(next, region, d.wall, id);
-      cells = layoutOf(d).segments.filter((x) => ids.includes(x.dividerId)).flatMap((x) => x.cells);
-    }
-    return {
-      key: "merge",
-      label: "Merge",
-      icon: "merge",
-      turn: turnOf(v.axis),
-      why: next ? null : "Merge would leave a compartment that isn’t a rectangle.",
-      run: () =>
-        act(next, () => {
-          const kept = cells.find((c) => good?.result.layout.compartments.some((x) => x.id === c));
-          return kept ? { kind: "cell", id: kept } : null;
-        }),
-    };
-  }
-
-  /** Merge the two printed pieces either side of the seam selected into one (#219, #226), when they share a full edge: none otherwise. */
-  function seamMergeAction(v: GeneratedDivider): Action[] {
-    const next = seamMerge(good!.design, good!.result, v);
-    if (!next) return [];
-    // The pieces print as one, every compartment as it was: nothing stays selected, as after Join.
-    return [{ key: "merge", label: "Merge", icon: "merge", turn: turnOf(v.axis), run: () => act(next, () => null) }];
-  }
-
-  /** Make the divider selected a seam: its piece becomes two. */
-  function separateAction(v: GeneratedDivider, label = "Separate"): Action {
-    const d = good!.design;
-    const part = selection?.kind === "divider" && selection.part ? selectedPart(d, v.id, selection.part) : undefined;
-    // A line joined across crossings becomes one seam, all of it.
-    const ids = part ? [v.id] : lineOf(d, v);
-    // Inside a piece the tile plan cuts (#206), its auto seams are made seams too.
-    // Only that piece changes (#227): a seam its neighbours part at stays where it is.
-    const planSeams = (layout: LayoutNode) => planTileSeams({ ...d, layout });
-    const next = separateLine(d.layout, innerRegion(d), d.wall, ids, part ? partKeys(part) : undefined, tileSeams(good!.result.layout.dividers), planSeams);
-    return {
-      key: "separate",
-      label,
-      icon: "separate",
-      turn: turnOf(v.axis),
-      why: next ? null : "Separate needs a divider across the whole piece.",
-      run: () => act(next, () => ({ kind: "divider", id: v.id })),
-    };
-  }
-
-  function joinAction(v: GeneratedDivider): Action {
-    const { next, byGap } = seamJoin(good!.design, v);
-    return {
-      key: "join",
-      label: "Join",
-      icon: "join",
-      turn: turnOf(v.axis),
-      why: next ? null : byGap ? "A gap is beside it. Fill it or grow a piece first." : "Edges don’t line up. Match them first.",
-      // The pieces print as one: nothing stays selected (#222).
-      run: () => act(next, () => null),
-    };
-  }
-
-  /** An auto seam made a seam: a divider the tile plan cuts, or a forced floor seam (`v` null). */
-  function makeSeamAction(v: GeneratedDivider | null): Action {
-    const d = good!.design;
-    if (v) return { ...separateAction(v, "Make it a seam"), key: "mkseam" };
-    const index = selection?.kind === "forced" ? Number(selection.id) : -1;
-    const made = forcedToSeam(d, good!.result, index);
-    const axis = good!.result.seams.filter((x) => x.kind === "forced")[index]?.axis ?? "x";
-    return {
-      key: "mkseam",
-      label: "Make it a seam",
-      icon: "separate",
-      turn: turnOf(axis),
-      why: made ? null : MAKE_SEAM_WHY,
-      run: () => act(made?.layout ?? null, () => (made ? { kind: "divider", id: made.id } : null)),
-    };
-  }
-
-  /** Fill a gap, or grow a piece beside it over all of it. */
-  function gapActions(id: string): Action[] {
-    const d = good!.design;
-    const region = innerRegion(d);
-    const all = pieces();
-    // Free pieces (#214): the gap's box becomes a new piece; a piece beside it grows over it.
-    const free = isFree(d.layout);
-    const filled = free ? fillFreeGap(d.layout, region, d.wall, id) : { layout: fillGap(d.layout, id), cell: id };
-    const fill: Action = { key: "fill", label: "Fill with new piece", icon: "plus", why: filled ? null : "This gap can't be filled.", run: () => act(filled?.layout ?? null, () => (filled ? { kind: "cell", id: filled.cell } : null)) };
-    const options = free ? freeGrowOptions(d.layout, region, d.wall, id) : growOptions(d.layout, region, d.wall, id);
-    const grow = free ? growFreePiece : growPiece;
-    const grows = options.map((o): Action => {
-      const name = pieceOf(all, o.ids[0])?.name ?? "";
-      const turn = o.side.axis === "x" ? (o.side.high ? 0 : 180) : o.side.high ? -90 : 90;
-      return {
-        key: `grow:${o.ids[0]}`,
-        label: `Grow ${name}`.trim(),
-        icon: "arrow",
-        turn,
-        dot: pieceColor(o.ids[0]),
-        run: () => act(grow(d.layout, region, d.wall, id, o), () => ({ kind: "cell", id: o.ids[0] })),
-      };
-    });
-    return [fill, ...grows];
-  }
+  /** A plan action (planactions.ts, #249) as the editor runs it: one edit, then what it selects. */
+  const wired = ({ next, then, ...a }: PlanAction): Action => ({ ...a, run: () => act(next(), then && (() => then(good!.result))) });
+  const joinAction = (v: GeneratedDivider) => wired(joinPlanAction(good!.design, v));
+  const seamMergeAction = (v: GeneratedDivider) => seamMergeActions(good!.design, good!.result, v).map(wired);
+  const makeSeamAction = (v: GeneratedDivider | null) => wired(makeSeamPlanAction(good!.design, good!.result, v, selection));
+  const gapActions = (id: string) => planActions(good!.design, good!.result, { kind: "gap", id }).map(wired);
 
   /** The last actions worked out, for the design and selection they were for: each draw places the bar again. */
   let actsMemo: { design: Design; key: string; acts: Action[] } | null = null;
@@ -1332,17 +1107,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
   function actionsNow(): Action[] {
     if (!good || !selection) return [];
-    const r = good.result;
-    // Merge across a seam is on the seam alone (#222).
-    if (selection.kind === "cell") return [splitTwo(selection.id, "x"), splitTwo(selection.id, "y")];
-    if (selection.kind === "gap") return gapActions(selection.id);
-    if (selection.kind === "forced") return [makeSeamAction(null)];
-    const v = r.layout.dividers.find((x) => x.id === selection!.id);
-    if (!v) return [];
-    if (!v.seam) return [mergeAction(v), separateAction(v)].filter((a): a is Action => !!a);
-    const merge = seamMergeAction(v);
-    if (v.seamMode === "on") return [joinAction(v), ...merge];
-    return [makeSeamAction(v), ...merge];
+    return planActions(good.design, good.result, selection).map(wired);
   }
 
   // ---- the action bar on the plan (#202) ---- //
@@ -1356,15 +1121,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       pill.hidden = true;
       return;
     }
-    pill.replaceChildren(...pillButtons(acts), h("span", { class: "caret" }));
-    pill.hidden = false;
-    const area = planArea.getBoundingClientRect();
-    const sel = { left: box.left - area.left, right: box.right - area.left, top: box.top - area.top, bottom: box.bottom - area.top };
-    const at = placePill(sel, { w: pill.offsetWidth, h: pill.offsetHeight }, { w: area.width, h: area.height });
-    pill.style.left = `${at.left}px`;
-    pill.style.top = `${at.top}px`;
-    pill.classList.toggle("below", at.below);
-    (pill.lastElementChild as HTMLElement).style.left = `${at.caret}px`;
+    showPill(pill, acts, box, planArea);
   }
 
   /** The drawer and its pieces: what the panel shows with nothing selected. */
@@ -1504,12 +1261,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const rerender = () => (renderInspector(), renderPlan());
 
     doSplit.addEventListener("click", () => {
-      const p = planSplit(len(), d.wall, splitSpec());
-      if (p.error || !design) return;
-      const before = new Set(result?.layout.dividers.map((v) => v.id));
-      if (editLayout(splitCell(design.layout, c.id, split.axis, p.positions))) {
-        const added = result?.layout.dividers.filter((v) => !before.has(v.id)) ?? [];
-        selection = added.length === 1 ? { kind: "divider", id: added[0].id } : null;
+      if (!design) return;
+      const next = splitBy(design, c.id, split.axis, splitSpec(), raw).next();
+      if (!next) return;
+      const before = result;
+      if (editLayout(next)) {
+        selection = splitSelection(before, result);
         renderPlan();
         renderInspector();
       }
@@ -1847,7 +1604,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       section("Position", null, ctlRow(pos.el), posErr, lineUpAll),
       section("Height", null, heightSeg, customNote),
       section("Finger notch", null, notchSeg),
-      section("Divider", null, actionTray([mergeAction(v), separateAction(v)])),
+      section("Divider", null, actionTray([wired(mergePlanAction(good!.design, v, selection)), wired(separatePlanAction(good!.design, good!.result, v, selection))])),
     );
   }
 

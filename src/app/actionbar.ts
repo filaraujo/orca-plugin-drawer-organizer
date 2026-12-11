@@ -92,3 +92,19 @@ export function placePill(sel: { left: number; top: number; right: number; botto
   const caret = Math.min(Math.max(cx - left, 22), pill.w - 22);
   return { left, top, below, caret };
 }
+
+/**
+ * Show the ring pill (#202): `acts`' buttons in `pill`, floated over `box` (the selection on screen)
+ * in `area`, the pill's container. The editor and the plan stories (#249) place it the same way.
+ */
+export function showPill(pill: HTMLElement, acts: readonly Action[], box: DOMRect, area: HTMLElement) {
+  pill.replaceChildren(...pillButtons(acts), h("span", { class: "caret" }));
+  pill.hidden = false;
+  const a = area.getBoundingClientRect();
+  const sel = { left: box.left - a.left, right: box.right - a.left, top: box.top - a.top, bottom: box.bottom - a.top };
+  const at = placePill(sel, { w: pill.offsetWidth, h: pill.offsetHeight }, { w: a.width, h: a.height });
+  pill.style.left = `${at.left}px`;
+  pill.style.top = `${at.top}px`;
+  pill.classList.toggle("below", at.below);
+  (pill.lastElementChild as HTMLElement).style.left = `${at.caret}px`;
+}
