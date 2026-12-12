@@ -4,7 +4,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ## 0.27.1
 
-### Performance
+### Performance Improvements
 
 - **editor:** drag frames build the plan only, 3d on release (#271)
 
