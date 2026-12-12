@@ -125,7 +125,7 @@ log("examples");
 for (const t of TEMPLATES) {
   const d = loadDesign(t.text);
   write(`example-${slug(t.name)}.png`, model(d, 18));
-  write(`plan-${slug(t.name)}.svg`, summarize(d, { w: 480, h: 320, gap: 6, stroke: 3 }).thumb);
+  write(`plan-${slug(t.name)}.svg`, summarize(d, { w: 480, h: 320, gap: 6, stroke: 3, radius: 3 }).thumb);
 }
 
 // A small two-compartment tray, the base for every "what this setting does" picture.
@@ -171,7 +171,7 @@ const big = newDesign("Big drawer", { w: 420, d: 300, h: 50 }, BED, { ...DEFAULT
 const bigLayout = splitCell(splitCell(big.layout, "c1", "x", equalParts(3)), "c1", "y", equalParts(2));
 const bigDesign = { ...big, layout: bigLayout };
 write("tiles-exploded.png", model(bigDesign, 40));
-write("tiles-plan.svg", summarize(bigDesign, { w: 480, h: 340, gap: 8, stroke: 3 }).thumb);
+write("tiles-plan.svg", summarize(bigDesign, { w: 480, h: 340, gap: 8, stroke: 3, radius: 3 }).thumb);
 
 log("diagrams");
 for (const [name, svg] of Object.entries(DIAGRAMS)) write(`${name}.svg`, svg);

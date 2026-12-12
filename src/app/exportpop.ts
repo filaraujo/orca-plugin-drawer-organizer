@@ -39,7 +39,7 @@ export function allOrNone(tiles: string[], picked: Set<string> | null): { label:
 }
 
 /** The mini plan's box: about 260 px wide, tiles 4 px apart, 2 px walls. */
-export const MINI_PLAN: ThumbBox = { w: 260, h: 300, gap: 4, stroke: 2 };
+export const MINI_PLAN: ThumbBox = { w: 260, h: 300, gap: 4, stroke: 2, radius: 2 };
 
 /**
  * The drawer with each tile as its own piece (front at the bottom): size (px, walls
@@ -93,7 +93,7 @@ export function miniPlanView(m: ReturnType<typeof miniPlan>, picked: Set<string>
         s(
           "svg",
           { width: W, height: H, viewBox: `${-p} ${-p} ${W} ${H}`, "aria-hidden": "true" },
-          s("rect", { x: 0, y: 0, width: Math.max(t.w, 0), height: Math.max(t.h, 0), rx: 2, fill: on ? "#fff" : OFF.fill, stroke: ink, "stroke-width": MINI_PLAN.stroke }),
+          s("rect", { x: 0, y: 0, width: Math.max(t.w, 0), height: Math.max(t.h, 0), rx: MINI_PLAN.radius, fill: on ? "#fff" : OFF.fill, stroke: ink, "stroke-width": MINI_PLAN.stroke }),
           // Picked: each compartment in its colour; left out: all grey.
           on ? t.cells.map((c) => s("rect", { x: c.x, y: c.y, width: c.w, height: c.h, fill: c.fill, "data-cell": c.id })) : [],
           t.lines.map((l) => s("line", { ...l, stroke: ink, "stroke-width": 1.5 })),
