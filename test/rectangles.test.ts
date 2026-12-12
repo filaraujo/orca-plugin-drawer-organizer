@@ -13,6 +13,7 @@ import {
   type Design,
   type Rect,
 } from "../src/core/index.js";
+import { REPROS } from "../src/scenarios/repros.js";
 import { plainDesign } from "./fixtures.js";
 
 /** Design `d` saved by a plugin of schema `v`, then opened in this one. */
@@ -23,14 +24,13 @@ const boxes = (d: Design) =>
 const shaped = (d: Design) => layoutOf(d).compartments.filter((c) => c.parts).map((c) => c.id);
 
 const footprint = (v: Rect & { pieces?: Rect[] }): Rect[] => v.pieces ?? [v];
-const inside = (a: Rect, b: Rect) => a.x >= b.x - 1e-6 && a.y >= b.y - 1e-6 && a.x + a.w <= b.x + b.w + 1e-6 && a.y + a.d <= b.y + b.d + 1e-6;
-/** Each wall of `before`, as built, still stands where it did in `after`. */
+/** The area rects `rs` (not overlapping) share with rect `r`. */
+const shared = (r: Rect, rs: Rect[]) =>
+  rs.reduce((a, q) => a + Math.max(0, Math.min(r.x + r.w, q.x + q.w) - Math.max(r.x, q.x)) * Math.max(0, Math.min(r.y + r.d, q.y + q.d) - Math.max(r.y, q.y)), 0);
+/** Each wall of `before`, as built, still stands where it did in `after`, under one wall or more. */
 function wallsStand(before: Design, after: Design) {
-  const now = layoutOf(after).dividers;
-  for (const v of layoutOf(before).dividers) {
-    const w = now.find((x) => x.id === v.id);
-    for (const r of footprint(v)) expect(!!w && footprint(w).some((q) => inside(r, q)), `${v.id} moved`).toBe(true);
-  }
+  const now = layoutOf(after).dividers.flatMap(footprint);
+  for (const v of layoutOf(before).dividers) for (const r of footprint(v)) expect(shared(r, now), `${v.id} moved`).toBeCloseTo(r.w * r.d, 3);
 }
 
 // The #146 prototype's layout (as in notched.test): inner region 400 × 300 from (2, 2), d1
@@ -111,4 +111,46 @@ describe("opening a v2 file", () => {
       expect(loadDesign(serializeDesign(once))).toEqual(once);
     }
   });
+
+  it.each(REPROS.map((r) => [r.name, r.json] as const))("opens repro %s with every compartment a rectangle", (_, json) => {
+    const before = loadDesign({ ...JSON.parse(json), schemaVersion: 3 });
+    const after = loadDesign(json);
+    expect(layoutOf(after).problems).toEqual([]);
+    expect(shaped(after)).toEqual([]);
+    wallsStand(before, after);
+  });
 });
+
+describe("a v2 file opened, then resized", () => {
+  // 300 × 300: a left column of three rows by ratio (c1, c3, c4 back), a full-depth right
+  // column c2; d1's stretch beside c4 moved 10 mm right notches c2.
+  const rows = (): Design => {
+    const d = plainDesign("t", { w: 300, d: 300, h: 50 }, { w: 256, d: 256 });
+    let l = splitCell(d.layout, "c1", "x", equalParts(2));
+    l = splitCell(l, "c1", "y", equalParts(3));
+    d.layout = setSegmentOffset(l, "d1", ["c4", "c2"], 10);
+    return d;
+  };
+  const line = (d: Design, id: string) => {
+    const v = layoutOf(d).dividers.find((x) => x.id === id)!;
+    return v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
+  };
+
+  it.each([200, 300, 400, 600])("keeps the jog's wall in line with the row wall, the drawer %i deep", (depth) => {
+    const opened = reopened(rows(), 2);
+    expect(shaped(rows())).toEqual(["c2"]);
+    const resized = { ...opened, drawer: { ...opened.drawer, d: depth } };
+    expect(layoutOf(resized).problems).toEqual([]);
+    expect(shaped(resized)).toEqual([]);
+    // d3, the back row wall, meets d1 at the jog; d4 splits c2 there.
+    expect(line(resized, "d4")).toBeCloseTo(line(resized, "d3"), 6);
+  });
+
+  it("keeps it in line when the clearance changes too", () => {
+    const opened = reopened(rows(), 2);
+    const resized = { ...opened, clearance: { ...opened.clearance, y: 20 } };
+    expect(shaped(resized)).toEqual([]);
+    expect(line(resized, "d4")).toBeCloseTo(line(resized, "d3"), 6);
+  });
+});
+
