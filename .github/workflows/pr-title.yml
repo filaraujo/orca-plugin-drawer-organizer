@@ -2,9 +2,10 @@ name: PR title
 
 # The PR title becomes the squash commit on main, so it must follow
 # Conventional Commits. Keep types and scopes in step with AGENTS.md › Commits & PRs.
+# Only when the title can have changed: a push doesn't change it.
 on:
   pull_request_target:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, reopened]
 
 permissions:
   pull-requests: read

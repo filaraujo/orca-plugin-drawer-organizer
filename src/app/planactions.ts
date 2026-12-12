@@ -15,10 +15,12 @@ import {
   layoutOf,
   mergeAt,
   mergedCells,
+  pieceKeys,
   planTileSeams,
   removeWallPart,
   separateAt,
   separateLine,
+  setSeam,
   splitCell,
   tileSeams,
   type Axis,
@@ -78,7 +80,21 @@ export function splitBy(
 ): { plan: SplitPlan | null; merged: boolean; next(): LayoutNode | null } {
   const plan = raw ? planSplit(axis === "x" ? raw.w : raw.d, d.wall, spec) : null;
   const merged = mergedCells(d.layout).has(id);
-  return { plan, merged, next: () => (plan && !plan.error && !merged ? splitCell(d.layout, id, axis, plan.positions) : null) };
+  return { plan, merged, next: () => (plan && !plan.error && !merged ? joinedInPiece(d.layout, id, splitCell(d.layout, id, axis, plan.positions)) : null) };
+}
+
+const dividerIds = (n: LayoutNode): string[] => (n.kind === "cell" ? [] : [...n.dividers.map((v) => v.id), ...n.children.flatMap(dividerIds)]);
+
+/**
+ * Compartment `id` of a merged piece (#226) split as `after`: its new dividers Joined, as the
+ * piece's own walls are (#253), so the piece stays one tile and gains no seam; else `after` as is.
+ */
+function joinedInPiece(before: LayoutNode, id: string, after: LayoutNode): LayoutNode {
+  if (!pieceKeys(before).has(id)) return after;
+  const had = new Set(dividerIds(before));
+  return dividerIds(after)
+    .filter((v) => !had.has(v))
+    .reduce((l, v) => setSeam(l, v, "off"), after);
 }
 
 /** After a split from the inspector, generated as `after` (`before` before it): its new divider selected, when it made just one. */

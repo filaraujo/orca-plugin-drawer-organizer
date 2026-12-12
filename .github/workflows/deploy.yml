@@ -4,7 +4,7 @@ name: Deploy
 # Needs the repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID; without
 # them the deploy is skipped with a notice and the run still succeeds.
 #
-# Two jobs: build installs, tests and builds with no secrets; deploy only
+# Two jobs: build installs and builds with no secrets; deploy only
 # downloads that build and runs wrangler with the token, so dependency code
 # never shares a workspace with it. Deploy can be re-run on its own.
 on:
@@ -31,7 +31,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
+      # The unit tests ran in CI, on the PR and on main; here only the web build and its smoke test.
       - run: npm run test:web # builds dist/web, then smoke-tests it in headless Chrome
       # wrangler.jsonc rides along so the deploy job needs no checkout.
       - uses: actions/upload-artifact@v4

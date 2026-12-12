@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.28.3
+
+### Bug Fixes
+
+- **plan:** a split in a merged piece keeps both parts, new wall joined
+
 ## 0.28.2
 
 ### Bug Fixes

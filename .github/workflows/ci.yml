@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a PR cancels its older run; runs on main all finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     name: Typecheck, test, build

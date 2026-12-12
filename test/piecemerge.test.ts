@@ -1,12 +1,13 @@
 // Two printed pieces sharing a full edge merge into one piece, every compartment kept (#219, #226);
 // pieces that don't aren't offered it.
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, innerRegion, isFree, isFreeWall, layoutOf, loadDesign, mergePieces, newDesign, planTileSeams, separateAt, separateLine, tileSeams, type Design } from "../src/core/index.js";
+import { equalParts, generate, initGeometry, innerRegion, isFree, isFreeWall, layoutOf, loadDesign, mergePieces, newDesign, planTileSeams, separateAt, separateLine, splitCell, tileSeams, type Design } from "../src/core/index.js";
 import { pieceColors } from "../src/app/cellcolors.js";
 import { TEMPLATES } from "../src/app/templates.js";
 import { printedPieces, tileNames } from "../src/app/tilebar.js";
 import { dragPieceWall, printedPieceWall } from "../src/app/dragstart.js";
 import { seamMerge, tappableSeams } from "../src/app/seamjoin.js";
+import { splitBy } from "../src/app/planactions.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -73,6 +74,14 @@ describe("merging across a split joins the whole pieces (#226)", () => {
     expect(merge(m, "d3")).toBeNull();
     const back = loadDesign(JSON.stringify(m));
     expect(piecesOf(back)).toEqual(piecesOf(m));
+  });
+
+  it.each(["x", "y"] as const)("spice rows: a compartment of the merged piece split across %s stays in the piece, both parts", (axis) => {
+    const d = spice();
+    const m = { ...d, layout: merge(d, "d3")! };
+    const s = { ...m, layout: splitCell(m.layout, "c4", axis, equalParts(2)) };
+    expect(layoutOf(s).problems).toEqual([]);
+    expect(piecesOf(s)).toEqual([["A", "c1,c3,c4,c5,c9"], ["B", "c2,c6"], ["C", "c7,c8"]]);
   });
 
   it.each([
@@ -406,5 +415,22 @@ describe("merging two pieces keeps the neighbours' seams (#233)", () => {
     const next = seamMerge(d, r, r.layout.dividers.find((v) => v.id === "d0")!);
     expect(next).not.toBeNull();
     expect(piecesOf({ ...d, layout: next! }).map(([, ids]) => ids)).toEqual(["c0,c1,c2", "c3"]);
+  });
+
+  it("the merged piece's widest compartment split into columns: one piece of four, the new wall Joined, no new seam", () => {
+    const d = row();
+    const m = { ...d, layout: merge(d, "d0")! };
+    // The bar's Split into columns, as the editor runs it.
+    const s = { ...m, layout: splitBy(m, "c0", "x", { mode: "equal", n: 2 }).next()! };
+    expect(layoutOf(s).problems).toEqual([]);
+    expect(piecesOf(s)).toEqual([["A", "c0,c1,c2,c4"], ["B", "c3"]]);
+    expect(generate(s).layout.dividers.find((v) => v.id === "d3")).toMatchObject({ seam: false, seamMode: "off" });
+    expect(seams(s)).toEqual(["d2"]);
+  });
+
+  it("a split outside a merged piece leaves its new wall Auto", () => {
+    const d = row();
+    const s = { ...d, layout: splitBy(d, "c3", "x", { mode: "equal", n: 2 }).next()! };
+    expect(generate(s).layout.dividers.find((v) => v.id === "d3")).toMatchObject({ seamMode: "auto" });
   });
 });
