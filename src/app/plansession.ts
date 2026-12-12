@@ -21,7 +21,7 @@ import { planActions, type PlanAction } from "./planactions.js";
 import type { SeamTapTarget, Selection } from "./plan.js";
 import { planInput, type PlanExtras } from "./planinput.js";
 import { seamTapTargets, tappableSeams } from "./seamjoin.js";
-import { barItems, pieceOf, printedPieces, withTileNames, type BarItem, type Piece } from "./tilebar.js";
+import { barItems, letterMap, pieceOf, printedPieces, sameLetters, withTileNames, type BarItem, type Piece } from "./tilebar.js";
 import { draggedLayout, type WallDrag } from "./walldrag.js";
 
 /** What a design shown on the plan derives, each worked out on its first ask. */
@@ -95,6 +95,22 @@ export function named(d: Design, raw: GenerateResult): GenerateResult {
   const r = withTileNames(d, raw, x.pieces);
   derivations.set(r, { design: d, x });
   return r;
+}
+
+/**
+ * `d` with its compartments' piece letters as its printed pieces have them now (`Design.letters`, #230),
+ * and `raw` named for it (`named`). The editor letters every design it shows, so the next edit, made from
+ * it, keeps them: a piece keeps its letter, a new one takes the first free letter.
+ */
+export function lettered(d: Design, raw: GenerateResult): { design: Design; result: GenerateResult } {
+  const x = derived(d, raw);
+  const letters = letterMap(x.pieces);
+  if (sameLetters(d.letters, letters)) return { design: d, result: named(d, raw) };
+  const next = { ...d, letters };
+  // Lettered as `d` resolves them: the same pieces, layout and colours.
+  layouts.set(next, laidOf(d));
+  derivations.set(raw, { design: next, x });
+  return { design: next, result: named(next, raw) };
 }
 
 /** The selection after an edit that generated `r`: kept while what it picks is still there, else none. */

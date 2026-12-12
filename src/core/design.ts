@@ -44,6 +44,12 @@ export interface Design {
   topEdge: Junction;
   /** Compartments: nested splits inside the tray. */
   layout: LayoutNode;
+  /**
+   * Each compartment's printed-piece letter, by compartment id (#230): the app keeps it as pieces
+   * split, merge and move, so a piece keeps its letter and its tiles their names. Absent (older
+   * files, new designs): pieces are lettered by grid position.
+   */
+  letters?: Record<string, string>;
 }
 
 export const DEFAULTS = {

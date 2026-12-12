@@ -30,6 +30,7 @@ import {
 } from "../core/index.js";
 import { dragPieceWall, pieceWallOf, pieceWallTo } from "../app/dragstart.js";
 import { seamJoin } from "../app/seamjoin.js";
+import { letterMap, pieceNames } from "../app/tilebar.js";
 import type { Selection } from "../app/plan.js";
 
 export type Rung = "splits" | "merges" | "seams" | "pieces" | "older" | "hard" | "examples" | "size";
@@ -105,7 +106,19 @@ export function tray(w: number, d: number, h = 50, bed = 256): Design {
 export function edit(d: Design, layout: LayoutNode): Design {
   const settled = settleLayout(layout, innerRegion(d), d.wall);
   if (!settled) throw new Error("the edit doesn't settle");
-  return { ...d, layout: settled };
+  // Lettered as the editor letters what it shows (#230): the pieces the edit kept keep their letters.
+  return lettered({ ...d, layout: settled, letters: d.letters ?? lettered(d).letters });
+}
+
+/** `d` with its pieces' letters (`Design.letters`, #230), as `pieceGroups` finds the pieces. */
+function lettered(d: Design): Design {
+  const laid = layoutOf(d).compartments.filter((c) => !c.empty);
+  const kept = new Set(laid.map((c) => c.id));
+  const groups = pieceGroups(d)
+    .map((g) => g.filter((id) => kept.has(id)))
+    .filter((g) => g.length);
+  const names = pieceNames(groups, laid, d.letters);
+  return { ...d, letters: letterMap(groups.map((ids, i) => ({ ids, name: names[i] }))) };
 }
 
 /** Split compartment `cell` into `n` equal parts across `axis` (the editor's Split, equal parts). */

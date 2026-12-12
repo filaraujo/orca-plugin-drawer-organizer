@@ -51,7 +51,7 @@ _Avoid_: part, section
 
 **Tile gap**: the space left between two tiles at a seam; each tile loses half of it.
 
-**Printed piece**: compartments joined by shared walls on one tile, printed together; what a strip card shows, in its one colour (#125), lettered A, B, C… from the front left (#122). A tile holds one piece; a piece spans several tiles across floor seams, and across the seams a **Merge** kept (#226, `piece` on a cell). Otherwise compartments a tile seam splits apart are separate pieces (`printedPieces` in `src/app/tilebar.ts`, grouping from `joinedGroups` in `src/app/cellcolors.ts`).
+**Printed piece**: compartments joined by shared walls on one tile, printed together; what a strip card shows, in its one colour (#125), lettered A, B, C… from the front left (#122) and keeping its letter as pieces split, merge and move; a new piece takes the first free letter (#230, `letters` on the design). A tile holds one piece; a piece spans several tiles across floor seams, and across the seams a **Merge** kept (#226, `piece` on a cell). Otherwise compartments a tile seam splits apart are separate pieces (`printedPieces` in `src/app/tilebar.ts`, grouping from `joinedGroups` in `src/app/cellcolors.ts`).
 _Avoid_: piece alone where a planner rectangle or an exploded part could be meant
 
 ### Finishes
