@@ -3,6 +3,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   DesignError,
+  findCrossing,
+  flipCrossing,
   generate,
   initGeometry,
   loadDesign,
@@ -16,11 +18,13 @@ import {
   splitCell,
   tileSeamDividers,
   wallParts,
+  type CrossingRef,
   type Design,
 } from "../src/core/index.js";
 import { innerRegion, layoutOf } from "../src/core/design.js";
-import { crossingKey, cycleAt, partKeys, partRemoval, partSettings, planCrossings, seamDividers } from "../src/app/crossingmarks.js";
+import { partKeys, partRemoval, partSettings } from "../src/app/crossingmarks.js";
 import { barItems } from "../src/app/tilebar.js";
+import { storeCrossing } from "./fixtures.js";
 import { readStl } from "./stl-reader.js";
 import { tileProblems } from "./tile-check.js";
 
@@ -28,23 +32,28 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-const none = new Set<string>();
 const base = (): Design => {
   const d = newDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
   d.junction = { style: "none", size: 2 };
   return d;
 };
 
+/** The crossing on d1 where d2 and d5 meet it in line. */
+const d1d2d5: CrossingRef = { divider: "d1", low: "d2", high: "d5" };
+/** The crossing on d1 where d2 and d3 meet it in line. */
+const d1d2d3: CrossingRef = { divider: "d1", low: "d2", high: "d3" };
+/** Which wall runs through crossing `ref` (state as `crossingsOf` gives it). */
+const stateAt = (d: Design, ref: CrossingRef, seams?: ReadonlySet<string>) => findCrossing(d.layout, layoutOf(d), ref, seams)!.state;
+
 /** d1 front/back at 100 mm; d2 left at 60, d5 right at 60 in line: no tree has d2+d5 as one wall, so — cuts d1 at 60. */
 function cutWall(): Design {
-  let d = base();
+  const d = base();
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]); // d1
   d.layout = splitCell(d.layout, "c1", "y", [{ mm: 60 }]); // d2
   d.layout = splitCell(d.layout, "c2", "y", [{ mm: 100 }]); // d3
   d.layout = splitCell(d.layout, "c2", "x", [{ mm: 40 }]); // d4
   d.layout = splitCell(d.layout, "c2", "y", [{ mm: 60 }]); // d5
-  const key = crossingKey({ divider: "d1", low: "d2", high: "d5" });
-  while (planCrossings(d, none).find((m) => m.key === key)!.state !== "y") d = { ...d, layout: cycleAt(d, none, key)!.layout };
+  d.layout = storeCrossing(d.layout, d1d2d5, "cuts");
   return d;
 }
 
@@ -100,15 +109,13 @@ describe("part settings in the model (#188)", () => {
   it("settings are kept, and ignored, while the wall isn't cut there", () => {
     const d = cutWall();
     const x = with_(d, setPartSettings(d.layout, "d1", back(d), { height: 20 }));
-    const key = crossingKey({ divider: "d1", low: "d2", high: "d5" });
     // | : d1 runs through, one part.
-    const through = with_(x, cycleAt(x, none, key)!.layout);
-    expect(planCrossings(through, none).find((m) => m.key === key)!.state).toBe("x");
+    const through = with_(x, storeCrossing(x.layout, d1d2d5, "neither"));
+    expect(stateAt(through, d1d2d5)).toBe("x");
     expect(d1(through).parts).toBeUndefined();
     expect(JSON.stringify(through.layout)).toContain('"height":20');
-    // + then — again: the cut is back, and so is the part's height.
-    let again = through;
-    while (planCrossings(again, none).find((m) => m.key === key)!.state !== "y") again = with_(again, cycleAt(again, none, key)!.layout);
+    // — again: the cut is back, and so is the part's height.
+    const again = with_(through, storeCrossing(through.layout, d1d2d5, "cuts"));
     expect(d1(again).parts!.map((p) => p.height)).toEqual([undefined, 20]);
   });
 
@@ -137,9 +144,7 @@ describe("part settings in the model (#188)", () => {
     // Stored on d1 as if it had been cut there: the back part (c3|c4) 20 high.
     const c = layoutOf(d).segments.filter((s) => s.dividerId === "d1").map((s) => s.cells);
     d.layout = setPartSettings(d.layout, "d1", [c[1].join("|")], { height: 20 });
-    const key = crossingKey({ divider: "d1", low: "d2", high: "d3" });
-    d = with_(d, cycleAt(d, none, key)!.layout); // | → +
-    d = with_(d, cycleAt(d, none, key)!.layout); // + → —: a flip
+    d = with_(d, flipCrossing(d.layout, innerRegion(d), d.wall, d1d2d3)!); // —: a flip
     const walls = layoutOf(d).dividers.filter((v) => v.axis === "x");
     expect(walls).toHaveLength(2);
     expect(walls.map((v) => v.height).sort()).toEqual([20, undefined]);
@@ -267,9 +272,8 @@ describe("a part's tile seam (#188)", () => {
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 60 }]); // d2
     d.layout = splitCell(d.layout, "c2", "y", [{ mm: 60 }]); // d3
     d.layout = setDividerHeight(d.layout, "d2", 30);
-    const key = crossingKey({ divider: "d1", low: "d2", high: "d3" });
-    while (planCrossings(d, none).find((m) => m.key === key)!.state !== "y") d = with_(d, cycleAt(d, none, key)!.layout);
-    expect(JSON.stringify(d.layout)).toContain('"cuts":[["d2","d3"]]');
+    expect(flipCrossing(d.layout, innerRegion(d), d.wall, d1d2d3)).toBeUndefined();
+    d = with_(d, storeCrossing(d.layout, d1d2d3, "cuts"));
     let x = with_(d, setPartSettings(d.layout, "d1", back(d), { seam: "on" }));
     x = with_(x, setPartSettings(x.layout, "d1", front(x), { seam: "off" }));
     const g = generate(x);
@@ -282,9 +286,8 @@ describe("a part's tile seam (#188)", () => {
     expect(g.layout.dividers.filter((q) => q.seam).map((q) => q.id).sort()).toEqual(["d1", "d2", "d3"]);
     expect(g.tiles).toHaveLength(3);
     // The seam stops at the crossing, so the cut stands.
-    expect(seamDividers(g.layout.dividers).has("d1")).toBe(false);
     expect(tileSeamDividers(x).has("d1")).toBe(false);
-    expect(planCrossings(x, seamDividers(g.layout.dividers)).find((m) => m.key === key)!.state).toBe("y");
+    expect(stateAt(x, d1d2d3, tileSeamDividers(x))).toBe("y");
     expect(tileProblems(x)).toEqual([]);
   });
 });
@@ -329,8 +332,7 @@ describe("parts with finishes (#188)", () => {
     d.layout = setDividerHeight(d.layout, "d2", 30);
     d.junction = { style: "round", size: 2 };
     d.topEdge = { style: "chamfer", size: 0.6 };
-    const key = crossingKey({ divider: "d1", low: "d2", high: "d3" });
-    while (planCrossings(d, none).find((m) => m.key === key)!.state !== "y") d = with_(d, cycleAt(d, none, key)!.layout);
+    d = with_(d, storeCrossing(d.layout, d1d2d3, "cuts"));
     let x = with_(d, setPartSettings(d.layout, "d1", back(d), { seam: "on", height: 25, notch: {} }));
     x = with_(x, setPartSettings(x.layout, "d1", front(x), { seam: "off" }));
     expect(generate(x).tiles).toHaveLength(3);
@@ -342,10 +344,8 @@ describe("the crossing square of a cut wall (#188)", () => {
   it("stands as tall as the walls running through it: no slot in them", () => {
     const d = cutWall();
     d.layout = setDividerHeight(d.layout, "d1", 20);
-    const key = crossingKey({ divider: "d1", low: "d2", high: "d5" });
     // | : d1 runs through, the pair ends at it. — : the pair runs through d1's square.
-    let through = with_(d, cycleAt(d, none, key)!.layout);
-    while (planCrossings(through, none).find((m) => m.key === key)!.state !== "x") through = with_(through, cycleAt(through, none, key)!.layout);
+    const through = with_(d, storeCrossing(d.layout, d1d2d5, "neither"));
     const h0 = generate(d).layout.dividers.find((v) => v.id === "d2")!.effectiveHeight;
     const cut = readStl(generate(d).tiles[0].stl);
     const plain = readStl(generate(through).tiles[0].stl);
@@ -399,14 +399,13 @@ describe("review fixes (#188, PR #200)", () => {
 
   it("the divider's notch is cut through every stretch it reaches, across the crossing", () => {
     // d2/d5 at 70: the crossing is 2 mm from d1's middle, inside the 25 mm notch.
-    let d = base();
+    const d = base();
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]); // d1
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 70 }]); // d2
     d.layout = splitCell(d.layout, "c2", "y", [{ mm: 100 }]); // d3
     d.layout = splitCell(d.layout, "c2", "x", [{ mm: 40 }]); // d4
     d.layout = splitCell(d.layout, "c2", "y", [{ mm: 70 }]); // d5
-    const key = crossingKey({ divider: "d1", low: "d2", high: "d5" });
-    while (planCrossings(d, none).find((m) => m.key === key)!.state !== "y") d = with_(d, cycleAt(d, none, key)!.layout);
+    d.layout = storeCrossing(d.layout, d1d2d5, "cuts");
     d.layout = setNotch(d.layout, "d1", {});
     const plainVol = readStl(generate(d).tiles[0].stl).volume;
     const x = with_(d, setPartSettings(d.layout, "d1", front(d), { height: 25 }));

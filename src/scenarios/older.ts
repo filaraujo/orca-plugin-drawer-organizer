@@ -1,7 +1,7 @@
 // Older designs (#237, #264), the ladder's fifth rung: what v2 files hold that the
 // editor no longer makes (stepped walls, compartments notched or merged into an L,
 // crossing links), opened in this one: every compartment a rectangle, no wall moved.
-import { crossingsOf, joinCrossing, layoutOf, mergeCells, setSegmentOffset, type Design } from "../core/index.js";
+import { crossingsOf, layoutOf, mergeCells, setSegmentOffset, type CrossingRef, type Design, type LayoutNode } from "../core/index.js";
 import { must, opened, savedBy, splitEqual, tray, type Scenario, type Step } from "./scenario.js";
 
 // A left column of two rows beside a full-depth right column: c1 front left, c3 back left, c2 right; d1 the column wall.
@@ -15,9 +15,19 @@ const stepped = layout(leftRows, setSegmentOffset(leftRows.layout, "d1", ["c1", 
 const grid = splitEqual(splitEqual(splitEqual(tray(240, 180), "c1", "y", 2), "c1", "x", 2), "c2", "x", 2);
 const merged = layout(grid, mergeCells(grid.layout, ["c1", "c3", "c4"], grid.wall));
 
+/** `root` with a crossing link on `c`'s divider, as a v2 file stores one. */
+const withLink = (root: LayoutNode, c: CrossingRef): LayoutNode =>
+  root.kind !== "split"
+    ? root
+    : {
+        ...root,
+        dividers: root.dividers.map((v) => (v.id === c.divider ? { ...v, links: [[c.low, c.high]] } : v)),
+        children: root.children.map((n) => withLink(n, c)),
+      };
+
 // The 2 × 2's column walls joined across the row wall (a crossing link).
 const cross = must("A crossing on the 2 × 2", crossingsOf(grid.layout, layoutOf(grid))[0]);
-const linked = layout(grid, joinCrossing(grid.layout, cross));
+const linked = layout(grid, withLink(grid.layout, cross));
 
 /** The step that opens v2 file `d`: the file, and the design the editor shows. */
 const opening = (label: string, d: Design, expect: Step["expect"]): Step => ({ label, file: savedBy(d), design: opened(d), expect });

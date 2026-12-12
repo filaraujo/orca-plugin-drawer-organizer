@@ -75,21 +75,14 @@ export {
   type WallPart,
 } from "./layout.js";
 export {
-  CROSSING_CYCLE,
-  breakCrossing,
-  cutCrossing,
-  crossingStates,
   crossingsOf,
-  cycleCrossing,
   findCrossing,
   flipCrossing,
-  joinCrossing,
   joinedWall,
   joinedWallRange,
   moveJoinedWall,
   notchHolder,
   removeWallPart,
-  setCrossingState,
   shiftDivider,
   wallParts,
   type Crossing,
@@ -99,7 +92,6 @@ export {
 } from "./crossings.js";
 export {
   MIN_GAP,
-  allRectangular,
   dividerLines,
   fillGap,
   growOptions,

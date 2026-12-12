@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { crossingsOf, dividerRange, joinedWallRange, moveDivider, newDesign, setSeam, setCrossingState, splitCell, wallParts, type Design } from "../src/core/index.js";
+import { crossingsOf, dividerRange, flipCrossing, joinedWallRange, newDesign, splitCell, wallParts, type Crossing, type CrossingRef, type Design } from "../src/core/index.js";
 import { innerRegion, layoutOf } from "../src/core/design.js";
-import { crossingKey, cycleAt, joinedTo, movePart, moveWall, partKeys, partLength, partMove, planCrossings, pressedPart, seamDividers, selectedPart } from "../src/app/crossingmarks.js";
+import { joinedTo, movePart, moveWall, partKeys, partLength, partMove, pressedPart, selectedPart } from "../src/app/crossingmarks.js";
 import { moveRun } from "../src/app/segmove.js";
+import { storeCrossing } from "./fixtures.js";
 
 // Drawer 200×150: inner region x 1.6..196.4, y 1.6..145.4, walls 1.6.
 const base = (): Design => newDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
@@ -16,26 +17,16 @@ function grid(): Design {
   return d;
 }
 
-const none = new Set<string>();
 const r = (v: number) => Math.round(v * 1e6) / 1e6;
-const rooms = (d: Design) =>
-  Object.fromEntries(
-    layoutOf(d)
-      .compartments.map((c) => [c.id, [c.x, c.y, c.w, c.d].map(r)] as const)
-      .sort(([a], [b]) => a.localeCompare(b)),
-  );
-/** The one crossing's mark. */
-const mark = (d: Design, seams = none) => {
-  const all = planCrossings(d, seams);
+const crossings = (d: Design) => crossingsOf(d.layout, layoutOf(d));
+/** The one crossing. */
+const only = (d: Design): Crossing => {
+  const all = crossings(d);
   expect(all).toHaveLength(1);
   return all[0];
 };
-/** Click the one mark: the design after. */
-const click = (d: Design, seams = none): Design => {
-  const next = cycleAt(d, seams, mark(d, seams).key);
-  expect(next).toBeDefined();
-  return { ...d, layout: next!.layout };
-};
+/** The design with the crossing `c` stored as joined (`links`), cut (`cuts`) or neither. */
+const store = (d: Design, c: CrossingRef, as: "links" | "cuts" | "neither"): Design => ({ ...d, layout: storeCrossing(d.layout, c, as) });
 /** A divider's centreline, mm. */
 const line = (d: Design, id: string) => {
   const v = layoutOf(d).dividers.find((x) => x.id === id)!;
@@ -44,102 +35,40 @@ const line = (d: Design, id: string) => {
 
 /** d5 meets d1 in line with d2, but no tree has d2+d5 as one wall: — is a crossing cut on d1. */
 function cutWall(): Design {
-  let d = base();
+  const d = base();
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]); // d1
   d.layout = splitCell(d.layout, "c1", "y", [{ mm: 60 }]); // d2
   d.layout = splitCell(d.layout, "c2", "y", [{ mm: 100 }]); // d3
   d.layout = splitCell(d.layout, "c2", "x", [{ mm: 40 }]); // d4
   d.layout = splitCell(d.layout, "c2", "y", [{ mm: 60 }]); // d5
-  const key = crossingKey({ divider: "d1", low: "d2", high: "d5" });
-  while (planCrossings(d, none).find((m) => m.key === key)!.state !== "y") d = { ...d, layout: cycleAt(d, none, key)!.layout };
-  return d;
+  return store(d, { divider: "d1", low: "d2", high: "d5" }, "cuts");
 }
 
-describe("crossing marks (#181)", () => {
-  it("marks each crossing at its centre with the wall running through", () => {
-    const m = mark(grid());
-    expect(m).toMatchObject({ key: "d1:d2:d3", state: "x", seam: false });
-    expect(r(m.x)).toBe(r(1.6 + 100 + 0.8));
-    expect(r(m.y)).toBe(r(1.6 + 60 + 0.8));
-  });
-
-  it("a click cycles — → | → +, and no wall moves", () => {
-    let d = grid();
-    d = { ...d, layout: setCrossingState(d.layout, innerRegion(d), d.wall, crossingsOf(d.layout, layoutOf(d))[0], "y")! };
-    const was = rooms(d);
-    const seen = [mark(d).state];
-    for (let i = 0; i < 3; i++) {
-      d = click(d);
-      expect(rooms(d)).toEqual(was);
-      seen.push(mark(d).state);
-    }
-    expect(seen).toEqual(["y", "x", "both", "y"]);
-  });
-
-  it("across a tile seam, a click only joins and parts: two states", () => {
-    let d = grid();
-    d.layout = setSeam(d.layout, "d1", "on");
-    const seams = seamDividers(layoutOf(d).dividers.map((v) => ({ id: v.id, seam: v.seamMode === "on" })));
-    const seen = [mark(d, seams).state];
-    for (let i = 0; i < 2; i++) {
-      d = click(d, seams);
-      seen.push(mark(d, seams).state);
-    }
-    expect(seen).toEqual(["x", "both", "x"]);
-    expect(mark(d, seams).seam).toBe(true);
-  });
-
-  it("no mark unless the walls are in line", () => {
-    const d = grid();
-    d.layout = moveDivider(d.layout, "d3", { mm: 70 });
-    expect(planCrossings(d, none)).toEqual([]);
-  });
-
-  it("a crossing a drag makes: the wall that stood still runs through", () => {
-    const d = grid();
-    d.layout = moveDivider(d.layout, "d3", { mm: 70 });
-    // d3 dragged back in line with d2: d1 stood still and runs through.
-    d.layout = moveDivider(d.layout, "d3", { mm: 60 });
-    expect(mark(d).state).toBe("x");
-  });
-
-  it("keeps its state when walls move apart and back, and when the wall through it is dragged", () => {
-    let d = click(grid()); // | → +
-    expect(mark(d).state).toBe("both");
-    d = { ...d, layout: moveDivider(d.layout, "d3", { mm: 70 }) };
-    expect(planCrossings(d, none)).toEqual([]);
-    d = { ...d, layout: moveDivider(d.layout, "d3", { mm: 60 }) };
-    expect(mark(d).state).toBe("both");
-    // Drag d1, the wall the pair meets: the state moves with the crossing.
-    d = { ...d, layout: moveDivider(d.layout, "d1", { mm: 80 }) };
-    const m = mark(d);
-    expect(m.state).toBe("both");
-    expect(r(m.x)).toBe(r(1.6 + 80 + 0.8));
-  });
-
+describe("crossings in the editor (#181)", () => {
   it("joined (+), the pair is one wall: selected and moved together", () => {
-    const d = click(grid());
+    const g = grid();
+    const d = store(g, only(g), "links");
     expect(joinedTo(d, "d2")).toEqual(["d3"]);
     const moved = { ...d, layout: moveWall(d, "d2", { mm: 70 }) };
     expect(line(moved, "d2")).toBe(r(1.6 + 70 + 0.8));
     expect(line(moved, "d3")).toBe(r(1.6 + 70 + 0.8));
-    expect(mark(moved).state).toBe("both");
+    expect(only(moved).state).toBe("both");
     // Not joined: d2 moves alone.
-    const g = grid();
     expect(joinedTo(g, "d2")).toEqual([]);
     const alone = { ...g, layout: moveWall(g, "d2", { mm: 70 }) };
     expect(line(alone, "d3")).toBe(r(1.6 + 60 + 0.8));
   });
 
   it("flipped (—), the pair is one divider and the old one two", () => {
-    let d = click(click(grid())); // | → + → —
-    expect(mark(d).state).toBe("y");
+    const g = grid();
+    let d = { ...g, layout: flipCrossing(g.layout, innerRegion(g), g.wall, only(g))! }; // —
+    expect(only(d).state).toBe("y");
     // One divider runs left to right through the crossing: moving it moves all of it.
     const through = layoutOf(d).dividers.filter((v) => v.axis === "y");
     expect(through).toHaveLength(1);
     d = { ...d, layout: moveWall(d, through[0].id, { mm: 50 }) };
     expect(layoutOf(d).problems).toEqual([]);
-    expect(mark(d).state).toBe("y");
+    expect(only(d).state).toBe("y");
   });
 
   it("a wall cut at a crossing: a press moves only the part it lands on", () => {
@@ -150,10 +79,10 @@ describe("crossing marks (#181)", () => {
     d.layout = splitCell(d.layout, "c2", "y", [{ mm: 100 }]); // d3
     d.layout = splitCell(d.layout, "c2", "x", [{ mm: 40 }]); // d4
     d.layout = splitCell(d.layout, "c2", "y", [{ mm: 60 }]); // d5
-    const c = planCrossings(d, none).find((m) => m.key === crossingKey({ divider: "d1", low: "d2", high: "d5" }))!;
+    const c = crossings(d).find((m) => m.divider === "d1" && m.low === "d2" && m.high === "d5")!;
     expect(pressedPart(d, "d1", 20)).toBeUndefined();
-    let x = d;
-    while (planCrossings(x, none).find((m) => m.key === c.key)!.state !== "y") x = { ...x, layout: cycleAt(x, none, c.key)!.layout };
+    expect(flipCrossing(d.layout, innerRegion(d), d.wall, c)).toBeUndefined();
+    const x = store(d, c, "cuts");
     expect(pressedPart(x, "d1", 20)?.map((s) => s.cells.join("|"))).toEqual(["c1|c2"]);
     expect(pressedPart(x, "d1", 120)?.map((s) => s.cells.join("|"))).toEqual(["c3|c6", "c3|c4"]);
     // The pair runs through: one wall.
@@ -176,9 +105,7 @@ describe("crossing marks (#181)", () => {
     expect(again.every((s) => r(s.offset) === 10)).toBe(true);
     expect(selectedPart(moved, "d1", ["c1|c2"])!.every((s) => s.offset === 0)).toBe(true);
     // Whole again once the crossing isn't cut.
-    let y = x;
-    const key = crossingKey({ divider: "d1", low: "d2", high: "d5" });
-    y = { ...y, layout: cycleAt(y, none, key)!.layout }; // — → |
+    const y = store(x, { divider: "d1", low: "d2", high: "d5" }, "neither"); // — → |
     expect(selectedPart(y, "d1", keys)).toBeUndefined();
   });
 });
@@ -206,32 +133,21 @@ function cutAndJoined(): { d: Design; front: string; back: string } {
   const front = dividerAt(d, 102.4, 20);
   const back = dividerAt(d, 102.4, 120);
   // Joined (+) by a link: no flip, the tree stays as built.
-  const plus = crossingsOf(d.layout, layoutOf(d)).find((c) => c.low === front && c.high === back)!;
-  d = { ...d, layout: setCrossingState(d.layout, innerRegion(d), d.wall, plus, "both")! };
-  const cut = planCrossings(d, none).find((m) => m.key.startsWith(`${front}:`))!;
-  while (planCrossings(d, none).find((m) => m.key === cut.key)!.state !== "y") d = { ...d, layout: cycleAt(d, none, cut.key)!.layout };
-  return { d, front, back };
+  const plus = crossings(d).find((c) => c.low === front && c.high === back)!;
+  d = store(d, plus, "links");
+  const cut = crossings(d).find((c) => c.divider === front)!;
+  expect(flipCrossing(d.layout, innerRegion(d), d.wall, cut)).toBeUndefined();
+  return { d: store(d, cut, "cuts"), front, back };
 }
 
 describe("crossing review fixes (#181)", () => {
-  it("a redrawn mark is found again where it was, even renamed by a flip", () => {
-    let d = click(grid()); // | → +
-    const was = mark(d);
-    d = click(d); // + → —: a flip regroups and renames
-    const at = (x: number, y: number) => planCrossings(d, none).find((c) => Math.abs(c.x - x) < 1e-6 && Math.abs(c.y - y) < 1e-6);
-    const now = at(was.x, was.y);
-    expect(now?.state).toBe("y");
-    expect(now?.key).not.toBe(was.key);
-    expect(at(was.x + 1, was.y)).toBeUndefined();
-  });
-
   it("a joined wall's range is inside every member's, narrower than one divider's", () => {
     // As grid(), but the right column has a second wall 20 mm behind d3, in the same split.
     let d = base();
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 60 }]);
     d.layout = splitCell(d.layout, "c2", "y", [{ mm: 60 }, { mm: 80 }]);
-    d = click(d); // | → +: d2 and d3 one wall
+    d = store(d, crossings(d)[0], "links"); // +: d2 and d3 one wall
     expect(joinedTo(d, "d2")).toEqual(["d3"]);
     const lay = layoutOf(d);
     const alone = dividerRange(d.layout, lay.dividers, "d2")!;
@@ -262,7 +178,7 @@ describe("crossing review fixes (#181)", () => {
     const frontPart = pressedPart(d, front, 20)!;
     expect(at(moved, partKeys(frontPart))).toEqual([line(d, front)]);
     // Still in line: the + crossing is kept.
-    expect(planCrossings(moved, none).some((c) => c.key.endsWith(`:${front}:${back}`) && c.state === "both")).toBe(true);
+    expect(crossings(moved).some((c) => c.low === front && c.high === back && c.state === "both")).toBe(true);
     // The front part is not at that crossing: nothing joins it.
     expect(partMove(d, front, frontPart)).toEqual({ segments: frontPart, dividers: [], shifted: [], held: [], joinedParts: [] });
   });

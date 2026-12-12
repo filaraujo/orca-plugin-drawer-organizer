@@ -5,7 +5,6 @@ import { TEMPLATES } from "../src/app/templates.js";
 import {
   MIN_GAP,
   MIN_PIECE_PART,
-  allRectangular,
   crossingsOf,
   fillGap,
   generate,
@@ -27,11 +26,12 @@ import {
   separateAt,
   setSeam,
   splitCell,
+  tileSeamDividers,
   tileSeams,
   type Design,
   type LayoutNode,
 } from "../src/core/index.js";
-import { moveWall, pieceWallOn, seamDividers } from "../src/app/crossingmarks.js";
+import { moveWall, pieceWallOn } from "../src/app/crossingmarks.js";
 import { draggedPosition } from "../src/app/placement.js";
 
 beforeAll(async () => {
@@ -271,7 +271,6 @@ describe("an older design's notched compartment (#202 review)", () => {
     // A Split seam inside the L's piece (c1 and c4 stay joined across d3): it breaks the rules already.
     d.layout = setSeam(d.layout, "d2", "on");
     expect(layoutOf(d).problems).toEqual([]);
-    expect(allRectangular(d.layout, innerRegion(d), t)).toBe(false);
     expect(layoutOf(d).compartments.find((c) => c.id === "c1")!.parts).toBeDefined();
     return d;
   };
@@ -342,7 +341,6 @@ describe("separate inside a piece the tile plan cuts (#206)", () => {
     // d1 alone parts the back row from the front; d3 and d6 stay auto.
     expect(on(parted)).toEqual(["d1", "d5"]);
     expect(pieceIds(parted)).toEqual(["c1+c7", "c2+c3+c4+c5", "c6"]);
-    expect(allRectangular(parted.layout, innerRegion(parted), t)).toBe(true);
   });
 
   it("makes an auto seam a seam, pinning only the other one it needs", () => {
@@ -377,8 +375,7 @@ describe("a seam's line (#207)", () => {
     const d = loadDesign(TEMPLATES.find((x) => x.name === "Cutlery tray")!.text);
     return { ...d, layout: setSeam(d.layout, "d6", "on") };
   };
-  const seams = (d: Design) => seamDividers(generate(d).layout.dividers);
-  const crossings = (d: Design) => crossingsOf(d.layout, layoutOf(d), seams(d)).filter((c) => c.low === "d6" || c.high === "d6");
+  const crossings = (d: Design) => crossingsOf(d.layout, layoutOf(d), tileSeamDividers(d)).filter((c) => c.low === "d6" || c.high === "d6");
 
   it("lines up a snapped drag closely enough to make the crossing, rounded for the file", () => {
     const d = cutlery();
