@@ -137,6 +137,7 @@ export function wallPicture(input: WallPictureInput, onPick: (key: WallKey) => v
         "stroke-linecap": "square",
         "pointer-events": "none",
         "data-wall": w.key,
+        "data-state": w.state,
         class: `wall ${w.state}`,
       }),
     );

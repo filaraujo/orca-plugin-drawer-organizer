@@ -5,14 +5,14 @@ import type { StoryObj } from "@storybook/html-vite";
 import { h } from "../app/dom.js";
 import { drawPlan } from "./draw.js";
 import { scenario, type Step } from "./index.js";
-import { BAR_ROOM, drawLive, liveOf } from "./live.js";
+import { BAR_ROOM, drawLive, liveOf, type LiveOptions } from "./live.js";
 import { atStep } from "./play.js";
 
-/** Scenario `id`'s story: Actual, the live plan, captioned `hint` (what to tap), and Expected, side by side; then what to check. */
-export const drawActual = (id: string, hint: string) => () => {
+/** Scenario `id`'s story: Actual, the live plan (with `options`), captioned `hint` (what to tap), and Expected, side by side; then what to check. */
+export const drawActual = (id: string, hint: string, options?: LiveOptions) => () => {
   const s = scenario(id);
   const last = s.steps[s.steps.length - 1];
-  const live = drawLive(s.steps[0].design);
+  const live = drawLive(s.steps[0].design, options);
   const expected = drawPlan(last.design, last.select);
   expected.style.marginTop = `${BAR_ROOM}px`;
   const startOver = h("button", { type: "button", class: "sc-reset", onClick: () => liveOf(live.parentElement!).reset() }, "Start over");

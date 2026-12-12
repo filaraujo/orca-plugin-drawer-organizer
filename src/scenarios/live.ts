@@ -3,20 +3,25 @@
 // step. A tap selects (a compartment, a wall, a seam, a gap), the bar's actions
 // (planactions.ts), a wall drag (walldrag.ts) and a printed piece's wall grip (#214) edit the design as
 // the editor does, a design file opens as the editor opens one, and a Design-tab field typed refits
-// the pieces as the editor's does. No inspector, strip, 3D view, undo
+// the pieces as the editor's does. With `size` (the size stories), the Selection panel's Size section
+// under it: the selected compartment's W and D boxes and wall picker (sizepanel.ts), the plan marking
+// the wall that moves as the editor's does. No other inspector, strip, 3D view, undo
 // or save. Its plan session (seam taps, piece walls, actions, the drag loop) is the editor's
 // (plansession.ts, #273). A story's `play` drives it with clicks and reads it back with `liveOf`.
-import { generate, innerRegion, insertSize, loadDesign, settleLayout, type Design, type GenerateResult, type LayoutNode } from "../core/index.js";
+import { generate, innerRegion, insertSize, loadDesign, settleLayout, type Axis, type Design, type GenerateResult, type LayoutNode } from "../core/index.js";
 import { h } from "../app/dom.js";
 import type { Action } from "../app/actionbar.js";
 import { partKeys } from "../app/crossingmarks.js";
 import { PAD as STEP_PAD, planScale } from "./draw.js";
-import { printedPieceWall } from "../app/dragstart.js";
+import { printedPieceWall, type PieceWallDrag } from "../app/dragstart.js";
 import { createPlan, type PlanEvents, type PlanFrame, type Selection } from "../app/plan.js";
 import type { PlanAction } from "../app/planactions.js";
 import { createPlanSession, kept, named, pieceWalls, placeBar, planInputOf, prepared } from "../app/plansession.js";
 import { explodeLayout } from "../app/pieces.js";
-import { wallDragStart } from "../app/walldrag.js";
+import { probeRunRange, wallDragStart } from "../app/walldrag.js";
+import type { SizeAxis, WallSide } from "../app/resize.js";
+import { CANT_BUILD, sizedPieceSides, sizeMarks, sizeRowsOf, typedSize, type SizeProbes } from "../app/sizerows.js";
+import { sizePanel, type SizeError } from "./sizepanel.js";
 import { createDesignRefit } from "../app/designform.js";
 
 /** Room over the plan for the action bar, px: a plan drawn beside the live one leaves it too, to line up. */
@@ -43,6 +48,15 @@ export interface Live {
   form(set: (draft: Design) => void): boolean;
   /** Back to the first step, nothing selected. */
   reset(): void;
+  /** The selected compartment's Size rows (#134), with the Size section on (`size`); none otherwise. */
+  readonly sizeRows: SizeAxis[];
+  /** The size typed last that didn't take, and why. */
+  readonly sizeError: SizeError | null;
+}
+
+export interface LiveOptions {
+  /** The Selection panel's Size section under the plan (#134), and the plan's marks for it. */
+  size?: boolean;
 }
 
 const lives = new WeakMap<Element, Live>();
@@ -66,7 +80,7 @@ function built(d: Design): { design: Design; result: GenerateResult } | null {
 }
 
 /** A live plan of `start`, at Top, editable. */
-export function drawLive(start: Design): HTMLElement {
+export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement {
   const first = built(start);
   if (!first) throw new Error("the first step doesn't build");
   let { design, result } = first;
@@ -82,6 +96,29 @@ export function drawLive(start: Design): HTMLElement {
   const planEl = h("div", { class: "sc-plan" });
   const pill = h("div", { class: "abar", role: "toolbar", "aria-label": "Actions", hidden: true });
   host.append(planEl, pill);
+  const sizeEl = options.size ? host.appendChild(h("div", { class: "sc-sizes" })) : null;
+  /** The wall picked per compartment and axis, kept for the session as the editor keeps it. */
+  const picks = new Map<string, WallSide>();
+  let sizeError: SizeError | null = null;
+  /** The ranges probed for each design shown (about 36 passes each): every render asks again. */
+  const probed = new WeakMap<Design, Map<string, unknown>>();
+  function memo<T>(key: string, work: () => T): T {
+    let known = probed.get(design);
+    if (!known) probed.set(design, (known = new Map()));
+    if (!known.has(key)) known.set(key, work());
+    return known.get(key) as T;
+  }
+  /** A drag frame doesn't probe a piece wall's range (#216), as the editor's doesn't. */
+  const probes = (probe = !session.drag): SizeProbes => ({
+    run: (run) => memo(`run ${run.map((x) => `${x.dividerId}:${x.cells.join("|")}`).join(",")}`, () => probeRunRange(design, run)),
+    pieceWall: (ids, side) =>
+      memo<PieceWallDrag | null>(`piece ${[...ids].sort().join(",")}:${side.axis}:${side.high}:${probe}`, () => printedPieceWall(design, result.layout.dividers, ids, side, probe)),
+  });
+  /** The selected compartment's Size rows, the editor's (`sizeRowsOf`), with the Size section on. */
+  function sizeRows(): SizeAxis[] {
+    if (!sizeEl) return [];
+    return memo(`rows ${JSON.stringify(selection)} ${[...picks].join()} ${!session.drag}`, () => sizeRowsOf(design, result, selection, (id, axis) => picks.get(`${id}:${axis}`), probes()));
+  }
 
   /** Show a design that built, keeping the selection while what it picks is still there, as the editor does. */
   function show(next: { design: Design; result: GenerateResult }) {
@@ -127,8 +164,36 @@ export function drawLive(start: Design): HTMLElement {
       framed = result;
       plan.setFrame({ ...frame, exploded: explodeLayout(result.tiles.map((t) => ({ id: t.id, ...t.footprint })), size, design.tileGap, 0) });
     }
-    const extras = { seamTaps: session.seamTaps(design, result), pieceWalls: pieceWalls(design, result, selection).map((w) => w.mark) };
+    const rows = sizeRows();
+    const sized = sizedPieceSides(rows);
+    const on = (side: { axis: Axis; high: boolean }) => sized.some((x) => x.axis === side.axis && x.high === side.high);
+    const extras = {
+      seamTaps: session.seamTaps(design, result),
+      pieceWalls: pieceWalls(design, result, selection, on).map((w) => w.mark),
+      ...(sizeEl && { resize: sizeMarks(rows) }),
+    };
     plan.render(planInputOf(design, result, selection, extras));
+    if (sizeEl) sizeEl.replaceChildren(sizePanel({ design, result, id: selection?.kind === "cell" ? selection.id : null, rows, error: sizeError }, { pick, type: typeSize }));
+  }
+
+  /** Pick the wall that moves on the selected compartment, as the picker's zone does. */
+  function pick(key: `${Axis}${WallSide}`) {
+    if (selection?.kind !== "cell") return;
+    const axis = key[0] as Axis;
+    picks.set(`${selection.id}:${axis}`, Number(key[1]) as WallSide);
+    if (sizeError?.id === selection.id && sizeError.axis === axis) sizeError = null;
+    render();
+  }
+
+  /** A size typed in the W or D box, as the editor's Size row commits it (`typedSize`), or why it didn't take. */
+  function typeSize(axis: Axis, raw: string) {
+    const row = sizeRows().find((x) => x.axis === axis);
+    if (selection?.kind !== "cell" || !row) return;
+    const id = selection.id;
+    const out = typedSize(design, row, id, raw, probes().pieceWall);
+    const fail = "fail" in out ? out.fail.text : edit(out.layout) ? null : CANT_BUILD;
+    sizeError = fail === null ? null : { id, axis, raw, text: fail };
+    render();
   }
 
   const events: PlanEvents = {
@@ -217,9 +282,17 @@ export function drawLive(start: Design): HTMLElement {
       render();
       return true;
     },
+    get sizeRows() {
+      return sizeRows();
+    },
+    get sizeError() {
+      return sizeError;
+    },
     reset() {
       session.stop();
       selection = null;
+      picks.clear();
+      sizeError = null;
       show(first);
       render();
     },
