@@ -3,7 +3,6 @@ import { generate, initGeometry } from "../src/core/index.js";
 import { planInput } from "../src/app/planinput.js";
 import { withTileNames } from "../src/app/tilebar.js";
 import { scenarios } from "../src/scenarios/index.js";
-import { REPROS, asSaved } from "../src/scenarios/repros.js";
 import { splitEqual, tray } from "../src/scenarios/scenario.js";
 
 beforeAll(() => initGeometry());
@@ -21,9 +20,8 @@ describe("planInput (#236)", () => {
     expect(p.tiles).toEqual([]);
     expect(p.selection).toEqual({ kind: "cell", id: "c2" });
     expect(p.preview).toBeNull();
-    for (const key of ["resize", "joined", "joinedSegments", "pieceWalls", "seamTaps"] as const) expect(p[key]).toBeUndefined();
-    const marked = planInput(d, r, null, { joined: ["d1"], seamTaps: new Map() });
-    expect(marked.joined).toEqual(["d1"]);
+    for (const key of ["resize", "pieceWalls", "seamTaps"] as const) expect(p[key]).toBeUndefined();
+    const marked = planInput(d, r, null, { seamTaps: new Map() });
     expect(marked.seamTaps?.size).toBe(0);
   });
 
@@ -32,24 +30,6 @@ describe("planInput (#236)", () => {
     const p = planInput(d, withTileNames(d, generate(d)), null);
     expect(p.tiles.length).toBe(2);
     expect(p.forcedSeams.length).toBe(1);
-  });
-
-  it("draws a stepped seam through a floor where its wall moved off the line, a floor seam (#242)", () => {
-    // The repros as saved, their stepped walls kept (#264): the app can't make one any more (#266).
-    const at = (name: string) => {
-      const d = asSaved(REPROS.find((r) => r.name === name)!.json);
-      return planInput(d, generate(d), null);
-    };
-    // seed57: d1's stretch beside the long middle compartment moved 36.9 mm left; the cut at x 129.4
-    // runs on through that compartment's floor between the two jogs, and the tiles have no wall there.
-    const [f, ...more] = at("seed57").floorSeams ?? [];
-    expect(more).toEqual([]);
-    expect(f.axis).toBe("x");
-    expect(f.position).toBeCloseTo(129.369, 2);
-    expect(f.span[0]).toBeCloseTo(167.394, 2);
-    expect(f.span[1]).toBeCloseTo(265.649, 2);
-    // seed40: a segment moved 2 mm stands where a tile's doubled wall would: still walls the seam (#243).
-    expect(at("seed40").floorSeams).toEqual([]);
   });
 });
 

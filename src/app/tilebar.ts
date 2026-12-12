@@ -5,9 +5,9 @@
 // problem; an invalid design gets one per problem. Each problem carries its short
 // message (all the strip's wording lives here) and, when there is one, its fix as
 // the layout it leads to. Core warnings carry no text of their own (#131).
-import { addDividerAtSeam, insertSize, layoutOf, mergedCells, pieceKeys, setPartSettings, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
+import { addDividerAtSeam, insertSize, layoutOf, pieceKeys, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
 import { joinedGroups, pieceColors, type CellColor } from "./cellcolors.js";
-import { fillGaps, floorRects, notchAxes, pieceGap, sizeTexts, wallPieces, type WallPiece } from "./floorshape.js";
+import { sizeTexts } from "./floorshape.js";
 import { mm } from "./format.js";
 import { compartmentModelColors, problemModelColors, type ModelSpec } from "./itemModel.js";
 
@@ -67,20 +67,9 @@ function tileTooLarge(design: Design, result: GenerateResult, t: Tile): BarProbl
     const cy = v.y + v.d / 2;
     return cx > f.x && cx < f.x + f.w && cy > f.y && cy < f.y + f.d;
   };
-  const off = result.layout.dividers.filter((v) => !v.parts && v.seamMode === "off" && inTile(v));
-  // Parts of walls cut at crossings set to Joined (#188), each on its own.
-  const offParts = result.layout.dividers.flatMap((v) =>
-    (v.parts ?? []).filter((q) => q.seamMode === "off" && inTile(v.axis === "x" ? { ...v, y: q.from, d: q.to - q.from } : { ...v, x: q.from, w: q.to - q.from })).map((q) => ({ id: v.id, keys: q.keys })),
-  );
-  if (!off.length && !offParts.length) return { message };
-  return {
-    message,
-    fix: () =>
-      offParts.reduce(
-        (layout, q) => setPartSettings(layout, q.id, q.keys, { seam: "auto" }),
-        off.reduce((layout, v) => setSeam(layout, v.id, "auto"), design.layout),
-      ),
-  };
+  const off = result.layout.dividers.filter((v) => v.seamMode === "off" && inTile(v));
+  if (!off.length) return { message };
+  return { message, fix: () => off.reduce((layout, v) => setSeam(layout, v.id, "auto"), design.layout) };
 }
 
 /** A compartment larger than the bed: its floor is cut; fixed by a divider at the (first) cut. */
@@ -94,17 +83,11 @@ function oversizeCompartment(design: Design, c: Rect, w: Extract<Warning, { kind
   };
 }
 
-/** A divider (or a part of one cut at crossings, #188) set to seam on that doesn't cross a whole tile; fixed by its auto seam. */
-const seamNotPossible = (design: Design, dividerId: string, part?: string[]): BarProblem =>
-  part
-    ? {
-        message: "Can't carry a seam: this part doesn't run right across a piece",
-        fix: () => setPartSettings(design.layout, dividerId, part, { seam: "auto" }),
-      }
-    : {
-        message: "Can't carry a seam: it doesn't cross a whole tile",
-        fix: () => setSeam(design.layout, dividerId, "auto"),
-      };
+/** A divider set to seam on that doesn't cross a whole tile; fixed by its auto seam. */
+const seamNotPossible = (design: Design, dividerId: string): BarProblem => ({
+  message: "Can't carry a seam: it doesn't cross a whole tile",
+  fix: () => setSeam(design.layout, dividerId, "auto"),
+});
 
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** "cornerRadius" or "topEdge.size" as a label: "Corner radius", "Top edge size". */
@@ -121,38 +104,6 @@ function setting(problem: string, k: number): BarItem {
 const EPS = 0.01;
 const overlaps = (a: Rect, b: Rect) =>
   Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > EPS && Math.min(a.y + a.d, b.y + b.d) - Math.max(a.y, b.y) > EPS;
-
-/**
- * A wall's pieces with their heights: on a wall cut at crossings with settings
- * per part (#188), each piece along it is split where its parts meet, each
- * stretch at its part's height (the one between two parts at the taller's).
- */
-function partPieces(v: GenerateResult["layout"]["dividers"][number]): (WallPiece & { h: number })[] {
-  const parts = v.parts;
-  if (!parts) return wallPieces(v).map((p) => ({ ...p, h: v.effectiveHeight }));
-  const vertical = v.axis === "x";
-  const along = (r: Rect): [number, number] => (vertical ? [r.y, r.y + r.d] : [r.x, r.x + r.w]);
-  const bounds = parts.map((q, k): [number, number] => {
-    const prev = parts[k - 1];
-    const next = parts[k + 1];
-    const lo = !prev ? -Infinity : prev.effectiveHeight >= q.effectiveHeight ? q.from : prev.to;
-    const hi = !next ? Infinity : next.effectiveHeight > q.effectiveHeight ? q.to : next.from;
-    return [lo, hi];
-  });
-  return wallPieces(v).flatMap(({ axis, rect }) => {
-    const [b0, b1] = along(rect);
-    if (axis !== v.axis) {
-      const mid = (b0 + b1) / 2;
-      const k = bounds.findIndex(([lo, hi]) => mid >= lo && mid <= hi);
-      return [{ axis, rect, h: parts[Math.max(k, 0)].effectiveHeight }];
-    }
-    return parts.flatMap((q, k) => {
-      const [lo, hi] = [Math.max(b0, bounds[k][0]), Math.min(b1, bounds[k][1])];
-      if (hi - lo <= 1e-6) return [];
-      return [{ axis, rect: vertical ? { ...rect, y: lo, d: hi - lo } : { ...rect, x: lo, w: hi - lo }, h: q.effectiveHeight }];
-    });
-  });
-}
 
 /** A piece's letter by its index: A…Z, then AA, AB… */
 export const pieceLetter = (i: number): string => (i < 26 ? "" : pieceLetter(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
@@ -175,16 +126,10 @@ export interface Piece {
   raw: Rect;
   /** Its compartments' extent after seams. */
   rect: Rect;
-  /** Its floor after seams: every compartment's rectangle, or a notched one's parts (#152). */
+  /** Its floor after seams: every compartment's rectangle. */
   floor: Rect[];
-  /** Its width and depth as the strip shows them: a range along an axis a moved segment notches ("110–150", #152). */
+  /** Its width and depth as the strip shows them. */
   size: [string, string];
-  /**
-   * A piece with a notched compartment (#152): its region, the floor with the walls
-   * between its compartments filled, as disjoint rectangles after seams. Absent for
-   * a piece of rectangles, whose region is `rect`.
-   */
-  region?: Rect[];
 }
 
 /**
@@ -198,16 +143,10 @@ export function printedPieces(design: Design, result: GenerateResult, laid = lay
   const raw = laid.compartments.filter((c) => !c.empty);
   const rawById = new Map(raw.map((c) => [c.id, c]));
   const cut = new Map(result.layout.compartments.map((c) => [c.id, c]));
-  const merged = new Set(mergedCells(design.layout).keys());
   const groups = joinedGroups(raw, design.wall, result.tiles.map((t) => t.footprint), pieceKeys(design.layout)).map((ids) => {
     const sorted = [...ids].sort((a, b) => idNum(a) - idNum(b) || a.localeCompare(b));
-    const floor = sorted.flatMap((id) => floorRects(cut.get(id) ?? rawById.get(id)!));
-    const notched = new Set(sorted.flatMap((id) => [...notchAxes(laid.segments, id, merged)]));
-    // Across several compartments, the bands of the walls between them (doubled at a seam) are no line of the piece's own.
-    const gap = pieceGap(design.wall, design.tileGap);
-    const size = sizeTexts(floor, notched, gap);
-    const region = notched.size ? fillGaps(floor, gap) : undefined;
-    return { ids: sorted, raw: bbox(sorted.map((id) => rawById.get(id)!)), rect: bbox(floor), floor, size, region };
+    const floor = sorted.map((id): Rect => cut.get(id) ?? rawById.get(id)!);
+    return { ids: sorted, raw: bbox(sorted.map((id) => rawById.get(id)!)), rect: bbox(floor), floor, size: sizeTexts(floor) };
   });
   const key = (v: number) => Math.round(v * 10);
   const rows = [...new Set(groups.map((g) => key(g.raw.y)))].sort((a, b) => a - b);
@@ -218,7 +157,7 @@ export function printedPieces(design: Design, result: GenerateResult, laid = lay
       return { g, row: rows.indexOf(key(g.raw.y)), col: cols.indexOf(key(g.raw.x)) };
     })
     .sort((a, b) => a.row - b.row || a.col - b.col)
-    .map(({ g }, i) => ({ id: g.ids[0], ids: g.ids, name: pieceLetter(i), raw: g.raw, rect: g.rect, floor: g.floor, size: g.size, ...(g.region ? { region: g.region } : {}) }));
+    .map(({ g }, i) => ({ id: g.ids[0], ids: g.ids, name: pieceLetter(i), raw: g.raw, rect: g.rect, floor: g.floor, size: g.size }));
 }
 
 /**
@@ -232,7 +171,7 @@ export function tileNames(design: Design, result: GenerateResult, pieces = print
   const count = new Map<string, number>();
   return new Map(
     result.tiles.map((t) => {
-      const on = cells.find((c) => floorRects(c).some((r) => overlaps(r, t.footprint)));
+      const on = cells.find((c) => overlaps(c, t.footprint));
       const letter = (on && pieceOf(pieces, on.id)?.name) ?? "X";
       const n = (count.get(letter) ?? 0) + 1;
       count.set(letter, n);
@@ -306,17 +245,16 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
       const t = result.tiles.find((x) => x.id === w.tileId);
       if (!t) continue;
       const p = tileTooLarge(design, result, t);
-      const on = new Set(cells.filter((c) => floorRects(c).some((r) => overlaps(t.footprint, r))).map((c) => itemOf(c.id)));
+      const on = new Set(cells.filter((c) => overlaps(t.footprint, c)).map((c) => itemOf(c.id)));
       for (const item of on) item?.problems.push(p);
     } else if (w.kind === "seamNotPossible") {
       const v = result.layout.dividers.find((x) => x.id === w.dividerId);
-      // One card per divider, or per part of one cut at crossings (#188): each with its own Fix.
-      const key = w.part ? `divider:${w.dividerId}:${w.part[0]}` : `divider:${w.dividerId}`;
+      // One card per divider, with its Fix.
+      const key = `divider:${w.dividerId}`;
       if (!v || dividers.has(key)) continue;
-      const part = w.part && v.parts?.find((q) => q.keys[0] === w.part![0]);
-      const length = part ? part.to - part.from : v.axis === "x" ? v.d : v.w;
-      dividers.set(key, { kind: "divider", key, id: v.id, dims: [dim(length)], problems: [seamNotPossible(design, v.id, w.part)],
-        model: { kind: "plate", length, h: (part ?? v).effectiveHeight, colors: problemModelColors } });
+      const length = v.axis === "x" ? v.d : v.w;
+      dividers.set(key, { kind: "divider", key, id: v.id, dims: [dim(length)], problems: [seamNotPossible(design, v.id)],
+        model: { kind: "plate", length, h: v.effectiveHeight, colors: problemModelColors } });
     } else {
       const unhandled: never = w; // a new warning kind needs an item here
       void unhandled;
@@ -328,14 +266,9 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
     const bad = item.problems.length > 0;
     // The piece with its outer walls, its inner walls in piece-local mm.
     const o = { x: p.rect.x - wall, y: p.rect.y - wall };
-    // A stepped wall (#149) piece by piece. A notched piece (#152): the walls in its region only, never another piece's.
-    const region = p.region;
-    const mine = (r: Rect) => (region ? region.some((q) => overlaps(q, r)) : inside(r, p.rect));
-    const inner = result.layout.dividers.flatMap((v) =>
-      partPieces(v)
-        .filter(({ rect }) => mine(rect))
-        .map(({ rect: r, axis, h }) => ({ x: r.x - o.x, y: r.y - o.y, w: r.w, d: r.d, h, axis })),
-    );
+    const inner = result.layout.dividers
+      .filter((v) => inside(v, p.rect))
+      .map((v) => ({ x: v.x - o.x, y: v.y - o.y, w: v.w, d: v.d, h: v.effectiveHeight, axis: v.axis }));
     item.model = {
       kind: "tray",
       w: p.rect.w + 2 * wall,
@@ -343,8 +276,6 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
       h,
       colors: bad ? problemModelColors : compartmentModelColors(item.color),
       dividers: inner,
-      // Its outline with the outer walls round it, when it isn't the box.
-      ...(region ? { outline: region.map((r) => ({ x: r.x - wall - o.x, y: r.y - wall - o.y, w: r.w + 2 * wall, d: r.d + 2 * wall })) } : {}),
     };
   }
   return [...items.values(), ...dividers.values()];

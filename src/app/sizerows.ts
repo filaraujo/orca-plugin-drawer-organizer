@@ -1,20 +1,16 @@
 // The Size section's rows (#134) and its wall picker's states: what the editor's Selection panel
 // works out for the selected compartment, written once, so the size stories' play tests run the
 // editor's code (src/scenarios/size.stories.ts).
-import { cellWalls, generate, innerRegion, liftBeside, mergedCells, segmentKey, type Axis, type Design, type GenerateResult, type LayoutNode, type PieceSide } from "../core/index.js";
+import { cellWalls, generate, innerRegion, liftBeside, type Axis, type Design, type GenerateResult, type LayoutNode, type PieceSide } from "../core/index.js";
 import { dragPieceWall, sizedWallDelta, sizedWallLine, type PieceWallDrag } from "./dragstart.js";
 import { mm } from "./format.js";
 import type { Selection } from "./plan.js";
-import { derived, laidOf, planPieceOf } from "./plansession.js";
-import { canMove, mergedWalls, resizeSettled, sizeAxis, sizeFail, type MovingWall, type RunProbe, type SizeAxis, type SizeFail, type WallSide, type WallStop } from "./resize.js";
-import { pieceOf } from "./tilebar.js";
+import { laidOf, planPieceOf } from "./plansession.js";
+import { canMove, resizeSettled, sizeAxis, sizeFail, type MovingWall, type SizeAxis, type SizeFail, type WallSide, type WallStop } from "./resize.js";
 import type { WallKey, WallState } from "./wallpicture.js";
-import { edgeRun } from "./wallpick.js";
 
 /** What the rows probe on the layout, each about 36 passes: the editor remembers them per layout. */
 export interface SizeProbes {
-  /** How far a Size row's moved segments (#173) may move (`probeRunRange`). */
-  run: RunProbe;
   /** A printed piece's wall (#214): its range and the pieces back to back with it (`printedPieceWall`). */
   pieceWall(ids: readonly string[], side: PieceSide): PieceWallDrag | null;
 }
@@ -31,20 +27,13 @@ export function sizeRowsOf(d: Design, r: GenerateResult, selection: Selection, p
   const id = selection.id;
   const shown = r.layout.compartments;
   if (!shown.some((c) => c.id === id)) return [];
-  /** The printed piece (its compartment ids) holding a compartment (#125). */
-  const pieceIds = (cell: string) => pieceOf(derived(d, r).pieces, cell)?.ids;
   return (["x", "y"] as const)
     .map((axis) => {
       // Its walls between splits of their own axis stand between it and its neighbour, as in one split.
       const walls = [...new Set(laidOf(d).segments.filter((s) => s.axis === axis && s.cells.includes(id)).map((s) => s.dividerId))];
       const root = liftBeside(d.layout, innerRegion(d), d.wall, walls);
       const raw = laidOf(root === d.layout ? d : { ...d, layout: root });
-      /** A compartment's edge on a divider (#180): its segments, or on a seam its printed piece's wall (#167). */
-      const edgeOf = (cellId: string, dividerId: string, side?: WallSide) => {
-        const seam = r.layout.dividers.some((v) => v.id === dividerId && v.seam);
-        return edgeRun(raw.segments, dividerId, cellId, seam, pieceIds, side);
-      };
-      const row = withPieceWalls(d, r, sizeAxis(root, raw, shown, id, axis, pick(id, axis), probes.run, edgeOf), id, axis, pick, probes);
+      const row = withPieceWalls(d, r, sizeAxis(root, raw, shown, id, axis, pick(id, axis)), id, axis, pick, probes);
       return row && root !== d.layout ? { ...row, root } : row;
     })
     .filter((row): row is SizeAxis => !!row);
@@ -81,7 +70,7 @@ function withPieceWalls(d: Design, r: GenerateResult, row: SizeAxis | null, id: 
   if (!canMove(walls[0]) && !canMove(walls[1])) return row;
   const picked = pick(id, axis);
   const side: WallSide = picked !== undefined && canMove(walls[picked]) ? picked : canMove(walls[1]) ? 1 : 0;
-  return { axis, size: row?.size ?? size, walls, side, ...(row?.edge && { edge: row.edge }) };
+  return { axis, size: row?.size ?? size, walls, side };
 }
 
 /**
@@ -89,9 +78,7 @@ function withPieceWalls(d: Design, r: GenerateResult, row: SizeAxis | null, id: 
  * that can, a divider that can't (no room, or it doesn't change this size) and the drawer's wall.
  */
 export function wallStates(d: Design, id: string, rows: readonly SizeAxis[]): Record<WallKey, WallState> {
-  // A merged compartment's walls (#199) are those of its edges, not its first cell's.
-  const segments = () => laidOf(d).segments;
-  const bounds = mergedCells(d.layout).has(id) ? { x: mergedWalls(segments(), id, "x"), y: mergedWalls(segments(), id, "y") } : cellWalls(d.layout, id);
+  const bounds = cellWalls(d.layout, id);
   const state = (axis: Axis, side: WallSide): WallState => {
     const row = rows.find((x) => x.axis === axis);
     if (!row) return bounds?.[axis][side] ? "fixed" : "drawer";
@@ -108,7 +95,7 @@ export function sizeMarks(rows: readonly SizeAxis[]) {
   const walls = rows.map((row) => ({ axis: row.axis, side: row.side, wall: row.walls[row.side] as MovingWall }));
   return {
     // A printed piece's own wall (#214) is no divider: the plan marks it on its grip instead.
-    moving: walls.filter((w) => !w.wall.piece).map((w) => ({ id: w.wall.dividerId, axis: w.axis, side: w.side, ...(w.wall.segments ? { segments: w.wall.segments.map((c) => segmentKey(c)) } : {}) })),
+    moving: walls.filter((w) => !w.wall.piece).map((w) => ({ id: w.wall.dividerId, axis: w.axis, side: w.side })),
     resized: [...new Set(walls.flatMap((w) => w.wall.resizes))],
   };
 }

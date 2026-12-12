@@ -3,14 +3,68 @@
 // Loading never validates geometry (an invalid design still opens, so the
 // editor can show its problems); it parses, migrates old schema versions up to
 // the current one, fills fields that newer versions added with defaults, and
-// splits an older file's non-rectangular compartments into rectangles (#264).
+// simplifies what older versions stored that this one no longer makes
+// (`sanitizeLayout`, #278).
 import { DEFAULTS, JUNCTION_STYLES, innerRegion, isRatio, type Design, type UserDefaults } from "./design.js";
-import { rectangularLayout } from "./rectangles.js";
+import { toFree } from "./free.js";
+import type { LayoutNode, Rect } from "./layout.js";
+
+/** Fields older versions stored on a divider that this one no longer reads: moved segments, crossing cuts, part settings, crossing links, seam locks. */
+const LEGACY_DIVIDER = ["segments", "cuts", "parts", "links", "lock"] as const;
+
+/**
+ * An older file's layout as this version makes layouts (#278), its fields stripped, no geometry
+ * searched: every divider without moved segments, crossing cuts, part settings, crossing links or
+ * seam locks (#148, #181, #188, #214), every cell without `into` (#182), walls in line and merges
+ * undone. Gaps on a tree of splits (#202, before #214) make it a free root (`toFree`, `region` and
+ * `t` given); where that can't be, they are compartments again. Raw JSON: anything else is left as
+ * it is, for the layout to report. `simplified`: something was stripped or converted.
+ */
+export function sanitizeLayout(layout: unknown, region?: Rect, t?: number): { layout: unknown; simplified: boolean } {
+  let simplified = false;
+  let gaps = false;
+  const strip = (node: any, inFree: boolean): any => {
+    if (!node || typeof node !== "object" || Array.isArray(node)) return node;
+    if (node.kind === "cell") {
+      const out = { ...node };
+      if ("into" in out) (delete out.into, (simplified = true));
+      if (out.empty !== undefined && !inFree) gaps = true;
+      return out;
+    }
+    const out = { ...node };
+    if (Array.isArray(out.dividers)) {
+      out.dividers = out.dividers.map((d: any) => {
+        if (!d || typeof d !== "object") return d;
+        const next = { ...d };
+        for (const key of LEGACY_DIVIDER) if (key in next) (delete next[key], (simplified = true));
+        return next;
+      });
+    }
+    // A free root's pieces are trees of their own: a gap there is a free root's, never a tree's.
+    const free = Array.isArray(out.free);
+    if (Array.isArray(out.children)) out.children = out.children.map((c: any) => strip(c, inFree || free));
+    return out;
+  };
+  let out = strip(layout, false);
+  if (gaps) {
+    simplified = true;
+    const freed = region && t !== undefined ? toFree(out as LayoutNode, region, t) : null;
+    out = freed ?? unEmpty(out);
+  }
+  return { layout: out, simplified };
+}
+
+/** A tree's gaps made compartments again (outside a free root). */
+function unEmpty(node: any): any {
+  if (!node || typeof node !== "object" || Array.isArray(node) || Array.isArray(node.free)) return node;
+  if (node.kind === "cell") {
+    const { empty: _e, ...rest } = node;
+    return rest;
+  }
+  return Array.isArray(node.children) ? { ...node, children: node.children.map(unEmpty) } : node;
+}
 
 export const CURRENT_SCHEMA = 3;
-
-/** Files from before this schema can hold compartments that aren't rectangles (an L, a notch): opening one splits them (#264). */
-const RECTANGLES_SINCE = 3;
 
 /** Upgrades a design object from version `from` to `from + 1`. */
 export type Migration = (old: Record<string, any>) => Record<string, any>;
@@ -59,20 +113,23 @@ export function migrateDesign(
   return d;
 }
 
-/** A design opened (`openDesign`), and the compartments of an older file that couldn't be split into rectangles (#264): it then opens as it was. */
+/**
+ * A design opened (`openDesign`): `simplified` when it was saved by an older version with shapes
+ * this one no longer makes (stepped walls, merged compartments, crossing cuts or links, gaps on a
+ * tree), now simplified (`sanitizeLayout`, #278).
+ */
 export interface OpenedDesign {
   design: Design;
-  unsplit: string[];
+  simplified: boolean;
 }
 
 /** Parse design JSON (text or object), migrate it, and fill missing optional fields. */
 export const loadDesign = (input: string | unknown): Design => openDesign(input).design;
 
-/** `loadDesign`, telling which compartments of an older file it couldn't split into rectangles, for the app to say so. */
+/** `loadDesign`, telling whether an older file's layout was simplified, for the app to say so. */
 export function openDesign(input: string | unknown): OpenedDesign {
   const raw = typeof input === "string" ? JSON.parse(input) : input;
   const d = migrateDesign(raw);
-  const from: number = (raw as Record<string, any>).schemaVersion ?? 0;
   // Fields added within schema v1, absent from older files.
   if (d.defaultDividerHeight === undefined) d.defaultDividerHeight = null;
   // Dividers used to be full height; keep older files as they were.
@@ -83,15 +140,12 @@ export function openDesign(input: string | unknown): OpenedDesign {
   // Floors and tops used to be square.
   if (d.scoop === undefined) d.scoop = DEFAULTS.scoop;
   if (d.topEdge === undefined) d.topEdge = { ...DEFAULTS.topEdge };
-  let unsplit: string[] = [];
-  // A design without the sizes to lay it out opens as it is: the editor shows its problems.
+  // A design without the sizes to lay it out keeps its tree gaps as compartments: toFree needs them.
   const sized = [d.drawer?.w, d.drawer?.d, d.clearance?.x, d.clearance?.y, d.wall].every((n) => typeof n === "number" && Number.isFinite(n));
-  if (from < RECTANGLES_SINCE && sized && d.layout && typeof d.layout === "object") {
-    const r = rectangularLayout(d.layout, innerRegion(d as Design), d.wall);
-    d.layout = r.layout;
-    unsplit = r.unsplit;
-  }
-  return { design: d as Design, unsplit };
+  // Any version: a v3 file can hold an older version's shapes too.
+  const s = sanitizeLayout(d.layout, sized ? innerRegion(d as Design) : undefined, sized ? d.wall : undefined);
+  d.layout = s.layout;
+  return { design: d as Design, simplified: s.simplified };
 }
 
 /** User defaults from storage: any missing or invalid field falls back to the built-in default. */

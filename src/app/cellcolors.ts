@@ -8,7 +8,6 @@
 // plan, Home's thumbnails, the legend and the guide's pictures. Tiles keep their
 // own colours only where tiles are shown (tiles.ts).
 import { layoutOf, pieceKeys, type Design, type GenerateResult, type Rect } from "../core/index.js";
-import { floorRects, type Floor } from "./floorshape.js";
 
 export interface CellColor {
   /** Light fill: the plan, thumbnails, mini plan, 3D floors. */
@@ -77,19 +76,14 @@ const idNumber = (id: string) => {
 const overlaps = (a: Rect, b: Rect) =>
   Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > EPS && Math.min(a.y + a.d, b.y + b.d) - Math.max(a.y, b.y) > EPS;
 
-/** A compartment as the colours take it: its box, its floor's parts when notched (#152). */
-export type Cell = Floor & { id: string };
-
-/** Whether two compartments face each other across one divider, by their floors: a notched one by its parts (#152). */
-const floorsMeet = (a: Floor, b: Floor, wall: number) => floorRects(a).some((p) => floorRects(b).some((q) => areNeighbours(p, q, wall)));
+/** A compartment as the colours take it: its box. */
+export type Cell = Rect & { id: string };
 
 /**
  * Compartments printed as one piece, as groups of ids (#123): two neighbours on one
  * tile are joined by a shared wall and print together; a seam divider (two walls back
  * to back) puts them on different tiles. A forced floor seam cuts through one
  * compartment, so it never parts one. Without `tiles`, each compartment is its own group.
- * A notched compartment (#152) meets its neighbours by its floor's parts: two
- * compartments join where parts of theirs face each other across a wall on one tile.
  * Compartments naming one key in `together` (`pieceKeys`: pieces merged across a seam, #226)
  * print as one piece across the tile seams between them, where they face each other across a
  * wall: keyed compartments that no longer meet (a gap between) are pieces of their own.
@@ -107,7 +101,7 @@ export function joinedGroups(cells: readonly Cell[], wall: number, tiles?: reado
     const joined = (p: Rect, q: Rect) => areNeighbours(p, q, wall) && tiles.some((t) => overlaps(p, t) && overlaps(q, t));
     cells.forEach((a, i) =>
       cells.forEach((b, j) => {
-        if (j <= i || !floorRects(a).some((p) => floorRects(b).some((q) => joined(p, q)))) return;
+        if (j <= i || !joined(a, b)) return;
         parent.set(find(a.id), find(b.id));
       }),
     );
@@ -118,7 +112,7 @@ export function joinedGroups(cells: readonly Cell[], wall: number, tiles?: reado
       const key = together.get(a.id);
       if (key === undefined) return;
       cells.forEach((b, j) => {
-        if (j > i && together.get(b.id) === key && floorsMeet(a, b, wall)) parent.set(find(a.id), find(b.id));
+        if (j > i && together.get(b.id) === key && areNeighbours(a, b, wall)) parent.set(find(a.id), find(b.id));
       });
     });
   }
@@ -151,7 +145,7 @@ export function compartmentColors(cells: readonly Cell[], wall: number, tiles?: 
   groups.sort((a, b) => rank(a.first.num) - rank(b.first.num) || a.first.i - b.first.i);
   const slot = new Map<(typeof groups)[number], number>();
   const touches = (g: (typeof groups)[number], o: (typeof groups)[number]) =>
-    g.members.some(({ c }) => o.members.some(({ c: d }) => floorsMeet(c, d, wall)));
+    g.members.some(({ c }) => o.members.some(({ c: d }) => areNeighbours(c, d, wall)));
   for (const g of groups) {
     const taken = new Set(groups.filter((o) => o !== g && slot.has(o) && touches(g, o)).map((o) => slot.get(o)!));
     const { num, i } = g.first;
@@ -164,14 +158,12 @@ export function compartmentColors(cells: readonly Cell[], wall: number, tiles?: 
   return new Map(groups.flatMap((g) => g.members.map(({ c }) => [c.id, slotColor(slot.get(g)!)] as const)));
 }
 
-/** The compartment at a drawer point (mm): the one holding it, else the nearest; null when there are none. A notched one by its floor's parts. */
-export function cellAt<T extends Floor>(cells: readonly T[], x: number, y: number): T | null {
+/** The compartment at a drawer point (mm): the one holding it, else the nearest; null when there are none. */
+export function cellAt<T extends Rect>(cells: readonly T[], x: number, y: number): T | null {
   let best: T | null = null;
   let bestD = Infinity;
   for (const c of cells) {
-    const dist = Math.min(
-      ...floorRects(c).map((r) => Math.hypot(Math.max(r.x - x, 0, x - (r.x + r.w)), Math.max(r.y - y, 0, y - (r.y + r.d)))),
-    );
+    const dist = Math.hypot(Math.max(c.x - x, 0, x - (c.x + c.w)), Math.max(c.y - y, 0, y - (c.y + c.d)));
     if (dist < bestD) {
       best = c;
       bestD = dist;
@@ -180,13 +172,13 @@ export function cellAt<T extends Floor>(cells: readonly T[], x: number, y: numbe
   return best;
 }
 
-/** A compartment with its colour, as the drawings take it; a notched one with its floor's parts (#152). */
+/** A compartment with its colour, as the drawings take it. */
 export type ColoredCell = Cell & { color: CellColor };
 
 /** The compartments with their colours. */
 export function coloredCells(cells: readonly Cell[], wall: number, tiles?: readonly Rect[], together?: ReadonlyMap<string, string>): ColoredCell[] {
   const colors = compartmentColors(cells, wall, tiles, together);
-  return cells.map((c) => ({ id: c.id, x: c.x, y: c.y, w: c.w, d: c.d, ...(c.parts ? { parts: c.parts } : {}), color: colors.get(c.id)! }));
+  return cells.map((c) => ({ id: c.id, x: c.x, y: c.y, w: c.w, d: c.d, color: colors.get(c.id)! }));
 }
 
 /**

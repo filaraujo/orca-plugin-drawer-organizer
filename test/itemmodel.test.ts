@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isoView, itemModel } from "../src/app/itemModel.js";
+import { cellsOf, isoView, itemModel } from "../src/app/itemModel.js";
 
 const C = Math.cos(Math.PI / 6); // 0.866: x and y run 30° below the horizontal
 
@@ -72,3 +72,10 @@ describe("itemModel", () => {
 });
 
 const TILE = { floor: "#E8F1FF", top: "#2A3038", side: "#B4BFCC" };
+
+describe("the model's grid", () => {
+  it("snaps each line against the last one kept, so a chain of near values keeps its far end", () => {
+    const { xs } = cellsOf([{ x: 0, y: 0, w: 2, d: 2 }], [1, 1.0008, 1.0016, 1.0024]);
+    expect(xs).toEqual([0, 1, 1.0016, 2]);
+  });
+});

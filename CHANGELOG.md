@@ -2,6 +2,16 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.29.0
+
+### ⚠ BREAKING CHANGES
+
+- **plan:** designs with stepped walls, merged cells, crossing cuts or links open simplified, not as saved
+
+### Features
+
+- **plan:** drop older shapes; old files open simplified (#278)
+
 ## 0.28.5
 
 ### Bug Fixes

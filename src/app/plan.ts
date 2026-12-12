@@ -46,7 +46,6 @@ import {
   pieceWallsLayer,
   planContext,
   previewLines,
-  regionOutline,
   rulers,
   seamsLayer,
   segmentLine,
@@ -65,11 +64,10 @@ export { hitAt, type Hit } from "./planhit.js";
  * What a tap picked (#202): a compartment, a wall (`divider`: a divider or a
  * seam, told apart by its tile seam), a gap (an empty compartment) or a forced
  * floor seam (`forced`, `id` its index among the forced seams). `piece`: a
- * printed piece's compartments, all selected. A divider is selected whole,
- * unless it is cut at a crossing: then `part` is the part tapped, its segments' keys. A seam
+ * printed piece's compartments, all selected. A divider is selected whole. A seam
  * parting more than two pieces (#259): `stretch` is the stretch tapped between two of them, its segments' keys.
  */
-export type Selection = { kind: "cell" | "divider" | "gap" | "forced"; id: string; piece?: readonly string[]; part?: readonly string[]; stretch?: readonly string[] } | null;
+export type Selection = { kind: "cell" | "divider" | "gap" | "forced"; id: string; piece?: readonly string[]; stretch?: readonly string[] } | null;
 
 export interface PlanInput {
   size: { w: number; d: number };
@@ -79,16 +77,14 @@ export interface PlanInput {
   tileGap: number;
   /** Inner sizes after seams (labels). */
   compartments: Compartment[];
-  /** Compartments as laid out, before seams shrink them (hit areas, placement); a notched one's floor is its `parts` (#151). */
-  raw: Map<string, Rect & { parts?: Rect[] }>;
+  /** Compartments as laid out, before seams shrink them (hit areas, placement). */
+  raw: Map<string, Rect>;
   /** Each compartment's colour, by id (cellcolors.ts). */
   colors: Map<string, CellColor>;
   dividers: GeneratedDivider[];
   /** Every divider's wall segments, as laid out (#148). */
   segments: WallSegment[];
   forcedSeams: ForcedSeam[];
-  /** Where a stepped tile seam runs through a floor (#242): no wall either side, dashed like a forced seam, never picked. */
-  floorSeams?: ForcedSeam[];
   /** Tiles to label (and outline when too large); empty for a single tile that fits. */
   tiles: { id: string; x: number; y: number; w: number; d: number; fits: boolean }[];
   selection: Selection;
@@ -98,14 +94,7 @@ export interface PlanInput {
    * The selected compartment's Size rows (#134): the walls that move, each a teal band inside the compartment
    * along it (`side` 0: left / front, 1: right / back), and the other compartments they resize (hatched).
    */
-  /** `segments`: a wall of moved segments (#173), by key: only those move. */
-  resize?: { moving: { id: string; axis: Axis; side: 0 | 1; segments?: string[] }[]; resized: string[] } | null;
-  /** Dividers joined to the selected one across crossings (#181): one wall, teal with it. */
-  joined?: readonly string[];
-  /** Parts of other walls cut at crossings joined to the selected part (#181), their segments: teal with it. */
-  joinedSegments?: readonly WallSegment[];
-  /** Merged compartments (#182), by id. */
-  merged?: ReadonlySet<string>;
+  resize?: { moving: { id: string; axis: Axis; side: 0 | 1 }[]; resized: string[] } | null;
   /** Gaps (#202): empty compartments as laid out, hatched, nothing printed in them. */
   gaps?: readonly (Rect & { id: string })[];
   /**
@@ -145,11 +134,8 @@ export interface PlanFrame {
 
 export interface PlanEvents {
   select(sel: Selection): void;
-  /**
-   * A whole wall's drag begins, pressed at `along` mm along it; `drag` calls
-   * follow until `done`. A wall cut at a crossing (#181) moves the part pressed.
-   */
-  dragStart(divider: GeneratedDivider, along: number): void;
+  /** A whole wall's drag begins; `drag` calls follow until `done`. */
+  dragStart(divider: GeneratedDivider): void;
   /** A printed piece's wall grip pressed (#214), by its index in `pieceWalls`; `drag` calls follow. */
   pieceWallStart(index: number): void;
   /**
@@ -212,18 +198,16 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   const hiLayer = s("g", { class: "nohit hi" });
   /** Teal copies of each kind's marks, from the last draw. */
   let hiMarks = noMarks();
-  /** The printed piece hovered in the strip (its compartments' outer faces, mm), outlined dashed on its walls; a notched one by its region (#152). */
-  let hover: (Rect & { region?: readonly Rect[] }) | null = null;
+  /** The printed piece hovered in the strip (its compartments' outer faces, mm), outlined dashed on its walls. */
+  let hover: Rect | null = null;
   const hoverLayer = s("g", { class: "nohit" });
   /** A drawer rectangle's outlines on the walls round it, one per tile, from the last draw. */
   let outlinesOf: ((rect: Rect) => string[]) | null = null;
   const paintHover = () =>
     hoverLayer.replaceChildren(
-      ...(hover?.region && input && frame
-        ? regionOutline(planContext(input, frame, hitPx(), hitPx()), hover.region, { "stroke-dasharray": "7 5", class: "hover-outline" })
-        : (hover && outlinesOf ? outlinesOf(hover) : []).map((d) =>
-            s("path", { d, fill: "none", stroke: TEAL, "stroke-width": DIV_PX, "stroke-dasharray": "7 5", class: "hover-outline" }),
-          )),
+      ...(hover && outlinesOf ? outlinesOf(hover) : []).map((d) =>
+        s("path", { d, fill: "none", stroke: TEAL, "stroke-width": DIV_PX, "stroke-dasharray": "7 5", class: "hover-outline" }),
+      ),
     );
 
   const X = (x: number) => (frame?.ox ?? 0) + x * k;
@@ -238,8 +222,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   };
   /**
    * The lines a drag on `axis` may snap to (#180): every wall's stretch in line
-   * on that axis (a stepped wall's segments where they stand), less `skip`
-   * (the segments that move) and the line the drag starts on.
+   * on that axis, less `skip` (the segments that move) and the line the drag starts on.
    */
   const snapLines = (axis: Axis, start: number, skip: (seg: WallSegment) => boolean) => {
     const out = new Set<number>();
@@ -376,10 +359,9 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   const pressWall = (e: PointerEvent, v: GeneratedDivider) => {
     capture(svg, e.pointerId);
     events.select({ kind: "divider", id: v.id });
-    const p = toMm(e);
     const c = dividerLine(v);
     beginDrag(e, v.axis, c, snapLines(v.axis, c, (x) => x.dividerId === v.id));
-    events.dragStart(v, p ? (v.axis === "x" ? p.y : p.x) : NaN);
+    events.dragStart(v);
   };
 
   /**
@@ -520,7 +502,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       onMarks(planMarks(next));
     },
     /** Outline the printed piece hovered in the strip on its walls (null: none). Drawing only. */
-    setHover(rect: (Rect & { region?: readonly Rect[] }) | null) {
+    setHover(rect: Rect | null) {
       hover = rect;
       paintHover();
     },

@@ -51,11 +51,6 @@ export interface ModelDivider {
   axis: "x" | "y";
 }
 
-/**
- * `outline`: the tray's footprint as rectangles in its own mm (outer walls
- * included) when it isn't the whole w × d box: a printed piece stepped by a
- * notch (#152). The tray's walls follow it, and no other piece's shows.
- */
 /** A rectangle in a model's own mm. */
 export interface ModelRect {
   x: number;
@@ -69,8 +64,7 @@ const SNAP = 1e-3;
 
 /**
  * The grid a set of rectangles makes on [xs] × [ys], each cell in or out. A
- * box is covered when the rectangles together cover it (a notched piece's
- * region comes as several strips, #173), to within SNAP.
+ * box is covered when the rectangles together cover it, to within SNAP.
  */
 export function cellsOf(rects: readonly ModelRect[], extra: number[] = []) {
   const uniq = (vs: number[]) => {
@@ -94,7 +88,7 @@ export function cellsOf(rects: readonly ModelRect[], extra: number[] = []) {
 }
 
 export type ModelSpec =
-  | { kind: "tray"; w: number; d: number; h: number; colors: ModelColors; dividers: ModelDivider[]; outline?: ModelRect[] }
+  | { kind: "tray"; w: number; d: number; h: number; colors: ModelColors; dividers: ModelDivider[] }
   | { kind: "plate"; length: number; h: number; colors: ModelColors };
 
 /** A tile's colours: floor in its tint, sides the tint greyed. */
@@ -126,7 +120,7 @@ export function itemModel(spec: ModelSpec, box: { w: number; h: number }): strin
     poly([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], top);
 
   const { w, d, h } = size;
-  const outline: ModelRect[] = spec.kind === "tray" && spec.outline?.length ? spec.outline : [{ x: 0, y: 0, w, d }];
+  const outline: ModelRect[] = [{ x: 0, y: 0, w, d }];
   /** Back left first, so nearer faces cover farther ones. */
   const order = <T extends { x: number; y: number; w: number; d: number }>(rs: T[]) => rs.sort((a, b) => a.x + a.w / 2 + (d - a.y - a.d / 2) - (b.x + b.w / 2 + (d - b.y - b.d / 2)));
   // The tray's body: each grid cell of its footprint, only the faces nothing of it stands against.

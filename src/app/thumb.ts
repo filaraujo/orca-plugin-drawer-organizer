@@ -3,10 +3,9 @@
 // and outlined; compartments in their colours (one per printed piece), the same on every tile it
 // spans (no tile tints, #100, #105); dark bars for dividers that are not seams;
 // grey finger notches, on white. No text, no orange.
-import { generate, insertSize, type Axis, type Design, type EffectiveNotch, type GenerateResult, type GeneratedDivider, type Rect } from "../core/index.js";
+import { generate, insertSize, type Axis, type Design, type EffectiveNotch, type GenerateResult, type Rect } from "../core/index.js";
 import { explodeLayout } from "./pieces.js";
 import { pieceColoredCells, type ColoredCell } from "./cellcolors.js";
-import { floorRects, notchCentre, wallPieces } from "./floorshape.js";
 
 /** Where a thumbnail goes: the box it fits (px), the white gap on seams and the outline / divider weight (px). */
 export interface ThumbBox {
@@ -43,8 +42,7 @@ export interface ThumbInput {
   tiles: (Rect & { id: string })[];
   /** The compartments as laid out, with their colours. */
   cells: ColoredCell[];
-  /** `notchAt`: where along it the notch is centred, mm, when not its middle (a stepped wall's piece, #152). */
-  dividers: { axis: Axis; x: number; y: number; w: number; d: number; seam: boolean; notch: EffectiveNotch | null; notchAt?: number }[];
+  dividers: { axis: Axis; x: number; y: number; w: number; d: number; seam: boolean; notch: EffectiveNotch | null }[];
 }
 
 const n = (v: number) => +v.toFixed(2);
@@ -84,7 +82,7 @@ export function planShapes({ size, tileGap, tiles, cells, dividers }: ThumbInput
   const parts: PlanShapes["cells"] = [];
   ex.tiles.forEach(({ region: g }, tile) => {
     const t = drawn[tile];
-    for (const c of cells.flatMap((cell) => floorRects(cell).map((r) => ({ ...r, id: cell.id, color: cell.color })))) {
+    for (const c of cells) {
       const l = Math.max(X(Math.max(c.x, g.x0)), t.l + p);
       const r = Math.min(X(Math.min(c.x + c.w, g.x1)), t.r - p);
       const top = Math.max(Y(Math.min(c.y + c.d, g.y1)), t.t + p);
@@ -108,7 +106,7 @@ export function planShapes({ size, tileGap, tiles, cells, dividers }: ThumbInput
       const [x1, y1, x2, y2] = vertical ? [c, from, c, to] : [from, c, to, c];
       bars.push({ tile, x1, y1, x2, y2 });
     });
-    const m = v.notchAt === undefined ? (a + b) / 2 : vertical ? Y(v.notchAt) : X(v.notchAt);
+    const m = (a + b) / 2;
     // On a tile only: never in a seam gap.
     const onTile = drawn.some((t) => (vertical ? c >= t.l && c <= t.r && m >= t.t && m <= t.b : c >= t.t && c <= t.b && m >= t.l && m <= t.r));
     if (v.notch && onTile) {
@@ -147,50 +145,8 @@ export function planInput(d: Design, r: GenerateResult): ThumbInput {
     tileGap: d.tileGap,
     tiles: r.tiles.map((t) => ({ id: t.id, ...t.footprint })),
     cells: pieceColoredCells(d, r),
-    // A stepped wall (#149) piece by piece; on a seam divider only its pieces off the seam's line.
-    // Its notch stays centred on the wall's middle, on the segment there, as the generator cuts it.
-    dividers: r.layout.dividers.flatMap((v): ThumbInput["dividers"] => {
-      if (v.parts) return partBars(v);
-      if (!v.pieces?.length) return [{ ...v, notch: v.effectiveNotch }];
-      const vertical = v.axis === "x";
-      const line = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
-      const mid = notchCentre(v);
-      const along = (r: Rect): [number, number] => (vertical ? [r.y, r.y + r.d] : [r.x, r.x + r.w]);
-      const pieces = wallPieces(v);
-      const holder = pieces.find(({ axis, rect }) => axis === v.axis && along(rect)[0] <= mid && mid <= along(rect)[1]);
-      return pieces.map(({ axis, rect }) => {
-        const onLine = axis === v.axis && Math.abs((axis === "x" ? rect.x + rect.w / 2 : rect.y + rect.d / 2) - line) < 1e-6;
-        const notched = v.effectiveNotch && holder?.rect === rect;
-        return { axis, ...rect, seam: v.seam && onLine, notch: notched ? v.effectiveNotch : null, ...(notched ? { notchAt: mid } : {}) };
-      });
-    }),
+    dividers: r.layout.dividers.map((v) => ({ ...v, notch: v.effectiveNotch })),
   };
-}
-
-/**
- * A wall cut at crossings into parts with settings of their own (#188), as the
- * plan input draws it: each part's stretch of its pieces, with its own notch
- * (centred on the part) and seam. The stretch between two parts goes with the one before.
- */
-function partBars(v: GeneratedDivider): ThumbInput["dividers"] {
-  const parts = v.parts!;
-  const vertical = v.axis === "x";
-  const line = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
-  const along = (r: Rect): [number, number] => (vertical ? [r.y, r.y + r.d] : [r.x, r.x + r.w]);
-  return wallPieces(v).flatMap(({ axis, rect }) => {
-    if (axis !== v.axis) return [{ axis, ...rect, seam: false, notch: null }];
-    const onLine = Math.abs((vertical ? rect.x + rect.w / 2 : rect.y + rect.d / 2) - line) < 1e-6;
-    const [b0, b1] = along(rect);
-    return parts.flatMap((q, k) => {
-      const lo = Math.max(b0, k === 0 ? -Infinity : q.from);
-      const hi = Math.min(b1, k === parts.length - 1 ? Infinity : parts[k + 1].from);
-      if (hi - lo <= 1e-6) return [];
-      const r = vertical ? { ...rect, y: lo, d: hi - lo } : { ...rect, x: lo, w: hi - lo };
-      const mid = q.notchAt ?? (q.from + q.to) / 2;
-      const notched = !!q.effectiveNotch && lo <= mid && mid <= hi;
-      return [{ axis, ...r, seam: q.seam && onLine, notch: notched ? q.effectiveNotch : null, ...(notched ? { notchAt: mid } : {}) }];
-    });
-  });
 }
 
 /** Summary of a design for Home (generates it). */

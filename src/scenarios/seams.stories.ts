@@ -30,7 +30,7 @@ const seamBetween = (root: HTMLElement, low: string, high: string) => {
   const seg = layoutOf(design).segments.find((x) => x.cells[0] === low && x.cells[1] === high);
   const v = result.layout.dividers.find((x) => x.id === seg?.dividerId);
   if (!v) throw new Error(`no wall ${low}|${high}`);
-  return v.parts?.find((q) => q.keys.includes(`${low}|${high}`))?.seam ?? v.seam;
+  return v.seam;
 };
 
 /** After a join behind on the middle seam (#259): no seam between D and E there; the seam in front as it was. */

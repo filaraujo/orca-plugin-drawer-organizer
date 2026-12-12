@@ -7,7 +7,6 @@ import {
   innerRegion,
   layoutOf,
   planPieces,
-  withoutLocks,
   type ComputedLayout,
   type Design,
   type GenerateResult,
@@ -85,12 +84,6 @@ function derive(d: Design, r: GenerateResult): Derived {
       return (taps ??= seamTapTargets(tappableSeams(d, r, laidOf(d), all.map((p) => p.ids)), (id) => pieceOf(all, id)?.name ?? ""));
     },
   };
-}
-
-/** A design as the editor keeps it: no wall locks (#214), its crossing links and older seam locks dropped. */
-export function prepared(candidate: Design): Design {
-  const layout = withoutLocks(candidate.layout);
-  return layout === candidate.layout ? candidate : { ...candidate, layout };
 }
 
 /**
@@ -230,11 +223,9 @@ export function createPlanSession(hooks: DragHooks): PlanSession {
       const base = hooks.design();
       if (!drag || !base) return;
       const d = drag;
-      const { run } = d;
       const moved = draggedLayout(base, d, deltaMm, snapped);
       if (!moved) return;
       const next = moved.layout;
-      if (moved.held !== undefined) d.limit = moved.held;
       cancelAnimationFrame(frameId);
       if (done) {
         drag = null;
@@ -243,9 +234,9 @@ export function createPlanSession(hooks: DragHooks): PlanSession {
         frameId = requestAnimationFrame(() => {
           const ok = hooks.frame({ ...base, layout: next });
           // Refused: the drag stays at the last frame that built, the limit (#180).
-          if (!run && !d.piece) d.limit = !ok;
+          if (!d.piece) d.limit = !ok;
         });
-      } else if (!run) d.limit = false;
+      } else d.limit = false;
     },
     seamTaps(d, r) {
       if (tapMemo?.design === d) return tapMemo.taps;

@@ -5,13 +5,9 @@ import {
   enableSeam,
   equalParts,
   fillFreeGap,
-  fillGap,
   freeGrowOptions,
   growFreePiece,
-  growOptions,
-  growPiece,
   innerRegion,
-  isFree,
   layoutOf,
   loadDesign,
   mergeAt,
@@ -26,7 +22,6 @@ import {
   settleLayout,
   splitCell,
   tileSeamDividers,
-  withoutLocks,
   type Axis,
   type Design,
   type LayoutNode,
@@ -57,7 +52,7 @@ export interface Expect {
   warnings?: number | "oversize";
   /** Gaps the plan shows (generate()'s `layout.gaps`); 0 when absent. */
   gaps?: number;
-  /** Seams the plan draws dashed (#242): forced floor seams (`forcedSeams`) and a stepped seam's stretches through a floor (`floorSeams`). */
+  /** Seams the plan draws dashed: forced floor seams (`forcedSeams`). */
   dashedSeams?: number;
 }
 
@@ -104,13 +99,13 @@ export function tray(w: number, d: number, h = 50, bed = 256): Design {
 }
 
 /**
- * A layout edit as the editor applies it: settled into free pieces when the layout is free (#214),
- * then its locks dropped. Throws when it can't settle, as the editor would refuse it.
+ * A layout edit as the editor applies it: settled into free pieces when the layout is free (#214).
+ * Throws when it can't settle, as the editor would refuse it.
  */
 export function edit(d: Design, layout: LayoutNode): Design {
   const settled = settleLayout(layout, innerRegion(d), d.wall);
   if (!settled) throw new Error("the edit doesn't settle");
-  return { ...d, layout: withoutLocks(settled) };
+  return { ...d, layout: settled };
 }
 
 /** Split compartment `cell` into `n` equal parts across `axis` (the editor's Split, equal parts). */
@@ -143,7 +138,7 @@ export const separate = (d: Design, ...ids: string[]): Design =>
     d,
     must(
       `Separate on ${ids.join(", ")}`,
-      separateLine(d.layout, innerRegion(d), d.wall, ids, undefined, planTileSeams(d), (layout) => planTileSeams({ ...d, layout })),
+      separateLine(d.layout, innerRegion(d), d.wall, ids, planTileSeams(d), (layout) => planTileSeams({ ...d, layout })),
     ),
   );
 
@@ -213,27 +208,20 @@ export const gaps = (d: Design): string[] =>
 
 /** Fill gap `id` with a new piece (the gap's Fill). */
 export function fill(d: Design, id: string): Design {
-  const free = isFree(d.layout);
-  return edit(d, must(`Fill ${id}`, free ? fillFreeGap(d.layout, innerRegion(d), d.wall, id)?.layout : fillGap(d.layout, id)));
+  return edit(d, must(`Fill ${id}`, fillFreeGap(d.layout, innerRegion(d), d.wall, id)?.layout));
 }
 
 /** Grow the piece holding compartment `cell` over gap `id` (the gap's Grow). */
 export function grow(d: Design, id: string, cell: string): Design {
   const region = innerRegion(d);
-  const free = isFree(d.layout);
-  const options = free ? freeGrowOptions(d.layout, region, d.wall, id) : growOptions(d.layout, region, d.wall, id);
-  const o = must(`Grow ${cell} over ${id}`, options.find((x) => x.ids.includes(cell)));
-  return edit(d, must(`Grow ${cell} over ${id}`, free ? growFreePiece(d.layout, region, d.wall, id, o) : growPiece(d.layout, region, d.wall, id, o)));
+  const o = must(`Grow ${cell} over ${id}`, freeGrowOptions(d.layout, region, d.wall, id).find((x) => x.ids.includes(cell)));
+  return edit(d, must(`Grow ${cell} over ${id}`, growFreePiece(d.layout, region, d.wall, id, o)));
 }
 
 /** Design `d` as an older plugin (schema v2) saved it: its file's text. */
 export const savedBy = (d: Design, schemaVersion = 2): string => serializeDesign({ ...d, schemaVersion } as Design);
 
-/**
- * A design saved by an older plugin (schema v2) and opened in this one: loaded, migrated, its
- * compartments split into rectangles (#264), its crossing links dropped as the editor does.
- */
+/** A design saved by an older plugin (schema v2) and opened in this one: loaded, migrated and simplified (#278). */
 export function opened(d: Design, schemaVersion = 2): Design {
-  const loaded = loadDesign(savedBy(d, schemaVersion));
-  return { ...loaded, layout: withoutLocks(loaded.layout) };
+  return loadDesign(savedBy(d, schemaVersion));
 }

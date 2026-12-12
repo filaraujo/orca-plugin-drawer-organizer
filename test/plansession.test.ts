@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import * as core from "../src/core/index.js";
 import * as tilebar from "../src/app/tilebar.js";
 import { generate, initGeometry, type Design, type GenerateResult } from "../src/core/index.js";
-import { createPlanSession, derived, kept, laidOf, named, pieceWalls, planInputOf, planPieceOf, prepared, stripItems, withPiece } from "../src/app/plansession.js";
+import { createPlanSession, derived, kept, laidOf, named, pieceWalls, planInputOf, planPieceOf, stripItems, withPiece } from "../src/app/plansession.js";
 import { planInput } from "../src/app/planinput.js";
 import { withTileNames } from "../src/app/tilebar.js";
 import type { Selection } from "../src/app/plan.js";
@@ -33,7 +33,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 /** A design built as the editor builds it. */
 function build(d: Design): { d: Design; r: GenerateResult } {
-  const p = prepared(d);
+  const p = d;
   return { d: p, r: named(p, generate(p)) };
 }
 
@@ -115,7 +115,7 @@ describe("plan session: taps, actions and the drag loop (#273)", () => {
     expect([...taps.keys()]).toEqual(["d1"]);
     expect(session.seamTaps(a.d, a.r)).toBe(taps);
     const d1 = a.r.layout.dividers.find((v) => v.id === "d1")!;
-    session.start(wallDragStart(a.d, d1, 10).drag);
+    session.start(wallDragStart(a.d, d1).drag);
     expect(session.seamTaps(b.d, b.r)).toBe(taps);
     session.stop();
     base = b.d;
@@ -143,7 +143,7 @@ describe("plan session: taps, actions and the drag loop (#273)", () => {
       release: (_base, next, _drag, delta) => released.push({ next, delta }),
     });
     const d1 = r.layout.dividers.find((v) => v.id === "d1")!;
-    session.start(wallDragStart(d, d1, 10).drag);
+    session.start(wallDragStart(d, d1).drag);
     session.to(20, false, false);
     expect(shown).toEqual([]);
     frames.shift()!();

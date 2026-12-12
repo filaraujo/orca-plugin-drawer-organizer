@@ -1,6 +1,6 @@
 # Compartment layout tree
 
-Status: accepted, records the code at 0.7.2; crossing links, cuts and flips (#178, #179, #181) record the code at 0.20.0; part settings (#188) at 0.22.0. Rules: [inventory §2](../business-logic-inventory.md#2-compartment-layout) (L1–L12).
+Status: accepted, records the code at 0.7.2; crossing links, cuts and flips (#178, #179, #181) record the code at 0.20.0; part settings (#188) at 0.22.0. Rules: [inventory §2](../business-logic-inventory.md#2-compartment-layout) (L1–L12). Its crossing links, cuts and part settings are superseded by [ADR 0021](0021-older-shapes-dropped-on-load.md).
 
 Superseded in part at 0.25.0 by [ADR 0018](0018-free-rectangle-pieces.md) (#214): the root may hold free pieces, each with a tree of its own, and crossing links (Lock) are gone.
 

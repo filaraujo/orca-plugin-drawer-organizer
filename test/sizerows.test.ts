@@ -2,9 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, innerRegion, layoutOf, liftBeside, mergeAt, type Design } from "../src/core/index.js";
 import { computeLayout } from "../src/core/layout.js";
 import { printedPieceWall } from "../src/app/dragstart.js";
-import { named, prepared } from "../src/app/plansession.js";
+import { named } from "../src/app/plansession.js";
 import { sizeRowsOf, typedSize, wallStates } from "../src/app/sizerows.js";
-import { probeRunRange } from "../src/app/walldrag.js";
 import { mergeAcross, push, separate, splitEqual, splitMm, tray } from "../src/scenarios/scenario.js";
 
 beforeAll(async () => {
@@ -13,9 +12,9 @@ beforeAll(async () => {
 
 /** The wall picker's four walls for compartment `id`, as the Size section draws them. */
 function picker(design: Design, id: string, pick?: 0 | 1) {
-  const d = prepared(design);
+  const d = design;
   const r = named(d, generate(d));
-  const probes = { run: (run: Parameters<typeof probeRunRange>[1]) => probeRunRange(d, run), pieceWall: (ids: readonly string[], side: Parameters<typeof printedPieceWall>[3]) => printedPieceWall(d, r.layout.dividers, ids, side) };
+  const probes = { pieceWall: (ids: readonly string[], side: Parameters<typeof printedPieceWall>[3]) => printedPieceWall(d, r.layout.dividers, ids, side) };
   const rows = sizeRowsOf(d, r, { kind: "cell", id }, () => pick, probes);
   return { d, rows: rows.map((x) => x.axis), full: rows, walls: wallStates(d, id, rows), pieceWall: probes.pieceWall };
 }

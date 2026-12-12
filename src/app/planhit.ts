@@ -4,7 +4,6 @@
 // here what a grip over a tappable seam selects (#224) and where a seam's
 // stretch lies (#259), as the plan draws them.
 import { segmentKey, type Axis, type GeneratedDivider, type Rect, type WallSegment } from "../core/index.js";
-import { wallPieces, type WallPiece } from "./floorshape.js";
 import type { PlanInput, Selection } from "./plan.js";
 
 /** A wall's hit zone on the plan is about this wide, mm (#202). */
@@ -36,17 +35,6 @@ export const dividerEnds = (v: Rect & { axis: Axis }): [number, number] => (v.ax
 /** A rectangle's extent across a line through it: front to back for a vertical line, left to right otherwise. */
 export const across = (c: Rect, vertical: boolean): [number, number] => (vertical ? [c.y, c.y + c.d] : [c.x, c.x + c.w]);
 
-/**
- * Where divider `v` stands on its line, along it (`pieces`: its wallPieces): all of it, or on a stepped
- * seam divider (#152) its segments left in line (the seam's doubled walls), never where a segment moved
- * off and the seam runs through a floor.
- */
-export function seamSpans(v: GeneratedDivider, pieces: readonly WallPiece[]): [number, number][] {
-  if (!(v.seam && v.pieces?.length)) return [dividerEnds(v)];
-  const vertical = v.axis === "x";
-  const c = dividerLine(v);
-  return pieces.filter(({ axis, rect }) => axis === v.axis && Math.abs((vertical ? rect.x + rect.w / 2 : rect.y + rect.d / 2) - c) < 1e-6).map(({ rect }) => across(rect, vertical));
-}
 
 /**
  * Where a stretch of seam `id` lies along it (#259): from its first segment's start to its last's end, mm.
@@ -92,9 +80,6 @@ function offLine(p: { x: number; y: number }, vertical: boolean, at: number, a: 
   return Math.abs((vertical ? p.x : p.y) - at);
 }
 
-/** A wall piece's centreline, along its axis. */
-const pieceLine = ({ axis, rect }: WallPiece) => ({ vertical: axis === "x", at: dividerLine({ ...rect, axis }), ends: across(rect, axis === "x") });
-
 /**
  * What a press at `p` (insert mm) lands on, as the plan stacks its hit lines: the selected piece's
  * wall grips over everything (the nearest), then the walls and seams, the last divider drawn on top.
@@ -113,18 +98,10 @@ export function hitAt(input: HitInput, p: { x: number; y: number }, reach = HIT_
   }
   for (const v of [...input.dividers].reverse()) {
     const vertical = v.axis === "x";
-    const pieces = wallPieces(v);
     const c = dividerLine(v);
-    if (v.seam && seamSpans(v, pieces).some(([a, b]) => offLine(p, vertical, c, a, b) <= reach + EPS)) {
-      return { kind: "seam", id: v.id, select: seamTapAt(input, v, vertical ? p.y : p.x) };
-    }
-    // A wall, or a stepped seam divider's pieces off the seam: drawn and dragged as walls.
-    const walls = v.seam ? pieces.filter((q) => Math.abs(dividerLine({ ...q.rect, axis: q.axis }) - c) > 1e-6) : pieces;
-    if (walls.some((q) => {
-      const l = pieceLine(q);
-      return offLine(p, l.vertical, l.at, ...l.ends) <= reach + EPS;
-    }))
-      return { kind: "divider", id: v.id };
+    if (offLine(p, vertical, c, ...dividerEnds(v)) > reach + EPS) continue;
+    if (v.seam) return { kind: "seam", id: v.id, select: seamTapAt(input, v, vertical ? p.y : p.x) };
+    return { kind: "divider", id: v.id };
   }
   return null;
 }
