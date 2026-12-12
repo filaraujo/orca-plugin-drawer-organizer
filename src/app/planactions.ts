@@ -10,7 +10,6 @@ import {
   innerRegion,
   layoutOf,
   mergeAt,
-  mergedCells,
   pieceKeys,
   planTileSeams,
   separateAt,
@@ -32,8 +31,6 @@ import { planSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { pieceOf, printedPieces } from "./tilebar.js";
 import { pieceColors } from "./cellcolors.js";
 
-/** Why a merged compartment (#182) can't be split: one reason, in the bar and the panel. */
-export const MERGED_SPLIT_WHY = "A merged compartment can't be split. Merge it back from its dividers first.";
 /** Why an auto seam can't be made a seam: its piece wouldn't part in two rectangles. */
 const MAKE_SEAM_WHY = "It doesn't run across the whole piece, so it can't be a seam.";
 
@@ -59,7 +56,7 @@ const addedDividers = (before: GenerateResult, after: GenerateResult) => {
 /**
  * Split compartment `id` across `axis` as `spec` says (the inspector's Split; the bar's Split into
  * columns / rows is two equal parts): the plan of its parts, and the layout after it, null when
- * it can't split (a merged compartment #182 never does). `raw`: the compartment as laid out, measured
+ * it can't split. `raw`: the compartment as laid out, measured
  * (the inspector passes the one it shows). Select its new divider after it with `splitSelection`.
  */
 export function splitBy(
@@ -68,10 +65,9 @@ export function splitBy(
   axis: Axis,
   spec: SplitSpec,
   raw: Rect | undefined = layoutOf(d).compartments.find((c) => c.id === id),
-): { plan: SplitPlan | null; merged: boolean; next(): LayoutNode | null } {
+): { plan: SplitPlan | null; next(): LayoutNode | null } {
   const plan = raw ? planSplit(axis === "x" ? raw.w : raw.d, d.wall, spec) : null;
-  const merged = mergedCells(d.layout).has(id);
-  return { plan, merged, next: () => (plan && !plan.error && !merged ? joinedInPiece(d.layout, id, splitCell(d.layout, id, axis, plan.positions)) : null) };
+  return { plan, next: () => (plan && !plan.error ? joinedInPiece(d.layout, id, splitCell(d.layout, id, axis, plan.positions)) : null) };
 }
 
 const dividerIds = (n: LayoutNode): string[] => (n.kind === "cell" ? [] : [...n.dividers.map((v) => v.id), ...n.children.flatMap(dividerIds)]);
@@ -97,8 +93,8 @@ export function splitSelection(before: GenerateResult | undefined, after: Genera
 
 /** Split compartment `id` in two equal parts across `axis`. */
 function splitTwo(d: Design, r: GenerateResult, id: string, axis: Axis): PlanAction {
-  const { plan, merged, next } = splitBy(d, id, axis, { mode: "equal", n: 2 });
-  const why = !plan || plan.error ? "Too small to split in two." : merged ? MERGED_SPLIT_WHY : null;
+  const { plan, next } = splitBy(d, id, axis, { mode: "equal", n: 2 });
+  const why = !plan || plan.error ? "Too small to split in two." : null;
   return {
     key: axis === "x" ? "cols" : "rows",
     label: axis === "x" ? "Split into columns" : "Split into rows",

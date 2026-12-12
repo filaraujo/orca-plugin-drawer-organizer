@@ -2,7 +2,7 @@
 // editor no longer makes (stepped walls, compartments notched or merged into an L,
 // crossing links), opened in this one: every compartment a rectangle, every wall
 // straight, no wall moved.
-import { crossingsOf, layoutOf, mergeCells, type CrossingRef, type Design, type LayoutNode } from "../core/index.js";
+import { crossingsOf, layoutOf, type CrossingRef, type Design, type LayoutNode } from "../core/index.js";
 import { must, opened, savedBy, splitEqual, tray, type Scenario, type Step } from "./scenario.js";
 
 // A left column of two rows beside a full-depth right column: c1 front left, c3 back left, c2 right; d1 the column wall.
@@ -24,7 +24,16 @@ const stepped = layout(leftRows, withOffset(leftRows.layout, "d1", ["c1", "c2"],
 
 // 2 × 2 with c1, c3 and c4 merged into one L (#182): c1 the front row, c4 back right.
 const grid = splitEqual(splitEqual(splitEqual(tray(240, 180), "c1", "y", 2), "c1", "x", 2), "c2", "x", 2);
-const merged = layout(grid, mergeCells(grid.layout, ["c1", "c3", "c4"], grid.wall));
+// As a v2 file stores it: the front row one cell (d2 gone), c4 merged into it (`into`).
+const merged = layout(grid, {
+  kind: "split",
+  axis: "y",
+  children: [
+    { kind: "cell", id: "c1" },
+    { kind: "split", axis: "x", children: [{ kind: "cell", id: "c2" }, { kind: "cell", id: "c4", into: "c1" }], dividers: [{ id: "d3", at: { ratio: 0.5 } }] },
+  ],
+  dividers: [{ id: "d1", at: { ratio: 0.5 } }],
+});
 
 /** `root` with a crossing link on `c`'s divider, as a v2 file stores one. */
 const withLink = (root: LayoutNode, c: CrossingRef): LayoutNode =>

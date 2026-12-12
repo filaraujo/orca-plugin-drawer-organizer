@@ -767,27 +767,6 @@ export function splitCell(root: LayoutNode, cellId: string, axis: Axis, position
   );
 }
 
-/**
- * A merged compartment's cell `low` just split in two (#199), its other part
- * `high`: `high` stays in the merged compartment, `low` leaves it. When `low`
- * named the compartment, the two swap ids, so the compartment keeps its id.
- * Moved segments and part settings keep their names: the caller renames those
- * by where they stand (`splitAt`).
- */
-export function regroupSplit(root: LayoutNode, head: string, low: string, high: string): LayoutNode {
-  if (low !== head) {
-    return map(root, (node) => {
-      if (node.kind !== "cell" || (node.id !== low && node.id !== high)) return undefined;
-      const { into: _old, ...cell } = node;
-      return node.id === high ? { ...cell, into: head } : cell;
-    });
-  }
-  return map(root, (node) => {
-    if (node.kind !== "cell" || (node.id !== low && node.id !== high)) return undefined;
-    return { kind: "cell", id: node.id === low ? high : low };
-  });
-}
-
 /** Every divider of the tree through `fn` (its split's axis given). */
 export function mapDividers(root: LayoutNode, fn: (div: Split["dividers"][number], axis: Axis) => Split["dividers"][number]): LayoutNode {
   if (root.kind !== "split") return root;
@@ -876,58 +855,36 @@ export function setNotch(root: LayoutNode, dividerId: string, notch: NotchOverri
 
 /**
  * Remove a divider: its two neighbours become one empty compartment (any
- * splits inside them are dropped). A split left with one child collapses.
- * Moved segments beside the merged compartments line up again. No other wall
- * moves: `t` is the divider thickness the dropped divider gives back.
+ * splits inside them are dropped), keeping a merged piece's key (#226). A split
+ * left with one child collapses. Moved segments beside the merged compartments
+ * line up again. No other wall moves: `t` is the divider thickness the dropped
+ * divider gives back.
  */
 export function removeDivider(root: LayoutNode, dividerId: string, t = 0): LayoutNode {
   const firstCell = (n: LayoutNode): string => (n.kind === "cell" ? n.id : firstCell(n.children[0]));
-  let mergedId: string | undefined;
-  // Every compartment of the two merged sides, the merged one's id included.
-  let gone = new Set<string>();
+  // Every compartment of the two merged sides.
+  let gone: Set<string> | undefined;
   const removed = map(root, (node) => {
     if (node.kind !== "split") return undefined;
     const k = node.dividers.findIndex((d) => d.id === dividerId);
     if (k < 0) return undefined;
-    // The merged compartment keeps the id of the first compartment on the left,
-    // and stays part of a merged compartment (#182) either side was part of.
-    const sides = [...cellsOf(node.children[k]), ...cellsOf(node.children[k + 1])];
-    const into = sides.map((c) => c.into).find((x) => x !== undefined);
-    const piece = sides.map((c) => c.piece).find((x) => x !== undefined);
-    const merged: Cell = { kind: "cell", id: firstCell(node.children[k]), ...(into !== undefined && { into }), ...(piece !== undefined && { piece }) };
-    mergedId = merged.id;
     gone = new Set([...cellIds(node.children[k]), ...cellIds(node.children[k + 1])]);
+    // The merged compartment keeps the id of the first compartment on the left.
+    const sides = [...cellsOf(node.children[k]), ...cellsOf(node.children[k + 1])];
+    const piece = sides.map((c) => c.piece).find((x) => x !== undefined);
+    const merged: Cell = { kind: "cell", id: firstCell(node.children[k]), ...(piece !== undefined && { piece }) };
     const children = [...node.children.slice(0, k), merged, ...node.children.slice(k + 2)];
     // The dropped divider gives its thickness back to the free space (#241): every kept one
-    // is measured again so that it stays where it stood, as in mergeCells.
+    // is measured again so that it stays where it stood.
     const dividers = node.dividers.flatMap((div, i) => (i === k ? [] : [{ ...div, at: shifted(div.at, i > k ? t : 0, t) }]));
     return children.length === 1 ? children[0] : { ...node, children, dividers };
   });
-  if (!mergedId) return removed;
-  // Cells merged into one that is gone now name the cell the two sides make
-  // (or what it is merged into); two merged compartments either side become one.
-  const was = new Map(cellsOf(root).map((c) => [c.id, c.into ?? c.id]));
-  const target = (id: string) => (gone.has(id) ? mergedId! : id);
-  const heads = new Set([...gone].map((id) => was.get(id)!));
-  const into = cellsOf(removed).find((c) => c.id === mergedId)?.into;
-  const top = into && !gone.has(into) ? into : mergedId;
-  const regrouped = map(removed, (node) => {
-    if (node.kind !== "cell") return undefined;
-    const to = heads.has(node.into ?? node.id) || gone.has(node.into ?? "") ? top : node.into && target(node.into);
-    const { into: _old, ...cell } = node;
-    return to && to !== node.id ? { ...cell, into: to } : cell;
-  });
+  if (!gone) return removed;
   // Segments beside the merged compartments line up again: two of them may
   // have become one, and the tree can't tell which offset it should keep.
-  const lined = mapSegments(regrouped, (_axis, segs) => segs.filter((s) => !s.cells.some((c) => gone.has(c))));
+  const lined = mapSegments(removed, (_axis, segs) => segs.filter((s) => !s.cells.some((c) => gone!.has(c))));
   // Crossing links to dividers that are gone go too.
-  let out = pruneLinks(lined);
-  // A merged compartment (#182) the removal left as a whole split, or as two cells side by
-  // side, becomes one cell: no divider stays hidden inside it.
-  // Only the compartment the removal touched, and with every moved segment kept: they are
-  // already named by it, and nothing else changed.
-  if (mergedCells(out).has(top)) out = mergeCells(out, [top], t, true, false);
-  return out;
+  return pruneLinks(lined);
 }
 
 /**
@@ -1001,87 +958,6 @@ export function splitPieceKeys(root: LayoutNode, region: Rect, t: number, divide
     }
   }
   return out;
-}
-
-/**
- * Merge compartments into one (#182): the walls between them go. Parts of the
- * tree made only of them become one cell, two of them side by side in a split
- * lose their divider, and any cells left name the first (`into`): their walls
- * between them are left out, so an L-shaped result is a notched compartment.
- * The first compartment in the tree keeps its id; moved segments of the others
- * carry over to it (`keepSegments: false` lines them up instead), except where
- * two of them would share one stretch (`lineUpShared: false` keeps those too:
- * for a compartment merged already). No other wall moves: `t` is the divider
- * thickness a dropped divider gives back.
- */
-export function mergeCells(root: LayoutNode, ids: readonly string[], t: number, keepSegments = true, lineUpShared = true): LayoutNode {
-  const all = cellsOf(root);
-  const of = (c: Cell) => c.into ?? c.id;
-  const pick = new Set(ids);
-  const members = new Set(all.filter((c) => pick.has(of(c))).map((c) => c.id));
-  if (members.size < 2) return root;
-  const head = all.find((c) => members.has(c.id))!.id;
-  const collapse = (node: LayoutNode): LayoutNode => {
-    if (node.kind === "cell") return node;
-    const cells = cellIds(node);
-    if (cells.every((id) => members.has(id))) return { kind: "cell", id: cells.includes(head) ? head : cells[0] };
-    const children: LayoutNode[] = [];
-    /** The dividers kept, each with how many were dropped before it. */
-    const kept: { div: Split["dividers"][number]; before: number }[] = [];
-    let dropped = 0;
-    node.children.map(collapse).forEach((child, k) => {
-      const prev = children[children.length - 1];
-      if (k > 0 && prev.kind === "cell" && child.kind === "cell" && members.has(prev.id) && members.has(child.id)) {
-        if (child.id === head) children[children.length - 1] = child;
-        dropped++;
-        return;
-      }
-      if (k > 0) kept.push({ div: node.dividers[k - 1], before: dropped });
-      children.push(child);
-    });
-    if (children.length === 1) return children[0];
-    // Each dropped divider gives its thickness back to the split's free space: every kept
-    // one is measured again so that it stays where it stood.
-    const dividers = kept.map(({ div, before }) => (dropped ? { ...div, at: shifted(div.at, before * t, dropped * t) } : div));
-    return { ...node, children, dividers };
-  };
-  const named = (node: LayoutNode): LayoutNode => {
-    if (node.kind === "cell") {
-      const { into: _old, ...cell } = node;
-      return members.has(node.id) && node.id !== head ? { ...cell, into: head } : members.has(node.id) ? cell : node;
-    }
-    return { ...node, children: node.children.map(named) };
-  };
-  // A moved segment of one of them lines up when another of them is on its side of that
-  // divider: named by the merged compartment, the two stretches would share one offset,
-  // and one would jump. (`keepSegments: false`: all of theirs line up.)
-  const lineUp = (node: LayoutNode): LayoutNode => {
-    if (node.kind !== "split") return node;
-    const dividers = node.dividers.map((div, k) => {
-      if (!div.segments) return div;
-      const lowM = cellIds(node.children[k]).filter((c) => members.has(c)).length;
-      const highM = cellIds(node.children[k + 1]).filter((c) => members.has(c)).length;
-      const segs = div.segments.filter(
-        (s) => !(members.has(s.cells[0]) && (!keepSegments || lowM > 1)) && !(members.has(s.cells[1]) && (!keepSegments || highM > 1)),
-      );
-      const { segments: _old, ...rest } = div;
-      return segs.length ? { ...rest, segments: segs } : rest;
-    });
-    return { ...node, dividers, children: node.children.map(lineUp) };
-  };
-  const merged = named(collapse(lineUpShared || !keepSegments ? lineUp(root) : root));
-  // Moved segments of the merged compartments now belong to the one they make.
-  const renamed = mapSegments(merged, (_axis, segs) => {
-    const seen = new Set<string>();
-    return segs.flatMap((s) => {
-      const cells = s.cells.map((c) => (members.has(c) ? head : c)) as [string, string];
-      const key = `${cells[0]}|${cells[1]}`;
-      if (cells[0] === cells[1] || seen.has(key)) return [];
-      seen.add(key);
-      return [{ ...s, cells }];
-    });
-  });
-  return pruneLinks(renamed);
 }
 
 /** Drop crossing links and cuts that name a divider no longer in the tree. */

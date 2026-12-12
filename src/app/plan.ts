@@ -97,8 +97,6 @@ export interface PlanInput {
    * along it (`side` 0: left / front, 1: right / back), and the other compartments they resize (hatched).
    */
   resize?: { moving: { id: string; axis: Axis; side: 0 | 1 }[]; resized: string[] } | null;
-  /** Merged compartments (#182), by id. */
-  merged?: ReadonlySet<string>;
   /** Gaps (#202): empty compartments as laid out, hatched, nothing printed in them. */
   gaps?: readonly (Rect & { id: string })[];
   /**

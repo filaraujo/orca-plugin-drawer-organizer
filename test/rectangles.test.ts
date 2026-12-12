@@ -7,7 +7,6 @@ import {
   equalParts,
   layoutOf,
   loadDesign,
-  mergeCells,
   serializeDesign,
   splitCell,
   innerRegion,
@@ -54,10 +53,16 @@ function stepped(): Design {
 // and c4 merged into an L round c2.
 function mergedL(): Design {
   const d = plainDesign("t", { w: 240, d: 180, h: 50 }, { w: 256, d: 256 });
-  let l = splitCell(d.layout, "c1", "y", equalParts(2));
-  l = splitCell(l, "c1", "x", equalParts(2));
-  l = splitCell(l, "c2", "x", equalParts(2));
-  d.layout = mergeCells(l, ["c1", "c3", "c4"], d.wall);
+  // As an older plugin stored the merge: the front row one cell (its divider gone), c4 merged into it.
+  d.layout = {
+    kind: "split",
+    axis: "y",
+    children: [
+      { kind: "cell", id: "c1" },
+      { kind: "split", axis: "x", children: [{ kind: "cell", id: "c2" }, { kind: "cell", id: "c4", into: "c1" }], dividers: [{ id: "d3", at: { ratio: 0.5 } }] },
+    ],
+    dividers: [{ id: "d1", at: { ratio: 0.5 } }],
+  };
   return d;
 }
 

@@ -2,7 +2,7 @@
 // input, pure, so the editor and the plan stories (src/scenarios) draw the same.
 // The editor adds its own marks (split preview, Size rows, piece wall grips,
 // seam taps) through `extras`.
-import { insertSize, layoutOf, mergedCells, type Design, type GenerateResult, type Rect } from "../core/index.js";
+import { insertSize, layoutOf, type Design, type GenerateResult, type Rect } from "../core/index.js";
 import { pieceColors } from "./cellcolors.js";
 import { seamFloorSpans } from "./floorshape.js";
 import type { PlanInput, Selection } from "./plan.js";
@@ -35,7 +35,6 @@ export function planInput(d: Design, r: GenerateResult, selection: Selection, ex
     tiles: showTiles ? r.tiles.map((t) => ({ id: t.id, ...t.footprint, fits: t.fits })) : [],
     selection,
     preview: null,
-    merged: new Set(mergedCells(d.layout).keys()),
     gaps: laid.compartments.filter((c) => c.empty),
     ...extras,
   };

@@ -29,7 +29,7 @@ export const cellSelected = (sel: Selection, id: string) => selectedCells(sel).i
  */
 export function sizeLabelAt(
   c: Compartment,
-  input: Pick<PlanInput, "segments" | "merged" | "forcedSeams" | "floorSeams">,
+  input: Pick<PlanInput, "forcedSeams" | "floorSeams">,
   k: number,
 ): { text: string; part: Rect; at: { x: number; y: number } } {
   const [tw, td] = sizeTexts(floorRects(c));
@@ -155,7 +155,7 @@ export function groundLayer(ctx: PlanCtx): SVGElement[] {
  * compartments (#100); then those a Size row also resizes, hatched teal (#134). The gap and the walls go over them.
  */
 export function floorsLayer(ctx: PlanCtx): SVGElement[] {
-  const { input, X, Y, k } = ctx;
+  const { input } = ctx;
   const out: SVGElement[] = [];
   for (const [id, c] of input.raw) {
     const fill = input.colors.get(id)?.tint;

@@ -40,3 +40,9 @@ export function storeSegmentOffset(root: LayoutNode, dividerId: string, cells: [
     return next.length ? { ...rest, segments: next } : rest;
   });
 }
+
+/** Compartment `id` merged into `into` (#182), as older files store it: the editor no longer merges cells, and opening such a file splits it into rectangles (#264, #278). */
+export function storeInto(root: LayoutNode, id: string, into: string): LayoutNode {
+  if (root.kind === "cell") return root.id === id ? { ...root, into } : root;
+  return { ...root, children: root.children.map((c) => storeInto(c, id, into)) };
+}

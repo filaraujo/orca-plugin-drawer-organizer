@@ -11,11 +11,8 @@ import {
   planDesign,
   dividerHeight,
   insertSize,
-  canMerge,
   layoutOf,
   loadDesign,
-  mergeCells,
-  mergedCells,
   moveDivider,
   removeDivider,
   innerRegion,
@@ -63,7 +60,6 @@ import { glyph } from "./glyphs.js";
 import { dragPieceWall, printedPieceWall, tileSeamIds, type PieceWallDrag } from "./dragstart.js";
 import { ACTION_ICONS, actionTray, type Action } from "./actionbar.js";
 import {
-  MERGED_SPLIT_WHY,
   joinAction as joinPlanAction,
   makeSeamAction as makeSeamPlanAction,
   mergeAction as mergePlanAction,
@@ -77,7 +73,7 @@ import {
 } from "./planactions.js";
 import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
-import { pieceOf, planPick, type BarItem, type BarProblem, type Dim, type Piece } from "./tilebar.js";
+import { pieceOf, planPick, type BarItem, type BarProblem, type Dim } from "./tilebar.js";
 import { assemblyMap, tileColors } from "./tiles.js";
 import { floorRects, mainPart, sizeTexts, type Floor } from "./floorshape.js";
 
@@ -482,8 +478,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   /** `laid`: `d`'s layout, as renderPlan has it. */
   function splitPreview(d: Design, laid: ReturnType<typeof layoutOf>) {
     if (!(inInspector.mouse || inInspector.focus) || tab !== "sel" || selection?.kind !== "cell") return null;
-    // Several compartments, or a merged one (#182): no Split, so no preview.
-    if (mergedCells(d.layout).has(selection.id)) return null;
     const id = selection.id;
     const c = laid.compartments.find((x) => x.id === id && !x.empty);
     return c ? previewSplit(c, d.wall, hoverAxis ?? split.axis, splitSpec()) : null;
@@ -1070,7 +1064,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const d = design!;
     // Equal or By size (#202): a ratio typed before is equal parts again.
     if (split.mode === "ratio") split = { ...split, mode: "equal" };
-    const merged = mergedCells(d.layout).has(c.id);
     const len = () => (split.axis === "x" ? raw.w : raw.d);
     const err = errLine();
     const doSplit = h("button", { type: "button", class: "spl" }, "Split");
@@ -1158,44 +1151,40 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       { class: "selp" },
       panelHead("Compartment", [sizeTexts(floorRects(c)).join(" × "), h("small", {}, "mm")], [tileTag(...mainCentre(c))], [clearBtn()]),
       sizeSection(c.id, raw),
-      // A merged compartment (#182) is several cells of the layout: Split can't say which to cut;
-      // the ghost divider on the plan goes across the one under the pointer (#199).
-      merged
-        ? section("Split", null, h("p", { class: "mut" }, MERGED_SPLIT_WHY))
-        : section(
-            "Split",
-            null,
-            h(
-              "div",
-              { class: "pwrap" },
-              glyphSeg(
-                [
-                  { value: "x", label: "Columns", glyph: (on) => glyph("cols", on) },
-                  { value: "y", label: "Rows", glyph: (on) => glyph("rows", on) },
-                ],
-                split.axis,
-                (v) => ((split.axis = v as Axis), rerender()),
-                (v) => {
-                  if (hoverAxis === v) return;
-                  hoverAxis = v as Axis | null;
-                  renderPlan();
-                },
-              ),
-            ),
-            ctlRow(
-              selectField({
-                label: "Split method",
-                options: [
-                  { value: "equal", label: "Equal" },
-                  { value: "mm", label: "By size" },
-                ],
-                current: split.mode,
-                onPick: (v) => ((split.mode = v), rerender()),
-              }),
-            ),
-            ctlRow(controls, doSplit),
-            err,
+      section(
+        "Split",
+        null,
+        h(
+          "div",
+          { class: "pwrap" },
+          glyphSeg(
+            [
+              { value: "x", label: "Columns", glyph: (on) => glyph("cols", on) },
+              { value: "y", label: "Rows", glyph: (on) => glyph("rows", on) },
+            ],
+            split.axis,
+            (v) => ((split.axis = v as Axis), rerender()),
+            (v) => {
+              if (hoverAxis === v) return;
+              hoverAxis = v as Axis | null;
+              renderPlan();
+            },
           ),
+        ),
+        ctlRow(
+          selectField({
+            label: "Split method",
+            options: [
+              { value: "equal", label: "Equal" },
+              { value: "mm", label: "By size" },
+            ],
+            current: split.mode,
+            onPick: (v) => ((split.mode = v), rerender()),
+          }),
+        ),
+        ctlRow(controls, doSplit),
+        err,
+      ),
       section("Piece", null, pieceRow(c.id)),
     );
     refreshLater(refresh);
