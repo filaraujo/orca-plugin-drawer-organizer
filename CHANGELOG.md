@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Bug Fixes
 
-- **editor:** a wall between merged pieces' columns resizes and merges again
+- **editor:** a wall between merged pieces' columns resizes and merges
 
 ## 0.28.4
 
