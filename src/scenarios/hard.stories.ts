@@ -7,7 +7,8 @@
 // takes it back to step 1 to try by hand. Storybook reads each story's name from
 // the source, so it is written out here.
 import type { Meta, StoryObj } from "@storybook/html-vite";
-import { press, sized, tapCell } from "./play.js";
+import { THICK_WALL } from "./hard.js";
+import { press, sized, tapCell, typeField } from "./play.js";
 import { drawActual, play } from "./story.js";
 
 export default { title: "Plan/6 Hard cases", tags: ["play"] } satisfies Meta;
@@ -22,5 +23,23 @@ export const BedSmaller: StoryObj = {
     await reach(empty);
     await reach(selected, () => tapCell(root, "c1"));
     await reach(split, () => press(root, "Split into columns"), () => sized(root, "x", ["c1", "c2"]));
+  }),
+};
+
+export const WallEmptied: StoryObj = {
+  name: "The Wall emptied and typed again",
+  render: drawActual("wall-emptied", "the play types into the Design tab's Wall"),
+  play: play("wall-emptied", async (root, [start, same, thicker], reach) => {
+    // An emptied field builds nothing; typed again, the pieces are where they were, then refitted from there.
+    const wall = start.design.wall;
+    await reach(start);
+    await reach(same, async () => {
+      await typeField(root, (x) => (x.wall = NaN), false);
+      await typeField(root, (x) => (x.wall = wall));
+    });
+    await reach(thicker, async () => {
+      await typeField(root, (x) => (x.wall = NaN), false);
+      await typeField(root, (x) => (x.wall = THICK_WALL));
+    });
   }),
 };
