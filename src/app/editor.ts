@@ -660,7 +660,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function withPieceWalls(row: SizeAxis | null, id: string, axis: Axis): SizeAxis | null {
     if (!good) return row;
     const d = good.design;
-    const c = layoutOf(d).compartments.find((x) => x.id === id);
+    const c = laidOf(d).compartments.find((x) => x.id === id);
     const piece = printedPieceOf(id);
     const own = good.result.layout.compartments.find((x) => x.id === id);
     if (!c || !piece || !own) return row;
