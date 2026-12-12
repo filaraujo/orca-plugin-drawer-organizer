@@ -28,6 +28,7 @@ import {
   type LayoutNode,
 } from "../src/core/index.js";
 import { freeParts, maxLayoutId } from "../src/core/layout.js";
+import { createDesignRefit } from "../src/app/designform.js";
 import { dragPieceWall, printedPieceWall, sizedWallDelta, sizedWallLine } from "../src/app/dragstart.js";
 
 beforeAll(async () => {
@@ -331,6 +332,32 @@ describe("the drawer resized in the Design tab (#215 review)", () => {
     expect(wider.layout).toEqual(tree.layout);
     const other = { ...d, drawer: { ...d.drawer, w: d.drawer.w + 40 }, layout: rows().layout };
     expect(refitDesign(d, other)).toBe(other);
+  });
+
+  it("an emptied field (NaN) moves no piece: every box stays a number", () => {
+    const d = drag(rows(), ["cA"], "y", true, 20);
+    for (const set of [(x: Design) => (x.wall = NaN), (x: Design) => (x.clearance.x = NaN), (x: Design) => (x.drawer.w = NaN)]) {
+      expect(designTab(d, set).layout).toEqual(d.layout);
+    }
+  });
+
+  it("the Wall emptied and typed again: refitted from the last whole wall, never lost (the saved boxes were null)", () => {
+    const d = drag(rows(), ["cA"], "y", true, 20);
+    const refit = createDesignRefit();
+    /** The Design tab's flush, as the editor runs it. */
+    const typed = (cur: Design, set: (x: Design) => void) => {
+      const draft = structuredClone(cur);
+      set(draft);
+      return refit(cur, draft);
+    };
+    const emptied = typed(d, (x) => (x.wall = NaN));
+    const same = typed(emptied, (x) => (x.wall = d.wall));
+    expect(same.layout).toEqual(d.layout);
+    expect(() => validateDesign(JSON.parse(serializeDesign(same)))).not.toThrow();
+    // Another wall: as if typed straight over the old one.
+    const thin = typed(typed(same, (x) => (x.wall = NaN)), (x) => (x.wall = 2));
+    expect(thin.layout).toEqual(designTab(d, (x) => (x.wall = 2)).layout);
+    expect(layoutOf(thin).problems).toEqual([]);
   });
 
   it("stores every wall as laid out in the new drawer, so the next settle keeps their ids (#216)", () => {

@@ -124,6 +124,7 @@ export {
   pushPieceWallRange,
   refitDesign,
   refitFree,
+  wholeRegion,
   settleLayout,
   toFree,
   type FreeGrowOption,

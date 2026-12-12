@@ -2,7 +2,8 @@
 // plan, at Top and editable, with its action bar, starting from a scenario's first
 // step. A tap selects (a compartment, a wall, a seam, a gap), the bar's actions
 // (planactions.ts), a wall drag (walldrag.ts) and a printed piece's wall grip (#214) edit the design as
-// the editor does, and a design file opens as the editor opens one. No inspector, strip, 3D view, undo
+// the editor does, a design file opens as the editor opens one, and a Design-tab field typed refits
+// the pieces as the editor's does. No inspector, strip, 3D view, undo
 // or save. Its plan session (seam taps, piece walls, actions, the drag loop) is the editor's
 // (plansession.ts, #273). A story's `play` drives it with clicks and reads it back with `liveOf`.
 import { generate, innerRegion, insertSize, loadDesign, settleLayout, type Design, type GenerateResult, type LayoutNode } from "../core/index.js";
@@ -16,6 +17,7 @@ import type { PlanAction } from "../app/planactions.js";
 import { createPlanSession, kept, named, pieceWalls, placeBar, planInputOf, prepared } from "../app/plansession.js";
 import { explodeLayout } from "../app/pieces.js";
 import { wallDragStart } from "../app/walldrag.js";
+import { createDesignRefit } from "../app/designform.js";
 
 /** Room over the plan for the action bar, px: a plan drawn beside the live one leaves it too, to line up. */
 export const BAR_ROOM = 52;
@@ -34,6 +36,11 @@ export interface Live {
   edit(next: LayoutNode | null, then?: (after: GenerateResult) => Selection): boolean;
   /** Open design file `text` (the same drawer: the plan's frame stays) as the editor does (`loadDesign`, then its `prepared`), nothing selected; false when it isn't a design or doesn't build. */
   open(text: string): boolean;
+  /**
+   * Type into a Design-tab field (`set` on a draft) and let the pause apply it, as the editor does (#214: free pieces
+   * refitted to the drawer); false while the design doesn't build (a field left empty), the plan as it was.
+   */
+  form(set: (draft: Design) => void): boolean;
   /** Back to the first step, nothing selected. */
   reset(): void;
 }
@@ -64,6 +71,9 @@ export function drawLive(start: Design): HTMLElement {
   if (!first) throw new Error("the first step doesn't build");
   let { design, result } = first;
   let selection: Selection = null;
+  /** What the Design tab left when it doesn't build (a field left empty): the next field typed starts from it. */
+  let typed: Design | null = null;
+  const refit = createDesignRefit();
 
   const size = insertSize(design);
   // The scale a step's plan has, so the live plan and the expected one match by eye.
@@ -76,6 +86,7 @@ export function drawLive(start: Design): HTMLElement {
   /** Show a design that built, keeping the selection while what it picks is still there, as the editor does. */
   function show(next: { design: Design; result: GenerateResult }) {
     ({ design, result } = next);
+    typed = null;
     selection = kept(selection, result);
   }
 
@@ -187,6 +198,21 @@ export function drawLive(start: Design): HTMLElement {
       if (!next) return false;
       session.stop();
       selection = null;
+      show(next);
+      render();
+      return true;
+    },
+    form(set) {
+      const current = typed ?? design;
+      const draft = structuredClone(current);
+      set(draft);
+      const fitted = refit(current, draft);
+      const next = built(fitted);
+      if (!next) {
+        typed = fitted;
+        return false;
+      }
+      session.stop();
       show(next);
       render();
       return true;

@@ -2,7 +2,7 @@
 // live plan as a person would, and check it against a scenario step, in the
 // browser, with Storybook's `expect`. `npm run test:stories` runs them headless.
 import { expect, userEvent } from "storybook/test";
-import { enableSeam, generate, setNotch, setSeam, type Axis, type Compartment, type SeamMode } from "../core/index.js";
+import { enableSeam, generate, setNotch, setSeam, type Axis, type Compartment, type Design, type SeamMode } from "../core/index.js";
 import { splitBy, splitSelection } from "../app/planactions.js";
 import type { SplitSpec } from "../app/split.js";
 import { stepChecks } from "./check.js";
@@ -149,6 +149,11 @@ export async function notchSelected(root: HTMLElement) {
 /** Open design file `text` on the live plan, as the editor's Open design file does (#264). */
 export async function openFile(root: HTMLElement, text: string) {
   await expect(liveOf(root).open(text), "the file opens").toBe(true);
+}
+
+/** Type into a Design-tab field (`set` on a draft) as the editor applies it after a pause; `builds`: whether the design builds after. */
+export async function typeField(root: HTMLElement, set: (draft: Design) => void, builds = true) {
+  await expect(liveOf(root).form(set), builds ? "the design builds" : "nothing builds").toBe(builds);
 }
 
 /** Compartment `id`'s inner width (`x`) or depth (`y`) on the live plan, mm, as its size label reads it. */

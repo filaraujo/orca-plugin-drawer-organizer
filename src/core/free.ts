@@ -551,13 +551,18 @@ export const isFreeWall = (root: LayoutNode, id: string): boolean => isFree(root
 // The drawer resized
 // --------------------------------------------------------------------------- //
 
+/** Whether every side of a region is a number: a Design-tab field left empty makes the inner region NaN. */
+export const wholeRegion = (r: Rect): boolean => [r.x, r.y, r.w, r.d].every(Number.isFinite);
+
 /**
  * A free root fitted to a new inner region (the drawer, its clearance or its wall changed): a line
  * on the drawer's far wall stays on it, every other one keeps its distance from the near wall.
  * The design shows a problem where a piece no longer fits. Its walls and gaps are stored as laid out.
+ * A region with a field left empty (NaN) is no region: the pieces stay where they are.
  */
 export function refitFree(root: LayoutNode, from: Rect, to: Rect): LayoutNode {
-  if (!isFree(root) || (near(from.x, to.x) && near(from.y, to.y) && near(from.w, to.w) && near(from.d, to.d))) return root;
+  if (!isFree(root) || !wholeRegion(from) || !wholeRegion(to)) return root;
+  if (near(from.x, to.x) && near(from.y, to.y) && near(from.w, to.w) && near(from.d, to.d)) return root;
   const fx = (v: number) => (near(v, from.x + from.w) ? to.x + to.w : round6(v - from.x + to.x));
   const fy = (v: number) => (near(v, from.y + from.d) ? to.y + to.d : round6(v - from.y + to.y));
   const fit = <B extends FreeBox>(b: B): B => ({ ...b, x0: fx(b.x0), y0: fy(b.y0), x1: fx(b.x1), y1: fy(b.y1) });

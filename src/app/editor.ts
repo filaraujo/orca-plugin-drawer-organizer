@@ -29,7 +29,6 @@ import {
   setPartSettings,
   splitAt,
   type Axis,
-  refitDesign,
   settleLayout,
   type PieceSide,
   type Design,
@@ -42,6 +41,7 @@ import {
   type WallSegment,
 } from "../core/index.js";
 import { call } from "./bridge.js";
+import { createDesignRefit } from "./designform.js";
 import { dimField, h, icon, isTextEntry, menuItem, glyphSeg, pictureToggles, popMenu, selectField, seg, type Child } from "./dom.js";
 import { allOrNone, exportSummary, miniPlan, miniPlanView } from "./exportpop.js";
 import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from "./designsections.js";
@@ -358,6 +358,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   // Design-tab fields: edits collect in a draft, applied after a pause in typing.
   let draft: Design | undefined;
   let formTimer: number | undefined;
+  const refitForm = createDesignRefit();
   function formEdit(change: (d: Design) => void) {
     if (!design) return;
     draft ??= structuredClone(design);
@@ -369,8 +370,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     clearTimeout(formTimer);
     formTimer = undefined;
     if (!draft) return;
-    // Free pieces fitted to the drawer when its size, clearance or wall changed (#214).
-    const d = design ? refitDesign(design, draft) : draft;
+    // Free pieces fitted to the drawer when its size, clearance or wall changed (#214), across an emptied field.
+    const d = design ? refitForm(design, draft) : draft;
     draft = undefined;
     apply(d);
     commit();
