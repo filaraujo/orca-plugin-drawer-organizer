@@ -37,7 +37,7 @@ import { dragPieceWall, pieceWallOf, pieceWallTo } from "../app/dragstart.js";
 import { seamJoin } from "../app/seamjoin.js";
 import type { Selection } from "../app/plan.js";
 
-export type Rung = "splits" | "merges" | "seams" | "pieces" | "older" | "hard" | "examples";
+export type Rung = "splits" | "merges" | "seams" | "pieces" | "older" | "hard" | "examples" | "size";
 
 /** What a step should generate, checked by test/scenarios.test.ts (#238) without a browser. */
 export interface Expect {

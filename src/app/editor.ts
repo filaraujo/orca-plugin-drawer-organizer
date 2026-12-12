@@ -4,7 +4,6 @@
 import {
   DesignError,
   canRemoveDivider,
-  cellWalls,
   clearSegmentOffsets,
   createHistory,
   dividerRange,
@@ -57,7 +56,6 @@ import {
   pieceWalls,
   placeBar,
   planInputOf,
-  planPieceOf,
   prepared,
   stripItems,
   withPiece as withPieceNow,
@@ -75,7 +73,7 @@ import {
 import { mmAfter, properties, times } from "./properties.js";
 import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { glyph } from "./glyphs.js";
-import { dragPieceWall, printedPieceWall, sizedWallDelta, sizedWallLine, tileSeamIds, type PieceWallDrag } from "./dragstart.js";
+import { dragPieceWall, printedPieceWall, tileSeamIds, type PieceWallDrag } from "./dragstart.js";
 import { ACTION_ICONS, actionTray, type Action } from "./actionbar.js";
 import {
   MERGED_SPLIT_WHY,
@@ -103,10 +101,11 @@ const mainCentre = (c: Floor): [number, number] => {
 };
 import { createView } from "./view.js";
 import { partRun as wallPartRun, probeRunRange, wallDragStart } from "./walldrag.js";
-import { wallPicture, type WallState } from "./wallpicture.js";
-import { dividerFootprint, edgeFootprint, edgeRun, type PieceOf } from "./wallpick.js";
+import { wallPicture } from "./wallpicture.js";
+import { CANT_BUILD, sizedPieceSides, sizeMarks, sizeRowsOf, typedSize, wallStates } from "./sizerows.js";
+import { dividerFootprint, edgeFootprint } from "./wallpick.js";
 import { hasMovedSegments, moveRun, runRange } from "./segmove.js";
-import { canMove, extentAt, sizeFail, type SizeFail, mergedWalls, resizeSettled, sizeAxis, type MovingWall, type SizeAxis, type WallSide, type WallStop } from "./resize.js";
+import { extentAt, sizeFail, type SizeAxis, type WallSide } from "./resize.js";
 
 export interface EditorDeps {
   host: boolean;
@@ -336,16 +335,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
   /** A part of a wall cut at a crossing as a drag or a typed Position moves it (#181); see walldrag.ts. */
   const partRun = (base: Design, id: string, part: readonly WallSegment[]) => wallPartRun(base, id, part, pieceWallRange);
-  /** The compartments as shown after building a layout (seams re-planned; finishes left out: they don't move seams), or null. */
-  const shownCells =
-    (base: Design) =>
-    (layout: LayoutNode) => {
-      try {
-        return generate({ ...base, layout, scoop: 0, topEdge: { ...base.topEdge, style: "none" } }).layout.compartments;
-      } catch {
-        return null;
-      }
-    };
   function stopDrag() {
     session.stop();
     // A rough frame left on screen gets its model built.
@@ -613,19 +602,17 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let rowsMemo: { good: NonNullable<typeof good>; selection: Selection; picks: string; probe: boolean; rows: SizeAxis[] } | null = null;
   /** The selected compartment's Size rows (#134): none for a piece of several compartments, or several shift-clicked. */
   function sizeRows(): SizeAxis[] {
-    if (!good || selection?.kind !== "cell" || (selection.piece && selection.piece.length > 1)) return [];
+    if (!good || selection?.kind !== "cell") return [];
     const id = selection.id;
     const picks = `${wallPick.get(`${id}:x`)}:${wallPick.get(`${id}:y`)}`;
     const probe = !session.drag;
     const m = rowsMemo;
     if (m && m.good === good && m.selection === selection && m.picks === picks && m.probe === probe) return m.rows;
-    const shown = good.result.layout.compartments;
-    const raw = laidOf(good.design);
-    const rows = !shown.some((c) => c.id === id)
-      ? []
-      : (["x", "y"] as const)
-          .map((axis) => withPieceWalls(sizeAxis(good!.design.layout, raw, shown, id, axis, wallPick.get(`${id}:${axis}`), (run) => pieceWallRange(good!.design, run), edgeOf), id, axis))
-          .filter((row): row is SizeAxis => !!row);
+    const d = good.design;
+    const rows = sizeRowsOf(d, good.result, selection, (cell, axis) => wallPick.get(`${cell}:${axis}`), {
+      run: (run) => pieceWallRange(d, run),
+      pieceWall: (ids, side) => pieceWallMemo(d, ids, side),
+    });
     rowsMemo = { good, selection, picks, probe, rows };
     return rows;
   }
@@ -649,69 +636,13 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return memo.get(wall)!;
   }
 
-  /** The printed piece holding a compartment (#214): parted by seams and by the tile plan's cuts. */
-  function printedPieceOf(id: string) {
-    return good && planPieceOf(good.design, good.result, id);
-  }
-
-  /**
-   * A compartment's sides on its printed piece's own walls (#214) move those walls, pushing or
-   * pulling the pieces they touch, as their grips do; its other sides move as before.
-   */
-  function withPieceWalls(row: SizeAxis | null, id: string, axis: Axis): SizeAxis | null {
-    if (!good) return row;
-    const d = good.design;
-    const c = laidOf(d).compartments.find((x) => x.id === id);
-    const piece = printedPieceOf(id);
-    const own = good.result.layout.compartments.find((x) => x.id === id);
-    if (!c || !piece || !own) return row;
-    const size = axis === "x" ? own.w : own.d;
-    const [clo, chi] = axis === "x" ? [c.x, c.x + c.w] : [c.y, c.y + c.d];
-    const [plo, phi] = axis === "x" ? [piece.rect.x, piece.rect.x + piece.rect.w] : [piece.rect.y, piece.rect.y + piece.rect.d];
-    const walls = ([0, 1] as const).map((side): MovingWall | WallStop => {
-      // A divider inside the piece moves as it always did.
-      if (Math.abs(side ? chi - phi : clo - plo) > 1e-6) return row ? row.walls[side] : { stop: "fixed" };
-      const p = pieceWallMemo(d, piece.ids, { axis, high: side === 1 });
-      if (!p) return { stop: "room" };
-      // In shown size, as a typed size moves it (`sizedWallLine`): off the drawer's wall by a seam's share too.
-      const [out, back] = side ? [p.range.max, p.range.min] : [p.range.min, p.range.max];
-      const grow = Math.max(0, sizedWallDelta(d, p, out));
-      const shrink = Math.max(0, -sizedWallDelta(d, p, back));
-      if (grow < 0.25 && shrink < 0.25) return { stop: "room" };
-      return { dividerId: "", u: 0, slope: 1, min: size - shrink, max: size + grow, resizes: p.push.flatMap((q) => q.ids), piece: { ids: piece.ids, side: p.side, line: p.line } };
-    }) as SizeAxis["walls"];
-    if (!canMove(walls[0]) && !canMove(walls[1])) return row;
-    const pick = wallPick.get(`${id}:${axis}`);
-    const side: WallSide = pick !== undefined && canMove(walls[pick]) ? pick : canMove(walls[1]) ? 1 : 0;
-    return { axis, size: row?.size ?? size, walls, side, ...(row?.edge && { edge: row.edge }) };
-  }
-
-  /** A compartment's edge on a divider (#180): its segments, or on a seam its printed piece's wall (#167). */
-  const edgeOf = (cellId: string, dividerId: string, side?: WallSide) => {
-    if (!good) return [];
-    const seam = good.result.layout.dividers.some((v) => v.id === dividerId && v.seam);
-    return edgeRun(laidOf(good.design).segments, dividerId, cellId, seam, pieceIds, side);
-  };
-
   /** What the plan marks for the Size rows: the dividers that move and the other compartments they resize. */
-  function resizeMarks() {
-    if (tab !== "sel") return null;
-    const rows = sizeRows();
-    if (!rows.length) return null;
-    const walls = rows.map((row) => ({ axis: row.axis, side: row.side, wall: row.walls[row.side] as MovingWall }));
-    return {
-      // A printed piece's own wall (#214) is no divider: the plan marks it on its grip instead.
-      moving: walls.filter((w) => !w.wall.piece).map((w) => ({ id: w.wall.dividerId, axis: w.axis, side: w.side, ...(w.wall.segments ? { segments: w.wall.segments.map((c) => segmentKey(c)) } : {}) })),
-      resized: [...new Set(walls.flatMap((w) => w.wall.resizes))],
-    };
-  }
+  const resizeMarks = () => (tab === "sel" ? sizeMarks(sizeRows()) : null);
 
   /** The printed pieces of the design shown (#125). */
   function pieces() {
     return good ? derived(good.design, good.result).pieces : [];
   }
-  /** The printed piece (its compartment ids) holding a compartment. */
-  const pieceIds: PieceOf = (id) => pieceOf(pieces(), id)?.ids;
   /**
    * The four walls of the printed piece holding the selected compartment (#214), each a grip; `on`
    * for the wall a Size row moves. Dividers inside the piece get none.
@@ -719,15 +650,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function selectedPieceWalls(d: Design): PieceWall[] {
     if (!good || good.design !== d) return [];
     let sizing: PieceSide[] | undefined;
-    const on = (side: PieceSide) =>
-      (sizing ??=
-        tab === "sel"
-          ? sizeRows().flatMap((row) => {
-              const w = row.walls[row.side];
-              return canMove(w) && w.piece ? [w.piece.side] : [];
-            })
-          : []
-      ).some((x) => x.axis === side.axis && x.high === side.high);
+    const on = (side: PieceSide) => (sizing ??= tab === "sel" ? sizedPieceSides(sizeRows()) : []).some((x) => x.axis === side.axis && x.high === side.high);
     return pieceWalls(d, good.result, selection, on);
   }
 
@@ -1361,19 +1284,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const rows = sizeRows();
     if (!rows.length) return null;
     const d = good!.design;
-    // A merged compartment's walls (#199) are those of its edges, not its first cell's.
-    const bounds = mergedCells(d.layout).has(id) ? { x: mergedWalls(laidOf(d).segments, id, "x"), y: mergedWalls(laidOf(d).segments, id, "y") } : cellWalls(d.layout, id);
-    const state = (axis: Axis, side: WallSide): WallState => {
-      const row = rows.find((r) => r.axis === axis);
-      if (!row) return bounds?.[axis][side] ? "fixed" : "drawer";
-      const w = row.walls[side];
-      if (canMove(w)) return row.side === side ? "moving" : "free";
-      return w.stop === "drawer" ? "drawer" : "fixed";
-    };
     const pic = wallPicture(
       {
         fill: derived(d, good!.result).colors.get(id)?.tint ?? "#fff",
-        walls: { x0: state("x", 0), x1: state("x", 1), y0: state("y", 0), y1: state("y", 1) },
+        walls: wallStates(d, id, rows),
       },
       (key) => {
         // One wall per axis moves; the pick is kept for this compartment for the session.
@@ -1406,21 +1320,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       onChange: (rawText) => {
         if (!design || !good) return;
         const base = good.design;
-        const w = row.walls[row.side];
-        const v = canMove(w) ? good.result.layout.dividers.find((x) => x.id === w.dividerId) : undefined;
-        const n = parseNum(rawText);
-        let fail: SizeFail | null;
-        if (!Number.isFinite(n)) fail = sizeFail("nan");
-        else if (canMove(w) && w.piece) {
-          // The piece's own wall (#214), moved as its grip moves it, pushing or pulling what it touches.
-          const p = pieceWallMemo(base, w.piece.ids, w.piece.side);
-          const to = p && sizedWallLine(base, p, n - row.size);
-          const next = p && to !== null ? dragPieceWall(base.layout, innerRegion(base), base.wall, p, to) : null;
-          fail = n < w.min - 1e-6 || n > w.max + 1e-6 ? sizeFail("range", `Between ${mm(w.min)} and ${mm(w.max)} mm.`) : next && next !== base.layout && editLayout(next, false) ? null : sizeFail("range", "The insert can't be built with that size.");
-        } else {
-          const out = resizeSettled(base.layout, row, id, n, shownCells(base));
-          fail = "error" in out ? sizeFail("range", out.error) : editLayout(out.layout, false) ? null : sizeFail("range", "The insert can't be built with that size.");
-        }
+        const out = typedSize(base, row, id, rawText, (ids, side) => pieceWallMemo(base, ids, side));
+        const fail = "fail" in out ? out.fail : editLayout(out.layout, false) ? null : sizeFail("range", CANT_BUILD);
         if (fail) {
           sizeError = { id, axis: row.axis, raw: rawText, text: fail.text };
           showErr(err, sizeError.text);
