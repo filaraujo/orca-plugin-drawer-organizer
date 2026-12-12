@@ -241,8 +241,18 @@ const idNumber = (id: string, prefix: string) => (id.startsWith(prefix) ? Number
  * A free root's gaps and walls, named: each gap takes the id of the stored gap it overlaps most
  * (`g<n>` past the highest otherwise), each wall the id and settings of the stored entry naming
  * its pair (`d<n>` past the highest divider id otherwise). Contacts in order: by pair, x then y.
+ * Remembered per root (#272): an edit lays out, joins and settles one root many times over.
  */
 export function freeParts(root: FreeRoot, region: Rect): { gaps: FreeGap[]; walls: NamedFreeWall[] } {
+  const key = `${region.x},${region.y},${region.w},${region.d}`;
+  let m = partsMemo.get(root);
+  if (!m) partsMemo.set(root, (m = new Map()));
+  if (!m.has(key)) m.set(key, partsOf(root, region));
+  return m.get(key)!;
+}
+const partsMemo = new WeakMap<FreeRoot, Map<string, { gaps: FreeGap[]; walls: NamedFreeWall[] }>>();
+
+function partsOf(root: FreeRoot, region: Rect): { gaps: FreeGap[]; walls: NamedFreeWall[] } {
   const boxes = root.free;
   const stored = Array.isArray(root.gaps) ? root.gaps : [];
   let nextGap = Math.max(0, ...stored.map((g) => idNumber(String(g?.id ?? ""), "g")));
@@ -261,8 +271,34 @@ export function freeParts(root: FreeRoot, region: Rect): { gaps: FreeGap[]; wall
   const things = [...boxes.map((b, k) => ({ b, cells: cellIds(root.children[k]) })), ...gaps.map((b) => ({ b, cells: [b.id] }))];
   const R = { x0: region.x, y0: region.y, x1: region.x + region.w, y1: region.y + region.d };
   const contacts: FreeContact[] = [];
-  for (let i = 0; i < things.length; i++)
-    for (let j = 0; j < things.length; j++) {
+  // Only a thing whose low face is on another's high face, beside it along that face, can touch
+  // it (#272: every pair was tried): those found by their low faces, sorted.
+  const byLow = (axis: Axis) => {
+    const at = things.map((x) => (axis === "x" ? x.b.x0 : x.b.y0));
+    return { at, order: things.map((_, k) => k).filter((k) => Number.isFinite(at[k])).sort((p, q) => at[p] - at[q]) };
+  };
+  const faces = { x: byLow("x"), y: byLow("y") };
+  const touching = (i: number, axis: Axis, out: number[]) => {
+    const { at, order } = faces[axis];
+    const lo = things[i].b;
+    const v = axis === "x" ? lo.x1 : lo.y1;
+    let [a, b] = [0, order.length];
+    while (a < b) {
+      const m = (a + b) >> 1;
+      if (at[order[m]] < v - 1e-6) a = m + 1;
+      else b = m;
+    }
+    for (; a < order.length && at[order[a]] <= v + 1e-6; a++) {
+      const hi = things[order[a]].b;
+      const beside = axis === "x" ? Math.min(lo.y1, hi.y1) - Math.max(lo.y0, hi.y0) : Math.min(lo.x1, hi.x1) - Math.max(lo.x0, hi.x0);
+      if (beside > 1e-6) out.push(order[a]);
+    }
+  };
+  for (let i = 0; i < things.length; i++) {
+    const near: number[] = [];
+    touching(i, "x", near);
+    touching(i, "y", near);
+    for (const j of [...new Set(near)].sort((p, q) => p - q)) {
       if (i === j || (i >= boxes.length && j >= boxes.length)) continue;
       const [lo, hi] = [things[i].b, things[j].b];
       for (const axis of ["x", "y"] as Axis[]) {
@@ -272,17 +308,28 @@ export function freeParts(root: FreeRoot, region: Rect): { gaps: FreeGap[]; wall
         if (a1 - a0 > 1e-6) contacts.push({ lo: i, hi: j, axis, line: l1, from: a0, to: a1 });
       }
     }
+  }
   const entries = Array.isArray(root.walls) ? root.walls : [];
-  const owner = (cell: unknown) => things.findIndex((x) => x.cells.includes(cell as string));
+  // The thing each compartment or gap is (#272: a lookup per wall entry per contact was linear).
+  const owners = new Map<unknown, number>();
+  things.forEach((x, k) => x.cells.forEach((c) => owners.has(c) || owners.set(c, k)));
+  const owner = (cell: unknown) => owners.get(cell) ?? -1;
+  // The stored entries by the pair of things they name, in order: a wall takes the first one not taken.
+  const pair = (a: number, b: number) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  const named = new Map<string, FreeWall[]>();
+  for (const e of entries) {
+    if (!Array.isArray(e?.cells) || typeof e.id !== "string") continue;
+    const [a, b] = e.cells.map(owner);
+    if (!(a >= 0 && b >= 0) || a === b) continue;
+    const key = pair(a, b);
+    if (!named.has(key)) named.set(key, []);
+    named.get(key)!.push(e);
+  }
   const taken = new Set<FreeWall>();
   // Unstored walls are named as `stored` in free.ts names them: `d<n>` past the highest divider id, in order.
   let nextWall = maxLayoutId(root, "d");
   const walls = contacts.map((c): NamedFreeWall => {
-    const entry = entries.find((e) => {
-      if (taken.has(e) || !Array.isArray(e?.cells) || typeof e.id !== "string") return false;
-      const [a, b] = e.cells.map(owner);
-      return (a === c.lo && b === c.hi) || (a === c.hi && b === c.lo);
-    });
+    const entry = named.get(pair(c.lo, c.hi))?.find((e) => !taken.has(e));
     if (entry) taken.add(entry);
     return { id: entry?.id ?? `d${++nextWall}`, contact: c, ...(entry && { entry }) };
   });

@@ -145,7 +145,8 @@ export function planPieces(laid: ComputedLayout, seams?: ReadonlySet<string>): P
  * isn't a rectangle (its compartments), and each divider carrying a seam
  * inside one piece.
  */
-function violations(laid: ComputedLayout): { pieces: string[][]; seams: Set<string> } {
+type Violations = { pieces: string[][]; seams: Set<string> };
+function violations(laid: ComputedLayout): Violations {
   const pieces = planPieces(laid);
   const of = new Map(pieces.flatMap((p, i) => p.ids.map((id) => [id, i] as const)));
   const seams = new Set<string>();
@@ -163,8 +164,7 @@ function violations(laid: ComputedLayout): { pieces: string[][]; seams: Set<stri
  * design's piece edited inside stays as it was), or a seam inside a piece on a
  * divider that had none.
  */
-function newViolations(before: ComputedLayout, after: ComputedLayout): number {
-  const was = violations(before);
+function newViolations(was: Violations, after: ComputedLayout): number {
   const now = violations(after);
   const old = new Set(was.pieces.flat());
   return now.pieces.filter((ids) => !ids.some((id) => old.has(id))).length + [...now.seams].filter((id) => !was.seams.has(id)).length;
@@ -256,7 +256,17 @@ export function grouped(root: LayoutNode, ids: readonly string[]): LayoutNode | 
 function checked(root: LayoutNode, region: Rect, t: number, before: LayoutNode): LayoutNode | null {
   const after = computeLayout(root, region, t);
   if (after.problems.length) return null;
-  return newViolations(computeLayout(before, region, t), after) ? null : root;
+  return newViolations(brokenIn(before, region, t), after) ? null : root;
+}
+
+/** `violations` of each layout edits are checked against (#272): `keepSeams` and `separateAt` check many edits of one. */
+const brokenMemo = new WeakMap<LayoutNode, Map<string, Violations>>();
+function brokenIn(before: LayoutNode, region: Rect, t: number): Violations {
+  const key = JSON.stringify([region, t]);
+  let m = brokenMemo.get(before);
+  if (!m) brokenMemo.set(before, (m = new Map()));
+  if (!m.has(key)) m.set(key, violations(computeLayout(before, region, t)));
+  return m.get(key)!;
 }
 
 // --------------------------------------------------------------------------- //

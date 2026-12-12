@@ -1,12 +1,11 @@
 // Join and Merge on a seam (#219, #222, #224): whether they apply, and the layout
 // each gives. The seam panel's actions and the plan's tappable seams both ask here.
-import { innerRegion, isFreeWall, joinFreeWall, joinSeam, layoutOf, mergePieces, planPieces, planTileSeams, tileSeamDividers, type ComputedLayout, type Design, type GenerateResult, type GeneratedDivider, type LayoutNode } from "../core/index.js";
+import { innerRegion, isFreeWall, joinFreeWall, joinSeam, layoutOf, mergePieces, planPieces, planTileSeams, tileSeamDividers, type ComputedLayout, type Design, type GenerateResult, type GeneratedDivider, type LayoutNode, type TileSeam } from "../core/index.js";
 import type { SeamTapTarget } from "./plan.js";
 import { printedPieces } from "./tilebar.js";
 
 /** Join on seam `v`: the layout it gives, or null and `byGap` when a gap beside it stops it. */
-export function seamJoin(d: Design, v: Pick<GeneratedDivider, "id">): { next: LayoutNode | null; byGap: boolean } {
-  const laid = layoutOf(d);
+export function seamJoin(d: Design, v: Pick<GeneratedDivider, "id">, laid = layoutOf(d)): { next: LayoutNode | null; byGap: boolean } {
   const byGap = laid.segments.some((x) => x.dividerId === v.id && x.cells.some((c) => laid.compartments.some((q) => q.id === c && q.empty)));
   // Between free pieces (#214): they join where they make a rectangle together.
   const join = isFreeWall(d.layout, v.id) ? joinFreeWall : joinSeam;
@@ -19,11 +18,17 @@ export function seamJoin(d: Design, v: Pick<GeneratedDivider, "id">): { next: La
  * Merge joins them (#254): the seam Joined, the piece keyed. Null and `byGap` as `seamJoin`; null and `apart` where
  * the seam joins but Merge can't keep them one piece either (more than one piece a side, or a neighbour's seam moves).
  */
-export function seamJoinPieces(d: Design, r: GenerateResult, v: GeneratedDivider): { next: LayoutNode | null; byGap: boolean; apart?: true } {
-  const { next, byGap } = seamJoin(d, v);
+export function seamJoinPieces(
+  d: Design,
+  r: GenerateResult,
+  v: GeneratedDivider,
+  laid = layoutOf(d),
+  pieces?: readonly (readonly string[])[],
+): { next: LayoutNode | null; byGap: boolean; apart?: true } {
+  const { next, byGap } = seamJoin(d, v, laid);
   if (!next) return { next, byGap };
-  const pieces = printedPieces(d, r).map((p) => p.ids);
-  const cells = layoutOf(d).segments.filter((x) => x.dividerId === v.id).flatMap((x) => x.cells);
+  pieces ??= piecesOf(d, r);
+  const cells = laid.segments.filter((x) => x.dividerId === v.id).flatMap((x) => x.cells);
   const ids = pieces.filter((p) => p.some((c) => cells.includes(c))).flat();
   const after = { ...d, layout: next };
   const one = planPieces(layoutOf(after), tileSeamDividers(after)).some((p) => ids.every((c) => p.ids.includes(c)));
@@ -37,16 +42,26 @@ export function seamJoinPieces(d: Design, r: GenerateResult, v: GeneratedDivider
  * don't share a full edge, or where it would move a neighbour's seam (#233). `stretch` (#259): only those of its
  * segments' keys, the seam kept.
  */
-export const seamMerge = (d: Design, r: GenerateResult, v: GeneratedDivider, pieces = printedPieces(d, r).map((p) => p.ids), stretch?: readonly string[]): LayoutNode | null =>
-  mergePieces(
-    d.layout,
-    innerRegion(d),
-    d.wall,
-    v.id,
-    pieces,
-    (layout) => planTileSeams({ ...d, layout }),
-    stretch,
-  );
+export const seamMerge = (d: Design, r: GenerateResult, v: GeneratedDivider, pieces: readonly (readonly string[])[] = piecesOf(d, r), stretch?: readonly string[]): LayoutNode | null =>
+  mergePieces(d.layout, innerRegion(d), d.wall, v.id, pieces, (layout) => tilePlanSeams(d, layout), stretch);
+
+/** The printed pieces of `r` (as generated), as groups of compartment ids. */
+const piecesOf = (d: Design, r: GenerateResult) => printedPieces(d, r).map((p) => p.ids);
+
+/**
+ * `planTileSeams` of `d` with `layout`, remembered per layout and the rest of the design (#272): a merge
+ * plans the same layouts again and again, and every seam's merge plans the design's own.
+ */
+const tilePlanMemo = new WeakMap<LayoutNode, Map<string, TileSeam[]>>();
+function tilePlanSeams(d: Design, layout: LayoutNode): TileSeam[] {
+  // Every setting but the layout: whatever the tile plan reads of them.
+  const { layout: _, ...settings } = d;
+  const key = JSON.stringify(settings);
+  let m = tilePlanMemo.get(layout);
+  if (!m) tilePlanMemo.set(layout, (m = new Map()));
+  if (!m.has(key)) m.set(key, planTileSeams({ ...d, layout }));
+  return m.get(key)!;
+}
 
 /** A seam's line a tap selects (#224): all of it, or (`stretch`, #259) the keys of those of its segments between two pieces. */
 export interface SeamTap {
@@ -82,7 +97,8 @@ function stretches(laid: ComputedLayout, v: GeneratedDivider, pieces: readonly (
 export function tappableSeams(d: Design, r: GenerateResult): SeamTap[] {
   const laid = layoutOf(d);
   const dividers = r.layout.dividers;
-  const pieces = printedPieces(d, r).map((p) => p.ids);
+  // Worked out once for every seam (#272), not again in each one's Join and Merge.
+  const pieces = piecesOf(d, r);
   const out: SeamTap[] = [];
   for (const v of dividers) {
     if (!v.seam) continue;
@@ -90,7 +106,7 @@ export function tappableSeams(d: Design, r: GenerateResult): SeamTap[] {
     if (!seg) continue;
     // Merge as the seam panel offers it: not where it would move a neighbour's seam (#233).
     // Join as the bar runs it (#259): where it makes the two pieces one, else a stretch of it.
-    if ((v.seamMode === "on" && seamJoinPieces(d, r, v).next) || seamMerge(d, r, v, pieces)) out.push({ v, cells: [seg.cells[0], seg.cells[1]] });
+    if ((v.seamMode === "on" && seamJoinPieces(d, r, v, laid, pieces).next) || seamMerge(d, r, v, pieces)) out.push({ v, cells: [seg.cells[0], seg.cells[1]] });
     else for (const { cells, keys } of stretches(laid, v, pieces)) if (seamMerge(d, r, v, pieces, keys)) out.push({ v, cells, stretch: keys });
   }
   return out;

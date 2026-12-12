@@ -1,7 +1,7 @@
 // Core: pure, deterministic design -> tiles generator. No DOM, no host.
 import Module from "manifold-3d/manifold.js";
 import { dividerHeight, dividerNotch, innerRegion, insertSize, validateDesign, type Design } from "./design.js";
-import { crossingsOf, joinedWall } from "./crossings.js";
+import { crossingsOf, joinedWalls } from "./crossings.js";
 import { computeLayout, isFree, type Compartment, type ComputedLayout, type DividerBox, type EffectiveNotch, type LayoutNode, type Rect, type WallPart } from "./layout.js";
 import { tileSeams, type TileSeam } from "./planner.js";
 import { encodeStl } from "./stl.js";
@@ -480,19 +480,6 @@ function planLayoutTiles(
 
 const subtreeCells = (n: LayoutNode): string[] => (n.kind === "cell" ? [n.id] : n.children.flatMap(subtreeCells));
 const subtreeDividers = (n: LayoutNode): string[] => (n.kind === "cell" ? [] : [...n.dividers.map((v) => v.id), ...n.children.flatMap(subtreeDividers)]);
-
-/** Walls joined across crossings: each one's dividers in line, two or more (#188, for the tile plan). */
-function joinedWalls(root: LayoutNode, laid: ComputedLayout): string[][] {
-  const seen = new Set<string>();
-  const out: string[][] = [];
-  for (const v of laid.dividers) {
-    if (seen.has(v.id)) continue;
-    const ids = joinedWall(root, laid, v.id);
-    ids.forEach((id) => seen.add(id));
-    if (ids.length > 1) out.push(ids);
-  }
-  return out;
-}
 
 /** Whether a cut runs along a stretch [from, to] of its divider. */
 const alongPart = (k: Cut, from: number, to: number) => Math.min(k.span[1], to) - Math.max(k.span[0], from) > 1e-6;
