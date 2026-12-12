@@ -7,18 +7,19 @@ import { generate, insertSize, type Axis, type Design, type EffectiveNotch, type
 import { explodeLayout } from "./pieces.js";
 import { pieceColoredCells, type ColoredCell } from "./cellcolors.js";
 
-/** Where a thumbnail goes: the box it fits (px), the white gap on seams and the outline / divider weight (px). */
+/** Where a thumbnail goes: the box it fits (px), the white gap on seams, the outline / divider weight and the tiles' corner radius (px). */
 export interface ThumbBox {
   w: number;
   h: number;
   gap: number;
   stroke: number;
+  radius: number;
 }
 
 /** Example cards: inside the 118 px plan strip, about 12 px clear all round. */
-export const EXAMPLE_THUMB: ThumbBox = { w: 138, h: 94, gap: 3, stroke: 2 };
-/** Your designs: a row's thumbnail (inside its 92 × 60 frame). */
-export const ROW_THUMB: ThumbBox = { w: 78, h: 46, gap: 2, stroke: 1.5 };
+export const EXAMPLE_THUMB: ThumbBox = { w: 138, h: 94, gap: 3, stroke: 2, radius: 2 };
+/** Your designs: a row's thumbnail (inside its 92 × 60 frame): tight seams and near-square corners, so small tiles don't read as loose rounded blocks. */
+export const ROW_THUMB: ThumbBox = { w: 82, h: 50, gap: 1, stroke: 1.25, radius: 0.5 };
 
 const INK = "#2A3038";
 const NOTCH = "#C3C9D0";
@@ -120,11 +121,11 @@ export function planShapes({ size, tileGap, tiles, cells, dividers }: ThumbInput
 
 /** SVG markup of the plan, fitted to `box`. */
 function thumbSvg(input: ThumbInput, box: ThumbBox): string {
-  const { stroke } = box;
+  const { stroke, radius } = box;
   const { w: W, h: H, pad: p, tiles: drawn, cells, bars, notches } = planShapes(input, box);
   const parts: string[] = input.tiles.map((_, i) => {
     const b = drawn[i];
-    return `<rect data-tile="" x="${n(b.l)}" y="${n(b.t)}" width="${n(Math.max(b.r - b.l, 0))}" height="${n(Math.max(b.b - b.t, 0))}" rx="${n(stroke)}" fill="#fff" stroke="${INK}" stroke-width="${stroke}"/>`;
+    return `<rect data-tile="" x="${n(b.l)}" y="${n(b.t)}" width="${n(Math.max(b.r - b.l, 0))}" height="${n(Math.max(b.b - b.t, 0))}" rx="${n(radius)}" fill="#fff" stroke="${INK}" stroke-width="${stroke}"/>`;
   });
   for (const c of cells) parts.push(`<rect data-cell="${c.id}" data-on="${c.tile}" x="${n(c.x)}" y="${n(c.y)}" width="${n(c.w)}" height="${n(c.h)}" fill="${c.fill}"/>`);
   for (const l of bars) parts.push(`<line data-div="" x1="${n(l.x1)}" y1="${n(l.y1)}" x2="${n(l.x2)}" y2="${n(l.y2)}" stroke="${INK}" stroke-width="${stroke}"/>`);
