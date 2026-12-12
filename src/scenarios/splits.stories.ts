@@ -7,7 +7,7 @@
 // each story's name from the source, so it is written out here.
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect } from "storybook/test";
-import { atStep, dragWall, liveScale, press, sized, sizeOf, splitSelected, tapCell } from "./play.js";
+import { dragWall, liveScale, press, sized, sizeOf, splitSelected, tapCell } from "./play.js";
 import { drawActual, play } from "./story.js";
 
 export default { title: "Plan/1 Splits", tags: ["play"] } satisfies Meta;
@@ -17,31 +17,36 @@ const draw = (id: string) => drawActual(id, "tap a compartment, then split it");
 export const EmptyTray: StoryObj = {
   name: "Empty tray",
   render: draw("empty-tray"),
-  play: play("empty-tray", async (root, [start]) => {
-    await atStep(root, start);
-    await tapCell(root, "c1");
+  play: play("empty-tray", async (root, [start, selected], reach) => {
+    await reach(start);
+    await reach(selected, () => tapCell(root, "c1"));
   }),
 };
 
 export const Split1x2: StoryObj = {
   name: "1 × 2",
   render: draw("split-1x2"),
-  play: play("split-1x2", async (root, [start, cols]) => {
-    await atStep(root, start);
+  play: play("split-1x2", async (root, [start, selected, cols], reach, step) => {
+    await reach(start);
     const depth = sizeOf(root, "c1", "y");
-    await tapCell(root, "c1");
-    await press(root, "Split into columns");
-    await atStep(root, cols);
-    await sized(root, "x", ["c1", "c2"]);
-    await sized(root, "y", ["c1", "c2"], depth);
+    await reach(selected, () => tapCell(root, "c1"));
+    await reach(
+      cols,
+      () => press(root, "Split into columns"),
+      async () => {
+        await sized(root, "x", ["c1", "c2"]);
+        await sized(root, "y", ["c1", "c2"], depth);
+      },
+    );
     // The divider drags as in the editor: 20 mm right, snapped to 0.5 %.
     const width = sizeOf(root, "c1", "x");
-    await dragWall(root, "d1", 20 * liveScale(root));
-    await expect(sizeOf(root, "c1", "x")).toBeGreaterThan(width + 15);
-    await expect(sizeOf(root, "c1", "x") + sizeOf(root, "c2", "x")).toBeCloseTo(2 * width, 3);
+    await step("Drag the divider 20 mm right", async () => {
+      await dragWall(root, "d1", 20 * liveScale(root));
+      await expect(sizeOf(root, "c1", "x")).toBeGreaterThan(width + 15);
+      await expect(sizeOf(root, "c1", "x") + sizeOf(root, "c2", "x")).toBeCloseTo(2 * width, 3);
+    });
     // And back: the 0.5 % snap brings it home, so Actual ends as Expected.
-    await dragWall(root, "d1", -20 * liveScale(root));
-    await atStep(root, cols);
+    await reach({ ...cols, label: "Drag it back" }, () => dragWall(root, "d1", -20 * liveScale(root)));
   }),
 };
 
@@ -49,49 +54,67 @@ export const Split1x2: StoryObj = {
 export const Split1x3Mm: StoryObj = {
   name: "1 × 3 by mm",
   render: draw("split-1x3-mm"),
-  play: play("split-1x3-mm", async (root, [start, split]) => {
-    await atStep(root, start);
-    await tapCell(root, "c1");
-    await splitSelected(root, "x", { mode: "mm", mm: 60 });
-    await tapCell(root, "c2");
-    await splitSelected(root, "x", { mode: "mm", mm: 80 });
-    await atStep(root, split);
-    await sized(root, "x", ["c1"], 60);
-    await sized(root, "x", ["c2"], 80);
+  play: play("split-1x3-mm", async (root, [start, selected, first, rest, second], reach) => {
+    await reach(start);
+    await reach(selected, () => tapCell(root, "c1"));
+    await reach(
+      first,
+      () => splitSelected(root, "x", { mode: "mm", mm: 60 }),
+      () => sized(root, "x", ["c1"], 60),
+    );
+    await reach(rest, () => tapCell(root, "c2"));
+    await reach(
+      second,
+      () => splitSelected(root, "x", { mode: "mm", mm: 80 }),
+      async () => {
+        await sized(root, "x", ["c1"], 60);
+        await sized(root, "x", ["c2"], 80);
+      },
+    );
   }),
 };
 
 export const Split2x2: StoryObj = {
   name: "2 × 2",
   render: draw("split-2x2"),
-  play: play("split-2x2", async (root, [start, rows, quarters]) => {
-    await atStep(root, start);
-    await tapCell(root, "c1");
-    await press(root, "Split into rows");
-    await atStep(root, rows);
-    await tapCell(root, "c1");
-    await press(root, "Split into columns");
-    await tapCell(root, "c2");
-    await press(root, "Split into columns");
-    await atStep(root, quarters);
-    await sized(root, "x", ["c1", "c2", "c3", "c4"]);
-    await sized(root, "y", ["c1", "c2", "c3", "c4"]);
+  play: play("split-2x2", async (root, [start, selected, rows, front, frontCols, back, quarters], reach) => {
+    await reach(start);
+    await reach(selected, () => tapCell(root, "c1"));
+    await reach(rows, () => press(root, "Split into rows"));
+    await reach(front, () => tapCell(root, "c1"));
+    await reach(frontCols, () => press(root, "Split into columns"), () => sized(root, "x", ["c1", "c3"]));
+    await reach(back, () => tapCell(root, "c2"));
+    await reach(
+      quarters,
+      () => press(root, "Split into columns"),
+      async () => {
+        await sized(root, "x", ["c1", "c2", "c3", "c4"]);
+        await sized(root, "y", ["c1", "c2", "c3", "c4"]);
+      },
+    );
   }),
 };
 
-// Three rows at once is the inspector's Split (equal parts, 3): the bar splits only in two.
 export const Nested: StoryObj = {
   name: "Nested splits",
   render: draw("split-nested"),
-  play: play("split-nested", async (root, [cols, leftRows, frontLeft]) => {
-    await atStep(root, cols);
-    await tapCell(root, "c1");
-    await splitSelected(root, "y", { mode: "equal", n: 3 });
-    await atStep(root, leftRows);
-    await tapCell(root, "c1");
-    await press(root, "Split into columns");
-    await atStep(root, frontLeft);
-    await sized(root, "y", ["c1", "c3", "c4"]);
-    await sized(root, "x", ["c1", "c5"]);
+  play: play("split-nested", async (root, [cols, left, leftRows, backLeft, leftThree, frontLeft, split], reach) => {
+    await reach(cols);
+    const right = [sizeOf(root, "c2", "x"), sizeOf(root, "c2", "y")];
+    await reach(left, () => tapCell(root, "c1"));
+    await reach(leftRows, () => press(root, "Split into rows"), () => sized(root, "y", ["c1", "c3"]));
+    await reach(backLeft, () => tapCell(root, "c3"));
+    await reach(leftThree, () => press(root, "Split into rows"), () => sized(root, "y", ["c3", "c4"]));
+    await reach(frontLeft, () => tapCell(root, "c1"));
+    await reach(
+      split,
+      () => press(root, "Split into columns"),
+      async () => {
+        await sized(root, "x", ["c1", "c5"]);
+        // The right column untouched.
+        await sized(root, "x", ["c2"], right[0]);
+        await sized(root, "y", ["c2"], right[1]);
+      },
+    );
   }),
 };

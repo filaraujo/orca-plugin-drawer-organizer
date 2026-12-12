@@ -20,3 +20,10 @@ describe.each(scenarios.map((s) => [s.id, s] as const))("scenario %s", (_, s) =>
     for (const c of stepChecks(design, generate(design), want)) expect(c.got, c.what).toEqual(c.want);
   });
 });
+
+// An example built from its empty drawer (#237) is the example: opening its file after the last move changes no layout.
+describe.each(scenarios.filter((s) => s.rung === "examples").map((s) => [s.id, s] as const))("example %s", (_, s) => {
+  it("is built as its file opens", () => {
+    expect(s.steps.at(-2)!.design.layout).toEqual(s.steps.at(-1)!.design.layout);
+  });
+});

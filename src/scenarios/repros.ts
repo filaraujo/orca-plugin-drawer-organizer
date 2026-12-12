@@ -1,7 +1,6 @@
 // Designs from the review of #157 (wall 1.6, ratio positions), its follow-ups
 // (#164) and the near-duplicate vertices of #159 (stepped-fuzz seed 31), each once
-// broken: regression cases for stepped walls. Checked in test/stepped.test.ts, and
-// drawn by the Hard cases plan stories (#237), so they live under src/.
+// broken: regression cases for stepped walls. Checked in test/stepped.test.ts.
 import { loadDesign, type Design } from "../core/index.js";
 
 /**

@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry } from "../src/core/index.js";
 import { planInput } from "../src/app/planinput.js";
 import { withTileNames } from "../src/app/tilebar.js";
-import { scenario, scenarios } from "../src/scenarios/index.js";
+import { scenarios } from "../src/scenarios/index.js";
+import { REPROS, asSaved } from "../src/scenarios/repros.js";
 import { splitEqual, tray } from "../src/scenarios/scenario.js";
 
 beforeAll(() => initGeometry());
@@ -34,8 +35,9 @@ describe("planInput (#236)", () => {
   });
 
   it("draws a stepped seam through a floor where its wall moved off the line, a floor seam (#242)", () => {
-    const at = (id: string) => {
-      const d = scenario(id).steps.at(-1)!.design;
+    // The repros as saved, their stepped walls kept (#264): the app can't make one any more (#266).
+    const at = (name: string) => {
+      const d = asSaved(REPROS.find((r) => r.name === name)!.json);
       return planInput(d, generate(d), null);
     };
     // seed57: d1's stretch beside the long middle compartment moved 36.9 mm left; the cut at x 129.4

@@ -1,6 +1,6 @@
 // Seams (#237), the ladder's third rung: a divider's seam mode, Separate and Join.
 import { example } from "./examples.js";
-import { enable, join, mergeAcross, seamMode, separate, splitEqual, tray, type Scenario } from "./scenario.js";
+import { join, mergeAcross, seamMode, separate, splitEqual, tap, tray, withTaps, type Scenario } from "./scenario.js";
 
 const cols3 = splitEqual(tray(240, 180), "c1", "x", 3);
 const wide = splitEqual(tray(400, 200), "c1", "x", 2);
@@ -24,15 +24,16 @@ export const seams: Scenario[] = [
       "Split: the left divider is a seam, two walls with the tile gap between; two pieces, two colours, tile ids",
       "Joined: one piece again, as Auto",
     ],
-    steps: [
+    steps: withTaps([
       { label: "1 × 3, Auto", design: cols3 },
+      tap("Select the left divider", { kind: "divider", id: "d1" }),
       {
         label: "Left divider Split",
         design: seamMode(cols3, "d1", "on"),
         expect: { pieces: 2, tiles: ["A.1", "B.1"], sameColour: [["c2", "c3"]], distinctColour: [["c1", "c2"]] },
       },
       { label: "Left divider Joined", design: seamMode(cols3, "d1", "off"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3"]] } },
-    ],
+    ]),
   },
   {
     id: "seam-joined-too-big",
@@ -43,24 +44,30 @@ export const seams: Scenario[] = [
       "Joined: no cut there, and neither compartment is too big for the bed, so nothing else is cut",
       "One piece, one tile too big for the bed: outlined red as not fitting, a warning",
     ],
-    steps: [
+    steps: withTaps([
       { label: "400 mm wide, 1 × 2, Auto", design: wide },
       { label: "Divider Joined", design: seamMode(wide, "d1", "off"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2"]], warnings: 1 } },
-    ],
+    ]),
   },
   {
     id: "seam-nested-enable",
     rung: "seams",
-    title: "Split on a nested divider turns its parent on too",
+    title: "A nested divider separates once the divider it ends at does",
     check: [
       "Before: one piece, the left column's row divider ending at the column divider",
-      "After: the row divider is a seam, and so is the column divider it ends at, so the seam runs right across",
-      "Three pieces, three colours: front left, back left, right",
+      "Separate on the row divider is refused: it doesn't cross the whole piece",
+      "Column divider Separate: two pieces, left and right",
+      "Row divider Separate: it crosses the left piece now; three pieces, three colours: front left, back left, right",
     ],
-    steps: [
+    steps: withTaps([
       { label: "Left column into 2 rows", design: nested },
-      { label: "Row divider Split", design: enable(nested, "d2"), expect: { pieces: 3, distinctColour: [["c1", "c2", "c3"]] } },
-    ],
+      tap("Select the row divider", { kind: "divider", id: "d2" }),
+      { label: "Separate on the row divider: refused, nothing changes", design: nested, select: { kind: "divider", id: "d2" } },
+      tap("Select the column divider", { kind: "divider", id: "d1" }),
+      { label: "Column divider Separate", design: separate(nested, "d1"), expect: { pieces: 2, distinctColour: [["c1", "c2"]] } },
+      tap("Select the row divider", { kind: "divider", id: "d2" }),
+      { label: "Row divider Separate", design: separate(separate(nested, "d1"), "d2"), expect: { pieces: 3, distinctColour: [["c1", "c2", "c3"]] } },
+    ]),
   },
   {
     id: "separate-only-that-piece",
@@ -75,15 +82,18 @@ export const seams: Scenario[] = [
       "Join there: D and E one piece, one colour, joined behind (no seam there), the seam in front as it was; A, B and C don't change",
       "Too wide for the bed and joined, its tile is outlined red as not fitting: a warning (#254)",
     ],
-    steps: [
+    steps: withTaps([
       { label: "Spice rows", design: spice },
+      tap("Select the wall inside B", { kind: "divider", id: "d5" }),
       { label: "Separate inside B", design: spiceParted, expect: { pieces: 5, sameColour: [["c7", "c8"], ["c1", "c3"]], distinctColour: [["c2", "c6", "c7"]] } },
+      tap("Select the B | C seam: all of it", { kind: "divider", id: "d5" }),
+      tap("Select the middle seam between D and E: that stretch", { kind: "divider", id: "d1", stretch: backStretch }),
       {
         label: "Join D and E",
         design: mergeAcross(spiceParted, "d1", backStretch),
         expect: { pieces: 4, sameColour: [["c4", "c5", "c7", "c8"], ["c1", "c3"]], distinctColour: [["c2", "c6", "c4"]], warnings: 1 },
       },
-    ],
+    ]),
   },
   {
     id: "join-auto-stretch",
@@ -95,10 +105,11 @@ export const seams: Scenario[] = [
       "Join: C and D one piece, one colour, joined behind (no seam there), the seam in front as it was; A and B don't change",
       "Too wide for the bed and joined, its tile is outlined red as not fitting: a warning (#254)",
     ],
-    steps: [
+    steps: withTaps([
       { label: "Spice rows", design: spice },
+      tap("Select the middle seam between C and D: that stretch", { kind: "divider", id: "d1", stretch: backStretch }),
       { label: "Join C and D", design: mergeAcross(spice, "d1", backStretch), expect: { pieces: 3, sameColour: [["c4", "c5", "c7", "c8"], ["c1", "c3"], ["c2", "c6"]], distinctColour: [["c1", "c2", "c4"]], warnings: 1 } },
-    ],
+    ]),
   },
   {
     id: "join-too-big",
@@ -110,21 +121,25 @@ export const seams: Scenario[] = [
       "Too deep for the bed and joined throughout, its tile is outlined red as not fitting: a warning",
       "A, C and E don't change",
     ],
-    steps: [
+    steps: withTaps([
       { label: "Spice rows", design: spice },
+      tap("Select the wall inside D", { kind: "divider", id: "d7" }),
       { label: "Separate inside D", design: spiceD, expect: { pieces: 5 } },
+      tap("Select the B | D seam", { kind: "divider", id: "d6" }),
       { label: "Join B and D", design: mergeAcross(spiceD, "d6"), expect: { pieces: 4, sameColour: [["c2", "c6", "c7"]], distinctColour: [["c2", "c8"]], warnings: 1 } },
-    ],
+    ]),
   },
   {
     id: "separate-then-join",
     rung: "seams",
     title: "Separate, then Join",
     check: ["Separate: the divider becomes a seam, two pieces, two colours", "Join: one piece again, the seam a plain divider, one colour", "Compartments keep their sizes throughout"],
-    steps: [
+    steps: withTaps([
       { label: "1 × 2", design: cols2 },
+      tap("Select the divider", { kind: "divider", id: "d1" }),
       { label: "Separate", design: parted },
+      tap("Select the seam", { kind: "divider", id: "d1" }),
       { label: "Join", design: join(parted, "d1"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2"]] } },
-    ],
+    ]),
   },
 ];
