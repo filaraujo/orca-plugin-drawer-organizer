@@ -111,11 +111,16 @@ export function drawLive(start: Design): HTMLElement {
   /** The actions worked out last, for the design and selection they were for: every draw places the bar. */
   let memo: { design: Design; key: string; acts: Action[] } | null = null;
   function renderBar() {
+    // Checked first, as the editor's (editor.ts, renderBar): mid-drag nothing is worked out.
+    if (plan.dragging()) {
+      pill.hidden = true;
+      return;
+    }
     const key = JSON.stringify(selection);
     if (memo?.design !== design || memo.key !== key) memo = { design, key, acts: planActions(design, result, selection).map(wire) };
     const acts = memo.acts;
-    const box = plan.selectionBox();
-    if (!acts.length || !box || plan.dragging()) {
+    const box = acts.length ? plan.selectionBox() : null;
+    if (!box) {
       pill.hidden = true;
       return;
     }

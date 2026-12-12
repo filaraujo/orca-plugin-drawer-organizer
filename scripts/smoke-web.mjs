@@ -2,7 +2,7 @@
 // in headless Chrome, with no test dependencies: a copy of the page gets a script
 // that drives it (check Home's header shows the version, cancel Open, start from an example, check
 // the plan draws its seams as seams, never dashed (#209), that the plan, its legend, the Home thumbnails and the export mini plan colour compartments and
-// not tiles, the strip lists compartments, a column has a Size row, wait for autosave, preview a split by hovering
+// not tiles, the strip lists compartments, a column has a Size row, an action and a drag's release draw the plan once (#270), wait for autosave, preview a split by hovering
 // Columns and Rows, export, open the guide from the editor and come back) and writes
 // what happened into the page, read back over the DevTools protocol. It runs
 // twice: as on the web (browser storage), and as in OrcaSlicer, with a fake
@@ -42,6 +42,16 @@ function drive() {
     pre.id = "smoke";
     pre.textContent = JSON.stringify(out);
     document.body.append(pre);
+  };
+  // How many times the plan drew during `fn` (#270): each draw replaces the svg's children once.
+  const planDraws = (fn) => {
+    const seen = new MutationObserver(() => {});
+    seen.observe(document.querySelector("svg.plan"), { childList: true });
+    fn();
+    // A draw also moves its kept layers, a removal each: count the records that add.
+    const n = seen.takeRecords().filter((r) => r.addedNodes.length > 0).length;
+    seen.disconnect();
+    return n;
   };
   const until = (test, ms = 20000) =>
     new Promise((resolve, reject) => {
@@ -182,7 +192,7 @@ function drive() {
       await until(() => document.querySelector(".abar:not([hidden]) .pb"));
       out.bar = [...document.querySelectorAll(".abar .pb")].map((b) => b.getAttribute("aria-label"));
       const cells = () => new Set([...document.querySelectorAll("svg.plan rect.cmp")].map((e) => e.getAttribute("data-cell"))).size;
-      document.querySelector('.abar .pb[aria-label="Split into rows"]').click();
+      out.barSplitDraws = planDraws(() => document.querySelector('.abar .pb[aria-label="Split into rows"]').click());
       await until(() => cells() === 3, 5000).catch(() => {});
       out.barSplit = cells();
       document.querySelector('[aria-label="Undo"]').click();
@@ -230,7 +240,8 @@ function drive() {
           e.dispatchEvent(new PointerEvent("pointerdown", at));
           const svg = document.querySelector("svg.plan");
           if (dx) svg.dispatchEvent(new PointerEvent("pointermove", { ...at, clientX: at.clientX + dx }));
-          svg.dispatchEvent(new PointerEvent("pointerup", { ...at, clientX: at.clientX + dx }));
+          const draws = planDraws(() => svg.dispatchEvent(new PointerEvent("pointerup", { ...at, clientX: at.clientX + dx })));
+          if (dx) out.releaseDraws = draws;
           // The press captured the pointer: the browser's click follows on the plan itself.
           svg.dispatchEvent(new MouseEvent("click", { ...at, clientX: at.clientX + dx }));
         };
@@ -474,6 +485,8 @@ for (const mode of ["web", "plugin"]) {
     !(r.gripTap?.seam && r.gripTap.bar.includes("Merge")) && `a tap on c1's grip on the seam left ${JSON.stringify(r.gripTap)}, expected the seam selected and Merge (#224)`,
     !(r.gripDrag?.moved > 5 && !r.gripDrag.bar.includes("Merge")) && `a drag of c1's grip on the seam gave ${JSON.stringify(r.gripDrag)}, expected the wall moved and the seam not selected (#214, #224)`,
     r.barSplit !== 3 && `Split into rows on the action bar left ${r.barSplit} compartments, expected 3 (#202)`,
+    r.barSplitDraws !== 1 && `Split into rows on the action bar drew the plan ${r.barSplitDraws} times, expected once (#270)`,
+    r.releaseDraws !== 1 && `releasing a wall drag drew the plan ${r.releaseDraws} times, expected once (#270)`,
     !(r.downloads.length === 1 && r.downloads[0].endsWith(".zip")) && `expected one zip download, got ${JSON.stringify(r.downloads)}`,
     ...r.errors,
   ].filter(Boolean);

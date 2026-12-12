@@ -343,7 +343,10 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     guide = null;
   };
 
+  /** Draws so far: a release redraws only if its drag event drew nothing. */
+  let draws = 0;
   function draw() {
+    draws++;
     if (!input || !frame) return;
     const { w, d } = input.size;
     const ex = frame.exploded;
@@ -982,8 +985,10 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
     const hadGuide = !!guide || dragAt !== null;
     guide = null;
     dragAt = null;
+    const drawn = draws;
     events.drag(delta, true, snapped);
-    if (hadGuide) draw();
+    // The guide and the tag go: the release's own render drew without them, else draw once here.
+    if (hadGuide && draws === drawn) draw();
     if (tap && e.type === "pointerup") tap();
     // The press captured the pointer, so its click lands on the plan itself: never let it
     // clear the selection.
@@ -1049,8 +1054,11 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       hi = kind;
       paintHighlight();
     },
-    /** Where the view puts the plan. Redraws only when its geometry or editability changes. */
-    setFrame(next: PlanFrame) {
+    /**
+     * Where the view puts the plan. Redraws only when its geometry or editability changes, and
+     * `redraw` (false: a render follows at once, with the input the new frame is for).
+     */
+    setFrame(next: PlanFrame, redraw = true) {
       const was = frame;
       frame = next;
       const same =
@@ -1063,7 +1071,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         was.exploded === next.exploded &&
         was.editable === next.editable;
       if (!same) {
-        draw();
+        if (redraw) draw();
       } else if (was.labelOpacity !== next.labelOpacity) svg.style.setProperty("--lbl", String(next.labelOpacity));
     },
   };

@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.27.2
+
+### Performance Improvements
+
+- **editor:** render once per change, no hidden work mid-drag (#270)
+
 ## 0.27.1
 
 ### Performance Improvements

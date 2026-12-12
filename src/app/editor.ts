@@ -211,7 +211,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       const piece = pieceWallMemo(good.design, w.ids, w.side);
       if (piece) dragStart = { layout: good.design.layout, piece, limit: false };
     },
-    drag: (delta, done, snapped) => dragTo(delta, done, !!snapped),
+    drag: (delta, done, snapped) => {
+      dragTo(delta, done, !!snapped);
+      // A release that rendered nothing new (refused): the panel's Divider actions, held mid-drag, for the design as it is.
+      if (done && trayHeld) renderInspector();
+    },
     outerWall() {
       deps.toast("Outer wall · Set in Design › Walls");
     },
@@ -237,8 +241,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
    * Try a design; keep it only if it generates (unless `force`, which shows its problems).
    * `rough` builds the plan only, no 3D model (#271), for frames mid-drag: edits happen at
    * Top, where the model is hidden. It refuses what the full build refuses.
+   * `render` false: the caller renders once itself, after it has set what it sets (act).
    */
-  function apply(candidate: Design, force = true, rough = false): boolean {
+  function apply(candidate: Design, force = true, rough = false, render = true): boolean {
     candidate = prepared(candidate);
     try {
       const r = withTileNames(candidate, rough ? planDesign(candidate) : generate(candidate));
@@ -268,13 +273,13 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       result = undefined;
       problems = e instanceof DesignError ? e.problems : [(e as Error).message];
     }
-    renderAll();
+    if (render) renderAll();
     scheduleSave();
     return problems.length === 0;
   }
 
-  /** An explicit edit to the layout: one undo step. */
-  function editLayout(layout: LayoutNode, force = true) {
+  /** An explicit edit to the layout: one undo step. `render` false: the caller renders it (act). */
+  function editLayout(layout: LayoutNode, force = true, render = true) {
     if (!design) return false;
     stopDrag();
     flushFormEdit();
@@ -283,7 +288,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     // Free pieces (#214): settled after every edit, each piece one planner piece.
     const settled = settleLayout(layout, innerRegion(design), design.wall);
     if (!settled && !force) return false;
-    const ok = apply({ ...design, layout: settled ?? layout }, force);
+    const ok = apply({ ...design, layout: settled ?? layout }, force, false, render);
     if (ok || force) commit();
     return ok;
   }
@@ -566,6 +571,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const withPart = part && selection?.kind === "divider" ? partMove(d, selection.id, part) : undefined;
     const joined = selection?.kind === "divider" ? (withPart ? withPart.dividers : joinedTo(d, selection.id)) : [];
     const joinedSegments = withPart?.joinedParts ?? [];
+    const resize = resizeMarks();
     plan.render(
       planInput(
         d,
@@ -573,7 +579,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         withPiece(selection),
         {
           preview: splitPreview(d, laid),
-          resize: resizeMarks(),
+          resize,
           joined,
           joinedSegments,
           pieceWalls: selectedPieceWalls(d).map((w) => w.mark),
@@ -588,7 +594,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     // 3D marks what the plan marks (#180): an edge's segments as built, or the whole divider; on a
     // seam both its walls (#177).
     const segs = laid.segments;
-    const moving = (resizeMarks()?.moving ?? []).flatMap((m) => {
+    const moving = (resize?.moving ?? []).flatMap((m) => {
       const v = r.layout.dividers.find((x) => x.id === m.id);
       if (!v) return [];
       if (!m.segments) return dividerFootprint(v, d.wall, d.tileGap);
@@ -617,16 +623,29 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     syncStrip();
   }
 
+  /**
+   * The last Size rows worked out, for what they depend on: the design shown, the selection, its
+   * wall picks and whether a drag is on (it doesn't probe). The plan's marks, its piece walls and the
+   * panel each ask for them, so a render works them out once.
+   */
+  let rowsMemo: { good: NonNullable<typeof good>; selection: Selection; picks: string; probe: boolean; rows: SizeAxis[] } | null = null;
   /** The selected compartment's Size rows (#134): none for a piece of several compartments, or several shift-clicked. */
   function sizeRows(): SizeAxis[] {
     if (!good || selection?.kind !== "cell" || (selection.piece && selection.piece.length > 1)) return [];
     const id = selection.id;
+    const picks = `${wallPick.get(`${id}:x`)}:${wallPick.get(`${id}:y`)}`;
+    const probe = !dragStart;
+    const m = rowsMemo;
+    if (m && m.good === good && m.selection === selection && m.picks === picks && m.probe === probe) return m.rows;
     const shown = good.result.layout.compartments;
-    if (!shown.some((c) => c.id === id)) return [];
     const raw = layoutOf(good.design);
-    return (["x", "y"] as const)
-      .map((axis) => withPieceWalls(sizeAxis(good!.design.layout, raw, shown, id, axis, wallPick.get(`${id}:${axis}`), (run) => pieceWallRange(good!.design, run), edgeOf), id, axis))
-      .filter((row): row is SizeAxis => !!row);
+    const rows = !shown.some((c) => c.id === id)
+      ? []
+      : (["x", "y"] as const)
+          .map((axis) => withPieceWalls(sizeAxis(good!.design.layout, raw, shown, id, axis, wallPick.get(`${id}:${axis}`), (run) => pieceWallRange(good!.design, run), edgeOf), id, axis))
+          .filter((row): row is SizeAxis => !!row);
+    rowsMemo = { good, selection, picks, probe, rows };
+    return rows;
   }
 
   /**
@@ -1031,6 +1050,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     }
     // The hovered segment goes with the old panel: a removed button never gets its pointerleave.
     hoverAxis = null;
+    trayHeld = false;
     tabs.replaceChildren(
       seg(
         [
@@ -1089,14 +1109,13 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   /** An edit from an action: one undo step; `then` picks what is selected after it. */
   function act(next: LayoutNode | null, then?: () => Selection) {
     if (!next || !design) return;
-    if (!editLayout(next, false)) {
+    // Built without its render: the selection `then` picks is set first, then all of it renders once.
+    if (!editLayout(next, false, false)) {
       deps.toast("That change can't be built.", "err");
       return;
     }
     if (then) selection = then();
-    renderPlan();
-    renderInspector();
-    renderTiles();
+    renderAll();
   }
 
   /** A plan action (planactions.ts, #249) as the editor runs it: one edit, then what it selects. */
@@ -1126,9 +1145,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const pill = h("div", { class: "abar lv-over", role: "toolbar", "aria-label": "Actions", hidden: true });
   /** Place the pill over the selection, or hide it: none, nothing to do, mid-drag, or not at rest at Top. */
   function renderBar() {
+    // Checked first: mid-drag every frame is a new design, so its actions would be worked out (a tile plan) and never shown.
+    if (plan.dragging() || !view.editable() || tab !== "sel") {
+      pill.hidden = true;
+      return;
+    }
     const acts = actions();
-    const box = plan.selectionBox();
-    if (!acts.length || !box || plan.dragging() || !view.editable() || tab !== "sel") {
+    const box = acts.length ? plan.selectionBox() : null;
+    if (!box) {
       pill.hidden = true;
       return;
     }
@@ -1618,8 +1642,25 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       section("Position", null, ctlRow(pos.el), posErr, lineUpAll),
       section("Height", null, heightSeg, customNote),
       section("Finger notch", null, notchSeg),
-      section("Divider", null, actionTray([wired(mergePlanAction(good!.design, v, selection)), wired(separatePlanAction(good!.design, good!.result, v, selection))])),
+      section("Divider", null, actionTray(dividerActions(v))),
     );
+  }
+
+  /** The Divider section's actions last worked out, for the divider and selection they were for. */
+  let trayMemo: { key: string; acts: Action[] } | null = null;
+  /** The panel shows actions held from before the drag. */
+  let trayHeld = false;
+  /**
+   * A divider's Merge and Separate. A live drag builds a new design every frame and Separate plans
+   * its tiles: the last ones stand until it ends, as the seam taps do (#270).
+   */
+  function dividerActions(v: GeneratedDivider): Action[] {
+    const key = JSON.stringify([v.id, selection]);
+    trayHeld = !!dragStart && trayMemo?.key === key;
+    if (trayHeld) return trayMemo!.acts;
+    const acts = [wired(mergePlanAction(good!.design, v, selection)), wired(separatePlanAction(good!.design, good!.result, v, selection))];
+    trayMemo = { key, acts };
+    return acts;
   }
 
   /** Design-tab sections, in order. */
