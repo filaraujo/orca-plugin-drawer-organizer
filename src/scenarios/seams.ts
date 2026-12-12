@@ -8,6 +8,7 @@ const nested = splitEqual(splitEqual(tray(240, 180), "c1", "x", 2), "c1", "y", 2
 const cols2 = splitEqual(tray(240, 180), "c1", "x", 2);
 const parted = separate(cols2, "d1");
 const spice = example("Spice rows");
+const cutlery = example("Cutlery tray");
 const spiceParted = separate(spice, "d5");
 /** The back two rows' stretch of the middle seam (#259): between C and D on Spice rows, D and E once B is separated. */
 export const backStretch = ["c4|c7", "c5|c8"];
@@ -109,6 +110,22 @@ export const seams: Scenario[] = [
       { label: "Spice rows", design: spice },
       tap("Select the middle seam between C and D: that stretch", { kind: "divider", id: "d1", stretch: backStretch }),
       { label: "Join C and D", design: mergeAcross(spice, "d1", backStretch), expect: { pieces: 3, sameColour: [["c4", "c5", "c7", "c8"], ["c1", "c3"], ["c2", "c6"]], distinctColour: [["c1", "c2", "c4"]], warnings: 1 } },
+    ]),
+  },
+  {
+    id: "join-auto-seam",
+    rung: "seams",
+    title: "Join on an auto seam",
+    check: [
+      "Cutlery tray: the tile plan cuts the front row in two, A | B, a seam drawn as two walls",
+      "Tapped, the seam offers Join, no Make it a seam first (#283)",
+      "Join: A and B one piece, one colour, no seam between them; the back row doesn't change",
+      "Too wide for the bed and joined, its tile is outlined red as not fitting: a warning (#254)",
+    ],
+    steps: withTaps([
+      { label: "Cutlery tray", design: cutlery },
+      tap("Select the A | B seam", { kind: "divider", id: "d6" }),
+      { label: "Join A and B", design: mergeAcross(cutlery, "d6"), expect: { pieces: 3, sameColour: [["c1", "c7"]], distinctColour: [["c1", "c2", "c4"]], warnings: 1 } },
     ]),
   },
   {

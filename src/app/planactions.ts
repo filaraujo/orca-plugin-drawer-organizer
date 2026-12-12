@@ -273,5 +273,6 @@ export function planActions(d: Design, r: GenerateResult, selection: Selection):
   const merge = seamMergeActions(d, r, v);
   if (selection.stretch) return [stretchJoinAction(d, r, v, selection.stretch)];
   if (v.seamMode === "on") return [joinAction(d, r, v), ...merge];
-  return [makeSeamAction(d, r, v, selection), ...merge];
+  // An auto seam is a seam all the same (#283): Join it, or make it one the plan always cuts. As the panel orders them.
+  return [joinAction(d, r, v), ...merge, makeSeamAction(d, r, v, selection)];
 }

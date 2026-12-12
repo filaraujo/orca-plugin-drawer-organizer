@@ -1149,13 +1149,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     );
   }
 
-  /** An auto seam (#202): the piece is over the bed, so the tile plan cuts it. Make it a seam. */
+  /** An auto seam (#202): the piece is over the bed, so the tile plan cuts it. Join its pieces (#283), or make it a seam. */
   function autoSeamPanel(v: GeneratedDivider | null): HTMLElement {
     return h(
       "div",
       { class: "selp" },
       panelHead("Auto seam", [v ? (v.axis === "x" ? "Front to back" : "Left to right") : "Through a floor"], ["Over the print bed, so the piece prints in tiles."], [clearBtn()]),
-      section("Seam", null, actionTray([makeSeamAction(v), ...(v ? seamMergeAction(v) : [])]), h("p", { class: "why" }, "It becomes a normal seam.")),
+      v ? section("Pieces", null, actionTray([joinAction(v), ...seamMergeAction(v)])) : null,
+      section("Seam", null, actionTray([makeSeamAction(v)]), h("p", { class: "why" }, "It becomes a normal seam.")),
     );
   }
 

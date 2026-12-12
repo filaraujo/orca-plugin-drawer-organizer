@@ -90,7 +90,7 @@ function stretches(laid: ComputedLayout, v: GeneratedDivider, pieces: readonly (
 
 /**
  * The seams of `r` (as generated) a tap on their line selects (#224): those where Join or Merge
- * applies, each with the compartments either side of it. Join applies to a seam set on, not an auto seam.
+ * applies, each with the compartments either side of it; Join on an auto seam too (#283).
  * A seam that parts more than two pieces, where neither applies to all of it, gives its stretches
  * between two pieces that share a full edge instead (#259): Join there makes those two one piece.
  */
@@ -103,8 +103,8 @@ export function tappableSeams(d: Design, r: GenerateResult, laid = layoutOf(d), 
     const seg = laid.segments.find((x) => x.dividerId === v.id);
     if (!seg) continue;
     // Merge as the seam panel offers it: not where it would move a neighbour's seam (#233).
-    // Join as the bar runs it (#259): where it makes the two pieces one, else a stretch of it.
-    if ((v.seamMode === "on" && seamJoinPieces(d, r, v, laid, pieces).next) || seamMerge(d, r, v, pieces)) out.push({ v, cells: [seg.cells[0], seg.cells[1]] });
+    // Join as the bar runs it (#259), on an auto seam too (#283): where it makes the two pieces one, else a stretch of it.
+    if (seamMerge(d, r, v, pieces) || seamJoinPieces(d, r, v, laid, pieces).next) out.push({ v, cells: [seg.cells[0], seg.cells[1]] });
     else for (const { cells, keys } of stretches(laid, v, pieces)) if (seamMerge(d, r, v, pieces, keys)) out.push({ v, cells, stretch: keys });
   }
   return out;
