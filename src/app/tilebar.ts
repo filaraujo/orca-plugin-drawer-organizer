@@ -193,8 +193,7 @@ export interface Piece {
  * row = rank of its front edge among the pieces' (front first), then column = rank of
  * its left edge among the pieces in that row, and lettered A, B, C… in that order (#122).
  */
-export function printedPieces(design: Design, result: GenerateResult): Piece[] {
-  const laid = layoutOf(design);
+export function printedPieces(design: Design, result: GenerateResult, laid = layoutOf(design)): Piece[] {
   // Gaps (#202) are no piece: nothing is printed there.
   const raw = laid.compartments.filter((c) => !c.empty);
   const rawById = new Map(raw.map((c) => [c.id, c]));
@@ -228,8 +227,7 @@ export function printedPieces(design: Design, result: GenerateResult): Piece[] {
  * one piece; a piece spans several tiles across floor seams, and across the seams a merge
  * kept (#226). A tile on no compartment (none expected) is X.1, X.2…, still a safe file name.
  */
-export function tileNames(design: Design, result: GenerateResult): Map<string, string> {
-  const pieces = printedPieces(design, result);
+export function tileNames(design: Design, result: GenerateResult, pieces = printedPieces(design, result)): Map<string, string> {
   const cells = result.layout.compartments;
   const count = new Map<string, number>();
   return new Map(
@@ -243,9 +241,9 @@ export function tileNames(design: Design, result: GenerateResult): Map<string, s
   );
 }
 
-/** The result with its tiles (and the warnings naming them) under their names (`tileNames`). */
-export function withTileNames(design: Design, result: GenerateResult): GenerateResult {
-  const names = tileNames(design, result);
+/** The result with its tiles (and the warnings naming them) under their names (`tileNames`); `pieces`: its printed pieces, when the caller has them. */
+export function withTileNames(design: Design, result: GenerateResult, pieces?: Piece[]): GenerateResult {
+  const names = tileNames(design, result, pieces);
   const name = (id: string) => names.get(id) ?? id;
   return {
     ...result,
@@ -273,12 +271,13 @@ const inside = (v: Rect, r: Rect) => {
   return cx > r.x + EPS && cx < r.x + r.w - EPS && cy > r.y + EPS && cy < r.y + r.d - EPS;
 };
 
-export function barItems(design: Design, result: GenerateResult | undefined, problems: string[]): BarItem[] {
+/** The strip's items. `known`: the result's printed pieces and colours, when the caller has them (plansession.ts). */
+export function barItems(design: Design, result: GenerateResult | undefined, problems: string[], known?: { pieces: Piece[]; colors: Map<string, CellColor> }): BarItem[] {
   if (!result) return problems.map(setting);
   const h = insertSize(design).h;
-  const colors = pieceColors(design, result);
+  const colors = known?.colors ?? pieceColors(design, result);
   const cells = result.layout.compartments;
-  const pieces = printedPieces(design, result);
+  const pieces = known?.pieces ?? printedPieces(design, result);
   const items = new Map<string, Extract<BarItem, { kind: "piece" }>>(
     pieces.map((p) => [
       p.id,

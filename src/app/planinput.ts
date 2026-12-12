@@ -12,9 +12,9 @@ export type PlanExtras = Partial<Pick<PlanInput, "preview" | "resize" | "joined"
 
 /**
  * The plan's input for design `d`, generated as `r`, with `selection` (a piece selection's compartments as they are now).
- * `laid`: `d`'s layout, when the caller has it already (the editor, once per frame).
+ * `laid` and `colors`: `d`'s layout and piece colours, when the caller has them already (plansession.ts, once per design).
  */
-export function planInput(d: Design, r: GenerateResult, selection: Selection, extras: PlanExtras = {}, laid = layoutOf(d)): PlanInput {
+export function planInput(d: Design, r: GenerateResult, selection: Selection, extras: PlanExtras = {}, laid = layoutOf(d), colors = pieceColors(d, r)): PlanInput {
   const raw = new Map<string, Rect & { parts?: Rect[] }>(laid.compartments.filter((c) => !c.empty).map((c) => [c.id, c]));
   const showTiles = r.tiles.length > 1 || r.tiles.some((t) => !t.fits);
   return {
@@ -24,7 +24,7 @@ export function planInput(d: Design, r: GenerateResult, selection: Selection, ex
     tileGap: d.tileGap,
     compartments: r.layout.compartments,
     raw,
-    colors: pieceColors(d, r),
+    colors,
     dividers: r.layout.dividers,
     segments: laid.segments,
     forcedSeams: r.seams.filter((s) => s.kind === "forced"),

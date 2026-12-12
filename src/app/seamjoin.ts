@@ -94,11 +94,9 @@ function stretches(laid: ComputedLayout, v: GeneratedDivider, pieces: readonly (
  * A seam that parts more than two pieces, where neither applies to all of it, gives its stretches
  * between two pieces that share a full edge instead (#259): Join there makes those two one piece.
  */
-export function tappableSeams(d: Design, r: GenerateResult): SeamTap[] {
-  const laid = layoutOf(d);
+export function tappableSeams(d: Design, r: GenerateResult, laid = layoutOf(d), pieces: readonly (readonly string[])[] = piecesOf(d, r)): SeamTap[] {
   const dividers = r.layout.dividers;
   // Worked out once for every seam (#272), not again in each one's Join and Merge.
-  const pieces = piecesOf(d, r);
   const out: SeamTap[] = [];
   for (const v of dividers) {
     if (!v.seam) continue;
