@@ -357,7 +357,8 @@ describe("resizeSettled: the typed size as built, seams re-planned (#134 review)
   });
 });
 
-describe("no Size row edit stores a segment offset (#277)", () => {
+// Designs the editor makes: an older file's merged compartment (#199) can still step a wall, until #266 and #278 take those out on load.
+describe("no Size row edit stores a segment offset on a design the editor makes (#277)", () => {
   /** Every Size row of `d` as the editor builds it (edges from `edgeRun`, runs probed), typed at both ends of its range and in between. */
   function everyEdit(d: Design): LayoutNode[] {
     const raw = layoutOf(d);

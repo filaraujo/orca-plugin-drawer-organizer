@@ -170,6 +170,17 @@ function newViolations(was: Violations, after: ComputedLayout): number {
   return now.pieces.filter((ids) => !ids.some((id) => old.has(id))).length + [...now.seams].filter((id) => !was.seams.has(id)).length;
 }
 
+/**
+ * Whether a tree is a plan of pieces: it lays out, every piece is a
+ * rectangle, and every seam parts two pieces (or a piece and a gap).
+ * The tests' check on the planner's edits.
+ */
+export function allRectangular(root: LayoutNode, region: Rect, t: number): boolean {
+  const laid = computeLayout(root, region, t);
+  const v = violations(laid);
+  return !laid.problems.length && !v.pieces.length && !v.seams.size;
+}
+
 // --------------------------------------------------------------------------- //
 // Tree helpers
 // --------------------------------------------------------------------------- //

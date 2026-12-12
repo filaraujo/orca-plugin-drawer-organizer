@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
 import {
+  allRectangular,
   MIN_GAP,
   MIN_PIECE_PART,
   crossingsOf,
@@ -271,6 +272,7 @@ describe("an older design's notched compartment (#202 review)", () => {
     // A Split seam inside the L's piece (c1 and c4 stay joined across d3): it breaks the rules already.
     d.layout = setSeam(d.layout, "d2", "on");
     expect(layoutOf(d).problems).toEqual([]);
+    expect(allRectangular(d.layout, innerRegion(d), t)).toBe(false);
     expect(layoutOf(d).compartments.find((c) => c.id === "c1")!.parts).toBeDefined();
     return d;
   };
@@ -341,6 +343,7 @@ describe("separate inside a piece the tile plan cuts (#206)", () => {
     // d1 alone parts the back row from the front; d3 and d6 stay auto.
     expect(on(parted)).toEqual(["d1", "d5"]);
     expect(pieceIds(parted)).toEqual(["c1+c7", "c2+c3+c4+c5", "c6"]);
+    expect(allRectangular(parted.layout, innerRegion(parted), t)).toBe(true);
   });
 
   it("makes an auto seam a seam, pinning only the other one it needs", () => {

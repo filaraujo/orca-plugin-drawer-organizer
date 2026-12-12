@@ -92,6 +92,7 @@ export {
 } from "./crossings.js";
 export {
   MIN_GAP,
+  allRectangular,
   dividerLines,
   fillGap,
   growOptions,
