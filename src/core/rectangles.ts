@@ -7,6 +7,7 @@
 // cells as fit, the walls between them standing again. No wall moves.
 import {
   computeLayout,
+  isFree,
   mapDividers,
   maxLayoutId,
   mergedCells,
@@ -20,7 +21,9 @@ import {
   type Position,
   type Rect,
   type SegmentOffset,
+  type Split,
 } from "./layout.js";
+import { cellIds } from "./planner.js";
 import { segmentKey, type WallSegment } from "./segments.js";
 
 const EPS = 1e-6;
@@ -91,29 +94,78 @@ function pruneAdded(before: LayoutNode, after: LayoutNode, laid: ComputedLayout)
   });
 }
 
+/** Cell `id`'s split and its index there; null for the root. */
+function parentOf(root: LayoutNode, id: string): { parent: Split; index: number } | null {
+  if (root.kind !== "split") return null;
+  const index = root.children.findIndex((c) => c.kind === "cell" && c.id === id);
+  if (index >= 0) return { parent: root, index };
+  for (const c of root.children) {
+    const found = parentOf(c, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** A divider's position once its split has one child more, its index going from `from` to `to`: the same place, whatever the split's length. */
+function shifted(at: Position, from: number, to: number, t: number): Position {
+  if ("mm" in at) return { mm: at.mm + (from - to) * t };
+  const plusMm = (at.plusMm ?? 0) + at.ratio * t + (from - to) * t;
+  return Math.abs(plusMm) < 1e-9 ? { ratio: at.ratio } : { ratio: at.ratio, plusMm };
+}
+
 /**
- * Where a wall splitting tree cell `cell` across `axis` stands so that its low face is at
- * `face` (read off the tree's boxes) whatever the drawer's size along `axis`: the two are
- * affine in that size, so the position is fitted at two sizes, `{mm}` when the cell's length
- * doesn't change with it, else `{ratio, plusMm}`. A wall placed so stays in line with the
- * one it continues when the drawer is resized. Null when it doesn't fit inside the cell.
+ * Tree cell `cell` split in two across `axis` by a new wall whose low face is at `face` (read
+ * off the tree's boxes); `added` names the high part. When the cell's split runs the same way,
+ * the wall joins it (its other walls kept where they are), so it spans as far as the walls it
+ * continues. Its position follows `face` whatever the drawer's size: both are affine in the
+ * length of that split, so it is fitted at two sizes, `{mm}` when that length is fixed, else
+ * `{ratio, plusMm}`. Null when the face isn't inside the cell.
  */
-function placed(root: LayoutNode, region: Rect, t: number, cell: string, axis: Axis, face: (b: Map<string, Rect>) => number): Position | null {
+function insertWall(root: LayoutNode, region: Rect, t: number, cell: string, axis: Axis, face: (b: Map<string, Rect>) => number): { tree: LayoutNode; added: string } | null {
+  const host = parentOf(root, cell);
+  const flat = host && host.parent.axis === axis && !isFree(host.parent) ? host : null;
+  const n = flat ? flat.parent.children.length + 1 : 2;
+  const k = flat ? flat.index : 0;
+  const along = (r: Rect): [number, number] => (axis === "x" ? [r.x, r.w] : [r.y, r.d]);
   const probe = (r: Rect) => {
     const b = treeBoxes(root, r, t);
     const box = b.get(cell);
     if (!box) return null;
-    const [start, len] = axis === "x" ? [box.x, box.w] : [box.y, box.d];
-    return { u: face(b) - start, len };
+    const [s0, len] = along(flat ? boundsOf(cellIds(flat.parent).flatMap((id) => b.get(id) ?? [])) : box);
+    const [c0, clen] = along(box);
+    const f = face(b);
+    return { u: f - s0 - k * t, len, inside: f > c0 + EPS && f < c0 + clen - t - EPS };
   };
   const now = probe(region);
-  if (!now || !Number.isFinite(now.u) || now.u <= EPS || now.u >= now.len - t - EPS) return null;
+  if (!now || !Number.isFinite(now.u) || !now.inside) return null;
   const grown = probe(axis === "x" ? { ...region, w: region.w + 100 } : { ...region, d: region.d + 100 });
-  if (!grown || !Number.isFinite(grown.u) || Math.abs(grown.len - now.len) < EPS) return { mm: now.u };
-  const ratio = Math.round(((grown.u - now.u) / (grown.len - now.len)) * 1e12) / 1e12;
-  if (Math.abs(ratio) < 1e-9) return { mm: now.u };
-  const plusMm = now.u - ratio * (now.len - t);
-  return Math.abs(plusMm) < 1e-9 ? { ratio } : { ratio, plusMm };
+  let at: Position = { mm: now.u };
+  if (grown && Number.isFinite(grown.u) && Math.abs(grown.len - now.len) > EPS) {
+    const ratio = Math.round(((grown.u - now.u) / (grown.len - now.len)) * 1e12) / 1e12;
+    const plusMm = now.u - ratio * (now.len - (n - 1) * t);
+    if (Math.abs(ratio) > 1e-9) at = Math.abs(plusMm) < 1e-9 ? { ratio } : { ratio, plusMm };
+  }
+  const added = `c${maxLayoutId(root, "c") + 1}`;
+  const nested = splitCell(root, cell, axis, [at]);
+  if (!flat) return { tree: nested, added };
+  // The two parts become children of the cell's split, the new wall between them.
+  const isPair = (c: LayoutNode) => c.kind === "split" && c.axis === axis && c.children.length === 2 && c.children.every((x, i) => x.kind === "cell" && x.id === [cell, added][i]);
+  const join = (node: LayoutNode): LayoutNode => {
+    if (node.kind !== "split") return node;
+    const i = node.axis === axis ? node.children.findIndex(isPair) : -1;
+    if (i < 0) return { ...node, children: node.children.map(join) };
+    const pair = node.children[i] as Split;
+    return {
+      ...node,
+      children: [...node.children.slice(0, i), ...pair.children, ...node.children.slice(i + 1)],
+      dividers: [
+        ...node.dividers.slice(0, i).map((d, j) => ({ ...d, at: shifted(d.at, j, j, t) })),
+        pair.dividers[0],
+        ...node.dividers.slice(i).map((d, j) => ({ ...d, at: shifted(d.at, i + j, i + j + 1, t) })),
+      ],
+    };
+  };
+  return { tree: join(nested), added };
 }
 
 const bRange = (axis: Axis, r: Rect): [number, number] => (axis === "x" ? [r.y, r.y + r.d] : [r.x, r.x + r.w]);
@@ -159,7 +211,7 @@ function jogsOf(root: LayoutNode, laid: ComputedLayout, id: string, boxes: Map<s
 
 /**
  * Jog `jog`'s compartment split across it: a new wall on the junction, in line with the wall
- * meeting it from the other side (placed to stay so, `placed`). The cell keeps its id on the
+ * meeting it from the other side (placed to stay so, `insertWall`). The cell keeps its id on the
  * low part; `added` names the high part.
  */
 function splitAcross(root: LayoutNode, region: Rect, t: number, jog: Jog): { tree: LayoutNode; added: string } | null {
@@ -171,14 +223,15 @@ function splitAcross(root: LayoutNode, region: Rect, t: number, jog: Jog): { tre
     const [ca0, ca1] = aRange(v.axis, b);
     return Math.abs(side === 0 ? ca0 - a1 : ca1 - a0) < EPS && Math.abs(bRange(v.axis, b)[1] - p.to) < EPS;
   })?.[0];
-  const offset = p.to - bRange(v.axis, boxes.get(cell)!)[0];
-  const at = placed(root, region, t, cell, across(v.axis), (b) => (face ? bRange(v.axis, b.get(face)!)[1] : bRange(v.axis, b.get(cell)!)[0] + offset));
-  if (!at) return null;
-  const added = `c${maxLayoutId(root, "c") + 1}`;
+  // No wall meets it from the other side: nothing to stay in line with.
+  if (!face) return null;
+  const wall = insertWall(root, region, t, cell, across(v.axis), (b) => bRange(v.axis, b.get(face)!)[1]);
+  if (!wall) return null;
+  const { added } = wall;
   const orig = cellOf(root, cell)!;
   // The new part stays in the merged compartment its cell was in; else it is printed as the cell was.
   const into = orig.into ?? (members.length > 1 ? jog.p.cells[side] : undefined);
-  const split = mapCells(splitCell(root, cell, across(v.axis), [at]), (c) => {
+  const split = mapCells(wall.tree, (c) => {
     if (c.id !== added) return c;
     if (into !== undefined) return { ...c, into };
     return orig.piece === undefined ? c : { ...c, piece: orig.piece };
@@ -218,10 +271,10 @@ function absorbAcross(root: LayoutNode, region: Rect, t: number, jog: Jog): Layo
   const part = m === p ? cell : split.added;
   const neighbour = m.cells[1 - side];
   // The moved segment's low face: off the divider's high face (the part's start) or low face (its end).
-  const at = placed(split.tree, region, t, part, v.axis, (b) => (side === 1 ? aRange(v.axis, b.get(part)!)[0] - t : aRange(v.axis, b.get(part)!)[1]) + m.offset);
-  if (!at) return null;
-  const added = `c${maxLayoutId(split.tree, "c") + 1}`;
-  let tree = splitCell(split.tree, part, v.axis, [at]);
+  const wall = insertWall(split.tree, region, t, part, v.axis, (b) => (side === 1 ? aRange(v.axis, b.get(part)!)[0] - t : aRange(v.axis, b.get(part)!)[1]) + m.offset);
+  if (!wall) return null;
+  const { added } = wall;
+  let tree = wall.tree;
   // The strip keeps no id the compartment had: the cell's id stays with what is left of it.
   let strip = side === 1 ? part : added;
   if (strip === cell) {

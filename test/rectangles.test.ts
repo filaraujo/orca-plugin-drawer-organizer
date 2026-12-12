@@ -154,3 +154,22 @@ describe("a v2 file opened, then resized", () => {
   });
 });
 
+describe("every repro opened, then resized", () => {
+  const sizes = [-40, -20, 20, 40, 80];
+  const cases = REPROS.flatMap((r) => (["w", "d"] as const).flatMap((axis) => sizes.map((by) => [r.name, axis, by, r.json] as const)));
+  const resized = (d: Design, axis: "w" | "d", by: number): Design => ({ ...d, drawer: { ...d.drawer, [axis]: d.drawer[axis] + by } });
+
+  // Its new walls follow the walls they continue, so no compartment turns notched again, and a
+  // size where the file as saved lays out cleanly lays out cleanly split. Where the file as saved is
+  // itself broken (a compartment crushed to 0 mm by a moved segment, or a wall outside its
+  // compartment: shrunk, i164-chamfer, -gap0-cross, -gap0-jog, -gap0-straight, -forced and
+  // i159-seed31-24, -153, -195; grown 80 deep, i159-seed31-153), a new wall continuing a broken one
+  // is broken with it: up to 3 problems more (i164-forced 40 narrower), never a clean layout made broken.
+  it.each(cases)("%s, drawer %s %i mm", (_, axis, by, json) => {
+    const saved = layoutOf(resized(loadDesign({ ...JSON.parse(json), schemaVersion: 3 }), axis, by));
+    const opened = layoutOf(resized(loadDesign(json), axis, by));
+    expect(opened.compartments.filter((c) => c.parts).map((c) => c.id)).toEqual([]);
+    expect(opened.problems.length > 0, opened.problems.join("; ")).toBe(saved.problems.length > 0);
+  });
+});
+
