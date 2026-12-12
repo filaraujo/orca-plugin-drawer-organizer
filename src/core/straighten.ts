@@ -4,7 +4,8 @@
 // where it is, every compartment keeps its id and box, only the grouping changes (a step at a
 // crossing becomes rows first, each row parted at its own position). Merged cells (`into`),
 // crossing cuts and part settings go the same way, into plain dividers (#278). A layout no tree
-// of splits can hold (a pinwheel) opens as it was.
+// of splits can hold (a pinwheel, or an L #264 couldn't split) has its walls put back in line and
+// its merges undone instead: the editor no longer draws or edits either (#278).
 import {
   computeLayout,
   freeFloor,
@@ -36,8 +37,8 @@ const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(
 /** The layout without moved segments, crossing cuts or part settings, and with no cell merged. */
 export interface Straight {
   layout: LayoutNode;
-  /** Compartments beside a moved segment no tree of splits can do without: the layout is then left as it was. */
-  stepped: string[];
+  /** Compartments that changed shape: where no tree of splits can hold the layout, its walls are put back in line. */
+  reshaped: string[];
 }
 
 /** A divider that holds something only an older file can (#266, #278). */
@@ -60,11 +61,24 @@ const plain = (root: LayoutNode) =>
     return rest;
   });
 
+/** The tree with nothing only an older file holds: its dividers plain, no cell merged. */
+const stripped = (root: LayoutNode): LayoutNode => {
+  const unmerge = (n: LayoutNode): LayoutNode => {
+    if (n.kind === "cell") {
+      if (n.into === undefined) return n;
+      const { into: _i, ...rest } = n;
+      return rest;
+    }
+    return { ...n, children: n.children.map(unmerge) };
+  };
+  return unmerge(plain(root));
+};
+
 /**
  * The layout as a tree of splits with no moved segment, merged cell, crossing cut or part
  * setting (#266), every compartment where it stood. A free root has each piece's tree done in its
- * box. A layout with problems is left as it is; one no tree of splits can hold, too, the
- * compartments beside its moved segments listed in `stepped`.
+ * box. A layout with problems is left as it is. One no tree of splits can hold has its walls put
+ * back in line and its merges undone, the compartments that change shape listed in `reshaped`.
  */
 export function straightLayout(root: LayoutNode, region: Rect, t: number): Straight {
   let laid: ComputedLayout;
@@ -72,35 +86,41 @@ export function straightLayout(root: LayoutNode, region: Rect, t: number): Strai
     laid = computeLayout(root, region, t);
   } catch {
     // Too malformed to lay out: it opens as it is, the editor shows why.
-    return { layout: root, stepped: [] };
+    return { layout: root, reshaped: [] };
   }
-  if (laid.problems.length) return { layout: root, stepped: [] };
+  if (laid.problems.length) return { layout: root, reshaped: [] };
   if (isFree(root)) {
-    const stepped: string[] = [];
+    const reshaped: string[] = [];
     const children = root.children.map((child, k) => {
       const s = straightTree(child, freeFloor(root.free[k], region, t), t);
-      stepped.push(...s.stepped);
+      reshaped.push(...s.reshaped);
       return s.layout;
     });
-    return { layout: children.every((c, k) => c === root.children[k]) ? root : { ...root, children }, stepped };
+    return { layout: children.every((c, k) => c === root.children[k]) ? root : { ...root, children }, reshaped };
   }
   return straightTree(root, region, t, laid);
 }
 
 function straightTree(root: LayoutNode, region: Rect, t: number, laid = computeLayout(root, region, t)): Straight {
-  if (laid.problems.length || !dirty(root)) return { layout: root, stepped: [] };
+  if (laid.problems.length || !dirty(root)) return { layout: root, reshaped: [] };
   // Segment entries that move nothing (their compartments no longer face each other) just go.
   const merged = anyNode(root, (n) => n.kind === "cell" && n.into !== undefined);
   const cut = anyNode(root, (n) => n.kind === "split" && n.dividers.some((d) => d.cuts?.length || d.parts?.length));
   if (!merged && !cut) {
     const flat = plain(root);
     const straight = computeLayout(flat, region, t);
-    if (!straight.problems.length && sameBoxes(laid.compartments, straight.compartments)) return { layout: flat, stepped: [] };
+    if (!straight.problems.length && sameBoxes(laid.compartments, straight.compartments)) return { layout: flat, reshaped: [] };
   }
   const built = rebuild(root, region, t, laid);
-  if (built) return { layout: built, stepped: [] };
-  const beside = new Set(laid.segments.filter((s) => Math.abs(s.offset ?? 0) > TOL).flatMap((s) => s.cells));
-  return { layout: root, stepped: laid.compartments.filter((c) => beside.has(c.id)).map((c) => c.id) };
+  if (built) return { layout: built, reshaped: [] };
+  const back = stripped(root);
+  const after = computeLayout(back, region, t);
+  const was = new Map(laid.compartments.map((c) => [c.id, c]));
+  const reshaped = after.compartments.filter((c) => {
+    const o = was.get(c.id);
+    return !o || !sameRect(c, o) || !!o.parts;
+  });
+  return { layout: back, reshaped: reshaped.map((c) => c.id) };
 }
 
 function sameBoxes(a: readonly Compartment[], b: readonly Compartment[]): boolean {

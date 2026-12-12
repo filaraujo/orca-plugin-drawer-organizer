@@ -182,17 +182,20 @@ describe("a v2 file the split can't make all rectangles", () => {
   };
   const v = (d: Design, schemaVersion: number) => serializeDesign({ ...d, schemaVersion } as Design);
 
-  it("opens it as it was, and says which compartments stay notched", () => {
+  it("opens it with its walls back in line, and says which compartments changed shape (#278)", () => {
+    expect(rectangularLayout(design().layout, innerRegion(design()), design().wall).unsplit.length).toBeGreaterThan(0);
+    const was = shaped(design());
     for (const version of [2, 3]) {
-      const { design: opened, unsplit } = openDesign(v(design(), version));
-      expect(opened.layout).toEqual(design().layout);
-      // Those, and the others beside its stepped walls: they stay stepped too (#266).
-      expect(unsplit).toEqual(expect.arrayContaining(shaped(opened)));
+      const { design: opened, reshaped } = openDesign(v(design(), version));
+      expect(layoutOf(opened).problems).toEqual([]);
+      expect(shaped(opened)).toEqual([]);
+      expect(JSON.stringify(opened.layout)).not.toContain('"segments"');
+      expect(reshaped).toEqual(expect.arrayContaining(was));
     }
   });
 
   it("says nothing for a file it splits", () => {
-    expect(openDesign(v(stepped(), 2)).unsplit).toEqual([]);
+    expect(openDesign(v(stepped(), 2)).reshaped).toEqual([]);
   });
 });
 

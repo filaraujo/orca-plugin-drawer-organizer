@@ -1,6 +1,6 @@
 // Opening a file straightens its stepped walls (#266): a layout holding a moved segment is
 // rebuilt as a tree of splits without one, every compartment where it was. A pinwheel, which no
-// tree of splits can hold, opens as it was.
+// tree of splits can hold, opens with its walls back in line (#278).
 import { describe, expect, it } from "vitest";
 import { innerRegion, type Design } from "../src/core/design.js";
 import { computeLayout, setSegmentOffset, splitCell, type ComputedLayout, type LayoutNode } from "../src/core/layout.js";
@@ -28,9 +28,9 @@ describe("opening a repro (#266)", () => {
     for (const v of [2, 3]) {
       it(`${r.name}, saved as v${v}: no moved segment, every compartment where #264's split left it`, () => {
         const raw = { ...JSON.parse(r.json), schemaVersion: v };
-        const { design, unsplit } = openDesign(raw);
+        const { design, reshaped } = openDesign(raw);
         const after = laid(design);
-        expect(unsplit).toEqual([]);
+        expect(reshaped).toEqual([]);
         expect(after.problems).toEqual([]);
         expect(moved(after)).toEqual([]);
         expect(legacy(design.layout)).toBe(false);
@@ -41,14 +41,16 @@ describe("opening a repro (#266)", () => {
     }
   }
 
-  it("opens the pinwheel as it was, naming the compartments beside its moved segments", () => {
+  it("opens the pinwheel with its walls back in line, naming the compartments that changed shape", () => {
     const raw = JSON.parse(REPROS.find((x) => x.name === PINWHEEL)!.json);
-    const region = innerRegion(raw);
-    const split = rectangularLayout(raw.layout, region, raw.wall).layout;
     for (const v of [2, 3]) {
-      const { design, unsplit } = openDesign({ ...raw, schemaVersion: v });
-      expect(design.layout).toEqual(split);
-      expect(unsplit).toEqual(expect.arrayContaining(["c2", "c8"]));
+      const { design, reshaped } = openDesign({ ...raw, schemaVersion: v });
+      const after = laid(design);
+      expect(after.problems).toEqual([]);
+      expect(moved(after)).toEqual([]);
+      expect(legacy(design.layout)).toBe(false);
+      expect(after.compartments.filter((c) => c.parts)).toEqual([]);
+      expect(reshaped).toEqual(expect.arrayContaining(["c2", "c8"]));
     }
   });
 
@@ -77,9 +79,9 @@ describe("a step", () => {
     const before = atCrossing();
     const was = laid(before);
     expect(moved(was)).toHaveLength(1);
-    const { design, unsplit } = reopened(before, 3);
+    const { design, reshaped } = reopened(before, 3);
     const after = laid(design);
-    expect(unsplit).toEqual([]);
+    expect(reshaped).toEqual([]);
     expect(moved(after)).toEqual([]);
     expect(boxes(after)).toEqual(boxes(was));
     expect(design.layout.kind === "split" && design.layout.axis).toBe("y");
@@ -99,9 +101,9 @@ describe("a step", () => {
     d.layout = setSegmentOffset(l, "d1", ["c3", "c2"], 30);
     const region = innerRegion(d);
     const split = computeLayout(rectangularLayout(d.layout, region, d.wall).layout, region, d.wall);
-    const { design, unsplit } = reopened(d, 2);
+    const { design, reshaped } = reopened(d, 2);
     const after = laid(design);
-    expect(unsplit).toEqual([]);
+    expect(reshaped).toEqual([]);
     expect(moved(after)).toEqual([]);
     expect(boxes(after)).toEqual(boxes(split));
     expect(design.layout.kind === "split" && design.layout.axis).toBe("x");
@@ -138,6 +140,23 @@ describe("straightLayout", () => {
   it("leaves a layout with nothing to straighten as it is", () => {
     const d = plainDesign("t", { w: 306, d: 206, h: 50 }, { w: 500, d: 500 });
     d.layout = splitCell(splitCell(d.layout, "c1", "x", [{ ratio: 0.5 }]), "c1", "y", [{ ratio: 0.5 }]);
-    expect(straightLayout(d.layout, innerRegion(d), d.wall)).toEqual({ layout: d.layout, stepped: [] });
+    expect(straightLayout(d.layout, innerRegion(d), d.wall)).toEqual({ layout: d.layout, reshaped: [] });
+  });
+});
+
+describe("a gap on a tree (#202, before #214)", () => {
+  it("opens as a free layout, every compartment and the gap where they were (#278)", () => {
+    const d = plainDesign("t", { w: 306, d: 206, h: 50 }, { w: 500, d: 500 });
+    const l = splitCell(d.layout, "c1", "x", [{ ratio: 1 / 3 }, { ratio: 2 / 3 }]);
+    d.layout = l.kind === "split" ? { ...l, children: l.children.map((c) => (c.kind === "cell" && c.id === "c2" ? { ...c, empty: true as const } : c)) } : l;
+    const was = laid(d);
+    expect(was.compartments.filter((c) => c.empty)).toHaveLength(1);
+    const { design } = reopened(d, 3);
+    expect(design.layout.kind === "split" && Array.isArray(design.layout.free)).toBe(true);
+    const after = laid(design);
+    expect(after.problems).toEqual([]);
+    const full = (l: ComputedLayout) => boxes({ ...l, compartments: l.compartments.filter((c) => !c.empty) });
+    expect(full(after)).toEqual(full(was));
+    expect(after.compartments.filter((c) => c.empty).map((c) => [c.x, c.y, c.w, c.d])).toEqual(was.compartments.filter((c) => c.empty).map((c) => [c.x, c.y, c.w, c.d]));
   });
 });

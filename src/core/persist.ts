@@ -8,6 +8,11 @@
 import { DEFAULTS, JUNCTION_STYLES, innerRegion, isRatio, type Design, type UserDefaults } from "./design.js";
 import { rectangularLayout } from "./rectangles.js";
 import { straightLayout } from "./straighten.js";
+import { toFree } from "./free.js";
+import { isFree, type LayoutNode } from "./layout.js";
+
+/** Whether a tree of splits (not a free root) holds a gap. */
+const treeGaps = (n: LayoutNode): boolean => !isFree(n) && (n.kind === "cell" ? !!n.empty : n.children.some(treeGaps));
 
 export const CURRENT_SCHEMA = 3;
 
@@ -59,19 +64,19 @@ export function migrateDesign(
 }
 
 /**
- * A design opened (`openDesign`), and the compartments of an older file that couldn't be split
- * into rectangles (#264) or beside a stepped wall that couldn't be straightened (#266): it then
- * opens as it was.
+ * A design opened (`openDesign`), and the compartments of an older file that changed shape: where
+ * its stepped walls couldn't be straightened with every compartment kept (a pinwheel, an L that
+ * couldn't be split), the walls are put back in line and the merges undone (#266, #278).
  */
 export interface OpenedDesign {
   design: Design;
-  unsplit: string[];
+  reshaped: string[];
 }
 
 /** Parse design JSON (text or object), migrate it, and fill missing optional fields. */
 export const loadDesign = (input: string | unknown): Design => openDesign(input).design;
 
-/** `loadDesign`, telling which compartments of an older file it couldn't make rectangles beside straight walls, for the app to say so. */
+/** `loadDesign`, telling which compartments of an older file changed shape, for the app to say so. */
 export function openDesign(input: string | unknown): OpenedDesign {
   const raw = typeof input === "string" ? JSON.parse(input) : input;
   const d = migrateDesign(raw);
@@ -85,18 +90,18 @@ export function openDesign(input: string | unknown): OpenedDesign {
   // Floors and tops used to be square.
   if (d.scoop === undefined) d.scoop = DEFAULTS.scoop;
   if (d.topEdge === undefined) d.topEdge = { ...DEFAULTS.topEdge };
-  let unsplit: string[] = [];
+  let reshaped: string[] = [];
   // A design without the sizes to lay it out opens as it is: the editor shows its problems.
   const sized = [d.drawer?.w, d.drawer?.d, d.clearance?.x, d.clearance?.y, d.wall].every((n) => typeof n === "number" && Number.isFinite(n));
   // Any version: a v3 file saved before #264 can hold Ls and steps too.
   if (sized && d.layout && typeof d.layout === "object") {
     const region = innerRegion(d as Design);
-    const r = rectangularLayout(d.layout, region, d.wall);
-    const s = straightLayout(r.layout, region, d.wall);
-    d.layout = s.layout;
-    unsplit = [...new Set([...r.unsplit, ...s.stepped])];
+    const s = straightLayout(rectangularLayout(d.layout, region, d.wall).layout, region, d.wall);
+    reshaped = s.reshaped;
+    // Gaps on a tree (#202, before #214): a free root holds them now.
+    d.layout = treeGaps(s.layout) ? (toFree(s.layout, region, d.wall) ?? s.layout) : s.layout;
   }
-  return { design: d as Design, unsplit };
+  return { design: d as Design, reshaped };
 }
 
 /** User defaults from storage: any missing or invalid field falls back to the built-in default. */
