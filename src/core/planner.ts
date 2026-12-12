@@ -9,12 +9,10 @@
 import {
   canRemoveDivider,
   computeLayout,
-  maxLayoutId,
   removeDivider,
   setSeam,
   splitPieceKeys,
   type Axis,
-  type Cell,
   type ComputedLayout,
   type LayoutNode,
   type Position,
@@ -28,8 +26,6 @@ const EPS = 1e-6;
 export const MIN_GAP = 5;
 /** The narrowest a compartment of a piece gets when the piece's wall moves, mm, inside its walls: a drag stops there. */
 export const MIN_PIECE_PART = 5;
-
-type Divider = Split["dividers"][number];
 
 const round6 = (v: number) => Math.round(v * 1e6) / 1e6;
 
@@ -186,8 +182,6 @@ export function allRectangular(root: LayoutNode, region: Rect, t: number): boole
 export const cellIds = (n: LayoutNode): string[] => (n.kind === "cell" ? [n.id] : n.children.flatMap(cellIds));
 export const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
-const maxId = maxLayoutId;
-
 /** Where a node sits: its split and index there (none for the root). */
 interface At {
   parent: Split | null;
@@ -268,182 +262,10 @@ function brokenIn(before: LayoutNode, region: Rect, t: number): Violations {
   return m.get(key)!;
 }
 
-// --------------------------------------------------------------------------- //
-// Moving a piece's wall
-// --------------------------------------------------------------------------- //
-
 /** A piece's wall: across `axis` ("x" moves left / right), its `high` side (right / back) or low side. */
 export interface PieceSide {
   axis: Axis;
   high: boolean;
-}
-
-/**
- * Move one wall of a piece to line `to` (mm, where its wall's centre goes),
- * its neighbours left alone (#202): the piece shrinks off its neighbour and
- * leaves a gap, or grows into a gap beside it; it stops at a neighbour. The
- * compartments along the wall resize; no other wall moves. Null when the tree
- * can't do it (the piece isn't one node of it, a neighbour is in the way, a
- * compartment would get too small).
- */
-export function movePieceWall(root: LayoutNode, region: Rect, t: number, ids: readonly string[], side: PieceSide, to: number): LayoutNode | null {
-  const laid = computeLayout(root, region, t);
-  if (laid.problems.length) return null;
-  const piece = planPieces(laid).find((p) => sameSet(p.ids, ids));
-  if (!piece) return null;
-  const lines = dividerLines(laid);
-  const { axis, high } = side;
-  const lo = axis === "x" ? piece.rect.x : piece.rect.y;
-  const hi = axis === "x" ? piece.rect.x + piece.rect.w : piece.rect.y + piece.rect.d;
-  const regionLo = axis === "x" ? region.x : region.y;
-  const regionHi = axis === "x" ? region.x + region.w : region.y + region.d;
-  // Where the wall's centre is now: a seam's line, or the drawer's wall (its inner face).
-  const atNow = high ? (hi + t / 2 > regionHi - EPS ? regionHi : hi + t / 2) : lo - t / 2 < regionLo + EPS ? regionLo : lo - t / 2;
-  if (Math.abs(to - atNow) < EPS) return root;
-  const tree = grouped(root, ids);
-  if (!tree) return null;
-  const at = nodeOf(tree, ids)!;
-  const { parent, index, node } = at;
-  const shrinking = high ? to < atNow : to > atNow;
-  const neighbour = parent && parent.axis === axis ? parent.children[index + (high ? 1 : -1)] : undefined;
-  const between = parent && parent.axis === axis ? parent.dividers[high ? index : index - 1] : undefined;
-  const gapNext = neighbour?.kind === "cell" && neighbour.empty ? neighbour : undefined;
-  const pins = new Map(lines);
-  /** A line's half wall on the gap's side: none at the drawer's wall (its inner face is the line). */
-  const half = (line: number) => (Math.abs(line - regionLo) < EPS || Math.abs(line - regionHi) < EPS ? 0 : t / 2);
-  /** The edit, if it lays out, keeps the rules and leaves every compartment of the piece MIN_PIECE_PART wide. */
-  const finish = (next: LayoutNode) => {
-    const ok = checked(next, region, t, root);
-    if (!ok) return null;
-    const cells = computeLayout(ok, region, t).compartments.filter((c) => ids.includes(c.id));
-    return cells.every((c) => (axis === "x" ? c.w : c.d) >= MIN_PIECE_PART - EPS) ? ok : null;
-  };
-
-  if (gapNext && between) {
-    // Into the gap beside it, or further off: the divider between them moves.
-    const gapRect = laid.compartments.find((c) => c.id === gapNext.id)!;
-    const far = high ? (axis === "x" ? gapRect.x + gapRect.w : gapRect.y + gapRect.d) : axis === "x" ? gapRect.x : gapRect.y;
-    const farLine = high ? (far + t / 2 > regionHi - EPS ? regionHi : far + t / 2) : far - t / 2 < regionLo + EPS ? regionLo : far - t / 2;
-    const room = high ? farLine - to : to - farLine;
-    if (room < -EPS) return null;
-    // The gap left, wall face to wall face.
-    if (room - t / 2 - half(farLine) < MIN_GAP - EPS) {
-      // The gap closes: the piece takes all of it, up to its neighbour.
-      const children = parent!.children.filter((c) => c !== gapNext);
-      const dividers = parent!.dividers.filter((d) => d !== between);
-      const next: LayoutNode = children.length === 1 ? children[0] : { ...parent!, children, dividers };
-      pins.delete(between.id);
-      return finish(pinLayout(replaceNode(tree, parent!, next), region, t, pins));
-    }
-    pins.set(between.id, to);
-    return finish(pinLayout(tree, region, t, pins));
-  }
-  // Against a neighbour or the drawer: it can only come off it, leaving a gap at least MIN_GAP wide.
-  if (!shrinking) return null;
-  if (Math.abs(to - atNow) - t / 2 - half(atNow) < MIN_GAP - EPS) return root;
-  const gapId = `c${maxId(tree, "c") + 1}`;
-  const divId = `d${maxId(tree, "d") + 1}`;
-  const gap: Cell = { kind: "cell", id: gapId, empty: true };
-  const wall: Divider = { id: divId, at: { mm: 0 }, seam: "on" };
-  let next: LayoutNode;
-  if (parent && parent.axis === axis) {
-    // A sibling of its own in the same split.
-    const k = high ? index + 1 : index;
-    const children = [...parent.children];
-    children.splice(k, 0, gap);
-    const dividers = [...parent.dividers];
-    dividers.splice(high ? index : index, 0, wall);
-    next = replaceNode(tree, parent, { ...parent, children, dividers });
-  } else {
-    const split: Split = { kind: "split", axis, children: high ? [node, gap] : [gap, node], dividers: [wall] };
-    next = replaceNode(tree, node, split);
-  }
-  pins.set(divId, to);
-  return finish(pinLayout(next, region, t, pins));
-}
-
-/**
- * How far a piece's wall may go (`movePieceWall`): the farthest lines either
- * way, found by halving. `step` is the finest it looks, mm.
- */
-export function pieceWallRange(root: LayoutNode, region: Rect, t: number, ids: readonly string[], side: PieceSide, from: number, step = 0.05): { min: number; max: number } {
-  const ok = (v: number) => movePieceWall(root, region, t, ids, side, v) !== null;
-  const reach = (dir: 1 | -1) => {
-    const end = dir > 0 ? (side.axis === "x" ? region.x + region.w : region.y + region.d) : side.axis === "x" ? region.x : region.y;
-    if (ok(end)) return end;
-    let good = from;
-    let bad = end;
-    while (Math.abs(bad - good) > step) {
-      const mid = (good + bad) / 2;
-      if (ok(mid)) good = mid;
-      else bad = mid;
-    }
-    return good;
-  };
-  return { min: reach(-1), max: reach(1) };
-}
-
-// --------------------------------------------------------------------------- //
-// Gaps
-// --------------------------------------------------------------------------- //
-
-/** A gap filled with a new piece of one compartment: its walls stand as they are. */
-export function fillGap(root: LayoutNode, gapId: string): LayoutNode {
-  const visit = (node: LayoutNode): LayoutNode => {
-    if (node.kind === "cell") return node.id === gapId ? { kind: "cell", id: node.id } : node;
-    return { ...node, children: node.children.map(visit) };
-  };
-  return visit(root);
-}
-
-/** A piece that can grow over a gap beside it: its compartments, and its wall that moves. */
-export interface GrowOption {
-  ids: string[];
-  side: PieceSide;
-}
-
-/**
- * The pieces that can take all of a gap (#202): beside it in the same split,
- * one piece exactly, so the result stays a rectangle.
- */
-export function growOptions(root: LayoutNode, region: Rect, t: number, gapId: string): GrowOption[] {
-  const laid = computeLayout(root, region, t);
-  if (laid.problems.length) return [];
-  const pieces = planPieces(laid);
-  const out: GrowOption[] = [];
-  const visit = (node: LayoutNode) => {
-    if (node.kind === "cell") return;
-    const k = node.children.findIndex((c) => c.kind === "cell" && c.id === gapId);
-    if (k >= 0) {
-      for (const [j, high] of [
-        [k - 1, true],
-        [k + 1, false],
-      ] as const) {
-        const nb = node.children[j];
-        if (!nb) continue;
-        const ids = cellIds(nb);
-        if (!pieces.some((p) => sameSet(p.ids, ids))) continue;
-        const option = { ids, side: { axis: node.axis, high } };
-        if (growPiece(root, region, t, gapId, option)) out.push(option);
-      }
-    }
-    node.children.forEach(visit);
-  };
-  visit(root);
-  return out;
-}
-
-/** A piece grown over all of a gap beside it (`growOptions`); null when it can't. */
-export function growPiece(root: LayoutNode, region: Rect, t: number, gapId: string, option: GrowOption): LayoutNode | null {
-  const laid = computeLayout(root, region, t);
-  const g = laid.compartments.find((c) => c.id === gapId && c.empty);
-  if (!g) return null;
-  const { axis, high } = option.side;
-  const far = high ? (axis === "x" ? g.x + g.w : g.y + g.d) : axis === "x" ? g.x : g.y;
-  const regionLo = axis === "x" ? region.x : region.y;
-  const regionHi = axis === "x" ? region.x + region.w : region.y + region.d;
-  const line = high ? (far + t / 2 > regionHi - EPS ? regionHi : far + t / 2) : far - t / 2 < regionLo + EPS ? regionLo : far - t / 2;
-  return movePieceWall(root, region, t, option.ids, option.side, line);
 }
 
 // --------------------------------------------------------------------------- //

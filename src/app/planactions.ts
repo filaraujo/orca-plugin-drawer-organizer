@@ -5,13 +5,9 @@
 import {
   addDividerAtSeam,
   fillFreeGap,
-  fillGap,
   freeGrowOptions,
   growFreePiece,
-  growOptions,
-  growPiece,
   innerRegion,
-  isFree,
   layoutOf,
   mergeAt,
   mergedCells,
@@ -221,8 +217,7 @@ function gapActions(d: Design, r: GenerateResult, id: string): PlanAction[] {
   const region = innerRegion(d);
   const all = printedPieces(d, r);
   // Free pieces (#214): the gap's box becomes a new piece; a piece beside it grows over it.
-  const free = isFree(d.layout);
-  const filled = free ? fillFreeGap(d.layout, region, d.wall, id) : { layout: fillGap(d.layout, id), cell: id };
+  const filled = fillFreeGap(d.layout, region, d.wall, id);
   const fill: PlanAction = {
     key: "fill",
     label: "Fill with new piece",
@@ -231,9 +226,7 @@ function gapActions(d: Design, r: GenerateResult, id: string): PlanAction[] {
     next: () => filled?.layout ?? null,
     then: () => (filled ? { kind: "cell", id: filled.cell } : null),
   };
-  const options = free ? freeGrowOptions(d.layout, region, d.wall, id) : growOptions(d.layout, region, d.wall, id);
-  const grow = free ? growFreePiece : growPiece;
-  const grows = options.map((o): PlanAction => {
+  const grows = freeGrowOptions(d.layout, region, d.wall, id).map((o): PlanAction => {
     const name = pieceOf(all, o.ids[0])?.name ?? "";
     const turn = o.side.axis === "x" ? (o.side.high ? 0 : 180) : o.side.high ? -90 : 90;
     return {
@@ -242,7 +235,7 @@ function gapActions(d: Design, r: GenerateResult, id: string): PlanAction[] {
       icon: "arrow",
       turn,
       dot: pieceColors(d, r).get(o.ids[0])?.solid ?? "#ccc",
-      next: () => grow(d.layout, region, d.wall, id, o),
+      next: () => growFreePiece(d.layout, region, d.wall, id, o),
       then: () => ({ kind: "cell", id: o.ids[0] }),
     };
   });

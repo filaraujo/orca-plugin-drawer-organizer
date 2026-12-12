@@ -5,13 +5,9 @@ import {
   enableSeam,
   equalParts,
   fillFreeGap,
-  fillGap,
   freeGrowOptions,
   growFreePiece,
-  growOptions,
-  growPiece,
   innerRegion,
-  isFree,
   layoutOf,
   loadDesign,
   mergeAt,
@@ -213,17 +209,14 @@ export const gaps = (d: Design): string[] =>
 
 /** Fill gap `id` with a new piece (the gap's Fill). */
 export function fill(d: Design, id: string): Design {
-  const free = isFree(d.layout);
-  return edit(d, must(`Fill ${id}`, free ? fillFreeGap(d.layout, innerRegion(d), d.wall, id)?.layout : fillGap(d.layout, id)));
+  return edit(d, must(`Fill ${id}`, fillFreeGap(d.layout, innerRegion(d), d.wall, id)?.layout));
 }
 
 /** Grow the piece holding compartment `cell` over gap `id` (the gap's Grow). */
 export function grow(d: Design, id: string, cell: string): Design {
   const region = innerRegion(d);
-  const free = isFree(d.layout);
-  const options = free ? freeGrowOptions(d.layout, region, d.wall, id) : growOptions(d.layout, region, d.wall, id);
-  const o = must(`Grow ${cell} over ${id}`, options.find((x) => x.ids.includes(cell)));
-  return edit(d, must(`Grow ${cell} over ${id}`, free ? growFreePiece(d.layout, region, d.wall, id, o) : growPiece(d.layout, region, d.wall, id, o)));
+  const o = must(`Grow ${cell} over ${id}`, freeGrowOptions(d.layout, region, d.wall, id).find((x) => x.ids.includes(cell)));
+  return edit(d, must(`Grow ${cell} over ${id}`, growFreePiece(d.layout, region, d.wall, id, o)));
 }
 
 /** Design `d` as an older plugin (schema v2) saved it: its file's text. */
