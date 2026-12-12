@@ -2,15 +2,25 @@
 // editor no longer makes (stepped walls, compartments notched or merged into an L,
 // crossing links), opened in this one: every compartment a rectangle, every wall
 // straight, no wall moved.
-import { crossingsOf, layoutOf, mergeCells, setSegmentOffset, type CrossingRef, type Design, type LayoutNode } from "../core/index.js";
+import { crossingsOf, layoutOf, mergeCells, type CrossingRef, type Design, type LayoutNode } from "../core/index.js";
 import { must, opened, savedBy, splitEqual, tray, type Scenario, type Step } from "./scenario.js";
 
 // A left column of two rows beside a full-depth right column: c1 front left, c3 back left, c2 right; d1 the column wall.
 const leftRows = splitEqual(splitEqual(tray(240, 180), "c1", "x", 2), "c1", "y", 2);
 const layout = (d: Design, l: Design["layout"]): Design => ({ ...d, layout: l });
 
+/** `root` with divider `id`'s stretch between `cells` moved `offset` mm off its line, as a v2 file stores it (#146). */
+const withOffset = (root: LayoutNode, id: string, cells: [string, string], offset: number): LayoutNode =>
+  root.kind !== "split"
+    ? root
+    : {
+        ...root,
+        dividers: root.dividers.map((v) => (v.id === id ? { ...v, segments: [...(v.segments ?? []), { cells, offset }] } : v)),
+        children: root.children.map((n) => withOffset(n, id, cells, offset)),
+      };
+
 // d1's stretch beside c1 moved 20 mm right (#146): a stepped wall, c2 notched.
-const stepped = layout(leftRows, setSegmentOffset(leftRows.layout, "d1", ["c1", "c2"], 20));
+const stepped = layout(leftRows, withOffset(leftRows.layout, "d1", ["c1", "c2"], 20));
 
 // 2 × 2 with c1, c3 and c4 merged into one L (#182): c1 the front row, c4 back right.
 const grid = splitEqual(splitEqual(splitEqual(tray(240, 180), "c1", "y", 2), "c1", "x", 2), "c2", "x", 2);

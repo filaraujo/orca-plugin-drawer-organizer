@@ -230,11 +230,9 @@ export function createPlanSession(hooks: DragHooks): PlanSession {
       const base = hooks.design();
       if (!drag || !base) return;
       const d = drag;
-      const { run } = d;
       const moved = draggedLayout(base, d, deltaMm, snapped);
       if (!moved) return;
       const next = moved.layout;
-      if (moved.held !== undefined) d.limit = moved.held;
       cancelAnimationFrame(frameId);
       if (done) {
         drag = null;
@@ -243,9 +241,9 @@ export function createPlanSession(hooks: DragHooks): PlanSession {
         frameId = requestAnimationFrame(() => {
           const ok = hooks.frame({ ...base, layout: next });
           // Refused: the drag stays at the last frame that built, the limit (#180).
-          if (!run && !d.piece) d.limit = !ok;
+          if (!d.piece) d.limit = !ok;
         });
-      } else if (!run) d.limit = false;
+      } else d.limit = false;
     },
     seamTaps(d, r) {
       if (tapMemo?.design === d) return tapMemo.taps;

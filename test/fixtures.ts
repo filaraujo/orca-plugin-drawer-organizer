@@ -25,3 +25,18 @@ export function storeCrossing(root: LayoutNode, c: CrossingRef, as: "links" | "c
     return { ...rest, ...(links.length ? { links } : {}), ...(cuts.length ? { cuts } : {}) };
   });
 }
+
+/**
+ * Divider `dividerId`'s stretch between `cells` moved `offset` mm off its line, as older files store it (#148): the
+ * editor no longer moves one, and opening such a file straightens it (#266). Offset 0 drops the entry.
+ */
+export function storeSegmentOffset(root: LayoutNode, dividerId: string, cells: [string, string], offset: number): LayoutNode {
+  const key = `${cells[0]}|${cells[1]}`;
+  return mapDividers(root, (v) => {
+    if (v.id !== dividerId) return v;
+    const { segments = [], ...rest } = v;
+    const others = segments.filter((s) => `${s.cells[0]}|${s.cells[1]}` !== key);
+    const next = offset === 0 ? others : [...others, { cells: [cells[0], cells[1]] as [string, string], offset }];
+    return next.length ? { ...rest, segments: next } : rest;
+  });
+}

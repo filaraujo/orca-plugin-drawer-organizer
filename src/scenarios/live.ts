@@ -17,7 +17,7 @@ import { createPlan, type PlanEvents, type PlanFrame, type Selection } from "../
 import type { PlanAction } from "../app/planactions.js";
 import { createPlanSession, kept, named, pieceWalls, placeBar, planInputOf, prepared } from "../app/plansession.js";
 import { explodeLayout } from "../app/pieces.js";
-import { probeRunRange, wallDragStart } from "../app/walldrag.js";
+import { wallDragStart } from "../app/walldrag.js";
 import type { SizeAxis, WallSide } from "../app/resize.js";
 import { CANT_BUILD, sizedPieceSides, sizeMarks, sizeRowsOf, typedSize, type SizeProbes } from "../app/sizerows.js";
 import { sizePanel, type SizeError } from "./sizepanel.js";
@@ -109,7 +109,6 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
   }
   /** A drag frame doesn't probe a piece wall's range (#216), as the editor's doesn't. */
   const probes = (probe = !session.drag): SizeProbes => ({
-    run: (run) => memo(`run ${run.map((x) => `${x.dividerId}:${x.cells.join("|")}`).join(",")}`, () => probeRunRange(design, run)),
     pieceWall: (ids, side) =>
       memo<PieceWallDrag | null>(`piece ${[...ids].sort().join(",")}:${side.axis}:${side.high}:${probe}`, () => printedPieceWall(design, result.layout.dividers, ids, side, probe)),
   });

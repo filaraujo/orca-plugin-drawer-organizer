@@ -8,7 +8,6 @@ import {
   removeDivider,
   serializeDesign,
   setSeam,
-  setSegmentOffset,
   setDividerHeight,
   setNotch,
   tileSeamDividers,
@@ -22,7 +21,7 @@ import {
 import { computeLayout } from "../src/core/layout.js";
 import { innerRegion, layoutOf } from "../src/core/design.js";
 import { readFileSync } from "node:fs";
-import { storeCrossing } from "./fixtures.js";
+import { storeCrossing, storeSegmentOffset } from "./fixtures.js";
 
 // Drawer 200×150: inner region x 1.6..196.4, y 1.6..145.4, walls 1.6.
 const base = (): Design => newDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
@@ -187,7 +186,7 @@ describe("crossings: flipping the parent", () => {
     const d = grid();
     // The left back compartment cut left/right (d4): d2's left stretch c1|c3 can move.
     d.layout = splitCell(d.layout, "c3", "x", [{ mm: 40 }]);
-    d.layout = setSegmentOffset(d.layout, "d2", ["c1", "c3"], 10);
+    d.layout = storeSegmentOffset(d.layout, "d2", ["c1", "c3"], 10);
     expect(layoutOf(d).problems).toEqual([]);
     const notched = (x: Design) => layoutOf(x).compartments.filter((c) => c.parts).map((c) => c.id);
     expect(notched(d)).toEqual(["c1"]);
@@ -202,7 +201,7 @@ describe("crossings: flipping the parent", () => {
 
   it("a moved segment beside the crossing: no flip; an older file's crossing cut there opens straightened, rows first (#266)", () => {
     const d = grid();
-    d.layout = setSegmentOffset(d.layout, "d1", ["c3", "c4"], 10);
+    d.layout = storeSegmentOffset(d.layout, "d1", ["c3", "c4"], 10);
     expect(layoutOf(d).problems).toEqual([]);
     const c = only(d);
     expect(flipCrossing(d.layout, innerRegion(d), d.wall, c)).toBeUndefined();

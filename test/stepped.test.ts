@@ -2,8 +2,8 @@
 // tiles cut across the notches; stepped-finishes.test.ts has the junction finishes
 // at the steps and stepped-review.test.ts the designs from the review of #157.
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, setNotch, setSeam, setSegmentOffset, splitCell } from "../src/core/index.js";
-import { plainDesign } from "./fixtures.js";
+import { generate, initGeometry, setNotch, setSeam, splitCell } from "../src/core/index.js";
+import { plainDesign, storeSegmentOffset } from "./fixtures.js";
 import { FLOOR, H, moved, rows, stls } from "./stepped-fixtures.js";
 import { REPROS, asSaved } from "../src/scenarios/repros.js";
 import { tileProblems } from "./tile-check.js";
@@ -22,7 +22,7 @@ describe("stepped walls", () => {
   it("builds a segment moved the other way, trimming the walls in front back to the jogs", () => {
     // c3|c2 moved 30 toward the front: jogs at d2 and d3 add 2 × 30 each, d2 and d3 lose 30 × 2 each.
     const d = rows();
-    d.layout = setSegmentOffset(d.layout, "d1", ["c3", "c2"], -30);
+    d.layout = storeSegmentOffset(d.layout, "d1", ["c3", "c2"], -30);
     expect(stls(d).volume - stls(rows()).volume).toBeCloseTo(0, 0);
   });
 
@@ -77,7 +77,7 @@ describe("tiles across the notches", () => {
     l = splitCell(l, "c1", "y", [{ mm: 50 }]);
     d.layout = setSeam(l, "d1", "off");
     expect(generate(d).seams.map((s) => [s.kind, s.position])).toEqual([["forced", 246]]);
-    d.layout = setSegmentOffset(d.layout, "d1", ["c3", "c2"], 143);
+    d.layout = storeSegmentOffset(d.layout, "d1", ["c3", "c2"], 143);
     const { out } = stls(d);
     const forced = out.seams.filter((s) => s.kind === "forced").map((s) => s.position);
     expect(forced).toHaveLength(1);

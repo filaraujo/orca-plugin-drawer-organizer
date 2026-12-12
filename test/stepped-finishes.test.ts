@@ -1,7 +1,8 @@
 // Stepped walls (#149): junction finishes, scoop and top edge at the steps.
 import { beforeAll, describe, expect, it } from "vitest";
-import { initGeometry, newDesign, setNotch, setSegmentOffset, type Design, type LayoutNode } from "../src/core/index.js";
+import { initGeometry, newDesign, setNotch, type Design, type LayoutNode } from "../src/core/index.js";
 import { FLOOR, H, moved, rows, stls } from "./stepped-fixtures.js";
+import { storeSegmentOffset } from "./fixtures.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -23,7 +24,7 @@ describe("junction finishes at the steps", () => {
       // Back into c6, front into c5, and the end segment front (its jog then ends on the seam's line).
       for (const [cells, offset] of [[["c4", "c6"], 40], [["c5", "c6"], -60], [["c1", "c2"], -40]] as const) {
         const d = rows(bed);
-        d.layout = setSegmentOffset(d.layout, "d1", [...cells], offset);
+        d.layout = storeSegmentOffset(d.layout, "d1", [...cells], offset);
         d.layout = setNotch(d.layout, "d1", {});
         d.junction = { style: "round", size: 3 };
         d.scoop = 4;

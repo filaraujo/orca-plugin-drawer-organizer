@@ -16,9 +16,6 @@ import {
 } from "../src/core/index.js";
 import { canMove, rangeText, resizeSettled, resizeTo, sizeAxis, type MovingWall, type SizeAxis } from "../src/app/resize.js";
 import { TEMPLATES } from "../src/app/templates.js";
-import { pieceOf, printedPieces } from "../src/app/tilebar.js";
-import { probeRunRange } from "../src/app/walldrag.js";
-import { edgeRun } from "../src/app/wallpick.js";
 import { plainDesign } from "./fixtures.js";
 
 beforeAll(async () => {
@@ -120,7 +117,6 @@ describe("sizeAxis: which wall moves", () => {
 
   it("moves the whole divider where the compartment's edge is part of it, as a drag does (#277)", () => {
     const w = moving(row(design(), "c2", "x"));
-    expect(w.segments).toBeUndefined();
     expect(w.dividerId).toBe("d2");
     const d = design();
     d.layout = resizeTo(d.layout, row(d, "c2", "x")!, 80)!;
@@ -362,19 +358,16 @@ describe("resizeSettled: the typed size as built, seams re-planned (#134 review)
 
 // Designs the editor makes: an older file's merged compartment (#199) can still step a wall, until #266 and #278 take those out on load.
 describe("no Size row edit stores a segment offset on a design the editor makes (#277)", () => {
-  /** Every Size row of `d` as the editor builds it (edges from `edgeRun`, runs probed), typed at both ends of its range and in between. */
+  /** Every Size row of `d` as the editor builds it, typed at both ends of its range and in between. */
   function everyEdit(d: Design): LayoutNode[] {
     const raw = layoutOf(d);
     const g = generate(d);
-    const pieces = printedPieces(d, g);
-    const edge = (cellId: string, dividerId: string, side?: 0 | 1) =>
-      edgeRun(raw.segments, dividerId, cellId, g.layout.dividers.some((v) => v.id === dividerId && v.seam), (id) => pieceOf(pieces, id)?.ids, side);
     const out: LayoutNode[] = [];
     for (const c of raw.compartments) {
       if (c.empty) continue;
       for (const axis of ["x", "y"] as const) {
         for (const side of [0, 1] as const) {
-          const r = sizeAxis(d.layout, raw, g.layout.compartments, c.id, axis, side, (run) => probeRunRange(d, run), edge);
+          const r = sizeAxis(d.layout, raw, g.layout.compartments, c.id, axis, side);
           if (!r || r.side !== side) continue;
           const w = r.walls[side] as MovingWall;
           for (const typed of [w.min, (w.min + w.max) / 2, w.max]) out.push(resizeTo(d.layout, r, typed)!);

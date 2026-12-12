@@ -1,14 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   MIN_SEGMENT_LENGTH,
-  clearSegmentOffsets,
   layoutOf,
   loadDesign,
   moveDivider,
   removeDivider,
-  segmentRange,
   serializeDesign,
-  setSegmentOffset,
   splitCell,
   validateDesign,
   type LayoutNode,
@@ -19,8 +16,12 @@ import { computeLayout } from "../src/core/layout.js";
 import { innerRegion } from "../src/core/design.js";
 import { rectangularLayout } from "../src/core/rectangles.js";
 import { isConnected, narrowestSlot, rectsOf, tilesExactly, touchingCompartments, type WallSegment } from "../src/core/segments.js";
-import { plainDesign } from "./fixtures.js";
+import { plainDesign, storeSegmentOffset } from "./fixtures.js";
 import { fuzzCount } from "./fuzz.js";
+
+/** A segment's range as laid out, by divider and compartment pair; undefined when there's none or it can't move. */
+const segmentRange = (segments: readonly WallSegment[], dividerId: string, cells: readonly [string, string]) =>
+  segments.find((x) => x.dividerId === dividerId && x.cells[0] === cells[0] && x.cells[1] === cells[1])?.range ?? undefined;
 
 // A 400 × 300 inner region with 2 mm walls, laid out like the #146 prototype:
 // d1 runs left-right at y 150..152. In front of it c1 | c3 | c4 | c5 (walls d2
@@ -67,15 +68,7 @@ describe("wall segments: where a divider is cut", () => {
 });
 
 describe("wall segments: moving one", () => {
-  const moved = () => setSegmentOffset(rows(), "d1", ["c4", "c6"], 40);
-
-  it("stores only moved segments on the divider, and offset 0 lines one up again", () => {
-    const l = moved();
-    const d1 = l.kind === "split" ? l.dividers[0] : undefined;
-    expect(d1?.segments).toEqual([{ cells: ["c4", "c6"], offset: 40 }]);
-    expect(setSegmentOffset(l, "d1", ["c4", "c6"], 0)).toEqual(rows());
-    expect(clearSegmentOffsets(setSegmentOffset(l, "d1", ["c3", "c2"], -10), "d1")).toEqual(rows());
-  });
+  const moved = () => storeSegmentOffset(rows(), "d1", ["c4", "c6"], 40);
 
   it("grows the compartment it moves away from and notches the one across", () => {
     const out = lay(moved());
@@ -116,7 +109,7 @@ describe("wall segments: moving one", () => {
   });
 
   it("moves the other way: the compartment across grows into this side", () => {
-    const out = lay(setSegmentOffset(rows(), "d1", ["c3", "c2"], -30));
+    const out = lay(storeSegmentOffset(rows(), "d1", ["c3", "c2"], -30));
     expect(out.problems).toEqual([]);
     expect(box(out.compartments.find((c) => c.id === "c3")!)).toEqual([110, 0, 88, 120]);
     const c2 = out.compartments.find((c) => c.id === "c2")!;
@@ -139,8 +132,8 @@ describe("wall segments: moving one", () => {
 
   it("extends a compartment that runs past a junction when both sides of it move", () => {
     // c2 spans the junction at x 108..110 (where d2 meets d1 from the front).
-    let l = setSegmentOffset(rows(), "d1", ["c1", "c2"], 20);
-    l = setSegmentOffset(l, "d1", ["c3", "c2"], 20);
+    let l = storeSegmentOffset(rows(), "d1", ["c1", "c2"], 20);
+    l = storeSegmentOffset(l, "d1", ["c3", "c2"], 20);
     const out = lay(l);
     expect(out.problems).toEqual([]);
     // One straight bite over 0..198: no stub of wall is left inside c2 at the junction.
@@ -154,25 +147,25 @@ describe("wall segments: moving one", () => {
 
 describe("wall segments: validation", () => {
   it("allows moves that keep 5 mm on both sides", () => {
-    const out = lay(setSegmentOffset(rows(), "d1", ["c4", "c6"], 40));
+    const out = lay(storeSegmentOffset(rows(), "d1", ["c4", "c6"], 40));
     expect(segmentRange(out.segments, "d1", ["c4", "c6"])).toEqual({ min: 40 - 185, max: 40 + 103 });
     expect(segmentRange(out.segments, "d1", ["c6", "c4"])).toBeUndefined();
-    expect(lay(setSegmentOffset(rows(), "d1", ["c4", "c6"], 143)).problems).toEqual([]);
-    expect(lay(setSegmentOffset(rows(), "d1", ["c4", "c6"], -145)).problems).toEqual([]);
+    expect(lay(storeSegmentOffset(rows(), "d1", ["c4", "c6"], 143)).problems).toEqual([]);
+    expect(lay(storeSegmentOffset(rows(), "d1", ["c4", "c6"], -145)).problems).toEqual([]);
   });
 
   it("reports a move that leaves less than 5 mm on either side", () => {
     // The jog also trims d5 (behind) to 4 mm.
-    expect(lay(setSegmentOffset(rows(), "d1", ["c4", "c6"], 144)).problems).toEqual([
+    expect(lay(storeSegmentOffset(rows(), "d1", ["c4", "c6"], 144)).problems).toEqual([
       "divider d5 is cut to 4 mm by moved segments of divider d1 (needs 5 mm)",
       "compartment c6 is left a 4 mm slot by moved wall segments (needs 5 mm)",
       "divider d1 leaves 4 mm in c6 where a wall meets it (needs 5 mm)",
       "divider d1 segment c4|c6 leaves 4 mm in c6 (needs 5 mm)",
     ]);
-    expect(lay(setSegmentOffset(rows(), "d1", ["c4", "c6"], -146)).problems).toContain(
+    expect(lay(storeSegmentOffset(rows(), "d1", ["c4", "c6"], -146)).problems).toContain(
       "divider d1 segment c4|c6 leaves 4 mm in c4 (needs 5 mm)",
     );
-    expect(lay(setSegmentOffset(rows(), "d1", ["c4", "c6"], 200)).problems).toContain(
+    expect(lay(storeSegmentOffset(rows(), "d1", ["c4", "c6"], 200)).problems).toContain(
       "divider d1 segment c4|c6 leaves 0 mm in c6 (needs 5 mm)",
     );
   });
@@ -180,21 +173,21 @@ describe("wall segments: validation", () => {
   it("measures room against the far wall's own moved segments", () => {
     // c6's back is the drawer wall; put a wall behind c4|c6 that also moves toward it.
     let l = splitCell(rows(), "c6", "y", [{ mm: 100 }]); // d6 at y 252..254, c7 behind
-    l = setSegmentOffset(l, "d1", ["c4", "c6"], 40);
+    l = storeSegmentOffset(l, "d1", ["c4", "c6"], 40);
     expect(lay(l).segments.find((s) => s.cells.join("|") === "c4|c6")!.room).toEqual([190, 60]);
     // d6 is one segment between d5 and the drawer's wall, so it can't move on its own: move d1's further.
-    l = setSegmentOffset(l, "d1", ["c4", "c6"], 98);
+    l = storeSegmentOffset(l, "d1", ["c4", "c6"], 98);
     expect(lay(l).problems).toContain("divider d1 segment c4|c6 leaves 2 mm in c6 (needs 5 mm)");
   });
 
   it("locks a wall's end segment where it meets a divider: moving it would slide the wall's end along that divider", () => {
-    const out = lay(setSegmentOffset(rows(), "d1", ["c4", "c6"], 40));
+    const out = lay(storeSegmentOffset(rows(), "d1", ["c4", "c6"], 40));
     // d4 runs from the drawer's front wall to d1: its one segment is locked by d1, moved or not.
     expect(lay(rows()).segments.find((s) => s.dividerId === "d4")!.lockedBy).toEqual(["d1"]);
     expect(segmentRange(out.segments, "d4", ["c4", "c5"])).toBeUndefined();
     // d1 ends at the drawer's walls: none of its segments is locked.
     expect(out.segments.filter((s) => s.dividerId === "d1").every((s) => s.range)).toBe(true);
-    expect(lay(setSegmentOffset(rows(), "d4", ["c4", "c5"], 10)).problems).toEqual([
+    expect(lay(storeSegmentOffset(rows(), "d4", ["c4", "c5"], 10)).problems).toEqual([
       "divider d4 segment c4|c5 can't move where it meets divider d1",
     ]);
   });
@@ -204,11 +197,11 @@ describe("wall segments: validation", () => {
     let l: LayoutNode = { kind: "cell", id: "c1" };
     l = splitCell(l, "c1", "y", [{ mm: 150 }]);
     l = splitCell(l, "c1", "x", [{ mm: 196 }]);
-    l = setSegmentOffset(l, "d1", ["c3", "c2"], -100);
+    l = storeSegmentOffset(l, "d1", ["c3", "c2"], -100);
     l = splitCell(l, "c2", "y", [{ mm: 50 }]);
     l = splitCell(l, "c4", "x", [{ mm: 198 }]);
     expect(computeLayout(l, region, T).problems).toEqual([]);
-    const out = computeLayout(setSegmentOffset(l, "d3", ["c2", "c5"], -102), region, T);
+    const out = computeLayout(storeSegmentOffset(l, "d3", ["c2", "c5"], -102), region, T);
     expect(out.compartments.find((c) => c.id === "c2")!.parts!.map(box)).toEqual([
       [198, 52, 202, 48],
       [0, 152, 198, 50],
@@ -225,8 +218,8 @@ describe("wall segments: validation", () => {
     l = splitCell(l, "c1", "x", [{ mm: 196 }]);
     l = splitCell(l, "c2", "x", [{ mm: 240 }]);
     expect(computeLayout(l, region, T).segments.find((s) => s.dividerId === "d2")!.range).toBeNull();
-    l = setSegmentOffset(l, "d2", ["c1", "c3"], 60);
-    l = setSegmentOffset(l, "d1", ["c3", "c4"], 30);
+    l = storeSegmentOffset(l, "d2", ["c1", "c3"], 60);
+    l = storeSegmentOffset(l, "d1", ["c3", "c4"], 30);
     expect(computeLayout(l, region, T).problems).toContain("divider d2 segment c1|c3 can't move where it meets divider d1");
   });
 
@@ -246,7 +239,7 @@ describe("wall segments: validation", () => {
 });
 
 describe("wall segments: editing the tree around them", () => {
-  const moved = () => setSegmentOffset(rows(), "d1", ["c4", "c6"], 40);
+  const moved = () => storeSegmentOffset(rows(), "d1", ["c4", "c6"], 40);
   const stored = (l: LayoutNode) => lay(l).segments.filter((s) => s.offset).map((s) => [s.dividerId, s.cells.join("|"), s.offset]);
 
   it("hands a moved segment to the part of a split compartment that faces it", () => {
@@ -262,7 +255,7 @@ describe("wall segments: editing the tree around them", () => {
   });
 
   it("lines segments up again beside compartments a removal merges", () => {
-    const l = setSegmentOffset(moved(), "d1", ["c1", "c2"], 10);
+    const l = storeSegmentOffset(moved(), "d1", ["c1", "c2"], 10);
     expect(stored(removeDivider(l, "d4"))).toEqual([["d1", "c1|c2", 10]]);
   });
 });
@@ -272,7 +265,7 @@ describe("wall segments: design files", () => {
     const d = plainDesign("s", { w: 404, d: 307, h: 50 }, { w: 256, d: 256 });
     d.wall = 2;
     d.clearance = { x: 0, y: 1.5, z: 2 };
-    d.layout = setSegmentOffset(rows(), "d1", ["c4", "c6"], 40);
+    d.layout = storeSegmentOffset(rows(), "d1", ["c4", "c6"], 40);
     return d;
   };
 
@@ -297,7 +290,7 @@ describe("wall segments: design files", () => {
 
   it("refuse a design whose moved segment doesn't fit", () => {
     const d = design();
-    d.layout = setSegmentOffset(rows(), "d1", ["c4", "c6"], 147);
+    d.layout = storeSegmentOffset(rows(), "d1", ["c4", "c6"], 147);
     expect(() => validateDesign(d)).toThrow(/divider d1 segment c4\|c6 leaves 1 mm in c6/);
   });
 });
@@ -327,13 +320,13 @@ describe("wall segments: review cases (#154)", () => {
     // d1's c1|c2 pushes d3's front end back; d2's segment in front of it pulls d3's back end forward.
     // d3 runs y 102..200: d1's c1|c2 may push its front end back until 5 mm are left.
     expect(find(l, "d1", "c1|c2").range!.max).toBeCloseTo(200 - 5 - 100 - 2);
-    l = setSegmentOffset(l, "d1", ["c1", "c2"], 60);
+    l = storeSegmentOffset(l, "d1", ["c1", "c2"], 60);
     // With d3 now starting at y 162, d2's segment may come forward until 5 mm of d3 is left.
     expect(find(l, "d2", "c2|c3").range!.min).toBeCloseTo(162 + 5 - 200);
-    const both = setSegmentOffset(l, "d2", ["c2", "c3"], -60);
+    const both = storeSegmentOffset(l, "d2", ["c2", "c3"], -60);
     expect(problemsOf(both)).toContain("divider d3 is cut to 0 mm by moved segments of divider d2 (needs 5 mm)");
-    expect(problemsOf(setSegmentOffset(l, "d2", ["c2", "c3"], -33))).toEqual([]);
-    expect(fills(setSegmentOffset(l, "d2", ["c2", "c3"], -33))).toBe(true);
+    expect(problemsOf(storeSegmentOffset(l, "d2", ["c2", "c3"], -33))).toEqual([]);
+    expect(fills(storeSegmentOffset(l, "d2", ["c2", "c3"], -33))).toBe(true);
   });
 
   it("keeps a jog inside the end segment of the wall it trims", () => {
@@ -345,11 +338,11 @@ describe("wall segments: review cases (#154)", () => {
     ]);
     // d1's c3|c2 may come forward until 5 mm of d2's end segment is left (32 + 5).
     expect(find(l, "d1", "c3|c2").range!.min).toBeCloseTo(37 - 150);
-    expect(problemsOf(setSegmentOffset(l, "d1", ["c3", "c2"], -130))).toContain(
+    expect(problemsOf(storeSegmentOffset(l, "d1", ["c3", "c2"], -130))).toContain(
       "divider d2 is cut to 0 mm by moved segments of divider d1 (needs 5 mm)",
     );
-    expect(problemsOf(setSegmentOffset(l, "d1", ["c3", "c2"], -113))).toEqual([]);
-    expect(fills(setSegmentOffset(l, "d1", ["c3", "c2"], -113))).toBe(true);
+    expect(problemsOf(storeSegmentOffset(l, "d1", ["c3", "c2"], -113))).toEqual([]);
+    expect(fills(storeSegmentOffset(l, "d1", ["c3", "c2"], -113))).toBe(true);
   });
 
   it("locks segments where walls meet a divider from both sides out of line", () => {
@@ -361,7 +354,7 @@ describe("wall segments: review cases (#154)", () => {
       const s = lay(l).segments.find((x) => x.dividerId === "d1" && x.cells[1] === "c6")!;
       expect(s.lockedBy).toEqual(["d3", "d5"]);
       expect(s.range).toBeNull();
-      const moved = setSegmentOffset(l, "d1", s.cells, 20);
+      const moved = storeSegmentOffset(l, "d1", s.cells, 20);
       expect(problemsOf(moved)).toContain("divider d1 has a moved segment where walls d3 and d5 meet it out of line");
     }
     // In line, they don't lock.
@@ -379,17 +372,17 @@ describe("wall segments: review cases (#154)", () => {
     expect(s.lockedBy).toEqual(["d2", "d3"]);
     expect(s.range).toBeNull();
     // Moved anyway (a stored offset): refused, where it used to leave c1 a 0.5 × 163 mm slot.
-    expect(problemsOf(setSegmentOffset(l, "d1", ["c1", "c4"], 163))).toContain(
+    expect(problemsOf(storeSegmentOffset(l, "d1", ["c1", "c4"], 163))).toContain(
       `divider d1 segment c1|c4 is 0.5 mm long, too short to move (needs ${MIN_SEGMENT_LENGTH} mm)`,
     );
     // Its neighbours still move, but not away from it on the side of a compartment
     // they share: c1|c2 not forward (c1 runs past d3), c3|c4 not back (c4 runs past d2).
     expect(find(l, "d1", "c1|c2").range).toEqual({ min: 0, max: 168 - 5 });
     expect(find(l, "d1", "c3|c4").range).toEqual({ min: -(130 - 5), max: 0 });
-    expect(problemsOf(setSegmentOffset(l, "d1", ["c1", "c2"], -20))).toContain(
+    expect(problemsOf(storeSegmentOffset(l, "d1", ["c1", "c2"], -20))).toContain(
       "divider d1 segment c1|c2 leaves c1 a 0.5 mm slot at segment c1|c4 (needs 5 mm)",
     );
-    expect(problemsOf(setSegmentOffset(l, "d1", ["c1", "c2"], 20))).toEqual([]);
+    expect(problemsOf(storeSegmentOffset(l, "d1", ["c1", "c2"], 20))).toEqual([]);
   });
 
   it("measures room past a rounding sliver where a compartment ends with the segment (#162)", () => {
@@ -400,7 +393,7 @@ describe("wall segments: review cases (#154)", () => {
     expect(s.room.map((r) => +r.toFixed(3))).toEqual([80, 212.2]);
     expect(s.range).toEqual({ min: -75, max: 207.2 });
     for (const offset of [-75, 10, 103.6, 207.2]) {
-      expect(layoutOf({ ...d, layout: setSegmentOffset(d.layout, "d1", ["c7", "c6"], offset) }).problems).toEqual([]);
+      expect(layoutOf({ ...d, layout: storeSegmentOffset(d.layout, "d1", ["c7", "c6"], offset) }).problems).toEqual([]);
     }
   });
 });
@@ -486,7 +479,7 @@ describe("wall segments: compartments and walls fill the region exactly", () => 
         // A third of the moves go to an end of the range.
         const offset = r < 0.15 ? s.range.min : r < 0.3 ? s.range.max : Math.min(s.range.max, Math.max(s.range.min, Math.round((s.range.min + random() * (s.range.max - s.range.min)) * 100) / 100));
         if (r < 0.3) stats.endpoints++;
-        const next = setSegmentOffset(l, s.dividerId, s.cells, offset);
+        const next = storeSegmentOffset(l, s.dividerId, s.cells, offset);
         stats.moves++;
         if (check(next, `move ${s.dividerId} ${s.cells} to ${offset}`)) l = next;
       }
@@ -502,9 +495,9 @@ describe("wall segments: compartments and walls fill the region exactly", () => 
 
 describe("wall segments: keys and generate", () => {
   it("ignores reversed and stale keys, and brings a stale one back when the walls face again", () => {
-    expect(lay(setSegmentOffset(rows(), "d1", ["c6", "c4"], 30)).segments.every((s) => s.offset === 0)).toBe(true);
+    expect(lay(storeSegmentOffset(rows(), "d1", ["c6", "c4"], 30)).segments.every((s) => s.offset === 0)).toBe(true);
     // Squeeze c4 (between d3 and d4) in front of c2 only: c4|c6 no longer exists.
-    let l = setSegmentOffset(rows(), "d1", ["c4", "c6"], 20);
+    let l = storeSegmentOffset(rows(), "d1", ["c4", "c6"], 20);
     l = moveDivider(moveDivider(l, "d3", { mm: 150 }), "d4", { mm: 190 });
     expect(lay(l).segments.find((s) => s.cells.join("|") === "c4|c6")).toBeUndefined();
     expect(lay(l).problems).toEqual([]);
@@ -516,8 +509,8 @@ describe("wall segments: keys and generate", () => {
     let l: LayoutNode = { kind: "cell", id: "c1" };
     l = splitCell(l, "c1", "x", [{ mm: 199 }]); // d1 at x 199..201
     l = splitCell(l, "c1", "y", [{ mm: 98 }, { mm: 198 }]); // left column: c1 | c3 | c4
-    l = setSegmentOffset(l, "d1", ["c1", "c2"], 30);
-    l = setSegmentOffset(l, "d1", ["c4", "c2"], -40);
+    l = storeSegmentOffset(l, "d1", ["c1", "c2"], 30);
+    l = storeSegmentOffset(l, "d1", ["c4", "c2"], -40);
     const out = lay(l);
     expect(out.problems).toEqual([]);
     expect(box(out.compartments.find((c) => c.id === "c1")!)).toEqual([0, 0, 229, 98]);
@@ -531,7 +524,7 @@ describe("wall segments: keys and generate", () => {
     const d = plainDesign("s", { w: 404, d: 307, h: 50 }, { w: 256, d: 256 });
     d.wall = 2;
     d.clearance = { x: 0, y: 1.5, z: 2 };
-    d.layout = setSegmentOffset(rows(), "d1", ["c4", "c6"], 20);
+    d.layout = storeSegmentOffset(rows(), "d1", ["c4", "c6"], 20);
     expect(generate(d).tiles.length).toBeGreaterThan(0);
   });
 });

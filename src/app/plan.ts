@@ -46,7 +46,6 @@ import {
   pieceWallsLayer,
   planContext,
   previewLines,
-  regionOutline,
   rulers,
   seamsLayer,
   segmentLine,
@@ -97,8 +96,7 @@ export interface PlanInput {
    * The selected compartment's Size rows (#134): the walls that move, each a teal band inside the compartment
    * along it (`side` 0: left / front, 1: right / back), and the other compartments they resize (hatched).
    */
-  /** `segments`: a wall of moved segments (#173), by key: only those move. */
-  resize?: { moving: { id: string; axis: Axis; side: 0 | 1; segments?: string[] }[]; resized: string[] } | null;
+  resize?: { moving: { id: string; axis: Axis; side: 0 | 1 }[]; resized: string[] } | null;
   /** Merged compartments (#182), by id. */
   merged?: ReadonlySet<string>;
   /** Gaps (#202): empty compartments as laid out, hatched, nothing printed in them. */
@@ -204,18 +202,16 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   const hiLayer = s("g", { class: "nohit hi" });
   /** Teal copies of each kind's marks, from the last draw. */
   let hiMarks = noMarks();
-  /** The printed piece hovered in the strip (its compartments' outer faces, mm), outlined dashed on its walls; a notched one by its region (#152). */
-  let hover: (Rect & { region?: readonly Rect[] }) | null = null;
+  /** The printed piece hovered in the strip (its compartments' outer faces, mm), outlined dashed on its walls. */
+  let hover: Rect | null = null;
   const hoverLayer = s("g", { class: "nohit" });
   /** A drawer rectangle's outlines on the walls round it, one per tile, from the last draw. */
   let outlinesOf: ((rect: Rect) => string[]) | null = null;
   const paintHover = () =>
     hoverLayer.replaceChildren(
-      ...(hover?.region && input && frame
-        ? regionOutline(planContext(input, frame, hitPx(), hitPx()), hover.region, { "stroke-dasharray": "7 5", class: "hover-outline" })
-        : (hover && outlinesOf ? outlinesOf(hover) : []).map((d) =>
-            s("path", { d, fill: "none", stroke: TEAL, "stroke-width": DIV_PX, "stroke-dasharray": "7 5", class: "hover-outline" }),
-          )),
+      ...(hover && outlinesOf ? outlinesOf(hover) : []).map((d) =>
+        s("path", { d, fill: "none", stroke: TEAL, "stroke-width": DIV_PX, "stroke-dasharray": "7 5", class: "hover-outline" }),
+      ),
     );
 
   const X = (x: number) => (frame?.ox ?? 0) + x * k;
@@ -511,7 +507,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       onMarks(planMarks(next));
     },
     /** Outline the printed piece hovered in the strip on its walls (null: none). Drawing only. */
-    setHover(rect: (Rect & { region?: readonly Rect[] }) | null) {
+    setHover(rect: Rect | null) {
       hover = rect;
       paintHover();
     },

@@ -9,7 +9,6 @@ import {
   loadDesign,
   mergeCells,
   serializeDesign,
-  setSegmentOffset,
   splitCell,
   innerRegion,
   openDesign,
@@ -19,7 +18,7 @@ import {
 } from "../src/core/index.js";
 import { rectangularLayout } from "../src/core/rectangles.js";
 import { REPROS, asSaved } from "../src/scenarios/repros.js";
-import { plainDesign } from "./fixtures.js";
+import { plainDesign, storeSegmentOffset } from "./fixtures.js";
 
 /** Design `d` with its compartments split into rectangles, as opening it does before straightening its walls. */
 const reopened = (d: Design): Design => ({ ...d, layout: rectangularLayout(d.layout, innerRegion(d), d.wall).layout });
@@ -47,7 +46,7 @@ function stepped(): Design {
   let l = splitCell(d.layout, "c1", "y", [{ mm: 150 }]);
   l = splitCell(l, "c1", "x", [{ mm: 108 }, { mm: 196 }, { mm: 282 }]);
   l = splitCell(l, "c2", "x", [{ mm: 198 }]);
-  d.layout = setSegmentOffset(l, "d1", ["c4", "c6"], 40);
+  d.layout = storeSegmentOffset(l, "d1", ["c4", "c6"], 40);
   return d;
 }
 
@@ -145,7 +144,7 @@ describe("a v2 file opened, then resized", () => {
     const d = plainDesign("t", { w: 300, d: 300, h: 50 }, { w: 256, d: 256 });
     let l = splitCell(d.layout, "c1", "x", equalParts(2));
     l = splitCell(l, "c1", "y", equalParts(3));
-    d.layout = setSegmentOffset(l, "d1", ["c4", "c2"], 10);
+    d.layout = storeSegmentOffset(l, "d1", ["c4", "c2"], 10);
     return d;
   };
   const line = (d: Design, id: string) => {

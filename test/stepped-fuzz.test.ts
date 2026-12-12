@@ -5,9 +5,10 @@
 // npm test runs a sample; FUZZ_FULL=1 runs the full sweep (see fuzz.ts).
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
-import { initGeometry, layoutOf, loadDesign, newDesign, setNotch, setSegmentOffset, splitCell, type Design, type LayoutNode } from "../src/core/index.js";
+import { initGeometry, layoutOf, loadDesign, newDesign, setNotch, splitCell, type Design, type LayoutNode } from "../src/core/index.js";
 import { FUZZ_FULL, fuzzCount } from "./fuzz.js";
 import { tileProblems } from "./tile-check.js";
+import { storeSegmentOffset } from "./fixtures.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -27,7 +28,7 @@ describe("stepped walls in the shipped templates", () => {
         for (const offset of offsets) {
           const o = Math.max(s.range.min, Math.min(s.range.max, offset));
           if (Math.abs(o) < 1e-9) continue;
-          const d = { ...base, layout: setSegmentOffset(base.layout, s.dividerId, s.cells, o) };
+          const d = { ...base, layout: storeSegmentOffset(base.layout, s.dividerId, s.cells, o) };
           // A range the layout then refuses is the segment model's to fix, not the generator's.
           if (layoutOf(d).problems.length) continue;
           tried++;
@@ -70,7 +71,7 @@ function randomDesign(random: () => number): Design | null {
     const s = pick(movable);
     const r = random();
     const offset = r < 0.15 ? s.range.min : r < 0.3 ? s.range.max : Math.round((s.range.min + random() * (s.range.max - s.range.min)) * 2) / 2;
-    if (Math.abs(offset) > 1e-9) l = setSegmentOffset(l, s.dividerId, s.cells, offset);
+    if (Math.abs(offset) > 1e-9) l = storeSegmentOffset(l, s.dividerId, s.cells, offset);
   }
   if (lay(l).problems.length || !lay(l).segments.some((s) => s.offset !== 0)) return null;
   d.layout = l;

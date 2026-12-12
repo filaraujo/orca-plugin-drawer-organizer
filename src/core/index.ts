@@ -38,7 +38,6 @@ export {
   type FreeRoot,
   type FreeWall,
   cellWalls,
-  clearSegmentOffsets,
   dividerInfo,
   dividerSlopes,
   dividerRange,
@@ -55,7 +54,6 @@ export {
   setDividerHeight,
   setNotch,
   setSeam,
-  setSegmentOffset,
   splitCell,
   type Axis,
   type Compartment,
@@ -115,7 +113,7 @@ export {
   toFree,
   type FreeGrowOption,
 } from "./free.js";
-export { MIN_SEGMENT_LENGTH, MIN_SEGMENT_ROOM, segmentKey, segmentRange, type WallSegment } from "./segments.js";
+export { MIN_SEGMENT_LENGTH, MIN_SEGMENT_ROOM, segmentKey, type WallSegment } from "./segments.js";
 
 export interface Tile {
   id: string;

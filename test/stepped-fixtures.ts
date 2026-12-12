@@ -1,7 +1,7 @@
 // Shared by the stepped-walls test files (stepped*.test.ts), split so they run in parallel.
 import { expect } from "vitest";
-import { generate, setSegmentOffset, splitCell, type Design } from "../src/core/index.js";
-import { plainDesign } from "./fixtures.js";
+import { generate, splitCell, type Design } from "../src/core/index.js";
+import { plainDesign, storeSegmentOffset } from "./fixtures.js";
 import { readStl } from "./stl-reader.js";
 
 // Drawer 406 × 307 × 50 with 2 mm walls → insert 404 × 304 × 48, inner region
@@ -21,7 +21,7 @@ export function rows(bed = 500): Design {
   return d;
 }
 /** c4's back wall moved 40 mm back, into c6: c6 is notched, d5 starts at the jog. */
-export const moved = (d: Design, offset = 40): Design => ({ ...d, layout: setSegmentOffset(d.layout, "d1", ["c4", "c6"], offset) });
+export const moved = (d: Design, offset = 40): Design => ({ ...d, layout: storeSegmentOffset(d.layout, "d1", ["c4", "c6"], offset) });
 
 /** Every tile's STL, each checked to be a clean closed mesh. */
 export function stls(d: Design) {

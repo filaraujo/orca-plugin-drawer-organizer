@@ -161,7 +161,7 @@ export function createPreview(host: HTMLElement) {
   /** Colour every face of every tile, the selected divider in teal, the selected compartment's walls washed. */
   function colour() {
     const cell = selection.cell ? cells.findIndex((c) => c.id === selection.cellId) : -1;
-    const tinted = cells.map((c) => ({ x: c.x, y: c.y, w: c.w, d: c.d, ...(c.parts ? { parts: c.parts } : {}), tint: c.color.tint }));
+    const tinted = cells.map((c) => ({ x: c.x, y: c.y, w: c.w, d: c.d, tint: c.color.tint }));
     for (const { tile, mesh } of meshes) {
       const g = mesh.geometry;
       const { palette, index } = faceColors(g.getAttribute("position").array, g.getAttribute("normal").array, tile, shape, tinted, {

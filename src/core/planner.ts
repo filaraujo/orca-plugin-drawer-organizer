@@ -396,26 +396,17 @@ export function separateLine(
 
 /**
  * Remove a divider (#202), merging the compartments either side: only where
- * each side is one compartment and the merged one is a rectangle. Beside a
- * compartment that is already notched (merged or stepped in an older design)
- * it still goes, the notched one taking the other in, as it always did.
+ * each side is one compartment and the merged one is a rectangle.
  */
 export function mergeAt(root: LayoutNode, region: Rect, t: number, dividerId: string): LayoutNode | null {
   // A wall between two splits of its own axis (two merged pieces' columns, #226) stands between the compartments beside it.
   root = liftBeside(root, region, t, [dividerId]);
   const laid = computeLayout(root, region, t);
   const sides = laid.segments.filter((s) => s.dividerId === dividerId);
-  if (!sides.length || !canRemoveDivider(root, dividerId)) return null;
-  const touched = new Set(sides.flatMap((s) => s.cells));
-  const notched = new Set(laid.compartments.filter((c) => c.parts).map((c) => c.id));
-  const legacy = [...touched].some((id) => notched.has(id));
-  if (sides.length !== 1 && !legacy) return null;
+  if (sides.length !== 1 || !canRemoveDivider(root, dividerId)) return null;
   const next = removeDivider(root, dividerId, t);
   const after = computeLayout(next, region, t);
-  if (after.problems.length) return null;
-  // No compartment is newly notched, except the one a notched side merges into.
-  const merged = after.compartments.find((c) => touched.has(c.id));
-  if (after.compartments.some((c) => c.parts && !notched.has(c.id) && !(legacy && c === merged))) return null;
+  if (after.problems.length || after.compartments.some((c) => c.parts)) return null;
   return checked(next, region, t, root);
 }
 

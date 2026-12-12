@@ -828,34 +828,6 @@ const asOffset = (p: PartSettings, k: number): SegmentOffset => ({ cells: p.cell
 const renamedParts = (list: PartSettings[], offsets: SegmentOffset[]): PartSettings[] =>
   offsets.map((o) => ({ ...list[o.offset], cells: o.cells }));
 
-/**
- * Move one segment of a divider off its line (see SegmentOffset); offset 0
- * lines it up with the divider again. The caller checks the range
- * (`segmentRange`); the layout reports offsets that don't fit.
- */
-export function setSegmentOffset(root: LayoutNode, dividerId: string, cells: [string, string], offset: number): LayoutNode {
-  const key = `${cells[0]}|${cells[1]}`;
-  return map(root, (node) => {
-    if (node.kind !== "split" || !node.dividers.some((d) => d.id === dividerId)) return undefined;
-    const dividers = node.dividers.map((d) => {
-      if (d.id !== dividerId) return d;
-      const { segments = [], ...rest } = d;
-      const others = segments.filter((s) => `${s.cells[0]}|${s.cells[1]}` !== key);
-      const next = offset === 0 ? others : [...others, { cells: [cells[0], cells[1]] as [string, string], offset }];
-      return next.length ? { ...rest, segments: next } : rest;
-    });
-    return { ...node, dividers };
-  });
-}
-
-/** Line every segment of a divider up with it again (the whole wall straight). */
-export function clearSegmentOffsets(root: LayoutNode, dividerId: string): LayoutNode {
-  return map(root, (node) => {
-    if (node.kind !== "split" || !node.dividers.some((d) => d.id === dividerId)) return undefined;
-    return { ...node, dividers: node.dividers.map((d) => (d.id === dividerId ? (({ segments: _s, ...rest }) => rest)(d) : d)) };
-  });
-}
-
 export function moveDivider(root: LayoutNode, dividerId: string, at: Position): LayoutNode {
   return map(root, (node) => {
     if (node.kind !== "split" || !node.dividers.some((d) => d.id === dividerId)) return undefined;

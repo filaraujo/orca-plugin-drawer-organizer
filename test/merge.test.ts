@@ -9,13 +9,13 @@ import {
   newDesign,
   removeDivider,
   serializeDesign,
-  setSegmentOffset,
   splitCell,
   type Design,
   type LayoutNode,
 } from "../src/core/index.js";
 import { layoutOf } from "../src/core/design.js";
 import type { Rect } from "../src/core/layout.js";
+import { storeSegmentOffset } from "./fixtures.js";
 
 // Drawer 200×150: inner region x 1.6..196.4, y 1.6..145.4, walls 1.6.
 const base = (): Design => newDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
@@ -134,8 +134,8 @@ describe("merging compartments (#182)", () => {
     // Back row c2 | c3 (d2), front row c1 | c4 (d3), not in line: d1 is c1|c2, c4|c2, c4|c3.
     const d = tee();
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 50 }]);
-    d.layout = setSegmentOffset(d.layout, "d1", ["c4", "c3"], 5);
-    d.layout = setSegmentOffset(d.layout, "d1", ["c4", "c2"], -5);
+    d.layout = storeSegmentOffset(d.layout, "d1", ["c4", "c3"], 5);
+    d.layout = storeSegmentOffset(d.layout, "d1", ["c4", "c2"], -5);
     expect(layoutOf(d).problems).toEqual([]);
     // c2 and c3 merged: both stretches would be c4|c2; they line up rather than one jumping.
     d.layout = mergeCells(d.layout, ["c2", "c3"], 1.6);
@@ -149,7 +149,7 @@ describe("merging compartments (#182)", () => {
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 50 }]);
     d.layout = mergeCells(d.layout, ["c1", "c2"], 1.6);
     // c4|c1 on d1 is c4 against the merged-in cell c2: pushed 200 mm into it.
-    d.layout = setSegmentOffset(d.layout, "d1", ["c4", "c1"], 200);
+    d.layout = storeSegmentOffset(d.layout, "d1", ["c4", "c1"], 200);
     const text = layoutOf(d).problems.join("\n");
     expect(text).toMatch(/segment c4\|c1/);
     expect(text).not.toMatch(/\bc2\b/);
@@ -172,7 +172,7 @@ describe("merging compartments (#182)", () => {
     // tee() with the front row cut at 50 mm too (d3, c4): d1 is c1|c2, c4|c2, c4|c3.
     const d = tee();
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 50 }]);
-    d.layout = setSegmentOffset(d.layout, "d1", ["c4", "c2"], 5);
+    d.layout = storeSegmentOffset(d.layout, "d1", ["c4", "c2"], 5);
     expect(layoutOf(d).problems).toEqual([]);
     const layout = d.layout;
     d.layout = mergeCells(layout, ["c1", "c2"], 1.6);
@@ -232,7 +232,7 @@ describe("merging compartments (#182)", () => {
       dividers: [{ id: "d1", at: { mm: 60 } }],
     };
     d.layout = mergeCells(d.layout, ["c1", "c4", "c2"], 1.6);
-    d.layout = setSegmentOffset(d.layout, "d1", ["c1", "c5"], -3);
+    d.layout = storeSegmentOffset(d.layout, "d1", ["c1", "c5"], -3);
     expect(layoutOf(d).problems).toEqual([]);
     d.layout = removeDivider(d.layout, "d5", 1.6);
     const l = layoutOf(d);
@@ -262,7 +262,7 @@ describe("which compartments can merge (#182)", () => {
   it("agrees with the merged layout where a jog stands between them", () => {
     // d1 front to back; its back stretch (c3|c4) moved 10 mm right: a jog at the crossing.
     const d = grid();
-    d.layout = setSegmentOffset(d.layout, "d1", ["c3", "c4"], 10);
+    d.layout = storeSegmentOffset(d.layout, "d1", ["c3", "c4"], 10);
     expect(layoutOf(d).problems).toEqual([]);
     // c2 and c3 meet only at the jog's corner, with d3 between them: no merge, as the layout says.
     expect(canMerge(d, ["c2", "c3"])).toBe(false);
@@ -270,22 +270,5 @@ describe("which compartments can merge (#182)", () => {
     // Across the moved stretch itself they still merge.
     expect(canMerge(d, ["c3", "c4"])).toBe(true);
     expect(canMerge(d, ["c1", "c2", "c3"])).toBe(true);
-  });
-});
-
-describe("resizing beside a merged compartment (#182)", () => {
-  it("keeps each merged-in cell at 5 mm and hatches the compartment", async () => {
-    const { sizeAxis } = await import("../src/app/resize.js");
-    const d = tee();
-    d.layout = mergeCells(d.layout, ["c1", "c2"], 1.6);
-    const raw = layoutOf(d);
-    // c3's left wall is d2; moving it left squeezes c2, merged into c1 (100 mm wide).
-    const row = sizeAxis(d.layout, raw, raw.compartments, "c3", "x", 0);
-    const w = row!.walls[0];
-    expect("stop" in w).toBe(false);
-    if ("stop" in w) return;
-    const c3 = raw.compartments.find((c) => c.id === "c3")!.w;
-    expect(w.max).toBeCloseTo(c3 + 100 - 5, 6);
-    expect(w.resizes).toEqual(["c1"]);
   });
 });

@@ -3,13 +3,13 @@
 // its elements. plan.ts stacks them and owns the state and the pointer; no
 // builder listens to anything: a hit line says what it is in its data
 // attributes (`data-div`, `data-piece-wall`, `data-stretch`, `data-forced`).
-import { segmentKey, type Compartment, type GeneratedDivider, type Rect, type WallSegment } from "../core/index.js";
+import { type Compartment, type GeneratedDivider, type Rect, type WallSegment } from "../core/index.js";
 import { s } from "./dom.js";
 import { mm } from "./format.js";
 import { isShrunk, type MarkKind } from "./legend.js";
 import { INK, TEAL } from "./modelface.js";
 import type { ExplodedTile } from "./pieces.js";
-import { floorRects, mainPart, notchAxes, notchCentre, outlineEdges, outlinedByFloor, fillGaps, pieceGap, sizeTexts, wallPieces, type WallPiece } from "./floorshape.js";
+import { floorRects, mainPart, notchCentre, sizeTexts, wallPieces, type WallPiece } from "./floorshape.js";
 import { labelHalf, labelSpot } from "./labelspot.js";
 import { tagSlide } from "./tagclear.js";
 import { SEAM_GAP_PX, forcedTicks, outerWallLines, roundRect, tilePiece, wallOutlines, type Box } from "./tileshape.js";
@@ -32,8 +32,7 @@ export function sizeLabelAt(
   input: Pick<PlanInput, "segments" | "merged" | "forcedSeams" | "floorSeams">,
   k: number,
 ): { text: string; part: Rect; at: { x: number; y: number } } {
-  // A notched compartment (#152): a range along the axis a moved segment notches, in its largest part.
-  const [tw, td] = sizeTexts(floorRects(c), notchAxes(input.segments, c.id, input.merged));
+  const [tw, td] = sizeTexts(floorRects(c));
   const text = `${tw} × ${td}`;
   const part = mainPart(c);
   return { text, part, at: labelSpot(part, [...input.forcedSeams, ...(input.floorSeams ?? [])], labelHalf(text, k)) };
@@ -47,8 +46,6 @@ export const TILE_ID_INSET = DIV_PX + 8;
 /** Finger notch section of a divider; on a selected divider. */
 const NOTCH = "#C3C9D0";
 const NOTCH_SEL = "#9CCFC9";
-/** A notched compartment's selection outline: this far inside its walls' centre, mm, so a line on a seam stays on its own tile. */
-const OUTLINE_IN = 0.02;
 /** Ruler strips (plan front and left edges; the model's height in 3D): gap from the edge and thickness, px. */
 export const STRIP_GAP = 10;
 export const STRIP_PX = 22;
@@ -101,8 +98,8 @@ export function planContext(input: PlanInput, frame: PlanFrame, hitPx: number, s
   return { input, ex, k, X, Y, lineParts, lineAt, radius, tiles, piecesOf, hitPx, seamHitPx, hi: noMarks() };
 }
 
-/** A compartment's floor, notched or not, cut per tile. */
-const floorPieces = (ctx: PlanCtx, c: Rect & { parts?: Rect[] }) => (c.parts ?? [c]).flatMap((r) => ctx.ex.pieces(r));
+/** A compartment's floor, cut per tile. */
+const floorPieces = (ctx: PlanCtx, c: Rect) => ctx.ex.pieces(c);
 const box = (b: Box) => ({ x: b.l, y: b.t, width: Math.max(b.r - b.l, 0), height: Math.max(b.b - b.t, 0) });
 const rectOf = (ctx: PlanCtx, p: Rect & { dx: number; dy: number }) => ({ x: ctx.X(p.x + p.dx), y: ctx.Y(p.y + p.d + p.dy), width: p.w * ctx.k, height: p.d * ctx.k });
 
@@ -136,24 +133,6 @@ function steppedLines(ctx: PlanCtx, pieces: readonly Rect[], vertical: boolean, 
 /** Where a wall segment stands across its divider, mm. */
 export const segmentLine = (seg: WallSegment) => (seg.axis === "x" ? seg.rect.x + seg.rect.w / 2 : seg.rect.y + seg.rect.d / 2);
 
-/** A wall segment's centreline, one line per tile it crosses. */
-const segmentLines = (ctx: PlanCtx, seg: WallSegment) => {
-  const vertical = seg.axis === "x";
-  const c = segmentLine(seg);
-  return ctx.lineParts(vertical, c, seg.from, seg.to).map((p) => ctx.lineAt(vertical, c, p.a, p.b, p.dx, p.dy));
-};
-
-/**
- * A notched compartment's or piece's outline on the walls round it (#152), step by
- * step: its floor's region (the walls inside a piece filled), teal lines per tile.
- */
-export const regionOutline = (ctx: PlanCtx, region: readonly Rect[], attrs: Record<string, string>) =>
-  outlineEdges(region, ctx.input.wall / 2 - OUTLINE_IN).flatMap((e) =>
-    ctx.lineParts(e.vertical, e.at, e.a, e.b).map((q) =>
-      s("line", { ...ctx.lineAt(e.vertical, e.at, q.a, q.b, q.dx, q.dy), stroke: TEAL, "stroke-width": DIV_PX, "stroke-linecap": "square", ...attrs }),
-    ),
-  );
-
 /** A drawer rectangle's outlines on the walls round it, one per tile. */
 export const wallOutlinesOf = (ctx: PlanCtx) => {
   const walls = ctx.input.dividers.filter((v) => !v.seam);
@@ -181,12 +160,6 @@ export function floorsLayer(ctx: PlanCtx): SVGElement[] {
   for (const [id, c] of input.raw) {
     const fill = input.colors.get(id)?.tint;
     if (!fill) continue;
-    if (c.parts) {
-      // A notched one (#151) as one path, so no seam shows between its parts.
-      const d = floorPieces(ctx, c).map((p) => `M${X(p.x + p.dx)} ${Y(p.y + p.d + p.dy)}h${p.w * k}v${p.d * k}h${-p.w * k}z`).join("");
-      out.push(s("path", { d, fill, class: "nohit", "data-cell-fill": id }));
-      continue;
-    }
     for (const p of floorPieces(ctx, c)) out.push(s("rect", { ...rectOf(ctx, p), fill, class: "nohit", "data-cell-fill": id }));
   }
   if (!input.resize?.resized.length) return out;
@@ -365,19 +338,15 @@ function dividerHits(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
 }
 
 /**
- * A divider's teal marks: moved by the selected compartment's Size row (#134, #173); the wall selected, or both
+ * A divider's teal marks: moved by the selected compartment's Size row (#134); the wall selected, or both
  * walls of a seam (#202), or of its stretch (#259), and the seam's pill anchor over its midpoint (#222).
  */
 function dividerSelection(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
   const { input } = ctx;
   const { v, picked, sel, vertical, c, a, b } = g;
   const out: SVGElement[] = [];
-  for (const m of input.resize?.moving.filter((m) => m.id === v.id) ?? []) {
-    // Moved segments (#173): those alone, where they stand.
-    const lines = m.segments
-      ? input.segments.filter((x) => x.dividerId === v.id && m.segments!.includes(segmentKey(x.cells))).flatMap((x) => segmentLines(ctx, x))
-      : (g.stepped ?? g.parts).map((p) => p.l);
-    for (const l of lines) out.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit moving" }));
+  if (input.resize?.moving.some((m) => m.id === v.id)) {
+    for (const { l } of g.stepped ?? g.parts) out.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit moving" }));
   }
   if (!sel) return out;
   const stretchKeys = picked?.id === v.id && v.seam ? picked.stretch : undefined;
@@ -560,20 +529,14 @@ export function floorSeamsLayer(ctx: PlanCtx): { overlays: SVGElement[]; hits: S
 }
 
 /**
- * The selected compartment (or printed piece) teal over its walls, exactly on them (#139). Notched (#152),
- * or bounded by a moved segment (#173), by its floor's outline (the walls inside a piece filled, so only
- * its outer walls show); else the walls round its box (`outlinesOf`).
+ * The selected compartment (or printed piece) teal over its walls, exactly on them (#139): the walls round
+ * its box (`outlinesOf`).
  */
 export function selectionOutline(ctx: PlanCtx, outlinesOf: (rect: Rect) => string[]): SVGElement[] {
   const { input } = ctx;
   if (input.selection?.kind !== "cell") return [];
   const ids = selectedCells(input.selection);
   const cells = ids.map((id) => input.raw.get(id)).filter((c): c is NonNullable<typeof c> => !!c);
-  const shown = ids.map((id) => input.compartments.find((c) => c.id === id)).filter((c): c is Compartment => !!c);
-  if (shown.some((c) => outlinedByFloor(c, input.segments))) {
-    const region = fillGaps(shown.flatMap((c) => floorRects(c)), pieceGap(input.wall, input.tileGap));
-    return regionOutline(ctx, region, { class: "nohit sel-outline sel-anchor" });
-  }
   if (!cells.length) return [];
   const x0 = Math.min(...cells.map((c) => c.x));
   const y0 = Math.min(...cells.map((c) => c.y));

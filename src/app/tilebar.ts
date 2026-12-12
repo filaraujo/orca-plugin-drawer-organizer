@@ -5,9 +5,9 @@
 // problem; an invalid design gets one per problem. Each problem carries its short
 // message (all the strip's wording lives here) and, when there is one, its fix as
 // the layout it leads to. Core warnings carry no text of their own (#131).
-import { addDividerAtSeam, insertSize, layoutOf, mergedCells, pieceKeys, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
+import { addDividerAtSeam, insertSize, layoutOf, pieceKeys, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
 import { joinedGroups, pieceColors, type CellColor } from "./cellcolors.js";
-import { fillGaps, floorRects, notchAxes, pieceGap, sizeTexts, wallPieces } from "./floorshape.js";
+import { floorRects, sizeTexts, wallPieces } from "./floorshape.js";
 import { mm } from "./format.js";
 import { compartmentModelColors, problemModelColors, type ModelSpec } from "./itemModel.js";
 
@@ -128,14 +128,8 @@ export interface Piece {
   rect: Rect;
   /** Its floor after seams: every compartment's rectangle, or a notched one's parts (#152). */
   floor: Rect[];
-  /** Its width and depth as the strip shows them: a range along an axis a moved segment notches ("110–150", #152). */
+  /** Its width and depth as the strip shows them. */
   size: [string, string];
-  /**
-   * A piece with a notched compartment (#152): its region, the floor with the walls
-   * between its compartments filled, as disjoint rectangles after seams. Absent for
-   * a piece of rectangles, whose region is `rect`.
-   */
-  region?: Rect[];
 }
 
 /**
@@ -149,16 +143,10 @@ export function printedPieces(design: Design, result: GenerateResult, laid = lay
   const raw = laid.compartments.filter((c) => !c.empty);
   const rawById = new Map(raw.map((c) => [c.id, c]));
   const cut = new Map(result.layout.compartments.map((c) => [c.id, c]));
-  const merged = new Set(mergedCells(design.layout).keys());
   const groups = joinedGroups(raw, design.wall, result.tiles.map((t) => t.footprint), pieceKeys(design.layout)).map((ids) => {
     const sorted = [...ids].sort((a, b) => idNum(a) - idNum(b) || a.localeCompare(b));
     const floor = sorted.flatMap((id) => floorRects(cut.get(id) ?? rawById.get(id)!));
-    const notched = new Set(sorted.flatMap((id) => [...notchAxes(laid.segments, id, merged)]));
-    // Across several compartments, the bands of the walls between them (doubled at a seam) are no line of the piece's own.
-    const gap = pieceGap(design.wall, design.tileGap);
-    const size = sizeTexts(floor, notched, gap);
-    const region = notched.size ? fillGaps(floor, gap) : undefined;
-    return { ids: sorted, raw: bbox(sorted.map((id) => rawById.get(id)!)), rect: bbox(floor), floor, size, region };
+    return { ids: sorted, raw: bbox(sorted.map((id) => rawById.get(id)!)), rect: bbox(floor), floor, size: sizeTexts(floor) };
   });
   const key = (v: number) => Math.round(v * 10);
   const rows = [...new Set(groups.map((g) => key(g.raw.y)))].sort((a, b) => a - b);
@@ -169,7 +157,7 @@ export function printedPieces(design: Design, result: GenerateResult, laid = lay
       return { g, row: rows.indexOf(key(g.raw.y)), col: cols.indexOf(key(g.raw.x)) };
     })
     .sort((a, b) => a.row - b.row || a.col - b.col)
-    .map(({ g }, i) => ({ id: g.ids[0], ids: g.ids, name: pieceLetter(i), raw: g.raw, rect: g.rect, floor: g.floor, size: g.size, ...(g.region ? { region: g.region } : {}) }));
+    .map(({ g }, i) => ({ id: g.ids[0], ids: g.ids, name: pieceLetter(i), raw: g.raw, rect: g.rect, floor: g.floor, size: g.size }));
 }
 
 /**
@@ -278,9 +266,8 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
     const bad = item.problems.length > 0;
     // The piece with its outer walls, its inner walls in piece-local mm.
     const o = { x: p.rect.x - wall, y: p.rect.y - wall };
-    // A stepped wall (#149) piece by piece. A notched piece (#152): the walls in its region only, never another piece's.
-    const region = p.region;
-    const mine = (r: Rect) => (region ? region.some((q) => overlaps(q, r)) : inside(r, p.rect));
+    // A stepped wall (#149) piece by piece.
+    const mine = (r: Rect) => inside(r, p.rect);
     const inner = result.layout.dividers.flatMap((v) =>
       wallPieces(v)
         .filter(({ rect }) => mine(rect))
@@ -293,8 +280,6 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
       h,
       colors: bad ? problemModelColors : compartmentModelColors(item.color),
       dividers: inner,
-      // Its outline with the outer walls round it, when it isn't the box.
-      ...(region ? { outline: region.map((r) => ({ x: r.x - wall - o.x, y: r.y - wall - o.y, w: r.w + 2 * wall, d: r.d + 2 * wall })) } : {}),
     };
   }
   return [...items.values(), ...dividers.values()];

@@ -669,16 +669,3 @@ function mergeRuns(pieces: Rect[], f: Frame): Rect[] {
   }
   return out;
 }
-
-/**
- * How far a segment may move, as offsets (mm): its `range`, found by divider
- * and compartment pair. undefined when there's no such segment or it can't move.
- */
-export function segmentRange(
-  segments: readonly WallSegment[],
-  dividerId: string,
-  cells: readonly [string, string],
-): { min: number; max: number } | undefined {
-  const s = segments.find((x) => x.dividerId === dividerId && segmentKey(x.cells) === segmentKey(cells));
-  return s?.range ?? undefined;
-}

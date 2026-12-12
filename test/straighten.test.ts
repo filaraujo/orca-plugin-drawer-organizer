@@ -3,12 +3,12 @@
 // tree of splits can hold, opens with its walls back in line (#278).
 import { describe, expect, it } from "vitest";
 import { innerRegion, type Design } from "../src/core/design.js";
-import { computeLayout, setSegmentOffset, splitCell, type ComputedLayout, type LayoutNode } from "../src/core/layout.js";
+import { computeLayout, splitCell, type ComputedLayout, type LayoutNode } from "../src/core/layout.js";
 import { openDesign, serializeDesign } from "../src/core/persist.js";
 import { rectangularLayout } from "../src/core/rectangles.js";
 import { straightLayout } from "../src/core/straighten.js";
 import { REPROS } from "../src/scenarios/repros.js";
-import { plainDesign } from "./fixtures.js";
+import { plainDesign, storeSegmentOffset } from "./fixtures.js";
 
 const laid = (d: Design) => computeLayout(d.layout, innerRegion(d), d.wall);
 const moved = (l: ComputedLayout) => l.segments.filter((s) => Math.abs(s.offset) > 1e-9).map((s) => `${s.dividerId} ${s.cells.join("|")} ${s.offset}`);
@@ -71,7 +71,7 @@ describe("a step", () => {
     let l = splitCell(d.layout, "c1", "x", [{ ratio: 0.5 }]);
     l = splitCell(l, "c1", "y", [{ mm: 98 }]);
     l = splitCell(l, "c2", "y", [{ mm: 98 }]);
-    d.layout = setSegmentOffset(l, "d1", ["c3", "c4"], 20);
+    d.layout = storeSegmentOffset(l, "d1", ["c3", "c4"], 20);
     return d;
   };
 
@@ -98,7 +98,7 @@ describe("a step", () => {
     d.wall = 2;
     let l = splitCell(d.layout, "c1", "y", [{ mm: 98 }]);
     l = splitCell(l, "c1", "x", [{ mm: 98 }]);
-    d.layout = setSegmentOffset(l, "d1", ["c3", "c2"], 30);
+    d.layout = storeSegmentOffset(l, "d1", ["c3", "c2"], 30);
     const region = innerRegion(d);
     const split = computeLayout(rectangularLayout(d.layout, region, d.wall).layout, region, d.wall);
     const { design, reshaped } = reopened(d, 2);

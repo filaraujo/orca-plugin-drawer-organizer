@@ -11,7 +11,6 @@ import {
   joinSeam,
   layoutOf,
   loadDesign,
-  mergeCells,
   moveDivider,
   mergeAt,
   newDesign,
@@ -130,62 +129,6 @@ describe("seams and dividers", () => {
       const after = new Map(layoutOf(withLayout(d, mergeAt(d.layout, innerRegion(d), t, `d${k}`))).dividers.map((v) => [v.id, v.x]));
       for (const [id, x] of before) if (id !== `d${k}`) expect(after.get(id), `merge at d${k}: ${id}`).toBeCloseTo(x, 9);
     }
-  });
-});
-
-describe("an older design's notched compartment (#202 review)", () => {
-  /** Left column: an L-shaped compartment (c1 merged with c3) round c4; right column c2 and c5, front and back. */
-  const legacy = () => {
-    const d = base();
-    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
-    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 120 }]);
-    d.layout = splitCell(d.layout, "c3", "x", [{ mm: 70 }]);
-    d.layout = mergeCells(d.layout, ["c1", "c3"], t);
-    d.layout = splitCell(d.layout, "c2", "y", [{ mm: 100 }]);
-    // A Split seam inside the L's piece (c1 and c4 stay joined across d3): it breaks the rules already.
-    d.layout = setSeam(d.layout, "d2", "on");
-    expect(layoutOf(d).problems).toEqual([]);
-    expect(allRectangular(d.layout, innerRegion(d), t)).toBe(false);
-    expect(layoutOf(d).compartments.find((c) => c.id === "c1")!.parts).toBeDefined();
-    return d;
-  };
-  const idOf = (d: Design, a: string, b: string) => layoutOf(d).segments.find((s) => s.cells.includes(a) && s.cells.includes(b))!.dividerId;
-
-  it("doesn't block Merge, Separate and Join elsewhere", () => {
-    const d = legacy();
-    const region = innerRegion(d);
-    // d4 parts c2 and c5 on the right; d1 is the column's wall.
-    expect(mergeAt(d.layout, region, t, idOf(d, "c2", "c5"))).not.toBeNull();
-    const col = idOf(d, "c1", "c2");
-    const parted = withLayout(d, separateAt(d.layout, region, t, col));
-    expect(joinSeam(parted.layout, region, t, col)).not.toBeNull();
-  });
-
-  it("can be edited inside a piece that isn't a rectangle already", () => {
-    // Left column: the L (c1 merged with c3) round c4 at the back left, c4 a piece of its own;
-    // the right column (c2 over c5) joins the L across d1: one piece, not a rectangle.
-    const d = base();
-    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
-    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 120 }]);
-    d.layout = splitCell(d.layout, "c3", "x", [{ mm: 70 }]);
-    // c3 back left, c4 back right: swap so the notch (c4) sits against the drawer.
-    d.layout = mergeCells(d.layout, ["c1", "c4"], t);
-    d.layout = setSeam(setSeam(d.layout, "d2", "on"), "d3", "on");
-    d.layout = splitCell(d.layout, "c2", "y", [{ mm: 100 }]);
-    const region = innerRegion(d);
-    const piece = planPieces(layoutOf(d)).find((p) => p.ids.includes("c1"))!;
-    expect(piece.rectangular).toBe(false);
-    expect(piece.ids).toContain("c2");
-    // Merging the right column's two compartments changes the piece's compartments, and adds no rule break.
-    const v = layoutOf(d).segments.find((x) => x.cells.includes("c2") && x.cells.includes("c5"))!.dividerId;
-    expect(mergeAt(d.layout, region, t, v)).not.toBeNull();
-  });
-
-  it("still deletes a divider beside it", () => {
-    const d = legacy();
-    // d3 stands between c3 (merged into c1) and c4.
-    const next = withLayout(d, mergeAt(d.layout, innerRegion(d), t, "d3"));
-    expect(layoutOf(next).compartments.some((c) => c.id === "c4")).toBe(false);
   });
 });
 

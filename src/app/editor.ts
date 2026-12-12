@@ -4,7 +4,6 @@
 import {
   DesignError,
   canRemoveDivider,
-  clearSegmentOffsets,
   createHistory,
   dividerRange,
   enableSeam,
@@ -35,7 +34,6 @@ import {
   type NotchOverride,
   type Position,
   type Rect,
-  type WallSegment,
 } from "../core/index.js";
 import { call } from "./bridge.js";
 import { createDesignRefit } from "./designform.js";
@@ -81,7 +79,7 @@ import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
 import { pieceOf, planPick, type BarItem, type BarProblem, type Dim, type Piece } from "./tilebar.js";
 import { assemblyMap, tileColors } from "./tiles.js";
-import { floorRects, mainPart, notchAxes, sizeTexts, type Floor } from "./floorshape.js";
+import { floorRects, mainPart, sizeTexts, type Floor } from "./floorshape.js";
 
 /** The middle of a compartment's largest floor part: inside it even when notched (#152). */
 const mainCentre = (c: Floor): [number, number] => {
@@ -89,12 +87,11 @@ const mainCentre = (c: Floor): [number, number] => {
   return [m.x + m.w / 2, m.y + m.d / 2];
 };
 import { createView } from "./view.js";
-import { probeRunRange, wallDragStart } from "./walldrag.js";
+import { wallDragStart } from "./walldrag.js";
 import { wallPicture } from "./wallpicture.js";
 import { CANT_BUILD, sizedPieceSides, sizeMarks, sizeRowsOf, typedSize, wallStates } from "./sizerows.js";
-import { dividerFootprint, edgeFootprint } from "./wallpick.js";
-import { hasMovedSegments, moveRun, runRange } from "./segmove.js";
-import { extentAt, sizeFail, type SizeAxis, type WallSide } from "./resize.js";
+import { dividerFootprint } from "./wallpick.js";
+import { sizeFail, type SizeAxis, type WallSide } from "./resize.js";
 
 export interface EditorDeps {
   host: boolean;
@@ -296,17 +293,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       if (deltaMm === 0) setTimeout(() => (renderPlan(), renderInspector()));
     },
   });
-  /** The piece wall ranges probed on one layout, by run: the panel, the Size rows (#173) and each drag ask again for the same ones. */
-  let rangeMemo: { layout: LayoutNode; ranges: Map<string, ReturnType<typeof runRange>> } | null = null;
-  /** How far a piece wall, or a Size row's moved segments (#173), may move (#167), probed on the layout (about 36 passes, so remembered for that layout). */
-  function pieceWallRange(base: Design, run: readonly WallSegment[]) {
-    const key = run.map((x) => `${x.dividerId}:${x.cells.join("|")}`).join(",");
-    if (rangeMemo?.layout !== base.layout) rangeMemo = { layout: base.layout, ranges: new Map() };
-    if (rangeMemo.ranges.has(key)) return rangeMemo.ranges.get(key)!;
-    const range = probeRunRange(base, run);
-    rangeMemo.ranges.set(key, range);
-    return range;
-  }
   function stopDrag() {
     session.stop();
     // A rough frame left on screen gets its model built.
@@ -525,21 +511,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
     // Shift-clicked compartments (#182) washed in 3D together, as the plan marks them.
     const cell = find("cell", r.layout.compartments);
-    // 3D marks what the plan marks (#180): an edge's segments as built, or the whole divider; on a
-    // seam both its walls (#177).
-    const segs = laid.segments;
+    // 3D marks what the plan marks (#180): the whole divider; on a seam both its walls (#177).
     const moving = (resize?.moving ?? []).flatMap((m) => {
       const v = r.layout.dividers.find((x) => x.id === m.id);
-      if (!v) return [];
-      if (!m.segments) return dividerFootprint(v, d.wall, d.tileGap);
-      const line = v.seam ? (v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2) : null;
-      return edgeFootprint(
-        segs.filter((x) => x.dividerId === m.id && m.segments!.includes(segmentKey(x.cells))).map((x) => x.rect),
-        v.axis,
-        line,
-        d.wall,
-        d.tileGap,
-      );
+      return v ? dividerFootprint(v, d.wall, d.tileGap) : [];
     });
     const v = selection?.kind === "divider" ? r.layout.dividers.find((x) => x.id === selection!.id) : undefined;
     const divider = v ? { ...v, pieces: dividerFootprint(v, d.wall, d.tileGap) } : null;
@@ -563,7 +538,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (m && m.good === good && m.selection === selection && m.picks === picks && m.probe === probe) return m.rows;
     const d = good.design;
     const rows = sizeRowsOf(d, good.result, selection, (cell, axis) => wallPick.get(`${cell}:${axis}`), {
-      run: (run) => pieceWallRange(d, run),
       pieceWall: (ids, side) => pieceWallMemo(d, ids, side),
     });
     rowsMemo = { good, selection, picks, probe, rows };
@@ -681,9 +655,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     setTimeout(() => (justPicked = false));
   }
 
-  /** A piece's floor as the outlines take it: a notched piece's region as parts (#152), else its box. */
-  const regionOf = (p: Piece) => (p.region ? { ...p.rect, parts: p.region } : p.rect);
-
   /** Outline the selected compartment (or piece) and the piece hovered in the strip on the floors, named as in the strip. */
   function renderHighlight() {
     if (!good) return;
@@ -696,9 +667,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const shown = hoverPiece ?? (picked?.startsWith("piece:") ? picked.slice("piece:".length) : null);
     const hover = shown ? all.find((p) => p.id === shown) : undefined;
     view.setHighlight({
-      // A notched piece (#152) by its region, never its bounding box.
-      selected: cell && of ? { rect: sel?.kind === "cell" && sel.piece ? regionOf(of) : cell, name: of.name } : null,
-      hover: hover && hover !== of ? { rect: regionOf(hover), raw: hover.region ? { ...hover.raw, region: hover.region } : hover.raw } : null,
+      selected: cell && of ? { rect: sel?.kind === "cell" && sel.piece ? of.rect : cell, name: of.name } : null,
+      hover: hover && hover !== of ? { rect: hover.rect, raw: hover.raw } : null,
     });
   }
 
@@ -1186,7 +1156,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const panelEl = h(
       "div",
       { class: "selp" },
-      panelHead("Compartment", [sizeTexts(floorRects(c), notchAxes(laidOf(good!.design).segments, c.id, new Set(mergedCells(d.layout).keys()))).join(" × "), h("small", {}, "mm")], [tileTag(...mainCentre(c))], [clearBtn()]),
+      panelHead("Compartment", [sizeTexts(floorRects(c)).join(" × "), h("small", {}, "mm")], [tileTag(...mainCentre(c))], [clearBtn()]),
       sizeSection(c.id, raw),
       // A merged compartment (#182) is several cells of the layout: Split can't say which to cut;
       // the ghost divider on the plan goes across the one under the pointer (#199).
@@ -1290,8 +1260,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     f.el.classList.add("w-size");
     f.el.classList.toggle("err", !!typed);
     // Shrunk beside a seam (T11): underlined as the plan's label is.
-    // A merged compartment (#199) by its length from the moving edge, as the row measures it.
-    const before = row.edge ? extentAt(raw, row.axis, row.edge, row.side) : width ? raw.w : raw.d;
+    const before = width ? raw.w : raw.d;
     if (Math.abs(before - row.size) > 1e-6) {
       f.input.classList.add("shr");
       f.el.title = `${mm(before)} mm before the seam wall`;
@@ -1382,30 +1351,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       },
     );
 
-    // Moved segments (#151): all of them back in line at once.
-    const lineUpAll =
-      hasMovedSegments(laidOf(d).segments, v.id) &&
-      ctlRow(
-        h(
-          "button",
-          {
-            type: "button",
-            class: "btn lineup",
-            onClick: () => {
-              if (!design || !editLayout(clearSegmentOffsets(design.layout, v.id), false)) return;
-              renderInspector();
-            },
-          },
-          "Line up all segments",
-        ),
-      );
-
     const tag = tileTag(v.x + v.w / 2, v.y + v.d / 2);
     return h(
       "div",
       { class: "selp" },
       panelHead("Divider", [mm(length), h("small", {}, "mm")], [vertical ? "Front to back" : "Left to right", tag && " · ", tag], [clearBtn()]),
-      section("Position", null, ctlRow(pos.el), posErr, lineUpAll),
+      section("Position", null, ctlRow(pos.el), posErr),
       section("Height", null, heightSeg, customNote),
       section("Finger notch", null, notchSeg),
       section("Divider", null, actionTray(dividerActions(v))),
