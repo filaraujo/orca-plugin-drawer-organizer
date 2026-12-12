@@ -1,23 +1,26 @@
-// Older designs (#237), the ladder's fifth rung: what v2 files hold that the
-// editor no longer makes (stepped walls, notched compartments, crossing links)
-// still draws once opened.
+// Older designs (#237, #264), the ladder's fifth rung: what v2 files hold that the
+// editor no longer makes (stepped walls, compartments notched or merged into an L,
+// crossing links), opened in this one: every compartment a rectangle, no wall moved.
 import { crossingsOf, joinCrossing, layoutOf, mergeCells, setSegmentOffset, type Design } from "../core/index.js";
-import { must, opened, splitEqual, tray, type Scenario } from "./scenario.js";
+import { must, opened, savedBy, splitEqual, tray, type Scenario, type Step } from "./scenario.js";
 
 // A left column of two rows beside a full-depth right column: c1 front left, c3 back left, c2 right; d1 the column wall.
 const leftRows = splitEqual(splitEqual(tray(240, 180), "c1", "x", 2), "c1", "y", 2);
 const layout = (d: Design, l: Design["layout"]): Design => ({ ...d, layout: l });
 
-// d1's stretch beside c1 moved 20 mm right (#146): a stepped wall, c1 and c2 notched.
+// d1's stretch beside c1 moved 20 mm right (#146): a stepped wall, c2 notched.
 const stepped = layout(leftRows, setSegmentOffset(leftRows.layout, "d1", ["c1", "c2"], 20));
 
-// 2 × 2 with c1, c2 and c4 merged into one L (#182).
+// 2 × 2 with c1, c3 and c4 merged into one L (#182): c1 the front row, c4 back right.
 const grid = splitEqual(splitEqual(splitEqual(tray(240, 180), "c1", "y", 2), "c1", "x", 2), "c2", "x", 2);
 const merged = layout(grid, mergeCells(grid.layout, ["c1", "c3", "c4"], grid.wall));
 
 // The 2 × 2's column walls joined across the row wall (a crossing link).
 const cross = must("A crossing on the 2 × 2", crossingsOf(grid.layout, layoutOf(grid))[0]);
 const linked = layout(grid, joinCrossing(grid.layout, cross));
+
+/** The step that opens v2 file `d`: the file, and the design the editor shows. */
+const opening = (label: string, d: Design, expect: Step["expect"]): Step => ({ label, file: savedBy(d), design: opened(d), expect });
 
 export const older: Scenario[] = [
   {
@@ -26,12 +29,12 @@ export const older: Scenario[] = [
     title: "A stepped wall from a v2 file",
     check: [
       "The column wall steps 20 mm right beside the front-left compartment, a jog where the row wall meets it",
-      "Front left 20 mm wider; the right compartment notched: drawn by its floor's parts, its width a range",
-      "The step draws piece by piece, no gap or overlap at the jog; one colour",
+      "The right compartment split at the jog by a new wall in line with the row wall: front right 20 mm narrower than back right",
+      "Every compartment a rectangle, no L; no wall moved; one colour",
     ],
     steps: [
       { label: "Left column into 2 rows", design: leftRows },
-      { label: "v2: front-left stretch moved 20 mm, opened", design: opened(stepped), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3"]] } },
+      opening("v2: front-left stretch moved 20 mm, opened", stepped, { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3", "c4"]] }),
     ],
   },
   {
@@ -39,13 +42,13 @@ export const older: Scenario[] = [
     rung: "older",
     title: "A merged L from a v2 file",
     check: [
-      "Three of the 2 × 2 merged into one L round the back-left compartment",
-      "The L drawn, coloured and outlined by its floor's parts, never its box; the back-left compartment keeps its two walls",
-      "One colour, one piece",
+      "A v2 2 × 2 with three compartments merged into one L round the back-left one",
+      "Opened: the L split into the front row and the back-right compartment, the row wall whole again",
+      "Every compartment a rectangle, no L; no wall moved; one colour",
     ],
     steps: [
       { label: "2 × 2", design: grid },
-      { label: "v2: three merged into an L, opened", design: opened(merged), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2"]] } },
+      opening("v2: three merged into an L, opened", merged, { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c4"]] }),
     ],
   },
   {
@@ -58,8 +61,8 @@ export const older: Scenario[] = [
       "No crossing marks on the plan",
     ],
     steps: [
-      { label: "v2: column walls linked", design: linked },
-      { label: "Opened", design: opened(linked), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3", "c4"]] } },
+      { label: "2 × 2", design: grid },
+      opening("v2: column walls linked, opened", linked, { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3", "c4"]] }),
     ],
   },
 ];

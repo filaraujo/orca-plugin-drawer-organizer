@@ -1,10 +1,10 @@
-// An interactive plan for the interactive rungs' stories (#249, #251, #257, #260): the editor's
+// An interactive plan for the interactive rungs' stories (#249, #251, #257, #260, #264): the editor's
 // plan, at Top and editable, with its action bar, starting from a scenario's first
 // step. A tap selects (a compartment, a wall, a seam, a gap), the bar's actions
 // (planactions.ts), a wall drag (walldrag.ts) and a printed piece's wall grip (#214) edit the design as
-// the editor does. No inspector, strip, 3D view, undo or save. A story's `play` drives it with clicks
-// and reads it back with `liveOf`.
-import { generate, innerRegion, insertSize, layoutOf, planPieces, settleLayout, withoutLocks, type Design, type GenerateResult, type LayoutNode, type PieceSide } from "../core/index.js";
+// the editor does, and a design file opens as the editor opens one. No inspector, strip, 3D view, undo
+// or save. A story's `play` drives it with clicks and reads it back with `liveOf`.
+import { generate, innerRegion, insertSize, layoutOf, loadDesign, planPieces, settleLayout, withoutLocks, type Design, type GenerateResult, type LayoutNode, type PieceSide } from "../core/index.js";
 import { h } from "../app/dom.js";
 import { showPill, type Action } from "../app/actionbar.js";
 import { partKeys } from "../app/crossingmarks.js";
@@ -33,6 +33,8 @@ export interface Live {
   readonly k: number;
   /** Apply a layout as one edit, as the editor does (settled, then built); false when it is refused. `then`: what is selected after it. */
   edit(next: LayoutNode | null, then?: (after: GenerateResult) => Selection): boolean;
+  /** Open design file `text` (the same drawer: the plan's frame stays) as the editor does (`loadDesign`, then its `prepared`), nothing selected; false when it doesn't build. */
+  open(text: string): boolean;
   /** Back to the first step, nothing selected. */
   reset(): void;
 }
@@ -47,7 +49,7 @@ export function liveOf(root: Element): Live {
   return live;
 }
 
-/** A design as the editor builds it, with its tile names; null when it doesn't build. */
+/** A design as the editor builds it (editor.ts, prepared: no locks, no crossing links), with its tile names; null when it doesn't build. */
 function built(d: Design): { design: Design; result: GenerateResult } | null {
   const design = { ...d, layout: withoutLocks(d.layout) };
   try {
@@ -237,6 +239,16 @@ export function drawLive(start: Design): HTMLElement {
     },
     k,
     edit,
+    open(text) {
+      const next = built(loadDesign(text));
+      if (!next) return false;
+      cancelAnimationFrame(frameId);
+      drag = null;
+      selection = null;
+      show(next);
+      render();
+      return true;
+    },
     reset() {
       cancelAnimationFrame(frameId);
       drag = null;

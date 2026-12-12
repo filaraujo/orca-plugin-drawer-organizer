@@ -63,6 +63,8 @@ export interface Expect {
 export interface Step {
   label: string;
   design: Design;
+  /** The design file this step opens (an older plugin's), when it is one: a story's `play` opens it as the editor does (#264). */
+  file?: string;
   select?: Selection;
   expect?: Expect;
 }
@@ -205,8 +207,14 @@ export function grow(d: Design, id: string, cell: string): Design {
   return edit(d, must(`Grow ${cell} over ${id}`, free ? growFreePiece(d.layout, region, d.wall, id, o) : growPiece(d.layout, region, d.wall, id, o)));
 }
 
-/** A design saved by an older plugin (schema v2) and opened in this one: loaded, migrated, its crossing links dropped as the editor does. */
+/** Design `d` as an older plugin (schema v2) saved it: its file's text. */
+export const savedBy = (d: Design, schemaVersion = 2): string => serializeDesign({ ...d, schemaVersion } as Design);
+
+/**
+ * A design saved by an older plugin (schema v2) and opened in this one: loaded, migrated, its
+ * compartments split into rectangles (#264), its crossing links dropped as the editor does.
+ */
 export function opened(d: Design, schemaVersion = 2): Design {
-  const loaded = loadDesign(serializeDesign({ ...d, schemaVersion } as Design));
+  const loaded = loadDesign(savedBy(d, schemaVersion));
   return { ...loaded, layout: withoutLocks(loaded.layout) };
 }

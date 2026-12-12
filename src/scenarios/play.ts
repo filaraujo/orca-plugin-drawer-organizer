@@ -1,4 +1,4 @@
-// What the interactive rungs' stories' `play` functions do (#249, #251, #257, #260): tap the
+// What the interactive rungs' stories' `play` functions do (#249, #251, #257, #260, #264): tap the
 // live plan as a person would, and check it against a scenario step, in the
 // browser, with Storybook's `expect`. `npm run test:stories` runs them headless.
 import { expect, userEvent } from "storybook/test";
@@ -137,6 +137,11 @@ export async function setSeamMode(root: HTMLElement, id: string, mode: SeamMode)
   const live = liveOf(root);
   const next = mode === "on" ? enableSeam(live.design.layout, id) : setSeam(live.design.layout, id, mode);
   await expect(live.edit(next, () => ({ kind: "divider", id })), `${id} seam ${mode}`).toBe(true);
+}
+
+/** Open design file `text` on the live plan, as the editor's Open design file does (#264). */
+export async function openFile(root: HTMLElement, text: string) {
+  await expect(liveOf(root).open(text), "the file opens").toBe(true);
 }
 
 /** Compartment `id`'s inner width (`x`) or depth (`y`) on the live plan, mm, as its size label reads it. */
