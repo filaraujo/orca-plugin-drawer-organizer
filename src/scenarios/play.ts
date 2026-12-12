@@ -94,13 +94,12 @@ export async function tapSeam(root: HTMLElement, id: string, stretch?: readonly 
 const PIECE_SIDES = ["left", "right", "front", "back"] as const;
 
 /**
- * Push the `side` wall of the printed piece holding compartment `cell` `mm` right or back (− pulls it
- * left or front), as a person would (#214): tap the compartment, then drag its piece's wall grip.
+ * Push the `side` wall of the selected compartment's printed piece `mm` right or back (− pulls it
+ * left or front), as a person would (#214): drag its piece's wall grip.
  */
-export async function pushWall(root: HTMLElement, cell: string, side: (typeof PIECE_SIDES)[number], mm: number) {
-  await tapCell(root, cell);
+export async function pushWall(root: HTMLElement, side: (typeof PIECE_SIDES)[number], mm: number) {
   const hit = root.querySelector<SVGLineElement>(`.sc-live line.piece-hit[data-piece-wall="${PIECE_SIDES.indexOf(side)}"]`);
-  if (!hit) throw new Error(`no ${side} wall grip on ${cell}'s piece`);
+  if (!hit) throw new Error(`no ${side} wall grip on the selected piece`);
   await pressLine(hit, mm * liveScale(root));
 }
 
@@ -163,11 +162,12 @@ const boxes = (cs: Compartment[]) =>
 
 /**
  * The live plan is at `step`: its compartments where the step's are (the same ids and boxes, however
- * the layout got there), and the step's checks (check.ts): warnings, gaps, closed tiles, size labels
+ * the layout got there), what it selects where it says, and the step's checks (check.ts): warnings, gaps, closed tiles, size labels
  * clear of floor seams, and what its `expect` says.
  */
 export async function atStep(root: HTMLElement, step: Step) {
-  const { design, result } = liveOf(root);
+  const { design, result, selection } = liveOf(root);
+  if (step.select) await expect(selection, `selection at "${step.label}"`).toEqual(step.select);
   await expect(boxes(result.layout.compartments), `compartments at "${step.label}"`).toEqual(boxes(generate(step.design).layout.compartments));
   for (const c of stepChecks(design, result, step.expect)) await expect(c.got, `${c.what} at "${step.label}"`).toEqual(c.want);
 }

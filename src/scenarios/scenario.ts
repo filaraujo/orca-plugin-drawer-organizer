@@ -69,6 +69,24 @@ export interface Step {
   expect?: Expect;
 }
 
+/** A step that only selects, as a tap on the plan does (`withTaps`). */
+export interface Tap {
+  tap: string;
+  select: NonNullable<Selection>;
+}
+
+/** A step labelled `label` that selects `select` and changes nothing else. */
+export const tap = (label: string, select: NonNullable<Selection>): Tap => ({ tap: label, select });
+
+/** Scenario steps, each tap (`tap`) the plan as the step before it left it, and what that step expects, with its selection on it. */
+export const withTaps = (list: (Step | Tap)[]): Step[] =>
+  list.reduce<Step[]>((out, s) => {
+    if (!("tap" in s)) return [...out, s];
+    const before = out.at(-1);
+    if (!before) throw new Error(`${s.tap}: a tap needs a step before it`);
+    return [...out, { label: s.tap, design: before.design, select: s.select, expect: before.expect }];
+  }, []);
+
 export interface Scenario {
   /** Kebab case, unique: "merge-across-seam". */
   id: string;

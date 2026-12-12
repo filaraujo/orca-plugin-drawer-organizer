@@ -5,7 +5,7 @@
 // to the last step.
 import type { Design, LayoutNode } from "../core/index.js";
 import { REPROS, asSaved } from "./repros.js";
-import { enable, opened, savedBy, seamMode, splitEqual, splitMm, tray, type Scenario, type Step } from "./scenario.js";
+import { enable, opened, savedBy, seamMode, splitEqual, splitMm, tap, tray, withTaps, type Scenario, type Step } from "./scenario.js";
 
 /**
  * A repro as found, its stepped walls as they were (`asSaved`), and why it was once broken: the empty
@@ -44,10 +44,11 @@ export const hard: Scenario[] = [
       "Every tile fits: none drawn as too big; both sides of a floor seam keep their compartment's colour",
       "Size labels clear of the floor seams (#244)",
     ],
-    steps: [
+    steps: withTaps([
       { label: "Empty, bed 150", design: small, expect: { pieces: 1, tiles: ["A.1", "A.2", "A.3", "A.4"], warnings: 2, dashedSeams: 3 } },
+      tap("Select the compartment", { kind: "cell", id: "c1" }),
       { label: "1 × 2", design: splitEqual(small, "c1", "x", 2), expect: { pieces: 2, distinctColour: [["c1", "c2"]], warnings: 2, dashedSeams: 1 } },
-    ],
+    ]),
   },
   {
     id: "seed57",
@@ -83,10 +84,11 @@ export const hard: Scenario[] = [
       "400 wide on a 256 mm bed, one compartment: a floor seam, dashed, through it, a warning",
       "Split in two: the cut moves onto the divider, two pieces, no warning",
     ],
-    steps: [
+    steps: withTaps([
       { label: "400 wide, one compartment", design: big, expect: { pieces: 1, tiles: ["A.1", "A.2"], warnings: 1, dashedSeams: 1 } },
+      tap("Select the compartment", { kind: "cell", id: "c1" }),
       { label: "1 × 2", design: splitEqual(big, "c1", "x", 2), expect: { pieces: 2, tiles: ["A.1", "B.1"], distinctColour: [["c1", "c2"]], dashedSeams: 0 } },
-    ],
+    ]),
   },
   {
     id: "seam-not-possible",
@@ -97,10 +99,12 @@ export const hard: Scenario[] = [
       "The front row's wall Split: the row wall it ends at Split too, three pieces",
       "The row wall Joined: the front wall's seam has nowhere to run, a warning, one piece",
     ],
-    steps: [
+    steps: withTaps([
       { label: "Rows parted out of line", design: offset, expect: { pieces: 1, tiles: ["A.1"] } },
+      tap("Select the front wall", { kind: "divider", id: "d2" }),
+      { label: "Separate on the front wall: refused, nothing changes", design: offset, select: { kind: "divider", id: "d2" }, expect: { pieces: 1, tiles: ["A.1"] } },
       { label: "Front wall Split", design: offsetSplit, expect: { pieces: 3, tiles: ["A.1", "B.1", "C.1"] } },
       { label: "Row wall Joined", design: seamMode(offsetSplit, "d1", "off"), expect: { pieces: 1, tiles: ["A.1"], warnings: 1 } },
-    ],
+    ]),
   },
 ];

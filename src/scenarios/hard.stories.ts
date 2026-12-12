@@ -25,19 +25,14 @@ const dashed = (root: HTMLElement) => {
   return { forced: p.forcedSeams.length, floor: p.floorSeams?.length ?? 0 };
 };
 
-/** Split compartment `id` in two across the width, as a person would: tap it, then the bar's Split into columns. */
-async function splitColumns(root: HTMLElement, id: string) {
-  await tapCell(root, id);
-  await press(root, "Split into columns");
-}
-
 export const BedSmaller: StoryObj = {
   name: "A bed smaller than the drawer",
   render: draw("bed-smaller"),
-  play: play("bed-smaller", async (root, [empty, split], reach) => {
+  play: play("bed-smaller", async (root, [empty, selected, split], reach) => {
     // Floor seams both ways, four tiles; split, the cut across the width on the divider, the one across the depth still dashed.
     await reach(empty);
-    await reach(split, () => splitColumns(root, "c1"), () => sized(root, "x", ["c1", "c2"]));
+    await reach(selected, () => tapCell(root, "c1"));
+    await reach(split, () => press(root, "Split into columns"), () => sized(root, "x", ["c1", "c2"]));
   }),
 };
 
@@ -64,23 +59,22 @@ export const Seed40: StoryObj = {
 export const OversizeCompartment: StoryObj = {
   name: "A compartment wider than the bed",
   render: draw("oversize-compartment"),
-  play: play("oversize-compartment", async (root, [one, two], reach) => {
+  play: play("oversize-compartment", async (root, [one, selected, two], reach) => {
     await reach(one);
+    await reach(selected, () => tapCell(root, "c1"));
     // The cut on the divider: no floor seam, no warning.
-    await reach(two, () => splitColumns(root, "c1"), () => sized(root, "x", ["c1", "c2"]));
+    await reach(two, () => press(root, "Split into columns"), () => sized(root, "x", ["c1", "c2"]));
   }),
 };
 
 export const SeamNotPossible: StoryObj = {
   name: "A Split wall no cut can follow",
   render: draw("seam-not-possible", "tap a wall; Split and Joined are the inspector's"),
-  play: play("seam-not-possible", async (root, [rows, split, joined], reach, step) => {
+  play: play("seam-not-possible", async (root, [rows, selected, refusedStep, split, joined], reach) => {
     await reach(rows);
+    await reach(selected, () => tapWall(root, "d2"));
     // The bar's Separate needs a divider across the whole piece: the front wall ends at the row wall.
-    await step("Separate refused on the front wall", async () => {
-      await tapWall(root, "d2");
-      await refused(root, "Separate", "Separate needs a divider across the whole piece.");
-    });
+    await reach(refusedStep, () => refused(root, "Separate", "Separate needs a divider across the whole piece."));
     // Split and Joined: the inspector's, which the plan has no control for since #202.
     await reach(split, () => setSeamMode(root, "d2", "on"));
     await reach(

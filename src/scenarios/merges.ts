@@ -1,7 +1,7 @@
 // Merges (#237), the ladder's second rung: two compartments in a piece made one,
 // and two printed pieces across a seam made one piece (#226, #231, #233, #234, #254).
 import { example } from "./examples.js";
-import { merge, mergeAcross, seamMode, separate, splitEqual, splitMm, tray, type Scenario } from "./scenario.js";
+import { merge, mergeAcross, seamMode, separate, splitEqual, splitMm, tap, tray, withTaps, type Scenario } from "./scenario.js";
 
 const cols3 = splitEqual(tray(240, 180), "c1", "x", 3);
 
@@ -31,10 +31,11 @@ export const merges: Scenario[] = [
     rung: "merges",
     title: "Merge two compartments in a piece",
     check: ["The wall between the two left compartments is gone", "One compartment twice as wide, then the right one as it was, 77.2 wide (#241)", "Still one colour: one printed piece"],
-    steps: [
+    steps: withTaps([
       { label: "1 × 3", design: cols3 },
+      tap("Select the left divider", { kind: "divider", id: "d1" }),
       { label: "Merge on the left divider", design: merge(cols3, "d1"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c3"]] } },
-    ],
+    ]),
   },
   {
     id: "merge-refused-l",
@@ -45,15 +46,16 @@ export const merges: Scenario[] = [
       "Since #202 a merge never leaves an L: pressing Merge changes nothing",
       "The three compartments stay as they were, each a rectangle; one colour, one printed piece",
     ],
-    steps: [
+    steps: withTaps([
       { label: "Left column into 2 rows", design: leftRows },
+      tap("Select the wall", { kind: "divider", id: "d1" }),
       {
         label: "Merge on the wall: refused, nothing changes",
         design: leftRows,
         select: { kind: "divider", id: "d1" },
         expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3"]] },
       },
-    ],
+    ]),
   },
   {
     id: "merge-across-seam",
@@ -64,10 +66,11 @@ export const merges: Scenario[] = [
       "After: one piece, one colour, the seam now one joined wall",
       "Both compartments keep their layout size: each gains back the 0.9 mm the seam's second wall took; one tile, so no tile ids",
     ],
-    steps: [
+    steps: withTaps([
       { label: "Two rows, Separate on the divider", design: pair },
+      tap("Select the seam", { kind: "divider", id: "d1" }),
       { label: "Merge on the seam", design: mergeAcross(pair, "d1"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2"]] } },
-    ],
+    ]),
   },
   {
     id: "merge-across-seam-too-big",
@@ -80,8 +83,9 @@ export const merges: Scenario[] = [
       "The old D is now C; the right column keeps its pieces and colours",
       "Every compartment keeps its size",
     ],
-    steps: [
+    steps: withTaps([
       { label: "Spice rows", design: spice },
+      tap("Select the seam between A and C", { kind: "divider", id: "d3" }),
       { label: "Merge on the seam between A and C", design: mergeAcross(spice, "d3"), expect: {
       pieces: 3,
       tiles: ["A.1", "B.1", "C.1"],
@@ -89,7 +93,7 @@ export const merges: Scenario[] = [
       sameColour: [["c1", "c3", "c4", "c5"], ["c2", "c6"], ["c7", "c8"]],
       distinctColour: [["c1", "c2", "c7"]],
     } },
-    ],
+    ]),
   },
   {
     id: "merge-t-joints",
@@ -100,10 +104,11 @@ export const merges: Scenario[] = [
       "The joined wall runs the full width; the walls either side meet it as T-joints at different places",
       "Every compartment keeps its size; one tile",
     ],
-    steps: [
+    steps: withTaps([
       { label: "Three in front, two behind, Separate between", design: offset },
+      tap("Select the seam", { kind: "divider", id: "d1" }),
       { label: "Merge on the seam", design: mergeAcross(offset, "d1"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3", "c4", "c5"]] } },
-    ],
+    ]),
   },
   {
     id: "merge-chain",
@@ -114,11 +119,13 @@ export const merges: Scenario[] = [
       "Front and middle merged: two pieces, the back one now lettered B",
       "Then with the back row: one piece, two joined walls, all six compartments kept",
     ],
-    steps: [
+    steps: withTaps([
       { label: "Three rows, each a piece", design: six },
+      tap("Select the front seam", { kind: "divider", id: "d1" }),
       { label: "Merge front and middle", design: chainAB },
+      tap("Select the back seam", { kind: "divider", id: "d2" }),
       { label: "Merge with the back row", design: mergeAcross(chainAB, "d2"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3", "c4", "c5", "c6"]] } },
-    ],
+    ]),
   },
   {
     id: "merge-keeps-neighbour-seams",
@@ -131,13 +138,14 @@ export const merges: Scenario[] = [
       "The right compartment stays its own piece B: the seam at its wall stays where it was",
       "Every compartment keeps its size",
     ],
-    steps: [
+    steps: withTaps([
       { label: "One row, the first wall Split", design: row },
+      tap("Select the first seam", { kind: "divider", id: "d1" }),
       {
         label: "Merge on the first seam",
         design: mergeAcross(row, "d1"),
         expect: { pieces: 2, tiles: ["A.1", "B.1"], sameColour: [["c1", "c2", "c3"]], distinctColour: [["c3", "c4"]], warnings: 1 },
       },
-    ],
+    ]),
   },
 ];

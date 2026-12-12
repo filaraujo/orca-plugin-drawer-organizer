@@ -16,9 +16,8 @@ export default { title: "Plan/2 Merges", tags: ["play"] } satisfies Meta;
 
 const draw = (id: string) => drawActual(id, "tap a wall or a seam, then Merge");
 
-/** Merge on the seam on divider `id`: tap its line, then the bar's Merge; nothing stays selected (#222). */
-async function mergeSeam(root: HTMLElement, id: string) {
-  await tapSeam(root, id);
+/** The bar's Merge on the seam selected: nothing stays selected (#222). */
+async function mergeSeam(root: HTMLElement) {
   await press(root, "Merge");
   await expect(liveOf(root).selection).toBeNull();
 }
@@ -26,13 +25,13 @@ async function mergeSeam(root: HTMLElement, id: string) {
 export const MergeInPiece: StoryObj = {
   name: "Merge two compartments in a piece",
   render: draw("merge-in-piece"),
-  play: play("merge-in-piece", async (root, [start, merged], reach) => {
+  play: play("merge-in-piece", async (root, [start, selected, merged], reach) => {
     await reach(start);
     const width = sizeOf(root, "c3", "x");
+    await reach(selected, () => tapWall(root, "d1"));
     await reach(
       merged,
       async () => {
-        await tapWall(root, "d1");
         await press(root, "Merge");
         // The merged compartment stays selected, as in the editor.
         await expect(liveOf(root).selection).toEqual({ kind: "cell", id: "c1" });
@@ -50,56 +49,59 @@ export const MergeInPiece: StoryObj = {
 export const MergeRefusedL: StoryObj = {
   name: "A merge that would leave an L is refused",
   render: draw("merge-refused-l"),
-  play: play("merge-refused-l", async (root, [start, refusedStep], reach) => {
+  play: play("merge-refused-l", async (root, [start, selected, refusedStep], reach) => {
     await reach(start);
-    await reach(refusedStep, async () => {
-      await tapWall(root, "d1");
-      await refused(root, "Merge", "Merge would leave a compartment that isn’t a rectangle.");
-    });
+    await reach(selected, () => tapWall(root, "d1"));
+    await reach(refusedStep, () => refused(root, "Merge", "Merge would leave a compartment that isn’t a rectangle."));
   }),
 };
 
 export const MergeAcrossSeam: StoryObj = {
   name: "Merge two pieces across a seam",
   render: draw("merge-across-seam"),
-  play: play("merge-across-seam", async (root, [start, merged], reach) => {
+  play: play("merge-across-seam", async (root, [start, selected, merged], reach) => {
     await reach(start);
-    await reach(merged, () => mergeSeam(root, "d1"), () => sized(root, "y", ["c1", "c2"]));
+    await reach(selected, () => tapSeam(root, "d1"));
+    await reach(merged, () => mergeSeam(root), () => sized(root, "y", ["c1", "c2"]));
   }),
 };
 
 export const MergeAcrossSeamTooBig: StoryObj = {
   name: "Merge across a seam, too big for the bed",
   render: draw("merge-across-seam-too-big"),
-  play: play("merge-across-seam-too-big", async (root, [start, merged], reach) => {
+  play: play("merge-across-seam-too-big", async (root, [start, selected, merged], reach) => {
     await reach(start);
-    await reach(merged, () => mergeSeam(root, "d3"));
+    await reach(selected, () => tapSeam(root, "d3"));
+    await reach(merged, () => mergeSeam(root));
   }),
 };
 
 export const MergeTJoints: StoryObj = {
   name: "Walls that don't line up meet the joined wall",
   render: draw("merge-t-joints"),
-  play: play("merge-t-joints", async (root, [start, merged], reach) => {
+  play: play("merge-t-joints", async (root, [start, selected, merged], reach) => {
     await reach(start);
-    await reach(merged, () => mergeSeam(root, "d1"));
+    await reach(selected, () => tapSeam(root, "d1"));
+    await reach(merged, () => mergeSeam(root));
   }),
 };
 
 export const MergeChain: StoryObj = {
   name: "Chained merges",
   render: draw("merge-chain"),
-  play: play("merge-chain", async (root, [start, front, all], reach) => {
+  play: play("merge-chain", async (root, [start, frontSeam, front, backSeam, all], reach) => {
     await reach(start);
-    await reach(front, () => mergeSeam(root, "d1"));
-    await reach(all, () => mergeSeam(root, "d2"));
+    await reach(frontSeam, () => tapSeam(root, "d1"));
+    await reach(front, () => mergeSeam(root));
+    await reach(backSeam, () => tapSeam(root, "d2"));
+    await reach(all, () => mergeSeam(root));
   }),
 };
 
 export const MergeKeepsNeighbourSeams: StoryObj = {
   name: "A merge that must not move a neighbour's seams",
   render: draw("merge-keeps-neighbour-seams"),
-  play: play("merge-keeps-neighbour-seams", async (root, [start, merged], reach) => {
+  play: play("merge-keeps-neighbour-seams", async (root, [start, selected, merged], reach) => {
     // The seam at the right compartment's wall (#233), where the plan cuts at the start.
     const seamAt = () => liveOf(root).result.seams.find((s) => s.kind === "divider" && s.dividerId === "d3")?.position;
     let before: number | undefined;
@@ -107,6 +109,7 @@ export const MergeKeepsNeighbourSeams: StoryObj = {
       before = seamAt();
       await expect(before).toBeDefined();
     });
-    await reach(merged, () => mergeSeam(root, "d1"), () => expect(seamAt()).toBe(before));
+    await reach(selected, () => tapSeam(root, "d1"));
+    await reach(merged, () => mergeSeam(root), () => expect(seamAt()).toBe(before));
   }),
 };
