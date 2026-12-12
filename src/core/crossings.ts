@@ -51,9 +51,6 @@ const EPS = 1e-6;
 /** Which wall runs through a crossing: the dividers of that axis ("x" runs front to back), or both. */
 export type CrossingState = Axis | "both";
 
-/** Click order on the plan: left to right (—), front to back (|), both (+). */
-export const CROSSING_CYCLE: readonly CrossingState[] = ["y", "x", "both"];
-
 export interface Crossing {
   /** The divider the other two end at in the tree. */
   divider: string;
@@ -175,19 +172,6 @@ function plain(root: LayoutNode, c: CrossingRef): LayoutNode {
     const without = (key: "links" | "cuts") => (d[key] ?? []).filter((l) => !samePair(l, c.low, c.high));
     return withPairs(withPairs(d, "links", without("links")), "cuts", without("cuts"));
   });
-}
-
-/** Join the pair across a crossing: both walls run through (+). The walls don't move. */
-export function joinCrossing(root: LayoutNode, c: CrossingRef): LayoutNode {
-  return editDivider(plain(root, c), c.divider, (d) => withPairs(d, "links", [...(d.links ?? []), [c.low, c.high]]));
-}
-
-/** Break the pair apart across a crossing: the crossing's divider alone runs through. */
-export const breakCrossing = plain;
-
-/** Store a crossing cut: the pair runs through, the divider is two walls there. No wall moves. */
-export function cutCrossing(root: LayoutNode, c: CrossingRef): LayoutNode {
-  return editDivider(plain(root, c), c.divider, (d) => withPairs(d, "cuts", [...(d.cuts ?? []), [c.low, c.high]]));
 }
 
 // --------------------------------------------------------------------------- //
@@ -416,7 +400,7 @@ function nextDividerId(root: LayoutNode): string {
  * Undefined when the crossing is across a tile seam, when the tree can't be
  * regrouped that way, when the pair's heights or seams differ, or when a
  * segment moved beside the crossing would become a wall's end segment (those
- * stay in line). `setCrossingState` falls back to a crossing cut then.
+ * stay in line).
  */
 export function flipCrossing(root: LayoutNode, region: Rect, t: number, ref: CrossingRef, seams?: SeamDividers): LayoutNode | undefined {
   const layout = computeLayout(root, region, t);
@@ -539,45 +523,6 @@ export function isolateStretch(root: LayoutNode, region: Rect, t: number, id: st
     // The low part keeps the id: the stretch is the high part where it starts after the crossing.
     if (first > 0) at = added;
   }
-}
-
-/** The states a crossing can take, in CROSSING_CYCLE order: all three, or across a tile seam joined or not. */
-export function crossingStates(c: Crossing): CrossingState[] {
-  return CROSSING_CYCLE.filter((s) => !c.seam || s !== other(c.axis));
-}
-
-/**
- * Set which wall runs through a crossing: the divider's own axis, both (a
- * link), or the other axis (a flip where the tree can regroup, else a
- * crossing cut). Undefined only across a tile seam asked to run the other way.
- */
-export function setCrossingState(
-  root: LayoutNode,
-  region: Rect,
-  t: number,
-  c: Crossing,
-  state: CrossingState,
-  seams?: SeamDividers,
-): LayoutNode | undefined {
-  if (state === c.state) return root;
-  if (state === "both") return joinCrossing(root, c);
-  if (state === c.axis) return plain(root, c);
-  if (c.seam) return undefined;
-  return flipCrossing(root, region, t, c, seams) ?? cutCrossing(root, c);
-}
-
-/** The next state in CROSSING_CYCLE a crossing can take, and the tree in it. */
-export function cycleCrossing(
-  root: LayoutNode,
-  region: Rect,
-  t: number,
-  c: Crossing,
-  seams?: SeamDividers,
-): { state: CrossingState; layout: LayoutNode } {
-  const states = crossingStates(c);
-  const next = states[(states.indexOf(c.state) + 1) % states.length];
-  const layout = setCrossingState(root, region, t, c, next, seams);
-  return layout ? { state: next, layout } : { state: c.state, layout: root };
 }
 
 // --------------------------------------------------------------------------- //

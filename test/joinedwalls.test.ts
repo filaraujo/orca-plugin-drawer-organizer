@@ -1,10 +1,11 @@
 // Joined walls from one pass over the crossings (#272): the same walls the pass per divider found.
 import { describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
-import { crossingStates, crossingsOf, equalParts, joinedWall, layoutOf, loadDesign, newDesign, setCrossingState, splitCell, type Design } from "../src/core/index.js";
+import { crossingsOf, equalParts, flipCrossing, joinedWall, layoutOf, loadDesign, newDesign, splitCell, type Crossing, type Design } from "../src/core/index.js";
 import { joinedWalls } from "../src/core/crossings.js";
 import { computeLayout, type ComputedLayout, type LayoutNode } from "../src/core/layout.js";
 import { innerRegion } from "../src/core/design.js";
+import { storeCrossing } from "./fixtures.js";
 
 /** `joinedWall` as it was before #272: a pass over every crossing for the one divider. */
 function oldJoinedWall(root: LayoutNode, layout: ComputedLayout, dividerId: string): string[] {
@@ -48,6 +49,13 @@ function grid(cols: number, rows: number): Design {
   return { ...d, layout };
 }
 
+/** The crossing joined (+), the divider running through, or the pair running through: a flip where the tree can regroup, else a crossing cut. */
+function setState(d: Design, c: Crossing, k: number): LayoutNode {
+  if (k === 0) return storeCrossing(d.layout, c, "links");
+  if (k === 1) return storeCrossing(d.layout, c, "neither");
+  return flipCrossing(d.layout, innerRegion(d), d.wall, c) ?? storeCrossing(d.layout, c, "cuts");
+}
+
 /** A seeded sequence in [0, 1) (mulberry32). */
 function random(seed: number): () => number {
   let a = seed;
@@ -77,9 +85,8 @@ describe("joinedWalls (#272)", () => {
         const all = crossingsOf(d.layout, layoutOf(d));
         if (!all.length) break;
         const c = all[Math.floor(next() * all.length)];
-        const states = crossingStates(c);
-        const layout = setCrossingState(d.layout, innerRegion(d), d.wall, c, states[Math.floor(next() * states.length)]);
-        if (!layout || layoutOf({ ...d, layout }).problems.length) continue;
+        const layout = setState(d, c, Math.floor(next() * 3));
+        if (layoutOf({ ...d, layout }).problems.length) continue;
         d = { ...d, layout };
         changed++;
         if (joinedWalls(d.layout, layoutOf(d)).length) joined++;

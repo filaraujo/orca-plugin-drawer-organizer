@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  breakCrossing,
-  crossingStates,
   crossingsOf,
-  cycleCrossing,
   flipCrossing,
-  joinCrossing,
   joinedWall,
   joinedWallRange,
   loadDesign,
@@ -14,7 +10,6 @@ import {
   newDesign,
   removeDivider,
   serializeDesign,
-  setCrossingState,
   setSeam,
   setSegmentOffset,
   setDividerHeight,
@@ -31,6 +26,7 @@ import {
 import { computeLayout } from "../src/core/layout.js";
 import { innerRegion, layoutOf } from "../src/core/design.js";
 import { readFileSync } from "node:fs";
+import { storeCrossing } from "./fixtures.js";
 
 // Drawer 200×150: inner region x 1.6..196.4, y 1.6..145.4, walls 1.6.
 const base = (): Design => newDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
@@ -63,6 +59,10 @@ const set = (d: Design, layout: LayoutNode | undefined): Design => {
   return { ...d, layout: layout! };
 };
 const flip = (d: Design, c: Crossing) => set(d, flipCrossing(d.layout, innerRegion(d), d.wall, c));
+/** The pair joined across the crossing (+). */
+const join = (d: Design, c: Crossing) => set(d, storeCrossing(d.layout, c, "links"));
+/** The pair run through the crossing by a crossing cut (—). */
+const cut = (d: Design, c: Crossing) => set(d, storeCrossing(d.layout, c, "cuts"));
 
 describe("crossings: finding them", () => {
   it("finds walls meeting a divider in line from both sides, front-to-back running through", () => {
@@ -90,28 +90,17 @@ describe("crossings: finding them", () => {
   });
 });
 
-describe("crossings: join and break", () => {
-  it("join stores a link on the through divider and moves no wall", () => {
+describe("crossings: joined", () => {
+  it("a link on the through divider joins the pair and moves no wall", () => {
     const d = grid();
-    const before = rooms(d);
-    const joined = set(d, joinCrossing(d.layout, only(d)));
+    const joined = join(d, only(d));
     expect(only(joined).state).toBe("both");
-    expect(rooms(joined)).toEqual(before);
-    const json = JSON.parse(serializeDesign(joined));
-    expect(json.layout.dividers[0].links).toEqual([["d2", "d3"]]);
-  });
-
-  it("break drops the link and leaves no empty field", () => {
-    const d = grid();
-    const joined = set(d, joinCrossing(d.layout, only(d)));
-    const broken = set(joined, breakCrossing(joined.layout, only(joined)));
-    expect(only(broken).state).toBe("x");
-    expect(broken.layout).toEqual(d.layout);
+    expect(rooms(joined)).toEqual(rooms(d));
   });
 
   it("joined walls move as one; the through wall alone does not", () => {
     const d = grid();
-    const joined = set(d, joinCrossing(d.layout, only(d)));
+    const joined = join(d, only(d));
     const lay = layoutOf(joined);
     expect(joinedWall(joined.layout, lay, "d2")).toEqual(["d2", "d3"]);
     expect(joinedWall(d.layout, layoutOf(d), "d2")).toEqual(["d2"]);
@@ -128,7 +117,7 @@ describe("crossings: join and break", () => {
     d.layout = splitCell(d.layout, "c2", "y", [{ mm: 60 }, { mm: 100 }]);
     const c = only(d);
     expect([c.low, c.high]).toEqual(["d2", "d3"]);
-    const joined = set(d, joinCrossing(d.layout, c));
+    const joined = join(d, c);
     // d2 alone reaches the back wall (free 142.2); d3 stops at d4 (100).
     expect(joinedWallRange(joined.layout, layoutOf(joined), "d2")).toEqual({ min: 0, max: 100 });
     expect(joinedWallRange(d.layout, layoutOf(d), "d2")!.max).toBeCloseTo(142.2);
@@ -136,7 +125,7 @@ describe("crossings: join and break", () => {
 
   it("keeps the link while a wall it sits on is dragged", () => {
     const d = grid();
-    const joined = set(d, joinCrossing(d.layout, only(d)));
+    const joined = join(d, only(d));
     const dragged = { ...joined, layout: moveDivider(joined.layout, "d1", { mm: 120 }) };
     const c = only(dragged);
     expect(c.state).toBe("both");
@@ -145,7 +134,7 @@ describe("crossings: join and break", () => {
 
   it("keeps the link while the walls move apart, and joins again when they are back in line", () => {
     const d = grid();
-    const joined = set(d, joinCrossing(d.layout, only(d)));
+    const joined = join(d, only(d));
     const apart = { ...joined, layout: moveDivider(joined.layout, "d3", { mm: 75 }) };
     expect(crossings(apart)).toEqual([]);
     expect(joinedWall(apart.layout, layoutOf(apart), "d2")).toEqual(["d2"]);
@@ -155,7 +144,7 @@ describe("crossings: join and break", () => {
 
   it("removing a joined divider drops its link", () => {
     const d = grid();
-    const joined = set(d, joinCrossing(d.layout, only(d)));
+    const joined = join(d, only(d));
     const removed = removeDivider(joined.layout, "d3");
     const json = JSON.stringify(removed);
     expect(json).not.toContain("links");
@@ -184,30 +173,13 @@ describe("crossings: flipping the parent", () => {
     expect(back.layout).toMatchObject({ kind: "split", axis: "x", dividers: [{ id: "d1", at: { mm: 100 } }] });
   });
 
-  it("cycles left to right → front to back → both → left to right", () => {
-    let d = grid();
-    const seen: string[] = [];
-    // Start at — (one flip), then cycle three times.
-    d = flip(d, only(d));
-    for (let i = 0; i < 3; i++) {
-      seen.push(only(d).state);
-      const next = cycleCrossing(d.layout, innerRegion(d), d.wall, only(d));
-      d = { ...d, layout: next.layout };
-      expect(only(d).state).toBe(next.state);
-      expect(rooms(d)).toEqual(rooms(grid()));
-    }
-    seen.push(only(d).state);
-    expect(seen).toEqual(["y", "x", "both", "y"]);
-  });
-
-  it("sets any state straight from both", () => {
+  it("a flip drops the pair's link", () => {
     const d = grid();
-    const joined = set(d, joinCrossing(d.layout, only(d)));
-    const c = only(joined);
-    const lr = set(joined, setCrossingState(joined.layout, innerRegion(d), d.wall, c, "y"));
-    expect(only(lr).state).toBe("y");
-    expect(JSON.stringify(lr.layout)).not.toContain("links");
-    expect(setCrossingState(joined.layout, innerRegion(d), d.wall, c, "both")).toBe(joined.layout);
+    const joined = join(d, only(d));
+    const flipped = flip(joined, only(joined));
+    expect(only(flipped).state).toBe("y");
+    expect(rooms(flipped)).toEqual(rooms(d));
+    expect(JSON.stringify(flipped.layout)).not.toContain("links");
   });
 
   it("keeps equal parts and settings when it regroups three columns", () => {
@@ -258,28 +230,28 @@ describe("crossings: flipping the parent", () => {
     expect(notched(back)).toEqual(["c1"]);
   });
 
-  it("a moved segment beside the crossing: no flip, the — state is a crossing cut", () => {
+  it("a moved segment beside the crossing: no flip; an older file's crossing cut there reads as —", () => {
     const d = grid();
     d.layout = setSegmentOffset(d.layout, "d1", ["c3", "c4"], 10);
     expect(layoutOf(d).problems).toEqual([]);
     const c = only(d);
     expect(flipCrossing(d.layout, innerRegion(d), d.wall, c)).toBeUndefined();
-    expect(crossingStates(c)).toEqual(["y", "x", "both"]);
-    const cutAt = set(d, setCrossingState(d.layout, innerRegion(d), d.wall, c, "y"));
+    // As an older file stores it, then opened: the reader is what's checked.
+    const cutAt = loadDesign(serializeDesign(cut(d, c)));
     expect(rooms(cutAt)).toEqual(rooms(d));
     expect(only(cutAt).state).toBe("y");
-    expect(cutAt.layout).toMatchObject({ dividers: [{ id: "d1", cuts: [["d2", "d3"]] }] });
     // The pair runs through: it moves as one.
     expect(joinedWall(cutAt.layout, layoutOf(cutAt), "d2")).toEqual(["d2", "d3"]);
   });
 
-  it("refuses a flip when the pair's heights differ", () => {
+  it("refuses a flip when the pair's heights differ; an older file's crossing cut there reads as —", () => {
     const d = grid();
     d.layout = setDividerHeight(d.layout, "d3", 30);
     const c = only(d);
     expect(flipCrossing(d.layout, innerRegion(d), d.wall, c)).toBeUndefined();
-    const cutAt = set(d, setCrossingState(d.layout, innerRegion(d), d.wall, c, "y"));
-    expect(only(cutAt).state).toBe("y");
+    const opened = loadDesign(serializeDesign(cut(d, c)));
+    expect(rooms(opened)).toEqual(rooms(d));
+    expect(only(opened).state).toBe("y");
   });
 
   it("keeps the through wall's notch over a flip and back, and the pair's", () => {
@@ -304,7 +276,7 @@ describe("crossings: flipping the parent", () => {
     d.layout = splitCell(d.layout, "c2", "x", [{ mm: 100 }]); // d5, back
     const top = crossings(d).find((c) => c.divider === "d1")!;
     expect([top.low, top.high]).toEqual(["d2", "d5"]);
-    d.layout = joinCrossing(d.layout, top);
+    d.layout = storeCrossing(d.layout, top, "links");
     d.layout = moveDivider(d.layout, "d5", { mm: 120 });
     expect(crossings(d).some((c) => c.divider === "d1")).toBe(false);
     const flipped = flip(d, crossings(d).find((c) => c.divider === "d2")!);
@@ -318,12 +290,10 @@ describe("crossings: flipping the parent", () => {
     d.layout = setSeam(d.layout, "d1", "on");
     const c = only(d);
     expect(c.seam).toBe(true);
-    expect(crossingStates(c)).toEqual(["x", "both"]);
     expect(flipCrossing(d.layout, innerRegion(d), d.wall, c)).toBeUndefined();
-    expect(setCrossingState(d.layout, innerRegion(d), d.wall, c, "y")).toBeUndefined();
-    const next = cycleCrossing(d.layout, innerRegion(d), d.wall, c);
-    expect(next.state).toBe("both");
-    expect(cycleCrossing(next.layout, innerRegion(d), d.wall, only({ ...d, layout: next.layout })).state).toBe("x");
+    // A cut stored across the seam doesn't stand: the seam runs through.
+    expect(only(cut(d, c)).state).toBe("x");
+    expect(only(join(d, c)).state).toBe("both");
   });
 
   it("a divider the tile plan cuts along is a seam too", () => {
@@ -333,13 +303,7 @@ describe("crossings: flipping the parent", () => {
     expect([...seams]).toEqual(["d1"]);
     const c = crossingsOf(d.layout, layoutOf(d), seams)[0];
     expect(c.seam).toBe(true);
-    expect(crossingStates(c)).toEqual(["x", "both"]);
     expect(flipCrossing(d.layout, innerRegion(d), d.wall, c, seams)).toBeUndefined();
-    expect(setCrossingState(d.layout, innerRegion(d), d.wall, c, "y", seams)).toBeUndefined();
-  });
-
-  it("offers all three states on a plain crossing", () => {
-    expect(crossingStates(only(grid()))).toEqual(["y", "x", "both"]);
   });
 
   it("where the tree can't regroup, — is a crossing cut and the parts move on their own", () => {
@@ -354,18 +318,9 @@ describe("crossings: flipping the parent", () => {
     const c = crossings(d).find((x) => x.divider === "d1")!;
     expect([c.low, c.high]).toEqual(["d2", "d5"]);
     expect(flipCrossing(d.layout, innerRegion(d), d.wall, c)).toBeUndefined();
-    expect(crossingStates(c)).toEqual(["y", "x", "both"]);
-    // The full cycle, starting from —.
-    let x = set(d, setCrossingState(d.layout, innerRegion(d), d.wall, c, "y"));
+    const x = cut(d, c);
     expect(rooms(x)).toEqual(rooms(d));
-    const seen: string[] = [];
-    for (let i = 0; i < 3; i++) {
-      const now = crossings(x).find((y) => y.divider === "d1")!;
-      seen.push(now.state);
-      x = { ...x, layout: cycleCrossing(x.layout, innerRegion(d), d.wall, now).layout };
-    }
-    seen.push(crossings(x).find((y) => y.divider === "d1")!.state);
-    expect(seen).toEqual(["y", "x", "both", "y"]);
+    expect(crossings(x).find((y) => y.divider === "d1")!.state).toBe("y");
     // Cut: d1 is two parts, front and back of the crossing.
     const lay = layoutOf(x);
     const parts = wallParts(x.layout, lay, "d1");
@@ -386,7 +341,7 @@ describe("crossings: flipping the parent", () => {
 describe("crossings: saving and loading", () => {
   it("links and flipped trees survive save and load", () => {
     const d = grid();
-    const joined = set(d, joinCrossing(d.layout, only(d)));
+    const joined = join(d, only(d));
     const loaded = loadDesign(serializeDesign(joined));
     expect(loaded).toEqual(joined);
     expect(only(loaded).state).toBe("both");
@@ -420,10 +375,11 @@ describe("crossings: saving and loading", () => {
 });
 
 describe("crossings: random layouts", () => {
-  it("a flip never moves a compartment and flips back", () => {
+  it("a stored cut or a flip never moves a compartment and reads as —; a flip flips back", () => {
     let seed = 7;
     const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
     let flips = 0;
+    let cuts = 0;
     for (let n = 0; n < 150; n++) {
       const d = base();
       for (let k = 0; k < 6; k++) {
@@ -439,12 +395,11 @@ describe("crossings: random layouts", () => {
       }
       expect(layoutOf(d).problems).toEqual([]);
       for (const c of crossings(d)) {
-        // — works at every crossing: by a flip or by a cut, and moves nothing.
-        const dash = setCrossingState(d.layout, innerRegion(d), d.wall, c, c.axis === "x" ? "y" : "x");
-        expect(dash).toBeDefined();
-        const dashed = { ...d, layout: dash! };
-        expect(rooms(dashed)).toEqual(rooms(d));
-        expect(crossings(dashed).find((x) => x.x === c.x && x.y === c.y)!.state).toBe(c.axis === "x" ? "y" : "x");
+        // An older file's crossing cut here, opened: it moves nothing and reads as —.
+        cuts++;
+        const cutAt = loadDesign(serializeDesign(cut(d, c)));
+        expect(rooms(cutAt)).toEqual(rooms(d));
+        expect(crossings(cutAt).find((x) => x.x === c.x && x.y === c.y)!.state).toBe(c.axis === "x" ? "y" : "x");
         const out = flipCrossing(d.layout, innerRegion(d), d.wall, c);
         if (!out) continue;
         flips++;
@@ -459,6 +414,7 @@ describe("crossings: random layouts", () => {
       }
     }
     expect(flips).toBeGreaterThan(50);
+    expect(cuts).toBeGreaterThan(0);
   });
 });
 
@@ -473,14 +429,5 @@ describe("crossings: a flip keeps positions meaning what they meant", () => {
       const resize = (x: Design): Design => ({ ...x, drawer: { ...x.drawer, ...size } });
       expect(rooms(resize(flipped))).toEqual(rooms(resize(d)));
     }
-  });
-
-  it("joining a pair named the other way round adds no duplicate", () => {
-    const d = grid();
-    const c = only(d);
-    const once = joinCrossing(d.layout, c);
-    const twice = joinCrossing(once, { divider: c.divider, low: c.high, high: c.low });
-    expect(twice).toMatchObject({ dividers: [{ links: [["d3", "d2"]] }] });
-    expect(() => validateDesign({ ...d, layout: twice })).not.toThrow();
   });
 });

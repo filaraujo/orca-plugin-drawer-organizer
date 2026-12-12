@@ -3,8 +3,6 @@
 // model is in core/crossings.ts; this is what the editor asks of it.
 import {
   crossingsOf,
-  cycleCrossing,
-  innerRegion,
   joinedWall,
   layoutOf,
   moveDivider,
@@ -13,8 +11,6 @@ import {
   segmentKey,
   shiftDivider,
   wallParts,
-  type Crossing,
-  type CrossingState,
   type Design,
   type EffectiveNotch,
   type GeneratedDivider,
@@ -29,49 +25,12 @@ import {
 import { moveRun } from "./segmove.js";
 
 /**
- * The dividers a tile seam runs along, as generated: a crossing on one only
- * joins. A divider cut into parts with settings of their own (#188) counts only
- * when the seam runs along all of them: along one part, its crossing cuts stand.
- */
-export const seamDividers = (dividers: readonly { id: string; seam: boolean; parts?: readonly { seam: boolean }[] }[]): Set<string> =>
-  new Set(dividers.filter((v) => v.seam && (!v.parts || v.parts.every((q) => q.seam))).map((v) => v.id));
-
-/**
  * Whether a piece has a wall of its own on a seam's line (#207), on its `high` side or its low one:
  * not when it runs on across the line, a seam inside one piece (beside an auto seam).
  */
 export function pieceWallOn(piece: Rect, axis: "x" | "y", high: boolean, line: number, t: number): boolean {
   const edge = high ? (axis === "x" ? piece.x + piece.w : piece.y + piece.d) + t / 2 : (axis === "x" ? piece.x : piece.y) - t / 2;
   return Math.abs(edge - line) < 1e-6;
-}
-
-/** A crossing's name on the plan: its divider and the pair meeting it. */
-export const crossingKey = (c: Pick<Crossing, "divider" | "low" | "high">) => `${c.divider}:${c.low}:${c.high}`;
-
-/** A crossing, by its key, where it is and its state: what tests and tools ask of one. */
-export interface PlanCrossing {
-  key: string;
-  x: number;
-  y: number;
-  state: CrossingState;
-  /** Across a tile seam: only joined or not. */
-  seam: boolean;
-}
-
-/** Every crossing of a design. */
-export function planCrossings(d: Design, seams: ReadonlySet<string>): PlanCrossing[] {
-  return crossingsOf(d.layout, layoutOf(d), seams).map((c) => ({ key: crossingKey(c), x: c.x, y: c.y, state: c.state, seam: c.seam }));
-}
-
-/**
- * The layout with the crossing `key` in its next state (— → | → +, across a
- * seam only | and +). No wall moves. `crossing` is the one changed; undefined
- * when there is no such crossing.
- */
-export function cycleAt(d: Design, seams: ReadonlySet<string>, key: string): { layout: LayoutNode; crossing: Crossing } | undefined {
-  const crossing = crossingsOf(d.layout, layoutOf(d), seams).find((c) => crossingKey(c) === key);
-  if (!crossing) return undefined;
-  return { layout: cycleCrossing(d.layout, innerRegion(d), d.wall, crossing, seams).layout, crossing };
 }
 
 /** The dividers joined to `id` across crossings, itself left out: one wall with it. */

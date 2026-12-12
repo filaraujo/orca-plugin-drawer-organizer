@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.27.4
+
+### Bug Fixes
+
+- **plan:** size row moves whole divider; plan code shared, split (#277)
+
 ## 0.27.3
 
 ### Performance Improvements

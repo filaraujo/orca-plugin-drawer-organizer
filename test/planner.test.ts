@@ -3,9 +3,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
 import {
+  allRectangular,
   MIN_GAP,
   MIN_PIECE_PART,
-  allRectangular,
   crossingsOf,
   fillGap,
   generate,
@@ -27,11 +27,12 @@ import {
   separateAt,
   setSeam,
   splitCell,
+  tileSeamDividers,
   tileSeams,
   type Design,
   type LayoutNode,
 } from "../src/core/index.js";
-import { moveWall, pieceWallOn, seamDividers } from "../src/app/crossingmarks.js";
+import { moveWall, pieceWallOn } from "../src/app/crossingmarks.js";
 import { draggedPosition } from "../src/app/placement.js";
 
 beforeAll(async () => {
@@ -377,8 +378,7 @@ describe("a seam's line (#207)", () => {
     const d = loadDesign(TEMPLATES.find((x) => x.name === "Cutlery tray")!.text);
     return { ...d, layout: setSeam(d.layout, "d6", "on") };
   };
-  const seams = (d: Design) => seamDividers(generate(d).layout.dividers);
-  const crossings = (d: Design) => crossingsOf(d.layout, layoutOf(d), seams(d)).filter((c) => c.low === "d6" || c.high === "d6");
+  const crossings = (d: Design) => crossingsOf(d.layout, layoutOf(d), tileSeamDividers(d)).filter((c) => c.low === "d6" || c.high === "d6");
 
   it("lines up a snapped drag closely enough to make the crossing, rounded for the file", () => {
     const d = cutlery();

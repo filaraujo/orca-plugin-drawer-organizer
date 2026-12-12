@@ -6,11 +6,16 @@ import {
   generate,
   initGeometry,
   layoutOf,
+  loadDesign,
   splitCell,
   type Design,
   type LayoutNode,
 } from "../src/core/index.js";
 import { canMove, rangeText, resizeSettled, resizeTo, sizeAxis, type MovingWall, type SizeAxis } from "../src/app/resize.js";
+import { TEMPLATES } from "../src/app/templates.js";
+import { pieceOf, printedPieces } from "../src/app/tilebar.js";
+import { probeRunRange } from "../src/app/walldrag.js";
+import { edgeRun } from "../src/app/wallpick.js";
 import { plainDesign } from "./fixtures.js";
 
 beforeAll(async () => {
@@ -102,23 +107,57 @@ describe("sizeAxis: which wall moves", () => {
   });
 
   it("lists the other compartments the wall resizes (hatched in the plan)", () => {
-    // c2's right and left edges are only part of d2 and d1 (d3 meets them): only those move (#180).
-    expect(moving(row(design(), "c2", "x")).resizes).toEqual(["c4"]);
-    expect(moving(row(design(), "c2", "x", 0)).resizes).toEqual(["c1"]);
+    // c2's right and left edges are only part of d2 and d1 (d3 meets them): the whole divider moves (#277).
+    expect(moving(row(design(), "c2", "x")).resizes).toEqual(["c3", "c4"]);
+    expect(moving(row(design(), "c2", "x", 0)).resizes).toEqual(["c1", "c3"]);
     expect(moving(row(design(), "c2", "y")).resizes).toEqual(["c3"]);
     // c1's right edge is all of d1: the divider moves, resizing both beside it.
     expect(moving(row(design(), "c1", "x")).resizes).toEqual(["c2", "c3"]);
   });
 
-  it("moves only the compartment's edge where it is part of a wall (#180)", () => {
+  it("moves the whole divider where the compartment's edge is part of it, as a drag does (#277)", () => {
     const w = moving(row(design(), "c2", "x"));
-    expect(w.segments).toEqual([["c2", "c4"]]);
+    expect(w.segments).toBeUndefined();
+    expect(w.dividerId).toBe("d2");
     const d = design();
     d.layout = resizeTo(d.layout, row(d, "c2", "x")!, 80)!;
     expect(widthOf(d, "c2")).toBeCloseTo(80);
-    // c3, below it across d3, keeps its width: d2 steps.
-    expect(widthOf(d, "c3")).toBeCloseTo(74.12);
-    expect(layoutOf(d).segments.filter((x) => x.dividerId === "d2").map((x) => x.offset)).toEqual([5.88, 0]);
+    // c3, below it across d3, moves with it and c4 gives up the room: d2 stays straight.
+    expect(widthOf(d, "c3")).toBeCloseTo(80);
+    expect(widthOf(d, "c4")).toBeCloseTo(51.6);
+    expect(layoutOf(d).segments.filter((x) => x.dividerId === "d2").map((x) => x.offset)).toEqual([0, 0]);
+    expect(JSON.stringify(d.layout)).not.toContain('"segments"');
+  });
+
+  it("takes the whole divider's range: every part it moves stays 5 mm or more (L7, L8)", () => {
+    // c2's left wall d1 resizes c1 (60) and c2 / c3 (74.12): 5 to 74.12 + 55, the same for both.
+    const w = moving(row(design(), "c2", "x", 0));
+    expect(w.dividerId).toBe("d1");
+    expect(w.min).toBeCloseTo(5);
+    expect(w.max).toBeCloseTo(129.12);
+    // c1 | (c2 over c3 | c4), c4 10 mm wide: d1 moving right squeezes c4, so c2 shrinks by 5 mm at most.
+    const squeezed = design({
+      kind: "split",
+      axis: "x",
+      children: [
+        { kind: "cell", id: "c1" },
+        {
+          kind: "split",
+          axis: "y",
+          children: [
+            { kind: "cell", id: "c2" },
+            { kind: "split", axis: "x", children: [{ kind: "cell", id: "c3" }, { kind: "cell", id: "c4" }], dividers: [{ id: "d3", at: { mm: 121.6 } }] },
+          ],
+          dividers: [{ id: "d2", at: { mm: 60 } }],
+        },
+      ],
+      dividers: [{ id: "d1", at: { mm: 60 } }],
+    });
+    const s = moving(row(squeezed, "c2", "x", 0));
+    expect(s.dividerId).toBe("d1");
+    expect(s.resizes).toEqual(["c1", "c4"]);
+    expect(s.min).toBeCloseTo(128.2);
+    expect(s.max).toBeCloseTo(188.2);
   });
 
   it("keeps every part it resizes at 5 mm or more (L7, L8)", () => {
@@ -316,4 +355,59 @@ describe("resizeSettled: the typed size as built, seams re-planned (#134 review)
     const already = (layout: LayoutNode) => build(d)(layout)!.map((c) => (c.id === "c4" ? { ...c, d: 4 } : c));
     expect("layout" in resizeSettled(d.layout, r, "c1", 70, already)).toBe(true);
   });
+});
+
+// Designs the editor makes: an older file's merged compartment (#199) can still step a wall, until #266 and #278 take those out on load.
+describe("no Size row edit stores a segment offset on a design the editor makes (#277)", () => {
+  /** Every Size row of `d` as the editor builds it (edges from `edgeRun`, runs probed), typed at both ends of its range and in between. */
+  function everyEdit(d: Design): LayoutNode[] {
+    const raw = layoutOf(d);
+    const g = generate(d);
+    const pieces = printedPieces(d, g);
+    const edge = (cellId: string, dividerId: string, side?: 0 | 1) =>
+      edgeRun(raw.segments, dividerId, cellId, g.layout.dividers.some((v) => v.id === dividerId && v.seam), (id) => pieceOf(pieces, id)?.ids, side);
+    const out: LayoutNode[] = [];
+    for (const c of raw.compartments) {
+      if (c.empty) continue;
+      for (const axis of ["x", "y"] as const) {
+        for (const side of [0, 1] as const) {
+          const r = sizeAxis(d.layout, raw, g.layout.compartments, c.id, axis, side, (run) => probeRunRange(d, run), edge);
+          if (!r || r.side !== side) continue;
+          const w = r.walls[side] as MovingWall;
+          for (const typed of [w.min, (w.min + w.max) / 2, w.max]) out.push(resizeTo(d.layout, r, typed)!);
+        }
+      }
+    }
+    return out;
+  }
+
+  it("the repro: x-split [c1 | c2 over c3], c2 typed 20 mm wider", () => {
+    const d = design({
+      kind: "split",
+      axis: "x",
+      children: [
+        { kind: "cell", id: "c1" },
+        { kind: "split", axis: "y", children: [{ kind: "cell", id: "c2" }, { kind: "cell", id: "c3" }], dividers: [{ id: "d2", at: { mm: 60 } }] },
+      ],
+      dividers: [{ id: "d1", at: { mm: 60 } }],
+    });
+    const r = row(d, "c2", "x")!;
+    expect(moving(r).dividerId).toBe("d1");
+    const out = resizeTo(d.layout, r, r.size + 20)!;
+    expect(JSON.stringify(out)).not.toContain('"segments"');
+    // The whole of d1 moves: c1 gives up the 20 mm, c3 grows with c2.
+    expect(widthOf({ ...d, layout: out }, "c1")).toBeCloseTo(40);
+    expect(widthOf({ ...d, layout: out }, "c3")).toBeCloseTo(r.size + 20);
+    for (const l of everyEdit(d)) expect(JSON.stringify(l)).not.toContain('"segments"');
+  });
+
+  for (const t of TEMPLATES)
+    it(`${t.name}: every compartment, both axes, both walls`, () => {
+      const edits = everyEdit(loadDesign(t.text));
+      expect(edits.length).toBeGreaterThan(0);
+      for (const l of edits) {
+        expect(l).not.toBeNull();
+        expect(JSON.stringify(l)).not.toContain('"segments"');
+      }
+    });
 });
