@@ -32,7 +32,7 @@ jobs:
       # Dev-only plan stories (docs/adr/0019): built so a broken story fails the PR, never deployed.
       - name: Storybook builds
         run: npm run build-storybook -- --quiet
-      # The interactive plan stories' play functions (Splits, Merges, Seams, Pieces and gaps, Older designs, Hard cases), headless in Chromium (docs/adr/0020).
+      # The interactive plan stories' play functions (every rung, Splits to Examples), headless in Chromium (docs/adr/0020).
       - name: Story play tests
         run: |
           npx playwright install --with-deps chromium

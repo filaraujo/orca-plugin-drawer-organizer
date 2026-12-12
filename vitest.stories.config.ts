@@ -7,7 +7,7 @@ import pkg from "./package.json" with { type: "json" };
 
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
-  // Only the stories tagged `play` (every rung but Examples): the others are static.
+  // The stories tagged `play`: every rung since Examples (#237) went interactive.
   plugins: [storybookTest({ configDir: ".storybook", tags: { include: ["play"] } })],
   test: {
     name: "stories",
