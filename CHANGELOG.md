@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.28.0
+
+### Features
+
+- **editor:** trackpad pinch zooms the plan and 3D views
+
 ## 0.27.5
 
 ### Bug Fixes

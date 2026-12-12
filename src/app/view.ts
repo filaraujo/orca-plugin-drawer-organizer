@@ -4,7 +4,7 @@
 // and is read-only, with the plan layer `gap` mm below the model. Controls on
 // the plan's corner: the Plan/3D tab and the explode chip; in 3D a gap handle
 // on its front edge. Bottom-right: reset (when zoomed) and the legend. The
-// wheel zooms about the pointer.
+// wheel and a trackpad pinch zoom about the pointer.
 import { GAP_MAX, GAP_STEP, clampGap, gapFromDrag, labelOpacity, planMatrix, planOrigin, project, unproject, viewCentreZ, type Camera, type Vec3 } from "./camera.js";
 import { capture, h, icon, s } from "./dom.js";
 import { mm } from "./format.js";
@@ -16,7 +16,7 @@ import { createViewState } from "./viewstate.js";
 import type { Rect } from "../core/index.js";
 import type { ColoredCell } from "./cellcolors.js";
 import { mainPart, onFloor, outlineEdges, type Floor } from "./floorshape.js";
-import { wheelZoom } from "./zoom.js";
+import { clampZoom, snapZoom, wheelZoom } from "./zoom.js";
 
 export interface ViewModel {
   /** The insert, mm. */
@@ -360,26 +360,56 @@ export function createView(host: HTMLElement, events: ViewEvents) {
 
   // ---- zoom ------------------------------------------------------------------ //
 
+  // A trackpad pinch as WebKit sends it (Orca's macOS view): gesture events, `scale` relative to the pinch's start.
+  /** The zoom when the pinch began; null: no pinch. */
+  let pinch0: number | null = null;
+  type Gesture = Event & { scale: number; clientX: number; clientY: number };
+
+  /** Zoom to `next` about a client point: what is under it stays under it. */
+  function zoomAbout(next: number, clientX: number, clientY: number) {
+    if (!cam || next === zoom) return;
+    const r = host.getBoundingClientRect();
+    const px = clientX - r.left;
+    const py = clientY - r.top;
+    const f = next / zoom;
+    pan = { x: px - (px - cam.screen[0]) * f - (cam.screen[0] - pan.x), y: py - (py - cam.screen[1]) * f - (cam.screen[1] - pan.y) };
+    const prev = zoom;
+    zoom = next;
+    // Close enough to fit: back to it exactly (the reset button goes); a WebKit pinch when it ends.
+    if (pinch0 === null && snapZoom(prev, zoom) === 1) resetZoom();
+    update();
+  }
+
+  // The wheel, and a trackpad pinch as Chromium sends it (`ctrlKey`, which also stops the page zooming).
   host.addEventListener(
     "wheel",
     (e) => {
       if (!cam || (e.target as Element).closest(".lv-over")) return;
       e.preventDefault();
-      const next = wheelZoom(zoom, e.deltaY);
-      if (next === zoom) return;
-      // About the pointer: what is under it stays under it.
-      const r = host.getBoundingClientRect();
-      const px = e.clientX - r.left;
-      const py = e.clientY - r.top;
-      const f = next / zoom;
-      pan = { x: px - (px - cam.screen[0]) * f - (cam.screen[0] - pan.x), y: py - (py - cam.screen[1]) * f - (cam.screen[1] - pan.y) };
-      zoom = next;
-      // Close enough to fit: back to it exactly (the reset button goes).
-      if (Math.abs(zoom - 1) < 0.04) resetZoom();
-      update();
+      if (e.ctrlKey && pinch0 !== null) return; // the gesture events have it
+      zoomAbout(wheelZoom(zoom, e.deltaY, e.ctrlKey), e.clientX, e.clientY);
     },
     { passive: false },
   );
+  host.addEventListener("gesturestart", (e) => {
+    if (!cam || (e.target as Element).closest(".lv-over")) return;
+    e.preventDefault();
+    pinch0 = zoom;
+  });
+  // On the window: a redraw replaces the element the pinch began on, and its events no longer reach the host.
+  window.addEventListener("gesturechange", (e) => {
+    if (pinch0 === null) return;
+    e.preventDefault();
+    const g = e as Gesture;
+    zoomAbout(clampZoom(pinch0 * g.scale), g.clientX, g.clientY);
+  });
+  window.addEventListener("gestureend", (e) => {
+    if (pinch0 === null) return;
+    e.preventDefault();
+    if (snapZoom(pinch0, zoom) === 1) resetZoom();
+    pinch0 = null;
+    update();
+  });
   function resetZoom() {
     zoom = 1;
     pan = { x: 0, y: 0 };
