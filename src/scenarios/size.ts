@@ -3,7 +3,7 @@
 // wall picked moved; its Expected built another way (splits in mm, a piece wall pushed), so the
 // typed size has to land exactly there.
 import { layoutOf, type Design } from "../core/index.js";
-import { join, push, separate, splitEqual, splitMm, tap, tray, withTaps, type Scenario } from "./scenario.js";
+import { join, mergeAcross, push, separate, splitEqual, splitMm, tap, tray, withTaps, type Scenario } from "./scenario.js";
 
 /** Compartment `id`'s width (`w`) or depth (`d`) as laid out, mm. */
 const lengthOf = (d: Design, id: string, key: "w" | "d") => {
@@ -37,6 +37,14 @@ const pulled = push(pair, "c2", "back", -40);
 const joined = (at: number) => push(join(separate(separate(splitMm(tray(300, 200, 40), "c1", "x", 100, at), "d1"), "d2"), "d2"), "c1", "right", 10);
 const before = joined(160);
 const after = joined(140);
+
+// The owner's case: two pieces of two columns, each column set in mm, pulled off the drawer's back
+// wall (a free layout, #214), then merged into one piece (#226): c1 c3 | c2 c4, d1 the wall the merge
+// joined. c2's left wall is d1, between the two pieces' columns.
+const mergedColumns = (at: number, c2: number) =>
+  mergeAcross(splitMm(splitMm(push(push(separate(splitMm(tray(240, 180), "c1", "x", at), "d1"), "c1", "back", -30), "c2", "back", -30), "c1", "x", 40), "c2", "x", c2), "d1");
+const merged = mergedColumns(120, 40);
+const mergedWider = mergedColumns(100, 60);
 
 export const size: Scenario[] = [
   {
@@ -96,13 +104,12 @@ export const size: Scenario[] = [
     title: "A wall that can't move isn't offered",
     check: [
       "c2 (5 mm, between two 5 mm neighbours' walls): its left wall d1 has no room, drawn fixed, no zone; the right wall moves",
-      "c3 (20 mm, set in mm): its left wall d2 moves it whole without changing its width, drawn fixed, no zone",
+      "Its right wall d2 resizes c3 beside it, though c3 is set in mm in a split of its own: c4 doesn't move",
       "Tapping where a fixed wall's zone would be picks nothing",
     ],
     steps: withTaps([
       { label: "5, 5, 20 mm and the rest", design: blocked },
       tap("Select c2", { kind: "cell", id: "c2" }),
-      tap("Select c3", { kind: "cell", id: "c3" }),
     ]),
   },
   {
@@ -150,6 +157,22 @@ export const size: Scenario[] = [
       { label: "Two pieces, one of two compartments", design: before },
       tap("Select c3", { kind: "cell", id: "c3" }),
       { label: "W 20 mm wider, d2 moved", design: after, select: { kind: "cell", id: "c3" } },
+    ]),
+  },
+  {
+    id: "size-merged-columns",
+    rung: "size",
+    title: "A wall between two merged pieces' columns moves",
+    check: [
+      "Two pieces of two columns, each set in mm, merged into one piece (#226): c1 c3 | c2 c4, d1 between c3 and c2",
+      "c2 selected: its left wall, d1, is offered (it was drawn fixed: c2's width was held by d5 in mm); its right wall d5 moves by default",
+      "The left zone picked: d1 teal, only c3 hatched, not c1 or c4",
+      "W typed 20 mm wider: d1 moves 20 mm left, c3 narrower by the same; c1 and c4 don't move",
+    ],
+    steps: withTaps([
+      { label: "Two pieces of two columns, merged", design: merged, expect: { pieces: 1, gaps: 1 } },
+      tap("Select c2", { kind: "cell", id: "c2" }),
+      { label: "W 20 mm wider, the left wall moved", design: mergedWider, select: { kind: "cell", id: "c2" }, expect: { pieces: 1, gaps: 1 } },
     ]),
   },
 ];

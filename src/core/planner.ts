@@ -22,6 +22,7 @@ import {
   type Rect,
   type Split,
 } from "./layout.js";
+import { liftBeside } from "./crossings.js";
 import { segmentKey } from "./segments.js";
 
 const EPS = 1e-6;
@@ -590,6 +591,8 @@ export function separateLine(
  * it still goes, the notched one taking the other in, as it always did.
  */
 export function mergeAt(root: LayoutNode, region: Rect, t: number, dividerId: string): LayoutNode | null {
+  // A wall between two splits of its own axis (two merged pieces' columns, #226) stands between the compartments beside it.
+  root = liftBeside(root, region, t, [dividerId]);
   const laid = computeLayout(root, region, t);
   const sides = laid.segments.filter((s) => s.dividerId === dividerId);
   if (!sides.length || !canRemoveDivider(root, dividerId)) return null;
