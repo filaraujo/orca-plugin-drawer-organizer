@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.27.5
+
+### Bug Fixes
+
+- **plan:** auto seam offers Join, no Make it a seam first (#283)
+
 ## 0.27.4
 
 ### Bug Fixes

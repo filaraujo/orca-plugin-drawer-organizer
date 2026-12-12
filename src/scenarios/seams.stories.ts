@@ -120,6 +120,17 @@ export const JoinAutoStretch: StoryObj = {
   }),
 };
 
+export const JoinAutoSeam: StoryObj = {
+  name: "Join on an auto seam",
+  render: draw("join-auto-seam"),
+  play: play("join-auto-seam", async (root, [start, seam, joined], reach) => {
+    await reach(start, undefined, () => expect(seamOn(root, "d6")).toBe("auto"));
+    // A | B, the tile plan's (#283): Join straight away, no Make it a seam first.
+    await reach(seam, () => tapSeam(root, "d6"));
+    await reach(joined, () => join(root), () => expect(seamBetween(root, "c1", "c7")).toBe(false));
+  }),
+};
+
 export const JoinTooBig: StoryObj = {
   name: "Join where the joined piece is too big for the bed",
   render: draw("join-too-big"),
