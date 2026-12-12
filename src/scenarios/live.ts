@@ -33,7 +33,7 @@ export interface Live {
   readonly k: number;
   /** Apply a layout as one edit, as the editor does (settled, then built); false when it is refused. `then`: what is selected after it. */
   edit(next: LayoutNode | null, then?: (after: GenerateResult) => Selection): boolean;
-  /** Open design file `text` (the same drawer: the plan's frame stays) as the editor does (`loadDesign`, then its `prepared`), nothing selected; false when it doesn't build. */
+  /** Open design file `text` (the same drawer: the plan's frame stays) as the editor does (`loadDesign`, then its `prepared`), nothing selected; false when it isn't a design or doesn't build. */
   open(text: string): boolean;
   /** Back to the first step, nothing selected. */
   reset(): void;
@@ -240,7 +240,14 @@ export function drawLive(start: Design): HTMLElement {
     k,
     edit,
     open(text) {
-      const next = built(loadDesign(text));
+      let loaded: Design;
+      try {
+        loaded = loadDesign(text);
+      } catch {
+        // Not a design file (bad JSON, a newer schema): nothing opens, as the editor's toast says.
+        return false;
+      }
+      const next = built(loaded);
       if (!next) return false;
       cancelAnimationFrame(frameId);
       drag = null;

@@ -81,6 +81,9 @@ export const OlderCrossingLinks: StoryObj = {
   render: draw("older-crossing-links"),
   play: play("older-crossing-links", async (root, [grid, v2]) => {
     await atStep(root, grid);
+    // Not a design file: nothing opens, the plan as it was.
+    await expect(liveOf(root).open("{ not json"), "a bad file opens").toBe(false);
+    await atStep(root, grid);
     await opens(root, v2);
     // The link gone, nothing moved.
     await expect(linked(liveOf(root).design.layout), "a crossing link").toBe(false);

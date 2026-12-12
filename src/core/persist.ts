@@ -59,8 +59,17 @@ export function migrateDesign(
   return d;
 }
 
+/** A design opened (`openDesign`), and the compartments of an older file that couldn't be split into rectangles (#264): it then opens as it was. */
+export interface OpenedDesign {
+  design: Design;
+  unsplit: string[];
+}
+
 /** Parse design JSON (text or object), migrate it, and fill missing optional fields. */
-export function loadDesign(input: string | unknown): Design {
+export const loadDesign = (input: string | unknown): Design => openDesign(input).design;
+
+/** `loadDesign`, telling which compartments of an older file it couldn't split into rectangles, for the app to say so. */
+export function openDesign(input: string | unknown): OpenedDesign {
   const raw = typeof input === "string" ? JSON.parse(input) : input;
   const d = migrateDesign(raw);
   const from: number = (raw as Record<string, any>).schemaVersion ?? 0;
@@ -74,14 +83,15 @@ export function loadDesign(input: string | unknown): Design {
   // Floors and tops used to be square.
   if (d.scoop === undefined) d.scoop = DEFAULTS.scoop;
   if (d.topEdge === undefined) d.topEdge = { ...DEFAULTS.topEdge };
-  if (from < RECTANGLES_SINCE) {
-    try {
-      d.layout = rectangularLayout(d.layout, innerRegion(d as Design), d.wall);
-    } catch {
-      // A design too broken to lay out opens as it is: the editor shows its problems.
-    }
+  let unsplit: string[] = [];
+  // A design without the sizes to lay it out opens as it is: the editor shows its problems.
+  const sized = [d.drawer?.w, d.drawer?.d, d.clearance?.x, d.clearance?.y, d.wall].every((n) => typeof n === "number" && Number.isFinite(n));
+  if (from < RECTANGLES_SINCE && sized && d.layout && typeof d.layout === "object") {
+    const r = rectangularLayout(d.layout, innerRegion(d as Design), d.wall);
+    d.layout = r.layout;
+    unsplit = r.unsplit;
   }
-  return d as Design;
+  return { design: d as Design, unsplit };
 }
 
 /** User defaults from storage: any missing or invalid field falls back to the built-in default. */

@@ -2,7 +2,7 @@
 // Talks to the host (bridge.ts) for saved designs and defaults, and keeps the
 // URL (route.ts): Home, or a guide page.
 import wasmBytes from "manifold-3d/manifold.wasm";
-import { DEFAULTS, initGeometry, loadDefaults, loadDesign, serializeDesign, type Design, type UserDefaults } from "../core/index.js";
+import { DEFAULTS, initGeometry, loadDefaults, openDesign, serializeDesign, type Design, type UserDefaults } from "../core/index.js";
 import { call, hasHost } from "./bridge.js";
 import { h } from "./dom.js";
 import { createEditor } from "./editor.js";
@@ -58,7 +58,14 @@ async function main() {
 
   async function readSaved(id: string): Promise<Design> {
     const { text } = await call<{ text: string }>("readDesign", { designId: id });
-    return loadDesign(text);
+    return opened(text);
+  }
+
+  /** A design file's text opened; an older file's compartments it couldn't split into rectangles (#264) said. */
+  function opened(text: string): Design {
+    const { design, unsplit } = openDesign(text);
+    if (unsplit.length) toast(`This older design opened as it was: ${unsplit.join(", ")} couldn't be split into rectangles`, "err");
+    return design;
   }
 
   function showHome() {
@@ -96,7 +103,7 @@ async function main() {
     try {
       const res = await call<{ cancelled: true } | { cancelled: false; path: string; text: string }>("openDesignFile");
       if (res.cancelled) return;
-      const d = loadDesign(res.text);
+      const d = opened(res.text);
       if (!editorEl.hidden) await editor.flush();
       // A file from elsewhere becomes a new saved design.
       showEditor(d, null);

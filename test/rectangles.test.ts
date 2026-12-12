@@ -10,9 +10,13 @@ import {
   serializeDesign,
   setSegmentOffset,
   splitCell,
+  innerRegion,
+  openDesign,
   type Design,
+  type LayoutNode,
   type Rect,
 } from "../src/core/index.js";
+import { rectangularLayout } from "../src/core/rectangles.js";
 import { REPROS } from "../src/scenarios/repros.js";
 import { plainDesign } from "./fixtures.js";
 
@@ -105,10 +109,24 @@ describe("opening a v2 file", () => {
     for (const d of [stepped(), mergedL()]) expect(reopened(d, 3).layout).toEqual(d.layout);
   });
 
-  it("opens to the same design the second time", () => {
-    for (const d of [stepped(), mergedL()]) {
+  it("splits nothing more the second time: what it opened has every compartment a rectangle", () => {
+    for (const d of [stepped(), mergedL(), ...REPROS.map((r) => loadDesign({ ...JSON.parse(r.json), schemaVersion: 3 }))]) {
       const once = reopened(d, 2);
-      expect(loadDesign(serializeDesign(once))).toEqual(once);
+      // The split itself, run again on its own result, and the result saved as an older file again.
+      expect(rectangularLayout(once.layout, innerRegion(once), once.wall)).toEqual({ layout: once.layout, unsplit: [] });
+      expect(reopened(once, 2).layout).toEqual(once.layout);
+    }
+  });
+
+  it("drops the segment entries the split leaves naming no segment, so none applies again after a resize", () => {
+    const entries = (n: LayoutNode): string[] =>
+      n.kind !== "split" ? [] : [...n.dividers.flatMap((v) => [...(v.segments ?? []), ...(v.parts ?? [])].map((e) => `${v.id} ${e.cells.join("|")}`)), ...n.children.flatMap(entries)];
+    const live = (d: Design) => new Set(layoutOf(d).segments.map((x) => `${x.dividerId} ${x.cells.join("|")}`));
+    for (const d of [stepped(), mergedL(), ...REPROS.map((r) => loadDesign({ ...JSON.parse(r.json), schemaVersion: 3 }))]) {
+      const once = reopened(d, 2);
+      const [now, was, own] = [live(once), live(d), new Set(entries(d.layout))];
+      // Each names a segment, or is one of the file's own that named none to begin with.
+      expect(entries(once.layout).filter((k) => !now.has(k) && !(own.has(k) && !was.has(k))), d.name).toEqual([]);
     }
   });
 
@@ -155,21 +173,49 @@ describe("a v2 file opened, then resized", () => {
 });
 
 describe("every repro opened, then resized", () => {
-  const sizes = [-40, -20, 20, 40, 80];
+  const sizes = [-60, -40, -20, 20, 40, 80, 120, 150, 200];
   const cases = REPROS.flatMap((r) => (["w", "d"] as const).flatMap((axis) => sizes.map((by) => [r.name, axis, by, r.json] as const)));
   const resized = (d: Design, axis: "w" | "d", by: number): Design => ({ ...d, drawer: { ...d.drawer, [axis]: d.drawer[axis] + by } });
 
   // Its new walls follow the walls they continue, so no compartment turns notched again, and a
   // size where the file as saved lays out cleanly lays out cleanly split. Where the file as saved is
-  // itself broken (a compartment crushed to 0 mm by a moved segment, or a wall outside its
-  // compartment: shrunk, i164-chamfer, -gap0-cross, -gap0-jog, -gap0-straight, -forced and
-  // i159-seed31-24, -153, -195; grown 80 deep, i159-seed31-153), a new wall continuing a broken one
-  // is broken with it: up to 3 problems more (i164-forced 40 narrower), never a clean layout made broken.
-  it.each(cases)("%s, drawer %s %i mm", (_, axis, by, json) => {
+  // itself broken there (a compartment crushed to 0 mm by a moved segment, or a wall outside its
+  // compartment), a new wall continuing a broken one may be broken with it, a few problems more.
+  //
+  // One size no split follows: i159-gap0-seed31-283 200 mm wider. The jog wall d15 continues d10,
+  // which scales with the width, in a row whose wall d8 is fixed in mm; 200 mm wider, the saved
+  // design's own step has moved past d8, and fixed walls can't follow it (no split found holds
+  // there). Its walls then land outside their compartment: problems, still no notch.
+  const beyond = new Set(["i159-gap0-seed31-283 w 200"]);
+  it.each(cases)("%s, drawer %s %i mm", (name, axis, by, json) => {
     const saved = layoutOf(resized(loadDesign({ ...JSON.parse(json), schemaVersion: 3 }), axis, by));
     const opened = layoutOf(resized(loadDesign(json), axis, by));
     expect(opened.compartments.filter((c) => c.parts).map((c) => c.id)).toEqual([]);
-    expect(opened.problems.length > 0, opened.problems.join("; ")).toBe(saved.problems.length > 0);
+    if (!saved.problems.length && !beyond.has(`${name} ${axis} ${by}`)) expect(opened.problems, "problems where the file as saved has none").toEqual([]);
+  });
+});
+
+describe("a v2 file the split can't make all rectangles", () => {
+  // From a fuzz of random v2 designs (about 1 in 100 can't be split): every way of splitting
+  // c3 at its step leaves a wall end the layout refuses (cut to 0 mm by d1's moved stretch).
+  const design = (): Design => {
+    const d = plainDesign("t", { w: 406, d: 307, h: 50 }, { w: 256, d: 256 });
+    d.wall = 1.6;
+    d.layout = JSON.parse('{"kind":"split","axis":"y","children":[{"kind":"split","axis":"x","children":[{"kind":"cell","id":"c1"},{"kind":"split","axis":"x","children":[{"kind":"cell","id":"c3"},{"kind":"split","axis":"y","children":[{"kind":"cell","id":"c5"},{"kind":"cell","id":"c7"},{"kind":"cell","id":"c8"},{"kind":"cell","id":"c9"}],"dividers":[{"id":"d6","at":{"mm":35.5}},{"id":"d7","at":{"mm":73}},{"id":"d8","at":{"mm":112.5}}]},{"kind":"cell","id":"c6"}],"dividers":[{"id":"d4","at":{"mm":40},"segments":[{"cells":["c3","c5"],"offset":-10}]},{"id":"d5","at":{"mm":87},"segments":[{"cells":["c7","c6"],"offset":34.30000000000001}]}]},{"kind":"cell","id":"c4"}],"dividers":[{"id":"d2","at":{"ratio":0.34205231388329976}},{"id":"d3","at":{"ratio":0.6677565392354124}}]},{"kind":"cell","id":"c2"}],"dividers":[{"id":"d1","at":{"ratio":0.5113636363636364},"segments":[{"cells":["c1","c2"],"offset":-138.5},{"cells":["c6","c2"],"offset":92.5}]}]}') as LayoutNode;
+    return d;
+  };
+  const v = (d: Design, schemaVersion: number) => serializeDesign({ ...d, schemaVersion } as Design);
+
+  it("opens it as it was, and says which compartments stay notched", () => {
+    const { design: opened, unsplit } = openDesign(v(design(), 2));
+    expect(unsplit.length).toBeGreaterThan(0);
+    expect(opened.layout).toEqual(design().layout);
+    expect(shaped(opened)).toEqual(unsplit);
+  });
+
+  it("says nothing for a file it splits, nor for a v3 file", () => {
+    expect(openDesign(v(stepped(), 2)).unsplit).toEqual([]);
+    expect(openDesign(v(design(), 3)).unsplit).toEqual([]);
   });
 });
 

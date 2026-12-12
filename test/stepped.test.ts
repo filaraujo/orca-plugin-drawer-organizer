@@ -2,10 +2,10 @@
 // tiles cut across the notches; stepped-finishes.test.ts has the junction finishes
 // at the steps and stepped-review.test.ts the designs from the review of #157.
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, loadDesign, setNotch, setSeam, setSegmentOffset, splitCell } from "../src/core/index.js";
+import { generate, initGeometry, setNotch, setSeam, setSegmentOffset, splitCell } from "../src/core/index.js";
 import { plainDesign } from "./fixtures.js";
 import { FLOOR, H, moved, rows, stls } from "./stepped-fixtures.js";
-import { REPROS } from "../src/scenarios/repros.js";
+import { REPROS, asSaved } from "../src/scenarios/repros.js";
 import { tileProblems } from "./tile-check.js";
 
 beforeAll(async () => {
@@ -86,7 +86,7 @@ describe("tiles across the notches", () => {
 });
 
 describe("follow-ups from #157 (#164)", () => {
-  const repro = (name: string) => loadDesign(REPROS.find((r) => r.name === name)!.json);
+  const repro = (name: string) => asSaved(REPROS.find((r) => r.name === name)!.json);
 
   it("keeps the chamfer at the jog closed on a bed that takes the whole insert", () => {
     stls({ ...repro("i164-chamfer"), bed: { w: 600, d: 600 } });
@@ -116,7 +116,7 @@ describe("follow-ups from #157 (#164)", () => {
   it("keeps a finger notch closed whose end lands on the face of a wall meeting the divider, at gap 0", () => {
     // #159's design: d4's notch (y 100..125) ends on d9's face at y 125, where a round
     // junction finish sits in the corner. At gap 0 tile r1c2 came out open there.
-    const d = loadDesign(I159);
+    const d = asSaved(I159);
     d.tileGap = 0;
     expect(tileProblems(d)).toEqual([]);
     stls(d);

@@ -27,7 +27,7 @@ import { cellIds } from "./planner.js";
 import { segmentKey, type WallSegment } from "./segments.js";
 
 const EPS = 1e-6;
-/** More cells than this in one merged compartment are split into one compartment each, not searched. */
+/** While more cells than this are left of one merged compartment, the first of them goes on its own rather than being searched with the rest. */
 const MAX_SEARCH = 12;
 
 const area = (r: Rect) => r.w * r.d;
@@ -138,7 +138,10 @@ function insertWall(root: LayoutNode, region: Rect, t: number, cell: string, axi
   };
   const now = probe(region);
   if (!now || !Number.isFinite(now.u) || !now.inside) return null;
-  const grown = probe(axis === "x" ? { ...region, w: region.w + 100 } : { ...region, d: region.d + 100 });
+  // Another size, near this one (both lay out): the fit is exact at any two.
+  const sized = (by: number) => probe(axis === "x" ? { ...region, w: region.w + by } : { ...region, d: region.d + by });
+  const fits = (p: ReturnType<typeof probe>) => !!p && Number.isFinite(p.u);
+  const grown = [sized(10), sized(-10)].find(fits);
   let at: Position = { mm: now.u };
   if (grown && Number.isFinite(grown.u) && Math.abs(grown.len - now.len) > EPS) {
     const ratio = Math.round(((grown.u - now.u) / (grown.len - now.len)) * 1e12) / 1e12;
@@ -171,6 +174,11 @@ function insertWall(root: LayoutNode, region: Rect, t: number, cell: string, axi
 const bRange = (axis: Axis, r: Rect): [number, number] => (axis === "x" ? [r.y, r.y + r.d] : [r.x, r.x + r.w]);
 const aRange = (axis: Axis, r: Rect): [number, number] => (axis === "x" ? [r.x, r.x + r.w] : [r.y, r.y + r.d]);
 const across = (axis: Axis): Axis => (axis === "x" ? "y" : "x");
+/** Cell `id`'s start (0) or end (1) across `axis` (a-range) or along it (b-range) in boxes `b`; NaN when it isn't laid out there. */
+const edge = (b: Map<string, Rect>, id: string, range: typeof aRange, axis: Axis, end: 0 | 1) => {
+  const r = b.get(id);
+  return r ? range(axis, r)[end] : NaN;
+};
 
 /** A stepped wall's jog notching a compartment: divider `v`'s junction between segments `p` and `q`, tree cell `cell` running past it on `side`. */
 interface Jog {
@@ -223,9 +231,12 @@ function splitAcross(root: LayoutNode, region: Rect, t: number, jog: Jog): { tre
     const [ca0, ca1] = aRange(v.axis, b);
     return Math.abs(side === 0 ? ca0 - a1 : ca1 - a0) < EPS && Math.abs(bRange(v.axis, b)[1] - p.to) < EPS;
   })?.[0];
-  // No wall meets it from the other side: nothing to stay in line with.
-  if (!face) return null;
-  const wall = insertWall(root, region, t, cell, across(v.axis), (b) => bRange(v.axis, b.get(face)!)[1]);
+  // No tree cell ends there on the other side: the new wall stands at the junction, as far
+  // into the cell at any size (`unsound` then tells whether that holds when resized).
+  const start = bRange(v.axis, boxes.get(cell)!)[0];
+  const wall = insertWall(root, region, t, cell, across(v.axis), (b) =>
+    face ? edge(b, face, bRange, v.axis, 1) : edge(b, cell, bRange, v.axis, 0) + (p.to - start),
+  );
   if (!wall) return null;
   const { added } = wall;
   const orig = cellOf(root, cell)!;
@@ -271,7 +282,7 @@ function absorbAcross(root: LayoutNode, region: Rect, t: number, jog: Jog): Layo
   const part = m === p ? cell : split.added;
   const neighbour = m.cells[1 - side];
   // The moved segment's low face: off the divider's high face (the part's start) or low face (its end).
-  const wall = insertWall(split.tree, region, t, part, v.axis, (b) => (side === 1 ? aRange(v.axis, b.get(part)!)[0] - t : aRange(v.axis, b.get(part)!)[1]) + m.offset);
+  const wall = insertWall(split.tree, region, t, part, v.axis, (b) => (side === 1 ? edge(b, part, aRange, v.axis, 0) - t : edge(b, part, aRange, v.axis, 1)) + m.offset);
   if (!wall) return null;
   const { added } = wall;
   let tree = wall.tree;
@@ -284,6 +295,43 @@ function absorbAcross(root: LayoutNode, region: Rect, t: number, jog: Jog): Layo
   tree = mapCells(tree, (c) => (c.id === strip ? { ...c, into: neighbour } : c));
   // Its moved segment is no wall now: the strip and the neighbour are one floor.
   const gone = new Set([segmentKey([neighbour, strip]), segmentKey([strip, neighbour])]);
+  tree = mapDividers(tree, (d) => {
+    if (d.id !== v.id) return d;
+    const { segments, parts, ...rest } = d;
+    const s = segments?.filter((e) => !gone.has(segmentKey(e.cells)));
+    const ps = parts?.filter((e) => !gone.has(segmentKey(e.cells)));
+    return { ...rest, ...(s?.length && { segments: s }), ...(ps?.length && { parts: ps }) };
+  });
+  const after = computeLayout(tree, region, t);
+  return after.problems.length ? tree : pruneAdded(root, tree, after);
+}
+
+/**
+ * Jog `jog`'s compartment cut along its moved segment instead: where the compartment grew
+ * into a neighbour's tree cell (`m` moved into it, the neighbour's floor giving way), that
+ * strip is split off the neighbour's cell on the moved segment's line, its own compartment,
+ * and the divider there stands straight between it and the compartment. The other way of
+ * cutting the same L: its walls are placed along the divider's axis only, so a resize across
+ * it (that moves the jog) leaves them be. Null when neither segment moved into a neighbour.
+ */
+function cutAlong(root: LayoutNode, region: Rect, t: number, jog: Jog, m: WallSegment): LayoutNode | null {
+  const { v, side } = jog;
+  const intoNeighbour = side === 1 ? m.offset < -t - EPS : m.offset > t + EPS;
+  const neighbour = m.cells[1 - side];
+  const grown = m.cells[side];
+  if (!intoNeighbour || mergedCells(root).has(neighbour) || !cellOf(root, neighbour)) return null;
+  // The moved segment's low face: off the divider's low face (the neighbour's end) or high face (its start).
+  const wall = insertWall(root, region, t, neighbour, v.axis, (b) => (side === 1 ? edge(b, neighbour, aRange, v.axis, 1) : edge(b, neighbour, aRange, v.axis, 0) - t) + m.offset);
+  if (!wall) return null;
+  let tree = wall.tree;
+  // The strip is the part beside the divider; the neighbour keeps its id on the rest.
+  let strip = side === 1 ? wall.added : neighbour;
+  if (strip === neighbour) {
+    tree = swapIds(tree, neighbour, wall.added);
+    strip = wall.added;
+  }
+  // The divider stands straight between the strip and the compartment: no moved segment there.
+  const gone = new Set([segmentKey([strip, grown]), segmentKey([grown, strip])]);
   tree = mapDividers(tree, (d) => {
     if (d.id !== v.id) return d;
     const { segments, parts, ...rest } = d;
@@ -391,27 +439,81 @@ function kept(before: ComputedLayout, after: ComputedLayout): boolean {
   return after.compartments.every((c) => (c.parts ?? [c]).every((r) => floors.some((f) => covered(r, f))));
 }
 
+/** Drawer sizes a split is tried at before it is taken, mm off the file's along each axis. */
+const RESIZES = [-60, -20, 40, 120, 200];
+
+/**
+ * How many drawer sizes `node`, the split of `root`, isn't sound at: of RESIZES along each
+ * axis, those where it has a compartment that isn't a rectangle, or a problem where `root`
+ * has none. 0: it holds whatever the drawer's size.
+ */
+function unsound(root: LayoutNode, node: LayoutNode, region: Rect, t: number): number {
+  let n = 0;
+  for (const axis of ["x", "y"] as const) {
+    for (const by of RESIZES) {
+      const r = axis === "x" ? { ...region, w: region.w + by } : { ...region, d: region.d + by };
+      if (r.w <= 0 || r.d <= 0) continue;
+      const split = computeLayout(node, r, t);
+      if (split.problems.length ? !computeLayout(root, r, t).problems.length : split.compartments.some(notched)) n++;
+    }
+  }
+  return n;
+}
+
+/** The layout with every compartment a rectangle, and the compartments left that aren't (#264). */
+export interface Rectangular {
+  layout: LayoutNode;
+  /** Compartments that couldn't be split into rectangles: the layout is then left as it was. */
+  unsplit: string[];
+}
+
 /**
  * The layout with every compartment a rectangle (#264): each notched or L-shaped one split
  * into rectangles, no wall moved, searched one compartment at a time with each way of
- * splitting it (`splitAcross`, `absorbAcross`, `regroup`) until every compartment is one. A
- * layout that has problems, or one that can't be split all into rectangles, is left as it is.
+ * splitting it (`splitAcross`, `absorbAcross`, `cutAlong`, `regroup`) until every compartment
+ * is one. The first split that also holds when the drawer is resized is taken, else the one
+ * unsound at the fewest sizes (`unsound`): where a jog's wall and the compartment it notches
+ * scale differently, the saved design's own steps move past each other at some size, and
+ * fixed walls can't follow. Segment entries it leaves naming no segment are dropped, so none
+ * applies again after a resize. A layout that has problems is left as it is; one that can't
+ * be split all into rectangles too, its notched compartments listed in `unsplit`.
  */
-export function rectangularLayout(root: LayoutNode, region: Rect, t: number): LayoutNode {
-  const before = computeLayout(root, region, t);
-  if (before.problems.length) return root;
-  // Layouts tried, at most: a drawer's few jogs need a handful.
+export function rectangularLayout(root: LayoutNode, region: Rect, t: number): Rectangular {
+  let before: ComputedLayout;
+  try {
+    before = computeLayout(root, region, t);
+  } catch {
+    // The file's own tree is too malformed to lay out: it opens as it is, the editor shows why.
+    // Only this is caught: a throw from a split below is a bug, and propagates.
+    return { layout: root, unsplit: [] };
+  }
+  if (before.problems.length) return { layout: root, unsplit: [] };
+  const shaped = before.compartments.filter(notched).map((c) => c.id);
+  if (!shaped.length) return { layout: root, unsplit: [] };
+  // Layouts tried, and splits checked at other drawer sizes, at most: a drawer's few jogs need a handful.
   let budget = 400;
+  let checks = 40;
+  let best: { node: LayoutNode; unsound: number } | null = null;
   const search = (node: LayoutNode, laid: ComputedLayout): LayoutNode | null => {
     const c = laid.compartments.find(notched);
-    if (!c) return kept(before, laid) ? node : null;
+    if (!c) {
+      if (!kept(before, laid) || --checks < 0) return null;
+      const n = unsound(root, node, region, t);
+      if (!best || n < best.unsound) best = { node, unsound: n };
+      return n ? null : node;
+    }
     const boxes = treeBoxes(node, region, t);
     const ways: (() => LayoutNode | null)[] = [
-      ...jogsOf(node, laid, c.id, boxes).flatMap((j) => [() => splitAcross(node, region, t, j)?.tree ?? null, () => absorbAcross(node, region, t, j)]),
+      ...jogsOf(node, laid, c.id, boxes).flatMap((j) => [
+        () => splitAcross(node, region, t, j)?.tree ?? null,
+        () => absorbAcross(node, region, t, j),
+        () => cutAlong(node, region, t, j, j.p),
+        () => cutAlong(node, region, t, j, j.q),
+      ]),
       () => regroup(node, laid, c.id, region, t),
     ];
     for (const way of ways) {
-      if (--budget < 0) return null;
+      if (--budget < 0 || checks < 0) return null;
       const next = way();
       if (!next) continue;
       const after = computeLayout(next, region, t);
@@ -421,5 +523,29 @@ export function rectangularLayout(root: LayoutNode, region: Rect, t: number): La
     }
     return null;
   };
-  return search(root, before) ?? root;
+  const found = search(root, before) ?? (best as { node: LayoutNode } | null)?.node ?? null;
+  if (!found) return { layout: root, unsplit: shaped };
+  return { layout: pruneStale(root, before, found, computeLayout(found, region, t)), unsplit: [] };
+}
+
+/**
+ * Segment and part entries the split leaves naming no segment dropped: a split compartment's
+ * old pair, a strip given away, a copy a later step made stale. Kept, one could apply again when
+ * a resize brings the pair face to face. The file's own entries that named no segment to begin
+ * with (`root`, laid out as `before`) are its own business and stay.
+ */
+function pruneStale(root: LayoutNode, before: ComputedLayout, split: LayoutNode, after: ComputedLayout): LayoutNode {
+  const own = storedKeys(root);
+  const was = segmentKeys(before);
+  const now = segmentKeys(after);
+  return mapDividers(split, (d) => {
+    const keep = (e: { cells: [string, string] }) => {
+      const k = segmentKey(e.cells);
+      return !!now.get(d.id)?.has(k) || (!!own.get(d.id)?.has(k) && !was.get(d.id)?.has(k));
+    };
+    const { segments, parts, ...rest } = d;
+    const s = segments?.filter(keep);
+    const p = parts?.filter(keep);
+    return { ...rest, ...(s?.length && { segments: s }), ...(p?.length && { parts: p }) };
+  });
 }

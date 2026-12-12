@@ -2,6 +2,15 @@
 // (#164) and the near-duplicate vertices of #159 (stepped-fuzz seed 31), each once
 // broken: regression cases for stepped walls. Checked in test/stepped.test.ts, and
 // drawn by the Hard cases plan stories (#237), so they live under src/.
+import { loadDesign, type Design } from "../core/index.js";
+
+/**
+ * A repro as it was saved, stepped walls and notched compartments and all: opened as a v3
+ * file, which opening doesn't split into rectangles (#264), so it still guards the stepped
+ * walls it was written for.
+ */
+export const asSaved = (json: string): Design => loadDesign({ ...JSON.parse(json), schemaVersion: 3 });
+
 export const REPROS: { name: string; why: string; json: string }[] = [
   {
     name: "bits",
