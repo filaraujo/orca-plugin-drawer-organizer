@@ -1,7 +1,9 @@
 // Merges (#237), the ladder's second rung: two compartments in a piece made one,
 // and two printed pieces across a seam made one piece (#226, #231, #233, #234, #254).
 import { example } from "./examples.js";
-import { merge, mergeAcross, seamMode, separate, splitEqual, splitMm, tap, tray, withTaps, type Scenario } from "./scenario.js";
+import { splitBy } from "../app/planactions.js";
+import type { Axis, Design } from "../core/index.js";
+import { edit, merge, mergeAcross, must, seamMode, separate, splitEqual, splitMm, tap, tray, withTaps, type Scenario } from "./scenario.js";
 
 const cols3 = splitEqual(tray(240, 180), "c1", "x", 3);
 
@@ -24,6 +26,13 @@ const chainAB = mergeAcross(six, "d1");
 const row = seamMode(splitMm(tray(490, 126), "c1", "x", 200, 240, 280), "d1", "on");
 
 const spice = example("Spice rows");
+
+/** The bar's Split into columns / rows on compartment `cell`, as the editor runs it: in a merged piece, its new wall Joined. */
+const splitTwo = (d: Design, cell: string, axis: Axis): Design => edit(d, must(`Split ${cell}`, splitBy(d, cell, axis, { mode: "equal", n: 2 }).next()));
+
+// The row merged across its first seam: A the left three (c1, c2, c3), too big for the bed; B the right compartment.
+const rowMerged = mergeAcross(row, "d1");
+const spiceMerged = mergeAcross(spice, "d3");
 
 export const merges: Scenario[] = [
   {
@@ -145,6 +154,50 @@ export const merges: Scenario[] = [
         label: "Merge on the first seam",
         design: mergeAcross(row, "d1"),
         expect: { pieces: 2, tiles: ["A.1", "B.1"], sameColour: [["c1", "c2", "c3"]], distinctColour: [["c3", "c4"]], warnings: 1 },
+      },
+    ]),
+  },
+  {
+    id: "split-in-merged-piece-columns",
+    rung: "merges",
+    title: "Split into columns inside a merged piece",
+    check: [
+      "The row merged across its first seam: A the left three, one colour, one tile too big for the bed; B the right compartment",
+      "A's wide compartment split into columns: both halves stay in A, one colour, still one tile",
+      "The new wall is Joined, as A's own walls are: no seam, no new letter",
+    ],
+    steps: withTaps([
+      { label: "One row, merged across the first seam", design: rowMerged, expect: { pieces: 2, tiles: ["A.1", "B.1"], sameColour: [["c1", "c2", "c3"]], warnings: 1 } },
+      tap("Select A's wide compartment", { kind: "cell", id: "c1" }),
+      {
+        label: "Split into columns",
+        design: splitTwo(rowMerged, "c1", "x"),
+        expect: { pieces: 2, tiles: ["A.1", "B.1"], sameColour: [["c1", "c5", "c2", "c3"]], distinctColour: [["c3", "c4"]], warnings: 1 },
+      },
+    ]),
+  },
+  {
+    id: "split-in-merged-piece-rows",
+    rung: "merges",
+    title: "Split into rows inside a merged piece",
+    check: [
+      "Spice rows, C merged onto A: four compartments, one colour, one tile too big for the bed",
+      "One of the merged-in compartments split into rows: both rows stay in A, one colour, still one tile",
+      "The new wall is Joined: no seam, the other pieces keep their letters",
+    ],
+    steps: withTaps([
+      { label: "Spice rows, C merged onto A", design: spiceMerged, expect: { pieces: 3, tiles: ["A.1", "B.1", "C.1"], warnings: 1, sameColour: [["c1", "c3", "c4", "c5"]] } },
+      tap("Select a compartment of the old C", { kind: "cell", id: "c4" }),
+      {
+        label: "Split into rows",
+        design: splitTwo(spiceMerged, "c4", "y"),
+        expect: {
+          pieces: 3,
+          tiles: ["A.1", "B.1", "C.1"],
+          warnings: 1,
+          sameColour: [["c1", "c3", "c4", "c5", "c9"], ["c2", "c6"], ["c7", "c8"]],
+          distinctColour: [["c1", "c2", "c7"]],
+        },
       },
     ]),
   },
