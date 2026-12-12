@@ -1,6 +1,6 @@
 # Wall segments: a stretch of a wall moves on its own
 
-Status: accepted, records the code at 0.17.0. Issues: #146 (#148, #149, #150, #151, #152, #156, #162). Prototype variant B.
+Status: superseded by [ADR 0021](0021-older-shapes-converted-on-load.md): stepped walls are straightened on load and no longer edited. Recorded the code at 0.17.0. Issues: #146 (#148, #149, #150, #151, #152, #156, #162). Prototype variant B.
 
 Selecting and moving superseded at 0.20.0 by the wall selection redesign, Model 2 (#178: #179, #180, #181, #183): see **Selecting and moving** and **Crossings** below. The model, geometry and notches stand. Parts of a cut wall get their own settings and removal at 0.22.0 (#188): see **Parts of a cut wall**.
 
