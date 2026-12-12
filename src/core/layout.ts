@@ -738,17 +738,18 @@ export function equalParts(n: number): Position[] {
   return Array.from({ length: Math.max(0, n - 1) }, (_, i) => ({ ratio: (i + 1) / n }));
 }
 
-/** Split compartment `cellId`; the first part keeps its id. */
+/** Split compartment `cellId`; the first part keeps its id, and every part its printed-piece key (#226). */
 export function splitCell(root: LayoutNode, cellId: string, axis: Axis, positions: Position[]): LayoutNode {
   let c = maxId(root, "c");
   let d = maxId(root, "d");
   const added = positions.map(() => `c${++c}`);
   const split = map(root, (node) => {
     if (node.kind !== "cell" || node.id !== cellId) return undefined;
+    const piece = node.piece;
     return {
       kind: "split",
       axis,
-      children: [node, ...added.map((id) => ({ kind: "cell" as const, id }))],
+      children: [node, ...added.map((id) => ({ kind: "cell" as const, id, ...(piece !== undefined && { piece }) }))],
       dividers: positions.map((at) => ({ id: `d${++d}`, at })),
     };
   });

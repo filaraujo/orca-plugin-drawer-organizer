@@ -9,7 +9,7 @@
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect } from "storybook/test";
 import { liveOf } from "./live.js";
-import { press, refused, sized, sizeOf, tapSeam, tapWall } from "./play.js";
+import { press, refused, sized, sizeOf, tapCell, tapSeam, tapWall } from "./play.js";
 import { drawActual, play } from "./story.js";
 
 export default { title: "Plan/2 Merges", tags: ["play"] } satisfies Meta;
@@ -111,5 +111,26 @@ export const MergeKeepsNeighbourSeams: StoryObj = {
     });
     await reach(selected, () => tapSeam(root, "d1"));
     await reach(merged, () => mergeSeam(root), () => expect(seamAt()).toBe(before));
+  }),
+};
+
+// A compartment of a merged piece split from the bar (#226, #253): both parts stay in the piece, the new wall Joined.
+export const SplitInMergedPieceColumns: StoryObj = {
+  name: "Split into columns inside a merged piece",
+  render: draw("split-in-merged-piece-columns"),
+  play: play("split-in-merged-piece-columns", async (root, [start, selected, split], reach) => {
+    await reach(start);
+    await reach(selected, () => tapCell(root, "c1"));
+    await reach(split, () => press(root, "Split into columns"), () => sized(root, "x", ["c1", "c5"]));
+  }),
+};
+
+export const SplitInMergedPieceRows: StoryObj = {
+  name: "Split into rows inside a merged piece",
+  render: draw("split-in-merged-piece-rows"),
+  play: play("split-in-merged-piece-rows", async (root, [start, selected, split], reach) => {
+    await reach(start);
+    await reach(selected, () => tapCell(root, "c4"));
+    await reach(split, () => press(root, "Split into rows"), () => sized(root, "y", ["c4", "c9"]));
   }),
 };
