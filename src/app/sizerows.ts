@@ -56,9 +56,13 @@ function withPieceWalls(d: Design, r: GenerateResult, row: SizeAxis | null, id: 
   const size = axis === "x" ? own.w : own.d;
   const [clo, chi] = axis === "x" ? [c.x, c.x + c.w] : [c.y, c.y + c.d];
   const [plo, phi] = axis === "x" ? [piece.rect.x, piece.rect.x + piece.rect.w] : [piece.rect.y, piece.rect.y + piece.rect.d];
+  const region = innerRegion(d);
+  const [rlo, rhi] = axis === "x" ? [region.x, region.x + region.w] : [region.y, region.y + region.d];
   const walls = ([0, 1] as const).map((side): MovingWall | WallStop => {
     // A divider inside the piece moves as it always did.
     if (Math.abs(side ? chi - phi : clo - plo) > 1e-6) return row ? row.walls[side] : { stop: "fixed" };
+    // Against the drawer's wall, the piece's wall is the drawer's: the Size row leaves it (its grip may still pull it in).
+    if (Math.abs(side ? phi - rhi : plo - rlo) < 1e-6) return { stop: "drawer" };
     const p = probes.pieceWall(piece.ids, { axis, high: side === 1 });
     if (!p) return { stop: "room" };
     // In shown size, as a typed size moves it (`sizedWallLine`): off the drawer's wall by a seam's share too.

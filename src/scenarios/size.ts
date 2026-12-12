@@ -29,6 +29,8 @@ const blocked = splitMm(splitMm(tray(240, 180), "c1", "x", 5, 10), "c3", "x", 20
 
 // Two columns, each its own piece: the seam between them is two piece walls (#214).
 const pair = separate(two, "d1");
+// The right piece's back wall pulled 40 mm in: a gap behind it, its back off the drawer's wall.
+const pulled = push(pair, "c2", "back", -40);
 
 // The owner's case (#289): c1 | c2 c3, c2 and c3 one piece across the joined d2 (at `at`), the layout
 // free after c1's piece wall was pushed. d2 is a divider inside that piece.
@@ -43,8 +45,8 @@ export const size: Scenario[] = [
     title: "The right / back wall moves by default",
     check: [
       "Two columns: c1 selected, the Size section has a W and a D box and the wall picker",
-      "Picker: the right wall (d1) teal, moving; the left, front and back walls (its piece's own, #214) offered, not moving",
-      "The plan marks d1 and hatches c2, the compartment it resizes",
+      "Picker: the right wall (d1) teal, moving; the left, front and back are the drawer's walls, no zone, and there is no D box",
+      "The plan marks d1 and hatches c2, the compartment it resizes; no piece wall grip is marked",
       "W 80 typed: d1 moves right of the left wall to 80 mm, c2 takes the rest",
     ],
     steps: withTaps([
@@ -60,7 +62,7 @@ export const size: Scenario[] = [
     check: [
       "Three columns: c2 selected, its right wall (d2) moves by default, c3 hatched",
       "The left zone picked: d1 moves instead, teal; the right wall is offered again; c1 hatched, not c3",
-      "c3 selected and c2 again: the left wall is still the one picked (kept per compartment)",
+      "c3 selected (only its left wall, d2, moves) and c2 again: the left wall is still the one picked (kept per compartment)",
       "W 100 typed: c2 grows to the left, c1 gives the room, c3 doesn't move",
     ],
     steps: withTaps([
@@ -109,8 +111,8 @@ export const size: Scenario[] = [
     title: "A side on its piece's own wall moves that wall",
     check: [
       "Two pieces: c1's right side is its piece's wall on the seam (#214), not a divider",
-      "Picker: the right wall moves; on the plan its piece's right grip is marked on, no divider is",
-      "The left zone picked: the left grip is marked on instead; back to the right",
+      "Picker: the right wall moves; the left, front and back are the drawer's walls, no zone",
+      "On the plan its piece's right grip is marked on, no divider is",
       "W typed 30 mm wider: the piece wall pushed 30 mm, c2's piece narrower by the same, as a drag of its grip does",
     ],
     steps: withTaps([
@@ -120,13 +122,28 @@ export const size: Scenario[] = [
     ]),
   },
   {
+    id: "size-pulled-wall",
+    rung: "size",
+    title: "A piece wall pulled off the drawer's still moves",
+    check: [
+      "Two pieces, the right one's back wall pulled 40 mm in: a gap behind it",
+      "c2 selected: its back wall is no longer the drawer's, it moves (D box); its front and right are the drawer's, no zone",
+      "D typed 20 mm deeper: the back wall pushed 20 mm back, the gap 20 mm shallower",
+    ],
+    steps: withTaps([
+      { label: "A gap behind the right piece", design: pulled, expect: { gaps: 1 } },
+      tap("Select c2", { kind: "cell", id: "c2" }),
+      { label: "D 20 mm deeper, the back wall pushed", design: push(pulled, "c2", "back", 20), select: { kind: "cell", id: "c2" }, expect: { gaps: 1 } },
+    ]),
+  },
+  {
     id: "size-joined-wall",
     rung: "size",
     title: "A divider inside a free piece (#289)",
     check: [
       "c1 | c2 c3, c2 and c3 one piece across the joined d2; the layout free, c1's piece wall pushed",
-      "c3 selected: its left wall is d2, offered (it was greyed out before #289); its right is its piece's own wall, moving",
-      "The left zone picked: d2 teal, c2 hatched",
+      "c3 selected: its left wall, d2, moves (it was greyed out before #289); its other sides are the drawer's walls",
+      "d2 teal, c2 hatched",
       "W typed 20 mm wider: d2 moves 20 mm left, c2 narrower by the same; c1 doesn't move",
     ],
     steps: withTaps([

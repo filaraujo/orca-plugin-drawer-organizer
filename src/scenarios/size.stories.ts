@@ -83,12 +83,12 @@ export const DefaultWall: StoryObj = {
       selected,
       () => tapCell(root, "c1"),
       async () => {
-        await picker(root, { x0: "free", x1: "moving", y0: "free", y1: "moving" });
+        // Its other three sides are against the drawer's walls: only d1 moves, and there is no D box.
+        await picker(root, { x0: "drawer", x1: "moving", y0: "drawer", y1: "drawer" });
         await moves(root, "x", "d1", ["c2"]);
+        await expect(liveOf(root).sizeRows.map((x) => x.axis), "a W row only").toEqual(["x"]);
         await expect(root.querySelectorAll(".sc-live rect.resized").length, "c2 hatched").toBeGreaterThan(0);
-        // Its back is its piece's own wall (#214): the grip is marked, no divider.
-        await moves(root, "y", "piece", []);
-        await expect(gripsOn(root)).toEqual(["back"]);
+        await expect(gripsOn(root), "no piece wall moves").toEqual([]);
       },
     );
     await reach(typed, () => typeSize(root, "x", 80));
@@ -104,20 +104,20 @@ export const PickLeft: StoryObj = {
       selected,
       () => tapCell(root, "c2"),
       async () => {
-        await picker(root, { x0: "free", x1: "moving", y0: "free", y1: "moving" });
+        await picker(root, { x0: "free", x1: "moving", y0: "drawer", y1: "drawer" });
         await moves(root, "x", "d2", ["c3"]);
       },
     );
     await step("Pick the left wall", async () => {
       await pickWall(root, "x0");
-      await picker(root, { x0: "moving", x1: "free", y0: "free", y1: "moving" });
+      await picker(root, { x0: "moving", x1: "free", y0: "drawer", y1: "drawer" });
       await moves(root, "x", "d1", ["c1"]);
     });
     await step("The pick is kept for c2", async () => {
       await tapCell(root, "c3");
-      await picker(root, { x0: "free", x1: "moving", y0: "free", y1: "moving" });
+      await picker(root, { x0: "moving", x1: "drawer", y0: "drawer", y1: "drawer" });
       await tapCell(root, "c2");
-      await picker(root, { x0: "moving", x1: "free", y0: "free", y1: "moving" });
+      await picker(root, { x0: "moving", x1: "free", y0: "drawer", y1: "drawer" });
     });
     const c3 = sizeOf(root, "c3", "x");
     await reach(
@@ -168,7 +168,7 @@ export const BlockedWalls: StoryObj = {
       () => tapCell(root, "c2"),
       async () => {
         // d1 has no room: c1 and c2 are both 5 mm.
-        await picker(root, { x0: "fixed", x1: "moving", y0: "free", y1: "moving" });
+        await picker(root, { x0: "fixed", x1: "moving", y0: "drawer", y1: "drawer" });
         await moves(root, "x", "d2", ["c4"]);
         // Where the fixed wall's zone would be, nothing to pick.
         await expect(pickerOf(root).querySelector('g.zone[data-wall="x0"]')).toBeNull();
@@ -179,7 +179,7 @@ export const BlockedWalls: StoryObj = {
       () => tapCell(root, "c3"),
       async () => {
         // d2 moves c3 whole (it is set in mm): its width doesn't change.
-        await picker(root, { x0: "fixed", x1: "moving", y0: "free", y1: "moving" });
+        await picker(root, { x0: "fixed", x1: "moving", y0: "drawer", y1: "drawer" });
         await moves(root, "x", "d3", ["c4"]);
       },
     );
@@ -189,46 +189,56 @@ export const BlockedWalls: StoryObj = {
 export const PieceWall: StoryObj = {
   name: "A side on its piece's own wall moves that wall",
   render: draw("size-piece-wall"),
-  play: play("size-piece-wall", async (root, [pieces, selected, typed], reach, step) => {
+  play: play("size-piece-wall", async (root, [pieces, selected, typed], reach) => {
     await reach(pieces);
     await reach(
       selected,
       () => tapCell(root, "c1"),
       async () => {
-        await picker(root, { x0: "free", x1: "moving", y0: "free", y1: "moving" });
+        // Its other sides are against the drawer's walls: the seam's is the only wall that moves.
+        await picker(root, { x0: "drawer", x1: "moving", y0: "drawer", y1: "drawer" });
         await moves(root, "x", "piece", ["c2"]);
-        await expect(gripsOn(root)).toEqual(["right", "back"]);
+        await expect(gripsOn(root)).toEqual(["right"]);
       },
     );
-    await step("Pick the left wall, then the right again", async () => {
-      await pickWall(root, "x0");
-      await expect(gripsOn(root)).toEqual(["left", "back"]);
-      await pickWall(root, "x1");
-      await expect(gripsOn(root)).toEqual(["right", "back"]);
-    });
     const width = sizeOf(root, "c1", "x");
     await reach(typed, () => typeSize(root, "x", width + 30));
+  }),
+};
+
+export const PulledWall: StoryObj = {
+  name: "A piece wall pulled off the drawer's still moves",
+  render: draw("size-pulled-wall"),
+  play: play("size-pulled-wall", async (root, [opened, selected, typed], reach) => {
+    await reach(opened);
+    await reach(
+      selected,
+      () => tapCell(root, "c2"),
+      async () => {
+        await picker(root, { x0: "moving", x1: "drawer", y0: "drawer", y1: "moving" });
+        await moves(root, "y", "piece", []);
+        await expect(gripsOn(root)).toEqual(["left", "back"]);
+      },
+    );
+    const depth = sizeOf(root, "c2", "y");
+    await reach(typed, () => typeSize(root, "y", depth + 20));
   }),
 };
 
 export const JoinedWall: StoryObj = {
   name: "A divider inside a free piece (#289)",
   render: draw("size-joined-wall"),
-  play: play("size-joined-wall", async (root, [pieces, selected, typed], reach, step) => {
+  play: play("size-joined-wall", async (root, [pieces, selected, typed], reach) => {
     await reach(pieces);
     await reach(
       selected,
       () => tapCell(root, "c3"),
       async () => {
-        // Before #289 the left wall, d2 inside the free piece, was drawn fixed.
-        await picker(root, { x0: "free", x1: "moving", y0: "free", y1: "moving" });
-        await moves(root, "x", "piece", []);
+        // d2, inside the free piece, is the only wall that moves: before #289 it was drawn fixed, and c3 had no W box.
+        await picker(root, { x0: "moving", x1: "drawer", y0: "drawer", y1: "drawer" });
+        await moves(root, "x", "d2", ["c2"]);
       },
     );
-    await step("Pick the left wall", async () => {
-      await pickWall(root, "x0");
-      await moves(root, "x", "d2", ["c2"]);
-    });
     const [width, c1] = [sizeOf(root, "c3", "x"), sizeOf(root, "c1", "x")];
     await reach(
       typed,
