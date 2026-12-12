@@ -1,14 +1,14 @@
 // Designs from the review of #157 (wall 1.6, ratio positions), its follow-ups
 // (#164) and the near-duplicate vertices of #159 (stepped-fuzz seed 31), each once
 // broken: regression cases for stepped walls. Checked in test/stepped.test.ts.
-import { loadDesign, type Design } from "../core/index.js";
+import { CURRENT_SCHEMA, type Design } from "../core/index.js";
 
 /**
- * A repro as it was saved, stepped walls and notched compartments and all: opened as a v3
- * file, which opening doesn't split into rectangles (#264), so it still guards the stepped
- * walls it was written for.
+ * A repro as it was saved, stepped walls and notched compartments and all: the file's own
+ * design, not opened, since opening splits its compartments into rectangles (#264) and
+ * straightens its walls (#266). It still guards the stepped walls it was written for.
  */
-export const asSaved = (json: string): Design => loadDesign({ ...JSON.parse(json), schemaVersion: 3 });
+export const asSaved = (json: string): Design => ({ ...JSON.parse(json), schemaVersion: CURRENT_SCHEMA });
 
 export const REPROS: { name: string; why: string; json: string }[] = [
   {

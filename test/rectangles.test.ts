@@ -1,6 +1,7 @@
-// No compartment may be an L (#264): opening a file saved before schema v3 splits
-// each compartment that isn't a rectangle (notched by a stepped wall, or merged into
-// an L) into rectangles. No wall moves; nothing else changes.
+// No compartment may be an L (#264): opening a file splits each compartment that isn't a
+// rectangle (notched by a stepped wall, or merged into an L) into rectangles. No wall moves;
+// nothing else changes. Opening then straightens the walls (#266, straighten.test.ts): these
+// tests check the split on its own.
 import { describe, expect, it } from "vitest";
 import {
   equalParts,
@@ -17,11 +18,11 @@ import {
   type Rect,
 } from "../src/core/index.js";
 import { rectangularLayout } from "../src/core/rectangles.js";
-import { REPROS } from "../src/scenarios/repros.js";
+import { REPROS, asSaved } from "../src/scenarios/repros.js";
 import { plainDesign } from "./fixtures.js";
 
-/** Design `d` saved by a plugin of schema `v`, then opened in this one. */
-const reopened = (d: Design, v: number) => loadDesign(serializeDesign({ ...d, schemaVersion: v } as Design));
+/** Design `d` with its compartments split into rectangles, as opening it does before straightening its walls. */
+const reopened = (d: Design): Design => ({ ...d, layout: rectangularLayout(d.layout, innerRegion(d), d.wall).layout });
 
 const boxes = (d: Design) =>
   Object.fromEntries(layoutOf(d).compartments.map((c) => [c.id, [c.x, c.y, c.w, c.d].map((n) => Math.round(n * 100) / 100)]));
@@ -61,11 +62,11 @@ function mergedL(): Design {
   return d;
 }
 
-describe("opening a v2 file", () => {
+describe("splitting an older file's compartments", () => {
   it("splits a stepped wall's notched compartment at the jog, in line with the wall meeting it", () => {
     const before = stepped();
     expect(shaped(before)).toEqual(["c6"]);
-    const after = reopened(before, 2);
+    const after = reopened(before);
     expect(shaped(after)).toEqual([]);
     expect(layoutOf(after).problems).toEqual([]);
     wallsStand(before, after);
@@ -84,7 +85,7 @@ describe("opening a v2 file", () => {
   it("splits a merged L into its rectangles, the wall between them standing again", () => {
     const before = mergedL();
     expect(shaped(before)).toEqual(["c1"]);
-    const after = reopened(before, 2);
+    const after = reopened(before);
     expect(shaped(after)).toEqual([]);
     expect(layoutOf(after).problems).toEqual([]);
     wallsStand(before, after);
@@ -98,23 +99,21 @@ describe("opening a v2 file", () => {
     expect(layoutOf(after).dividers.find((v) => v.id === "d1")?.pieces).toBeUndefined();
   });
 
-  it("splits a v1 file's too, and leaves a file of rectangles as it was", () => {
-    expect(shaped(reopened(mergedL(), 1))).toEqual([]);
+  it("leaves a file of rectangles as it was", () => {
     const plain = plainDesign("t", { w: 240, d: 180, h: 50 }, { w: 256, d: 256 });
     plain.layout = splitCell(plain.layout, "c1", "x", equalParts(3));
-    expect(reopened(plain, 2).layout).toEqual(plain.layout);
+    expect(reopened(plain).layout).toEqual(plain.layout);
+    expect(loadDesign(serializeDesign({ ...plain, schemaVersion: 1 } as unknown as Design)).layout).toEqual(plain.layout);
   });
 
-  it("leaves a v3 file as it was", () => {
-    for (const d of [stepped(), mergedL()]) expect(reopened(d, 3).layout).toEqual(d.layout);
+  it("splits a file of any version when it is opened", () => {
+    for (const v of [1, 2, 3]) for (const d of [stepped(), mergedL()]) expect(shaped(loadDesign(serializeDesign({ ...d, schemaVersion: v } as unknown as Design))), `v${v}`).toEqual([]);
   });
 
   it("splits nothing more the second time: what it opened has every compartment a rectangle", () => {
-    for (const d of [stepped(), mergedL(), ...REPROS.map((r) => loadDesign({ ...JSON.parse(r.json), schemaVersion: 3 }))]) {
-      const once = reopened(d, 2);
-      // The split itself, run again on its own result, and the result saved as an older file again.
+    for (const d of [stepped(), mergedL(), ...REPROS.map((r) => asSaved(r.json))]) {
+      const once = reopened(d);
       expect(rectangularLayout(once.layout, innerRegion(once), once.wall)).toEqual({ layout: once.layout, unsplit: [] });
-      expect(reopened(once, 2).layout).toEqual(once.layout);
     }
   });
 
@@ -122,8 +121,8 @@ describe("opening a v2 file", () => {
     const entries = (n: LayoutNode): string[] =>
       n.kind !== "split" ? [] : [...n.dividers.flatMap((v) => [...(v.segments ?? []), ...(v.parts ?? [])].map((e) => `${v.id} ${e.cells.join("|")}`)), ...n.children.flatMap(entries)];
     const live = (d: Design) => new Set(layoutOf(d).segments.map((x) => `${x.dividerId} ${x.cells.join("|")}`));
-    for (const d of [stepped(), mergedL(), ...REPROS.map((r) => loadDesign({ ...JSON.parse(r.json), schemaVersion: 3 }))]) {
-      const once = reopened(d, 2);
+    for (const d of [stepped(), mergedL(), ...REPROS.map((r) => asSaved(r.json))]) {
+      const once = reopened(d);
       const [now, was, own] = [live(once), live(d), new Set(entries(d.layout))];
       // Each names a segment, or is one of the file's own that named none to begin with.
       expect(entries(once.layout).filter((k) => !now.has(k) && !(own.has(k) && !was.has(k))), d.name).toEqual([]);
@@ -131,8 +130,8 @@ describe("opening a v2 file", () => {
   });
 
   it.each(REPROS.map((r) => [r.name, r.json] as const))("opens repro %s with every compartment a rectangle", (_, json) => {
-    const before = loadDesign({ ...JSON.parse(json), schemaVersion: 3 });
-    const after = loadDesign(json);
+    const before = asSaved(json);
+    const after = reopened(before);
     expect(layoutOf(after).problems).toEqual([]);
     expect(shaped(after)).toEqual([]);
     wallsStand(before, after);
@@ -155,7 +154,7 @@ describe("a v2 file opened, then resized", () => {
   };
 
   it.each([200, 300, 400, 600])("keeps the jog's wall in line with the row wall, the drawer %i deep", (depth) => {
-    const opened = reopened(rows(), 2);
+    const opened = reopened(rows());
     expect(shaped(rows())).toEqual(["c2"]);
     const resized = { ...opened, drawer: { ...opened.drawer, d: depth } };
     expect(layoutOf(resized).problems).toEqual([]);
@@ -165,7 +164,7 @@ describe("a v2 file opened, then resized", () => {
   });
 
   it("keeps it in line when the clearance changes too", () => {
-    const opened = reopened(rows(), 2);
+    const opened = reopened(rows());
     const resized = { ...opened, clearance: { ...opened.clearance, y: 20 } };
     expect(shaped(resized)).toEqual([]);
     expect(line(resized, "d4")).toBeCloseTo(line(resized, "d3"), 6);
@@ -184,15 +183,16 @@ describe("a v2 file the split can't make all rectangles", () => {
   const v = (d: Design, schemaVersion: number) => serializeDesign({ ...d, schemaVersion } as Design);
 
   it("opens it as it was, and says which compartments stay notched", () => {
-    const { design: opened, unsplit } = openDesign(v(design(), 2));
-    expect(unsplit.length).toBeGreaterThan(0);
-    expect(opened.layout).toEqual(design().layout);
-    expect(shaped(opened)).toEqual(unsplit);
+    for (const version of [2, 3]) {
+      const { design: opened, unsplit } = openDesign(v(design(), version));
+      expect(opened.layout).toEqual(design().layout);
+      // Those, and the others beside its stepped walls: they stay stepped too (#266).
+      expect(unsplit).toEqual(expect.arrayContaining(shaped(opened)));
+    }
   });
 
-  it("says nothing for a file it splits, nor for a v3 file", () => {
+  it("says nothing for a file it splits", () => {
     expect(openDesign(v(stepped(), 2)).unsplit).toEqual([]);
-    expect(openDesign(v(design(), 3)).unsplit).toEqual([]);
   });
 });
 

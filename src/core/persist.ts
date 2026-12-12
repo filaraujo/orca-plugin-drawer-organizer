@@ -2,15 +2,14 @@
 //
 // Loading never validates geometry (an invalid design still opens, so the
 // editor can show its problems); it parses, migrates old schema versions up to
-// the current one, fills fields that newer versions added with defaults, and
-// splits an older file's non-rectangular compartments into rectangles (#264).
+// the current one, fills fields that newer versions added with defaults, splits
+// an older file's non-rectangular compartments into rectangles (#264), and
+// straightens its stepped walls (#266).
 import { DEFAULTS, JUNCTION_STYLES, innerRegion, isRatio, type Design, type UserDefaults } from "./design.js";
 import { rectangularLayout } from "./rectangles.js";
+import { straightLayout } from "./straighten.js";
 
 export const CURRENT_SCHEMA = 3;
-
-/** Files from before this schema can hold compartments that aren't rectangles (an L, a notch): opening one splits them (#264). */
-const RECTANGLES_SINCE = 3;
 
 /** Upgrades a design object from version `from` to `from + 1`. */
 export type Migration = (old: Record<string, any>) => Record<string, any>;
@@ -59,7 +58,11 @@ export function migrateDesign(
   return d;
 }
 
-/** A design opened (`openDesign`), and the compartments of an older file that couldn't be split into rectangles (#264): it then opens as it was. */
+/**
+ * A design opened (`openDesign`), and the compartments of an older file that couldn't be split
+ * into rectangles (#264) or beside a stepped wall that couldn't be straightened (#266): it then
+ * opens as it was.
+ */
 export interface OpenedDesign {
   design: Design;
   unsplit: string[];
@@ -68,11 +71,10 @@ export interface OpenedDesign {
 /** Parse design JSON (text or object), migrate it, and fill missing optional fields. */
 export const loadDesign = (input: string | unknown): Design => openDesign(input).design;
 
-/** `loadDesign`, telling which compartments of an older file it couldn't split into rectangles, for the app to say so. */
+/** `loadDesign`, telling which compartments of an older file it couldn't make rectangles beside straight walls, for the app to say so. */
 export function openDesign(input: string | unknown): OpenedDesign {
   const raw = typeof input === "string" ? JSON.parse(input) : input;
   const d = migrateDesign(raw);
-  const from: number = (raw as Record<string, any>).schemaVersion ?? 0;
   // Fields added within schema v1, absent from older files.
   if (d.defaultDividerHeight === undefined) d.defaultDividerHeight = null;
   // Dividers used to be full height; keep older files as they were.
@@ -86,10 +88,13 @@ export function openDesign(input: string | unknown): OpenedDesign {
   let unsplit: string[] = [];
   // A design without the sizes to lay it out opens as it is: the editor shows its problems.
   const sized = [d.drawer?.w, d.drawer?.d, d.clearance?.x, d.clearance?.y, d.wall].every((n) => typeof n === "number" && Number.isFinite(n));
-  if (from < RECTANGLES_SINCE && sized && d.layout && typeof d.layout === "object") {
-    const r = rectangularLayout(d.layout, innerRegion(d as Design), d.wall);
-    d.layout = r.layout;
-    unsplit = r.unsplit;
+  // Any version: a v3 file saved before #264 can hold Ls and steps too.
+  if (sized && d.layout && typeof d.layout === "object") {
+    const region = innerRegion(d as Design);
+    const r = rectangularLayout(d.layout, region, d.wall);
+    const s = straightLayout(r.layout, region, d.wall);
+    d.layout = s.layout;
+    unsplit = [...new Set([...r.unsplit, ...s.stepped])];
   }
   return { design: d as Design, unsplit };
 }

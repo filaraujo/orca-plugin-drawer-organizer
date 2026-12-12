@@ -27,8 +27,9 @@ export function tileProblems(d: Design): string[] {
         const [a0, a1, b0, b1] = s.axis === "x" ? [r.x, r.x + r.w, r.y, r.y + r.d] : [r.y, r.y + r.d, r.x, r.x + r.w];
         if (a1 - a0 > wall + 1e-6 || b1 <= s.span[0] + 1e-6 || b0 >= s.span[1] - 1e-6) continue;
         const off = Math.abs((a0 + a1) / 2 - s.position);
-        // Pieces right on a divider seam's line (its own, or a jog in line with it) are doubled.
-        if (s.kind === "divider" && off < 1e-6) continue;
+        // Pieces right on a divider seam's line (its own, or a jog in line with it) are doubled;
+        // generate's seams are rounded to 1e-5 mm (tidy).
+        if (s.kind === "divider" && off < 1e-5) continue;
         if (off < wall + gap - 1e-6) problems.push(`seam ${s.dividerId ?? "forced"} ${s.axis} ${s.position.toFixed(2)} along ${v.id}`);
       }
     }

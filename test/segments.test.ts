@@ -16,6 +16,8 @@ import {
 } from "../src/core/index.js";
 import { TEMPLATES } from "../src/app/templates.js";
 import { computeLayout } from "../src/core/layout.js";
+import { innerRegion } from "../src/core/design.js";
+import { rectangularLayout } from "../src/core/rectangles.js";
 import { isConnected, narrowestSlot, rectsOf, tilesExactly, touchingCompartments, type WallSegment } from "../src/core/segments.js";
 import { plainDesign } from "./fixtures.js";
 import { fuzzCount } from "./fuzz.js";
@@ -274,11 +276,14 @@ describe("wall segments: design files", () => {
     return d;
   };
 
-  it("are schema v3, and keep moved segments through save and load", () => {
+  it("are schema v3, and opened, straightened, every compartment where it was (#266)", () => {
     const d = design();
     expect(d.schemaVersion).toBe(3);
-    expect(loadDesign(serializeDesign(d))).toEqual(d);
     expect(() => validateDesign(d)).not.toThrow();
+    const loaded = loadDesign(serializeDesign(d));
+    const room = (x: typeof d) => layoutOf(x).compartments.map((c) => [c.id, ...box(c)].join(" ")).sort();
+    expect(JSON.stringify(loaded.layout)).not.toContain('"segments"');
+    expect(room(loaded)).toEqual(room({ ...d, layout: rectangularLayout(d.layout, innerRegion(d), d.wall).layout }));
   });
 
   it("opens v1 files unchanged, as v3", () => {

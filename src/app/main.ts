@@ -64,7 +64,7 @@ async function main() {
   /** A design file's text opened; an older file's compartments it couldn't split into rectangles (#264) said. */
   function opened(text: string): Design {
     const { design, unsplit } = openDesign(text);
-    if (unsplit.length) toast(`This older design opened as it was: ${unsplit.join(", ")} couldn't be split into rectangles`, "err");
+    if (unsplit.length) toast(`This older design opened as it was: ${unsplit.join(", ")} couldn't be made rectangles with straight walls`, "err");
     return design;
   }
 

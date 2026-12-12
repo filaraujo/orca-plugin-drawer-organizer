@@ -126,13 +126,17 @@ describe("part settings in the model (#188)", () => {
     expect(() => generate(with_(d, setPartSettings(d.layout, "d1", front(d), { notch: { width: 70 } })))).toThrow(/not narrower than the part/);
   });
 
-  it("save and load keep a part's settings; a design without them loads unchanged", () => {
+  it("opening makes each part a divider of its own, with its part's settings (#278)", () => {
     const d = cutWall();
     const x = with_(d, setPartSettings(d.layout, "d1", back(d), { height: 20, notch: { width: 15 }, seam: "off" }));
     const loaded = loadDesign(serializeDesign(x));
-    expect(loaded).toEqual(x);
-    expect(d1(loaded).parts).toEqual(d1(x).parts);
-    expect(loadDesign(serializeDesign(d))).toEqual(d);
+    expect(JSON.stringify(loaded.layout)).not.toMatch(/"(parts|cuts)"/);
+    const room = (y: Design) => layoutOf(y).compartments.map((c) => [c.id, c.x, c.y, c.w, c.d].join(" ")).sort();
+    expect(room(loaded)).toEqual(room(x));
+    // The back part's wall: 20 high, its own notch, never a seam.
+    const part = d1(x).parts!.find((p) => p.height === 20)!;
+    const wall = layoutOf(loaded).dividers.find((v) => v.axis === "x" && v.y < part.to && v.y + v.d > part.from && Math.abs(v.x - d1(x).x) < 1e-6)!;
+    expect([wall.height, wall.notch, wall.seamMode]).toEqual([20, { width: 15 }, "off"]);
   });
 
   it("a flip that leaves each half a wall of its own gives it its part's settings", () => {

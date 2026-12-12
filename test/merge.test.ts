@@ -240,11 +240,14 @@ describe("merging compartments (#182)", () => {
     expect(l.segments.find((x) => x.dividerId === "d1" && x.cells.join("|") === "c1|c5")?.offset).toBe(-3);
   });
 
-  it("survives saving and loading", () => {
+  it("opens as one cell where the merged compartment is a rectangle, no cell merged (#278)", () => {
     const d = tee();
-    d.layout = mergeCells(d.layout, ["c1", "c2"], 1.6);
+    d.layout = mergeCells(d.layout, ["c3", "c2"], 1.6);
+    const box = (x: Design, id: string) => layoutOf(x).compartments.find((c) => c.id === id);
     const back = loadDesign(serializeDesign(d));
-    expect(back.layout).toEqual(d.layout);
+    expect(JSON.stringify(back.layout)).not.toContain('"into"');
+    expect(layoutOf(back).compartments.map((c) => c.id).sort()).toEqual(layoutOf(d).compartments.map((c) => c.id).sort());
+    for (const c of layoutOf(d).compartments) expect(box(back, c.id)).toEqual(c);
   });
 });
 

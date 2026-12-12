@@ -23,22 +23,17 @@ async function rectangles(root: HTMLElement) {
   await expect(shaped, "compartments that aren't rectangles").toEqual([]);
 }
 
-/** Divider `id`'s line on the live plan, mm: its straight box's middle across it. */
-function lineOf(root: HTMLElement, id: string): number {
-  const v = liveOf(root).result.layout.dividers.find((x) => x.id === id);
-  if (!v) throw new Error(`no divider ${id}`);
-  return v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
-}
-
 const footprint = (v: Rect & { pieces?: Rect[] }): Rect[] => v.pieces ?? [v];
-const inside = (a: Rect, b: Rect) => a.x >= b.x - 1e-3 && a.y >= b.y - 1e-3 && a.x + a.w <= b.x + b.w + 1e-3 && a.y + a.d <= b.y + b.d + 1e-3;
 
-/** Every wall of v2 file `file`, as that plugin built it, still stands where it did on the live plan. */
+/** The area rects `rs` (not overlapping) share with rect `r`. */
+const shared = (r: Rect, rs: Rect[]) =>
+  rs.reduce((a, q) => a + Math.max(0, Math.min(r.x + r.w, q.x + q.w) - Math.max(r.x, q.x)) * Math.max(0, Math.min(r.y + r.d, q.y + q.d) - Math.max(r.y, q.y)), 0);
+
+/** Every wall of v2 file `file`, as that plugin built it, still stands where it did on the live plan, under one wall or more. */
 async function unmoved(root: HTMLElement, file: string) {
-  const now = liveOf(root).result.layout.dividers;
+  const now = liveOf(root).result.layout.dividers.flatMap(footprint);
   for (const v of layoutOf(JSON.parse(file) as Design).dividers) {
-    const w = now.find((x) => x.id === v.id);
-    for (const r of footprint(v)) await expect(!!w && footprint(w).some((q) => inside(r, q)), `${v.id} moved`).toBe(true);
+    for (const r of footprint(v)) await expect(Math.abs(shared(r, now) - r.w * r.d) < 1e-3, `${v.id} moved`).toBe(true);
   }
 }
 
@@ -56,8 +51,11 @@ export const OlderSteppedWall: StoryObj = {
       async () => {
         await rectangles(root);
         await unmoved(root, v2.file!);
-        // The jog's wall in line with the row wall; front left 20 mm wider, front right 20 mm narrower.
-        await expect(lineOf(root, "d3")).toBeCloseTo(lineOf(root, "d2"), 3);
+        // Straightened rows first (#266): one row wall right across, each row's column wall where it stood;
+        // front left 20 mm wider, front right 20 mm narrower.
+        const walls = liveOf(root).result.layout.dividers;
+        await expect(walls.filter((v) => v.axis === "y")).toHaveLength(1);
+        await expect(walls.filter((v) => v.axis === "x" && !v.pieces)).toHaveLength(2);
         await expect(sizeOf(root, "c1", "x")).toBeCloseTo(sizeOf(root, "c3", "x") + 20, 3);
         await expect(sizeOf(root, "c2", "x")).toBeCloseTo(sizeOf(root, "c4", "x") - 20, 3);
       },

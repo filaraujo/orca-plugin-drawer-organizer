@@ -2,7 +2,7 @@
 // rectangles.test.ts so the two run in parallel.
 import { describe, expect, it } from "vitest";
 import { layoutOf, loadDesign, type Design } from "../src/core/index.js";
-import { REPROS } from "../src/scenarios/repros.js";
+import { REPROS, asSaved } from "../src/scenarios/repros.js";
 
 describe("every repro opened, then resized", () => {
   const sizes = [-60, -40, -20, 20, 40, 80, 120, 150, 200];
@@ -20,7 +20,7 @@ describe("every repro opened, then resized", () => {
   // there). Its walls then land outside their compartment: problems, still no notch.
   const beyond = new Set(["i159-gap0-seed31-283 w 200"]);
   it.each(cases)("%s, drawer %s %i mm", (name, axis, by, json) => {
-    const saved = layoutOf(resized(loadDesign({ ...JSON.parse(json), schemaVersion: 3 }), axis, by));
+    const saved = layoutOf(resized(asSaved(json), axis, by));
     const opened = layoutOf(resized(loadDesign(json), axis, by));
     expect(opened.compartments.filter((c) => c.parts).map((c) => c.id)).toEqual([]);
     if (!saved.problems.length && !beyond.has(`${name} ${axis} ${by}`)) expect(opened.problems, "problems where the file as saved has none").toEqual([]);

@@ -1,6 +1,7 @@
-// Older designs (#237, #264), the ladder's fifth rung: what v2 files hold that the
+// Older designs (#237, #264, #266), the ladder's fifth rung: what v2 files hold that the
 // editor no longer makes (stepped walls, compartments notched or merged into an L,
-// crossing links), opened in this one: every compartment a rectangle, no wall moved.
+// crossing links), opened in this one: every compartment a rectangle, every wall
+// straight, no wall moved.
 import { crossingsOf, layoutOf, mergeCells, setSegmentOffset, type CrossingRef, type Design, type LayoutNode } from "../core/index.js";
 import { must, opened, savedBy, splitEqual, tray, type Scenario, type Step } from "./scenario.js";
 
@@ -39,7 +40,8 @@ export const older: Scenario[] = [
     title: "A stepped wall from a v2 file",
     check: [
       "The column wall steps 20 mm right beside the front-left compartment, a jog where the row wall meets it",
-      "The right compartment split at the jog by a new wall in line with the row wall: front right 20 mm narrower than back right",
+      "The right compartment split at the jog in line with the row wall: front right 20 mm narrower than back right",
+      "Straightened rows first (#266): the row wall right across, each row's column wall where it stood, no jog",
       "Every compartment a rectangle, no L; no wall moved; one colour",
     ],
     steps: [

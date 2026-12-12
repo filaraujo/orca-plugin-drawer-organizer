@@ -230,28 +230,30 @@ describe("crossings: flipping the parent", () => {
     expect(notched(back)).toEqual(["c1"]);
   });
 
-  it("a moved segment beside the crossing: no flip; an older file's crossing cut there reads as —", () => {
+  it("a moved segment beside the crossing: no flip; an older file's crossing cut there opens straightened, rows first (#266)", () => {
     const d = grid();
     d.layout = setSegmentOffset(d.layout, "d1", ["c3", "c4"], 10);
     expect(layoutOf(d).problems).toEqual([]);
     const c = only(d);
     expect(flipCrossing(d.layout, innerRegion(d), d.wall, c)).toBeUndefined();
-    // As an older file stores it, then opened: the reader is what's checked.
+    // As an older file stores it, then opened: the pair runs through as one wall, each row parted at its own place.
     const cutAt = loadDesign(serializeDesign(cut(d, c)));
     expect(rooms(cutAt)).toEqual(rooms(d));
-    expect(only(cutAt).state).toBe("y");
-    // The pair runs through: it moves as one.
-    expect(joinedWall(cutAt.layout, layoutOf(cutAt), "d2")).toEqual(["d2", "d3"]);
+    expect(crossings(cutAt)).toEqual([]);
+    expect(cutAt.layout.kind === "split" && cutAt.layout.axis).toBe("y");
   });
 
-  it("refuses a flip when the pair's heights differ; an older file's crossing cut there reads as —", () => {
+  it("refuses a flip when the pair's heights differ; an older file's crossing cut there opens with the divider running through (#278)", () => {
     const d = grid();
     d.layout = setDividerHeight(d.layout, "d3", 30);
     const c = only(d);
     expect(flipCrossing(d.layout, innerRegion(d), d.wall, c)).toBeUndefined();
+    // The pair can't be one wall: each keeps its height, and the cut goes.
     const opened = loadDesign(serializeDesign(cut(d, c)));
     expect(rooms(opened)).toEqual(rooms(d));
-    expect(only(opened).state).toBe("y");
+    expect(only(opened).state).toBe("x");
+    expect(JSON.stringify(opened.layout)).not.toContain('"cuts"');
+    expect(layoutOf(opened).dividers.find((v) => v.id === "d3")?.height).toBe(30);
   });
 
   it("keeps the through wall's notch over a flip and back, and the pair's", () => {
@@ -375,7 +377,7 @@ describe("crossings: saving and loading", () => {
 });
 
 describe("crossings: random layouts", () => {
-  it("a stored cut or a flip never moves a compartment and reads as —; a flip flips back", () => {
+  it("a stored cut or a flip never moves a compartment; a cut where the tree can flip opens flipped; a flip flips back", () => {
     let seed = 7;
     const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
     let flips = 0;
@@ -395,14 +397,15 @@ describe("crossings: random layouts", () => {
       }
       expect(layoutOf(d).problems).toEqual([]);
       for (const c of crossings(d)) {
-        // An older file's crossing cut here, opened: it moves nothing and reads as —.
+        // An older file's crossing cut here, opened: it moves nothing, and reads as — where the tree can flip.
         cuts++;
         const cutAt = loadDesign(serializeDesign(cut(d, c)));
         expect(rooms(cutAt)).toEqual(rooms(d));
-        expect(crossings(cutAt).find((x) => x.x === c.x && x.y === c.y)!.state).toBe(c.axis === "x" ? "y" : "x");
+        expect(JSON.stringify(cutAt.layout)).not.toContain('"cuts"');
         const out = flipCrossing(d.layout, innerRegion(d), d.wall, c);
         if (!out) continue;
         flips++;
+        expect(crossings(cutAt).find((x) => x.x === c.x && x.y === c.y)!.state).toBe(c.axis === "x" ? "y" : "x");
         const f = { ...d, layout: out };
         expect(rooms(f)).toEqual(rooms(d));
         expect(() => validateDesign(f)).not.toThrow();
