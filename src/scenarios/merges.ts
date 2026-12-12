@@ -27,6 +27,10 @@ const row = seamMode(splitMm(tray(490, 126), "c1", "x", 200, 240, 280), "d1", "o
 
 const spice = example("Spice rows");
 
+// Two pieces of two columns, each column set in mm, merged into one (#226): c1 c3 | c2 c4, d1 the
+// joined wall between c3 and c2, two splits of columns either side of it.
+const mergedColumns = mergeAcross(splitMm(splitMm(separate(splitMm(tray(240, 180), "c1", "x", 120), "d1"), "c1", "x", 40), "c2", "x", 40), "d1");
+
 /** The bar's Split into columns / rows on compartment `cell`, as the editor runs it: in a merged piece, its new wall Joined. */
 const splitTwo = (d: Design, cell: string, axis: Axis): Design => edit(d, must(`Split ${cell}`, splitBy(d, cell, axis, { mode: "equal", n: 2 }).next()));
 
@@ -35,6 +39,21 @@ const rowMerged = mergeAcross(row, "d1");
 const spiceMerged = mergeAcross(spice, "d3");
 
 export const merges: Scenario[] = [
+  {
+    id: "merge-merged-columns",
+    rung: "merges",
+    title: "Merge on the wall between two merged pieces' columns",
+    check: [
+      "Two pieces of two columns, each set in mm, merged into one piece: c1 c3 | c2 c4",
+      "The wall between c3 and c2 (d1) selected: Merge is offered (it was refused: \"isn't a rectangle\")",
+      "Merged: c3 and c2 one compartment; c1 and c4 as they were; still one piece",
+    ],
+    steps: withTaps([
+      { label: "Two pieces of two columns, merged", design: mergedColumns, expect: { pieces: 1, tiles: ["A.1"] } },
+      tap("Select the wall between them", { kind: "divider", id: "d1" }),
+      { label: "Merge on it", design: merge(mergedColumns, "d1"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c3", "c4"]] } },
+    ]),
+  },
   {
     id: "merge-in-piece",
     rung: "merges",

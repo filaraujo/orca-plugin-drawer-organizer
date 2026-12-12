@@ -31,6 +31,8 @@ import {
   maxLayoutId,
   mergeCells,
   enableSeam,
+  freeFloor,
+  isFree,
   moveDivider,
   setSeam,
   type Axis,
@@ -282,6 +284,49 @@ function flatten(node: AbsSplit): AbsSplit {
     } else children.push(child);
   });
   return { ...node, children, divs };
+}
+
+/**
+ * `root` with the splits of a divider's own axis beside each of dividers `ids` pulled up into the
+ * split it stands in, so it stands between the two compartments beside it as in one split: moving it
+ * resizes those two, as a wall between two pieces merged into one (#226) or a column split again does.
+ * The geometry, and how each wall follows a resize of the drawer or its piece, stay. `root` itself
+ * when there are none; free pieces (#214) each in their own floor.
+ */
+export function liftBeside(root: LayoutNode, region: Rect, t: number, ids: readonly string[]): LayoutNode {
+  let lifted = false;
+  const visit = (node: AbsNode): AbsNode => {
+    if (node.kind !== "split") return node;
+    let n: AbsSplit = { ...node, children: node.children.map(visit) };
+    for (const id of ids) {
+      for (const after of [0, 1]) {
+        const k = n.divs.findIndex((d) => d.div.id === id);
+        const child = k < 0 ? undefined : n.children[k + after];
+        if (child?.kind !== "split" || child.axis !== n.axis) continue;
+        const flat = flatten(child);
+        const i = k + after;
+        n = {
+          ...n,
+          children: [...n.children.slice(0, i), ...flat.children, ...n.children.slice(i + 1)],
+          divs: [...n.divs.slice(0, i), ...flat.divs, ...n.divs.slice(i)],
+        };
+        lifted = true;
+      }
+    }
+    return n;
+  };
+  const lift = (node: LayoutNode, r: Rect): LayoutNode => {
+    if (node.kind !== "split") return node;
+    const was = lifted;
+    lifted = false;
+    const abs = visit(toAbs(node, r, grown(r), t));
+    const out = lifted ? fromAbs(abs, r, grown(r), t) : node;
+    lifted ||= was;
+    return out;
+  };
+  const out = isFree(root) ? { ...root, children: root.children.map((c, k) => lift(c, freeFloor(root.free[k], region, t))) } : lift(root, region);
+  if (!lifted) return root;
+  return computeLayout(out, region, t).problems.length ? root : out;
 }
 
 /** Children `from..to` of a split as one node: the child itself when it is just one. */

@@ -51,6 +51,12 @@ export interface SizeAxis {
    * that edge, not its box: an L is wider at one arm than the other.
    */
   edge?: MergedEdge;
+  /**
+   * The layout its walls' positions are in, when not the design's: the splits of an axis's own beside
+   * the compartment's walls lifted into one (`liftBeside`), so a wall moves only the two compartments
+   * beside it. A typed size moves this layout's wall.
+   */
+  root?: LayoutNode;
 }
 
 /** A merged compartment's moving edge (#199): see `SizeAxis.edge`. */

@@ -1,7 +1,7 @@
 // The Size section's rows (#134) and its wall picker's states: what the editor's Selection panel
 // works out for the selected compartment, written once, so the size stories' play tests run the
 // editor's code (src/scenarios/size.stories.ts).
-import { cellWalls, generate, innerRegion, mergedCells, segmentKey, type Axis, type Design, type GenerateResult, type LayoutNode, type PieceSide } from "../core/index.js";
+import { cellWalls, generate, innerRegion, liftBeside, mergedCells, segmentKey, type Axis, type Design, type GenerateResult, type LayoutNode, type PieceSide } from "../core/index.js";
 import { dragPieceWall, sizedWallDelta, sizedWallLine, type PieceWallDrag } from "./dragstart.js";
 import { mm } from "./format.js";
 import type { Selection } from "./plan.js";
@@ -31,16 +31,22 @@ export function sizeRowsOf(d: Design, r: GenerateResult, selection: Selection, p
   const id = selection.id;
   const shown = r.layout.compartments;
   if (!shown.some((c) => c.id === id)) return [];
-  const raw = laidOf(d);
   /** The printed piece (its compartment ids) holding a compartment (#125). */
   const pieceIds = (cell: string) => pieceOf(derived(d, r).pieces, cell)?.ids;
-  /** A compartment's edge on a divider (#180): its segments, or on a seam its printed piece's wall (#167). */
-  const edgeOf = (cellId: string, dividerId: string, side?: WallSide) => {
-    const seam = r.layout.dividers.some((v) => v.id === dividerId && v.seam);
-    return edgeRun(raw.segments, dividerId, cellId, seam, pieceIds, side);
-  };
   return (["x", "y"] as const)
-    .map((axis) => withPieceWalls(d, r, sizeAxis(d.layout, raw, shown, id, axis, pick(id, axis), probes.run, edgeOf), id, axis, pick, probes))
+    .map((axis) => {
+      // Its walls between splits of their own axis stand between it and its neighbour, as in one split.
+      const walls = [...new Set(laidOf(d).segments.filter((s) => s.axis === axis && s.cells.includes(id)).map((s) => s.dividerId))];
+      const root = liftBeside(d.layout, innerRegion(d), d.wall, walls);
+      const raw = laidOf(root === d.layout ? d : { ...d, layout: root });
+      /** A compartment's edge on a divider (#180): its segments, or on a seam its printed piece's wall (#167). */
+      const edgeOf = (cellId: string, dividerId: string, side?: WallSide) => {
+        const seam = r.layout.dividers.some((v) => v.id === dividerId && v.seam);
+        return edgeRun(raw.segments, dividerId, cellId, seam, pieceIds, side);
+      };
+      const row = withPieceWalls(d, r, sizeAxis(root, raw, shown, id, axis, pick(id, axis), probes.run, edgeOf), id, axis, pick, probes);
+      return row && root !== d.layout ? { ...row, root } : row;
+    })
     .filter((row): row is SizeAxis => !!row);
 }
 
@@ -142,6 +148,6 @@ export function typedSize(d: Design, row: SizeAxis, id: string, raw: string, pie
     const next = p && to !== null ? dragPieceWall(d.layout, innerRegion(d), d.wall, p, to) : null;
     return next && next !== d.layout ? { layout: next } : { fail: sizeFail("range", CANT_BUILD) };
   }
-  const out = resizeSettled(d.layout, row, id, n, shownCells(d));
+  const out = resizeSettled(row.root ?? d.layout, row, id, n, shownCells(d));
   return "error" in out ? { fail: sizeFail("range", out.error) } : { layout: out.layout };
 }

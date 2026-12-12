@@ -80,6 +80,7 @@ export {
   flipCrossing,
   joinedWall,
   joinedWallRange,
+  liftBeside,
   moveJoinedWall,
   notchHolder,
   removeWallPart,

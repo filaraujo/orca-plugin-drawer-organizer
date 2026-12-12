@@ -45,6 +45,27 @@ export const MergeInPiece: StoryObj = {
   }),
 };
 
+export const MergeMergedColumns: StoryObj = {
+  name: "Merge on the wall between two merged pieces' columns",
+  render: draw("merge-merged-columns"),
+  play: play("merge-merged-columns", async (root, [start, selected, merged], reach) => {
+    await reach(start);
+    const [c1, c4] = [sizeOf(root, "c1", "x"), sizeOf(root, "c4", "x")];
+    await reach(selected, () => tapWall(root, "d1"));
+    await reach(
+      merged,
+      async () => {
+        await press(root, "Merge");
+        await expect(liveOf(root).selection).toEqual({ kind: "cell", id: "c3" });
+      },
+      async () => {
+        await sized(root, "x", ["c1"], c1);
+        await sized(root, "x", ["c4"], c4);
+      },
+    );
+  }),
+};
+
 // Since #202 the bar's Merge never leaves an L: on the wall it is refused, and pressing it changes nothing.
 export const MergeRefusedL: StoryObj = {
   name: "A merge that would leave an L is refused",
