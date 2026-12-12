@@ -1299,6 +1299,7 @@ export function cellWalls(root: LayoutNode, cellId: string): Record<Axis, [strin
  * divider moves in its split's free space (positive: it grows as the divider
  * moves right / back). Compartments it leaves alone get 0. Ratio dividers
  * further down scale with the part they sit in; mm ones stay put.
+ * On a free root (#214) only the piece holding the divider changes.
  */
 export function dividerSlopes(root: LayoutNode, dividerId: string): Map<string, { w: number; d: number }> {
   const out = new Map<string, { w: number; d: number }>();
@@ -1307,6 +1308,8 @@ export function dividerSlopes(root: LayoutNode, dividerId: string): Map<string, 
       out.set(node.id, { w: dw, d: dd });
       return;
     }
+    // Free pieces (#214) stand in boxes of their own: a divider inside one leaves the others alone.
+    if (isFree(node)) return node.children.forEach((child) => walk(child, 0, 0));
     const dLen = node.axis === "x" ? dw : dd;
     const du = node.dividers.map((div) => {
       if (div.id === dividerId) return 1;

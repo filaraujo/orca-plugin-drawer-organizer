@@ -5,9 +5,12 @@ import {
   enableSeam,
   generate,
   initGeometry,
+  innerRegion,
   layoutOf,
   loadDesign,
+  newDesign,
   splitCell,
+  toFree,
   type Design,
   type LayoutNode,
 } from "../src/core/index.js";
@@ -410,4 +413,33 @@ describe("no Size row edit stores a segment offset on a design the editor makes 
         expect(JSON.stringify(l)).not.toContain('"segments"');
       }
     });
+});
+
+describe("a divider inside a free piece (#214)", () => {
+  // cA | cL cR, the two on the right one piece across the joined d2; the root free, as after a piece wall's drag.
+  function joined(): Design {
+    const d = newDesign("j", { w: 300, d: 200, h: 40 }, { w: 256, d: 256 });
+    const tree: LayoutNode = {
+      kind: "split",
+      axis: "x",
+      children: [{ kind: "cell", id: "cA" }, { kind: "cell", id: "cL", piece: "cL" }, { kind: "cell", id: "cR", piece: "cL" }],
+      dividers: [
+        { id: "d1", at: { mm: 100 }, seam: "on" },
+        { id: "d2", at: { mm: 160 }, seam: "off" },
+      ],
+    };
+    d.layout = toFree(tree, innerRegion(d), d.wall)!;
+    return d;
+  }
+
+  it("moves only the compartments either side of it", () => {
+    expect(Object.fromEntries(dividerSlopes(joined().layout, "d2"))).toEqual({ cA: { w: 0, d: 0 }, cL: { w: 1, d: 0 }, cR: { w: -1, d: 0 } });
+  });
+
+  it("is the left wall a Size row moves for the compartment right of it", () => {
+    const d = joined();
+    const row = sizeAxis(d.layout, layoutOf(d), generate(d).layout.compartments, "cR", "x", 0);
+    expect(row?.side).toBe(0);
+    expect(row?.walls[0]).toMatchObject({ dividerId: "d2", slope: -1, resizes: ["cL"] });
+  });
 });
