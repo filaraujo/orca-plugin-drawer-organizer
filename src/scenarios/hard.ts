@@ -1,15 +1,15 @@
 // Hard cases (#237), the ladder's sixth rung: a bed smaller than the drawer, so
 // floor seams cut through compartments, the stepped-wall repros found in the
 // wild (repros.ts), and warnings on the plan.
-import { loadDesign, type Design } from "../core/index.js";
-import { REPROS } from "./repros.js";
+import type { Design } from "../core/index.js";
+import { REPROS, asSaved } from "./repros.js";
 import { opened, seamMode, splitEqual, splitMm, tray, type Scenario } from "./scenario.js";
 
-/** A repro as found: its saved JSON, opened, and why it was once broken. */
+/** A repro as found: its saved JSON, its stepped walls as they were (`asSaved`), and why it was once broken. */
 function repro(name: string): { design: Design; why: string } {
   const r = REPROS.find((x) => x.name === name);
   if (!r) throw new Error(`no repro ${name} in repros.ts`);
-  return { design: opened(loadDesign(r.json), 3), why: r.why };
+  return { design: opened(asSaved(r.json), 3), why: r.why };
 }
 
 const seed57 = repro("seed57");

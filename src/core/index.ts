@@ -27,7 +27,7 @@ export {
   type UserDefaults,
 } from "./design.js";
 export { createHistory, type History } from "./history.js";
-export { CURRENT_SCHEMA, loadDefaults, loadDesign, migrateDesign, serializeDesign, type Migration } from "./persist.js";
+export { CURRENT_SCHEMA, loadDefaults, loadDesign, migrateDesign, openDesign, serializeDesign, type Migration, type OpenedDesign } from "./persist.js";
 export {
   canRemoveDivider,
   freeFloor,
