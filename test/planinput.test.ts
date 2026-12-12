@@ -34,7 +34,10 @@ describe("planInput (#236)", () => {
   });
 
   it("draws a stepped seam through a floor where its wall moved off the line, a floor seam (#242)", () => {
-    const at = (id: string) => planInput(scenario(id).steps[0].design, generate(scenario(id).steps[0].design), null);
+    const at = (id: string) => {
+      const d = scenario(id).steps.at(-1)!.design;
+      return planInput(d, generate(d), null);
+    };
     // seed57: d1's stretch beside the long middle compartment moved 36.9 mm left; the cut at x 129.4
     // runs on through that compartment's floor between the two jogs, and the tiles have no wall there.
     const [f, ...more] = at("seed57").floorSeams ?? [];
