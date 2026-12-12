@@ -38,9 +38,10 @@ import { SEAM_GAP_PX, forcedTicks, outerWallLines, roundRect, tilePiece, wallOut
  * seam, told apart by its tile seam), a gap (an empty compartment) or a forced
  * floor seam (`forced`, `id` its index among the forced seams). `piece`: a
  * printed piece's compartments, all selected. A divider is selected whole,
- * unless it is cut at a crossing: then `part` is the part tapped, its segments' keys.
+ * unless it is cut at a crossing: then `part` is the part tapped, its segments' keys. A seam
+ * parting more than two pieces (#259): `stretch` is the stretch tapped between two of them, its segments' keys.
  */
-export type Selection = { kind: "cell" | "divider" | "gap" | "forced"; id: string; piece?: readonly string[]; part?: readonly string[] } | null;
+export type Selection = { kind: "cell" | "divider" | "gap" | "forced"; id: string; piece?: readonly string[]; part?: readonly string[]; stretch?: readonly string[] } | null;
 
 /** The compartments a selection holds: a piece's, or the one. */
 export const selectedCells = (sel: Selection): readonly string[] => (sel?.kind === "cell" ? (sel.piece ?? [sel.id]) : []);
@@ -92,9 +93,16 @@ export interface PlanInput {
   pieceWalls?: readonly { axis: Axis; line: number; probe: number; a: number; b: number; on?: boolean }[];
   /**
    * The seams a tap on their line selects (#224), where Join or Merge applies: by divider id, the
-   * accessible name of its line ("Select seam A | B"). Any other seam's line is inert (#214).
+   * accessible name of its line ("Select seam A | B"), or of each stretch of it a tap selects (#259).
+   * Any other seam's line is inert (#214).
    */
-  seamTaps?: ReadonlyMap<string, string>;
+  seamTaps?: ReadonlyMap<string, readonly SeamTapTarget[]>;
+}
+
+/** What a tap on a seam's line selects (#224): all of it, or (#259) its `stretch` between two pieces, its segments' keys. */
+export interface SeamTapTarget {
+  label: string;
+  stretch?: readonly string[];
 }
 
 /** Where and how the view shows the plan. */
@@ -211,7 +219,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
    */
   let drag: { start: number; axis: Axis; moved: boolean; line: number; snaps: number[]; tap?: () => void } | null = null;
   /** A press on a tappable seam's line (#224): where it started (px); released close by, it selects the seam. */
-  let seamPress: { x: number; y: number; id: string } | null = null;
+  let seamPress: { x: number; y: number; sel: Selection } | null = null;
   /** The dashed guide of an in-line snap, while a drag holds it. */
   let guide: { axis: Axis; at: number } | null = null;
   let justDragged = false;
@@ -542,12 +550,16 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       // A press selects the whole wall, every time (#180); a drag that follows moves all of it.
       // A press on a seam's line never drags (#214): it is taken, so it selects nothing under it either.
       // A tap there selects the seam where Join or Merge applies (#224).
-      const tapLabel = v.seam ? input!.seamTaps?.get(v.id) : undefined;
-      const press = (e: PointerEvent, onSeam = false) => {
+      const taps = v.seam ? input!.seamTaps?.get(v.id) : undefined;
+      const tapLabel = taps?.find((x) => !x.stretch)?.label;
+      const stretchSpan = (keys: readonly string[]) => spanOf(v.id, keys);
+      /** What a tap on the seam's line selects: all of it, or the stretch tapped (#259). */
+      const seamSel = (stretch?: readonly string[]): Selection => ({ kind: "divider", id: v.id, ...(stretch ? { stretch } : {}) });
+      const press = (e: PointerEvent, onSeam = false, tap?: Selection) => {
         if (e.button !== 0 || !editable()) return;
         e.stopPropagation();
         if (onSeam) {
-          if (tapLabel) seamPress = { x: e.clientX, y: e.clientY, id: v.id };
+          if (tap) seamPress = { x: e.clientX, y: e.clientY, sel: tap };
           return;
         }
         capture(svg, e.pointerId);
@@ -563,31 +575,49 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
         const unseamed = ps.flatMap((q, k): [number, number][] => (q.seam ? [] : [[k === 0 ? a : ps[k - 1].to, k === ps.length - 1 ? b : ps[k + 1].from]]));
         for (const { l } of unseamed.flatMap(([p, q]) => lineParts(vertical, c, p, q)).map(withLine)) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
       }
-      for (const item of stepped ?? [...parts, ...offSeam]) {
-        const { l } = item;
-        if (!v.seam) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
-        // On the seam's line, it says which seam it is (#209): an auto seam looks like any other.
-        const onSeam = v.seam && !stepped && parts.includes(item as (typeof parts)[number]);
+      /** A seam's hit line `l`: a tap selects `tap` where given (#224), else it does nothing (#214). */
+      const seamHit = (l: { x1: number; y1: number; x2: number; y2: number }, tap?: SeamTapTarget) => {
         const kind = v.seamMode === "on" ? "on" : "auto";
-        const tappable = onSeam && !!tapLabel;
+        const sel = tap && seamSel(tap.stretch);
         const hit = s("line", {
           ...l,
-          class: onSeam ? `dv-hit seam-hit${tappable ? " tap" : ""}` : `dv-hit ${v.axis}`,
+          class: `dv-hit seam-hit${tap ? " tap" : ""}`,
           "data-div": v.id,
-          ...(onSeam ? { "data-seam": kind } : {}),
-          ...(tappable ? { tabindex: "0", role: "button", "aria-label": tapLabel } : {}),
-          style: `stroke-width:${tappable ? seamHitPx() : hitPx()}px`,
+          "data-seam": kind,
+          ...(tap ? { tabindex: "0", role: "button", "aria-label": tap.label } : {}),
+          ...(tap?.stretch ? { "data-stretch": tap.stretch.join(" ") } : {}),
+          style: `stroke-width:${tap ? seamHitPx() : hitPx()}px`,
         });
-        hit.addEventListener("pointerdown", (e: PointerEvent) => press(e, onSeam));
-        if (tappable)
+        hit.addEventListener("pointerdown", (e: PointerEvent) => press(e, true, sel));
+        if (sel)
           hit.addEventListener("keydown", (e: KeyboardEvent) => {
             if ((e.key !== "Enter" && e.key !== " ") || !editable()) return;
             e.preventDefault();
             // The line goes with the redraw: the focus moves to the seam selected.
             focusSeam = v.id;
-            events.select({ kind: "divider", id: v.id });
+            events.select(sel);
             refocusSeam();
           });
+        hits.push(hit);
+      };
+      for (const item of stepped ?? [...parts, ...offSeam]) {
+        const { l } = item;
+        if (!v.seam) out.push(s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
+        // On the seam's line, it says which seam it is (#209): an auto seam looks like any other.
+        const line = item as (typeof parts)[number];
+        const onSeam = v.seam && !stepped && parts.includes(line);
+        if (onSeam) {
+          seamHit(l, tapLabel ? { label: tapLabel } : undefined);
+          // Its stretches a tap selects (#259), over the line, each where it lies.
+          for (const tap of taps?.filter((x) => x.stretch) ?? []) {
+            const [p, q] = stretchSpan(tap.stretch!);
+            const [from, to] = [Math.max(p, line.a), Math.min(q, line.b)];
+            if (to > from) seamHit(lineAt(vertical, c, from, to, line.dx, line.dy), tap);
+          }
+          continue;
+        }
+        const hit = s("line", { ...l, class: `dv-hit ${v.axis}`, "data-div": v.id, style: `stroke-width:${hitPx()}px` });
+        hit.addEventListener("pointerdown", (e: PointerEvent) => press(e));
         hits.push(hit);
       }
       // A wall the selected compartment's Size row moves (#134): teal, its band drawn with the compartments.
@@ -611,13 +641,15 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
       // its two walls and the gap, never dashed (#209).
       if (sel) {
         // A divider: a thick teal line. A seam (#202): both its walls teal, one on each piece.
-        const lines = !v.seam ? [stepped ?? parts] : [wallParts(-1), wallParts(1)];
+        // A stretch of a seam selected (#259): only its walls.
+        const stretch = picked?.id === v.id && v.seam && picked.stretch ? stretchSpan(picked.stretch) : undefined;
+        const lines = !v.seam ? [stepped ?? parts] : [wallParts(-1, stretch && [stretch]), wallParts(1, stretch && [stretch])];
         for (const ps of lines) {
           for (const { l } of ps) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": v.seam ? DIV_PX : DIV_PX + 2, class: v.seam ? "nohit" : "nohit sel-anchor" }));
         }
-        // A seam's pill stands over its midpoint (#222).
+        // A seam's pill stands over its midpoint (#222), or its stretch's.
         if (v.seam) {
-          const m = (a + b) / 2;
+          const m = stretch ? (stretch[0] + stretch[1]) / 2 : (a + b) / 2;
           const [dx, dy] = ex.offsetAt(vertical ? c : m, vertical ? m : c);
           const x = vertical ? X(c + dx) : X(m + dx);
           const y = vertical ? Y(m + dy) : Y(c + dy);
@@ -696,7 +728,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
           beginDrag(e, pw.axis, pw.line, snapLines(pw.axis, pw.line, () => false));
           // On a tappable seam (#224), a tap that doesn't move the wall selects the seam.
           const seam = seamAt(pw.axis, pw.line, e);
-          if (seam && drag) drag.tap = () => events.select({ kind: "divider", id: seam });
+          if (seam && drag) drag.tap = () => events.select(seam);
           events.pieceWallStart(i);
         });
         pieceHits.push(hit);
@@ -840,21 +872,32 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
 
   /**
    * The tappable seam (#224) a piece's wall on `line` (mm) across `axis` stands on where `e` pressed it:
-   * its divider id, or null. The piece's wall sits beside the seam's line, a wall and half the gap off it.
+   * what a tap there selects (all of it, or its stretch, #259), or null. The piece's wall sits beside the seam's line, a wall and half the gap off it.
    */
-  function seamAt(axis: Axis, line: number, e: PointerEvent): string | null {
+  function seamAt(axis: Axis, line: number, e: PointerEvent): Selection {
     const taps = input?.seamTaps;
     const p = toMm(e);
     if (!taps?.size || !p || !input) return null;
     const vertical = axis === "x";
     const along = vertical ? p.y : p.x;
-    const v = input.dividers.find((v) => {
-      if (!v.seam || v.axis !== axis || !taps.has(v.id)) return false;
+    for (const v of input.dividers) {
+      if (!v.seam || v.axis !== axis) continue;
       const c = vertical ? v.x + v.w / 2 : v.y + v.d / 2;
-      const [a, b] = vertical ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
-      return Math.abs(c - line) <= input!.wall + input!.tileGap && along >= a && along <= b;
-    });
-    return v?.id ?? null;
+      if (Math.abs(c - line) > input.wall + input.tileGap) continue;
+      // All of it, or the stretch pressed (#259).
+      const tap = taps.get(v.id)?.find((x) => {
+        const [a, b] = x.stretch ? spanOf(v.id, x.stretch) : vertical ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
+        return along >= a && along <= b;
+      });
+      if (tap) return { kind: "divider", id: v.id, ...(tap.stretch ? { stretch: tap.stretch } : {}) };
+    }
+    return null;
+  }
+
+  /** Where a stretch of seam `id` lies along it (#259): from its first segment's start to its last's end, mm. */
+  function spanOf(id: string, keys: readonly string[]): [number, number] {
+    const xs = input!.segments.filter((x) => x.dividerId === id && keys.includes(segmentKey(x.cells)));
+    return [Math.min(...xs.map((x) => x.from)), Math.max(...xs.map((x) => x.to))];
   }
 
   /** The dark tag with the dragged wall's line (#202), at the middle of the plan's side it moves along. */
@@ -928,9 +971,9 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   const end = (e: PointerEvent) => {
     // A press on a tappable seam's line (#224): released within a drag's start distance, it selects the seam.
     if (seamPress) {
-      const { x, y, id } = seamPress;
+      const { x, y, sel } = seamPress;
       seamPress = null;
-      if (e.type === "pointerup" && Math.hypot(e.clientX - x, e.clientY - y) < DRAG_MM * k && editable()) events.select({ kind: "divider", id });
+      if (e.type === "pointerup" && Math.hypot(e.clientX - x, e.clientY - y) < DRAG_MM * k && editable()) events.select(sel);
     }
     if (!drag) return;
     const { delta, snapped } = dragDelta(e);

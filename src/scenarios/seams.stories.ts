@@ -8,8 +8,10 @@
 // from the source, so it is written out here.
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect } from "storybook/test";
+import { layoutOf } from "../core/index.js";
 import { liveOf } from "./live.js";
 import { atStep, press, refused, setSeamMode, sized, sizeOf, tapSeam, tapWall } from "./play.js";
+import { backStretch } from "./seams.js";
 import { drawActual, play } from "./story.js";
 
 export default { title: "Plan/3 Seams", tags: ["play"] } satisfies Meta;
@@ -20,6 +22,15 @@ const draw = (id: string) => drawActual(id, "tap a wall or a seam, then Separate
 const seamOn = (root: HTMLElement, id: string) => {
   const v = liveOf(root).result.layout.dividers.find((x) => x.id === id);
   return v?.seam ? v.seamMode : undefined;
+};
+
+/** Whether the wall between compartments `low` and `high` on the live plan is a seam (#259): false where it is joined. */
+const seamBetween = (root: HTMLElement, low: string, high: string) => {
+  const { design, result } = liveOf(root);
+  const seg = layoutOf(design).segments.find((x) => x.cells[0] === low && x.cells[1] === high);
+  const v = result.layout.dividers.find((x) => x.id === seg?.dividerId);
+  if (!v) throw new Error(`no wall ${low}|${high}`);
+  return v.parts?.find((q) => q.keys.includes(`${low}|${high}`))?.seam ?? v.seam;
 };
 
 /** Separate on wall `id`: tap it, then the bar's Separate; the new seam stays selected. */
@@ -77,10 +88,53 @@ export const SeamNestedEnable: StoryObj = {
 export const SeparateOnlyThatPiece: StoryObj = {
   name: "Separate splits only that piece",
   render: draw("separate-only-that-piece"),
-  play: play("separate-only-that-piece", async (root, [start, parted]) => {
+  play: play("separate-only-that-piece", async (root, [start, parted, joined]) => {
     await atStep(root, start);
     await separateWall(root, "d5");
     await atStep(root, parted);
+    // B | C: Join applies to all of it, so a tap selects it whole.
+    await tapSeam(root, "d5");
+    // The middle seam parts A from B and C in front and D from E behind (#259): a tap behind selects
+    // only that stretch, and Join there makes D and E one piece, the seam kept.
+    await tapSeam(root, "d1", backStretch);
+    await press(root, "Join");
+    await expect(liveOf(root).selection).toBeNull();
+    await atStep(root, joined);
+    // A join behind, no seam there; the seam in front as it was.
+    for (const [a, b] of [["c4", "c7"], ["c5", "c8"]]) await expect(seamBetween(root, a, b), `${a}|${b}`).toBe(false);
+    for (const [a, b] of [["c1", "c2"], ["c3", "c6"]]) await expect(seamBetween(root, a, b), `${a}|${b}`).toBe(true);
+  }),
+};
+
+export const JoinAutoStretch: StoryObj = {
+  name: "Join on a stretch of an auto seam",
+  render: draw("join-auto-stretch"),
+  play: play("join-auto-stretch", async (root, [start, joined]) => {
+    await atStep(root, start);
+    await expect(seamOn(root, "d1")).toBe("auto");
+    // C | D, the middle seam behind (#259): selectable with no Separate first, and Join there.
+    await tapSeam(root, "d1", backStretch);
+    await press(root, "Join");
+    await expect(liveOf(root).selection).toBeNull();
+    await atStep(root, joined);
+    // A join behind, no seam there; the seam in front as it was.
+    for (const [a, b] of [["c4", "c7"], ["c5", "c8"]]) await expect(seamBetween(root, a, b), `${a}|${b}`).toBe(false);
+    for (const [a, b] of [["c1", "c2"], ["c3", "c6"]]) await expect(seamBetween(root, a, b), `${a}|${b}`).toBe(true);
+  }),
+};
+
+export const JoinTooBig: StoryObj = {
+  name: "Join where the joined piece is too big for the bed",
+  render: draw("join-too-big"),
+  play: play("join-too-big", async (root, [start, parted, joined]) => {
+    await atStep(root, start);
+    await separateWall(root, "d7");
+    await atStep(root, parted);
+    // B | D: Join makes them one piece, never a seam moved to another wall (#259).
+    await tapSeam(root, "d6");
+    await press(root, "Join");
+    await expect(liveOf(root).selection).toBeNull();
+    await atStep(root, joined);
   }),
 };
 

@@ -1,6 +1,6 @@
 // Seams (#237), the ladder's third rung: a divider's seam mode, Separate and Join.
 import { example } from "./examples.js";
-import { enable, join, seamMode, separate, splitEqual, tray, type Scenario } from "./scenario.js";
+import { enable, join, mergeAcross, seamMode, separate, splitEqual, tray, type Scenario } from "./scenario.js";
 
 const cols3 = splitEqual(tray(240, 180), "c1", "x", 3);
 const wide = splitEqual(tray(400, 200), "c1", "x", 2);
@@ -8,6 +8,11 @@ const nested = splitEqual(splitEqual(tray(240, 180), "c1", "x", 2), "c1", "y", 2
 const cols2 = splitEqual(tray(240, 180), "c1", "x", 2);
 const parted = separate(cols2, "d1");
 const spice = example("Spice rows");
+const spiceParted = separate(spice, "d5");
+/** The back two rows' stretch of the middle seam (#259): between C and D on Spice rows, D and E once B is separated. */
+export const backStretch = ["c4|c7", "c5|c8"];
+/** Spice rows with D separated: its back row its own piece, E. */
+const spiceD = separate(spice, "d7");
 
 export const seams: Scenario[] = [
   {
@@ -66,10 +71,49 @@ export const seams: Scenario[] = [
       "Separate inside B: its two rows each their own piece, a new colour for the back one",
       "The back-right piece keeps its two compartments, its colour and its seam; the left column doesn't change",
       "Letters follow position, so the pieces behind shift a letter (#230)",
+      "The B | C seam is selected whole; the middle seam behind, only its stretch between D and E (#259)",
+      "Join there: D and E one piece, one colour, joined behind (no seam there), the seam in front as it was; A, B and C don't change",
+      "Too wide for the bed and joined, its tile is outlined red as not fitting: a warning (#254)",
     ],
     steps: [
       { label: "Spice rows", design: spice },
-      { label: "Separate inside B", design: separate(spice, "d5"), expect: { pieces: 5, sameColour: [["c7", "c8"], ["c1", "c3"]], distinctColour: [["c2", "c6", "c7"]] } },
+      { label: "Separate inside B", design: spiceParted, expect: { pieces: 5, sameColour: [["c7", "c8"], ["c1", "c3"]], distinctColour: [["c2", "c6", "c7"]] } },
+      {
+        label: "Join D and E",
+        design: mergeAcross(spiceParted, "d1", backStretch),
+        expect: { pieces: 4, sameColour: [["c4", "c5", "c7", "c8"], ["c1", "c3"]], distinctColour: [["c2", "c6", "c4"]], warnings: 1 },
+      },
+    ],
+  },
+  {
+    id: "join-auto-stretch",
+    rung: "seams",
+    title: "Join on a stretch of an auto seam",
+    check: [
+      "Spice rows: the middle seam is the tile plan's, A | B in front, C | D behind",
+      "Its stretch behind is selected on its own, no Separate first (#259)",
+      "Join: C and D one piece, one colour, joined behind (no seam there), the seam in front as it was; A and B don't change",
+      "Too wide for the bed and joined, its tile is outlined red as not fitting: a warning (#254)",
+    ],
+    steps: [
+      { label: "Spice rows", design: spice },
+      { label: "Join C and D", design: mergeAcross(spice, "d1", backStretch), expect: { pieces: 3, sameColour: [["c4", "c5", "c7", "c8"], ["c1", "c3"], ["c2", "c6"]], distinctColour: [["c1", "c2", "c4"]], warnings: 1 } },
+    ],
+  },
+  {
+    id: "join-too-big",
+    rung: "seams",
+    title: "Join where the joined piece is too big for the bed",
+    check: [
+      "Separate inside D: its back row is E",
+      "B | D: Join makes them one piece, as Merge does; the plan doesn't cut it again at another wall (#259)",
+      "Too deep for the bed and joined throughout, its tile is outlined red as not fitting: a warning",
+      "A, C and E don't change",
+    ],
+    steps: [
+      { label: "Spice rows", design: spice },
+      { label: "Separate inside D", design: spiceD, expect: { pieces: 5 } },
+      { label: "Join B and D", design: mergeAcross(spiceD, "d6"), expect: { pieces: 4, sameColour: [["c2", "c6", "c7"]], distinctColour: [["c2", "c8"]], warnings: 1 } },
     ],
   },
   {

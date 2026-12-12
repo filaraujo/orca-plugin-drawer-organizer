@@ -48,8 +48,8 @@ import { allOrNone, exportSummary, miniPlan, miniPlanView } from "./exportpop.js
 import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from "./designsections.js";
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { mm } from "./format.js";
-import { tappableSeams } from "./seamjoin.js";
-import type { Selection } from "./plan.js";
+import { seamTapTargets, tappableSeams } from "./seamjoin.js";
+import type { SeamTapTarget, Selection } from "./plan.js";
 import { planInput } from "./planinput.js";
 import {
   joinedTo,
@@ -71,6 +71,7 @@ import {
   makeSeamAction as makeSeamPlanAction,
   mergeAction as mergePlanAction,
   separateAction as separatePlanAction,
+  stretchJoinAction as stretchJoinPlanAction,
   planActions,
   seamMergeActions,
   splitBy,
@@ -553,6 +554,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const part = selection?.kind === "divider" && selection.part ? selectedPart(d, selection.id, selection.part) : undefined;
     if (selection?.kind === "divider" && selection.part) selection = part ? { ...selection, part: partKeys(part) } : { kind: "divider", id: selection.id };
     // Joined across crossings, one wall: the selected divider's partners, or a part's (#181).
+    const taps = seamTaps();
+    // A seam's stretch (#259), while a tap still selects it; the seam whole once it doesn't.
+    if (selection?.kind === "divider" && selection.stretch && seamTapMemo?.taps === taps) {
+      const keys = selection.stretch.join();
+      if (!taps.get(selection.id)?.some((x) => x.stretch?.join() === keys)) selection = { kind: "divider", id: selection.id };
+    }
     const withPart = part && selection?.kind === "divider" ? partMove(d, selection.id, part) : undefined;
     const joined = selection?.kind === "divider" ? (withPart ? withPart.dividers : joinedTo(d, selection.id)) : [];
     const joinedSegments = withPart?.joinedParts ?? [];
@@ -567,7 +574,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           joined,
           joinedSegments,
           pieceWalls: selectedPieceWalls(d).map((w) => w.mark),
-          seamTaps: seamTaps(),
+          seamTaps: taps,
         },
         laid,
       ),
@@ -729,20 +736,20 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   /** The last tappable seams worked out, for the design they were for (#224). */
-  let seamTapMemo: { design: Design; taps: Map<string, string> } | null = null;
+  let seamTapMemo: { design: Design; taps: Map<string, SeamTapTarget[]> } | null = null;
   /**
    * The seams a tap on their line selects (#224): where Join or Merge applies, each by its divider id
-   * with the accessible name of its line, "Select seam <piece> | <piece>". Worked out once per design,
-   * and not during a drag.
+   * with the accessible name of its line, "Select seam <piece> | <piece>", or of each stretch of it (#259).
+   * Worked out once per design, and not during a drag.
    */
-  function seamTaps(): Map<string, string> {
+  function seamTaps(): Map<string, SeamTapTarget[]> {
     if (!good || !design || design !== good.design) return new Map();
     if (seamTapMemo?.design === design) return seamTapMemo.taps;
     // A live drag builds a new design every frame and taps none: the last seams stand until it ends.
     if (dragStart && seamTapMemo) return seamTapMemo.taps;
     const all = pieces();
     const name = (id: string) => pieceOf(all, id)?.name ?? "";
-    const taps = new Map(tappableSeams(good.design, good.result).map(({ v, cells }) => [v.id, `Select seam ${name(cells[0])} | ${name(cells[1])}`]));
+    const taps = seamTapTargets(tappableSeams(good.design, good.result), name);
     seamTapMemo = { design, taps };
     return taps;
   }
@@ -1060,7 +1067,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     }
     if (selection?.kind === "divider") {
       const v = r.layout.dividers.find((x) => x.id === selection!.id);
-      if (v) return !v.seam ? dividerPanel(v) : v.seamMode === "on" ? seamPanel(v) : autoSeamPanel(v);
+      // A stretch of a seam (#259), auto or not: Join there.
+      if (v) return !v.seam ? dividerPanel(v) : v.seamMode === "on" || selection.stretch ? seamPanel(v) : autoSeamPanel(v);
     }
     if (selection?.kind === "forced") return autoSeamPanel(null);
     if (selection?.kind === "gap") {
@@ -1090,7 +1098,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   /** A plan action (planactions.ts, #249) as the editor runs it: one edit, then what it selects. */
   const wired = ({ next, then, ...a }: PlanAction): Action => ({ ...a, run: () => act(next(), then && (() => then(good!.result))) });
-  const joinAction = (v: GeneratedDivider) => wired(joinPlanAction(good!.design, v));
+  const joinAction = (v: GeneratedDivider) => wired(joinPlanAction(good!.design, good!.result, v));
   const seamMergeAction = (v: GeneratedDivider) => seamMergeActions(good!.design, good!.result, v).map(wired);
   const makeSeamAction = (v: GeneratedDivider | null) => wired(makeSeamPlanAction(good!.design, good!.result, v, selection));
   const gapActions = (id: string) => planActions(good!.design, good!.result, { kind: "gap", id }).map(wired);
@@ -1157,8 +1165,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const d = good!.design;
     const laid = layoutOf(d);
     const all = pieces();
+    // A stretch of it selected (#259): its two pieces, and Join makes them one.
+    const stretch = selection?.kind === "divider" ? selection.stretch : undefined;
     const side = (k: 0 | 1) => {
-      const ids = [...new Set(laid.segments.filter((x) => x.dividerId === v.id).map((x) => x.cells[k]))];
+      const segs = laid.segments.filter((x) => x.dividerId === v.id && (!stretch || stretch.includes(segmentKey(x.cells))));
+      const ids = [...new Set(segs.map((x) => x.cells[k]))];
       const names = [...new Set(ids.map((id) => (laid.compartments.some((c) => c.id === id && c.empty) ? "Empty" : (pieceOf(all, id)?.name ?? ""))))];
       const dot = ids.find((id) => !laid.compartments.some((c) => c.id === id && c.empty));
       return [dot ? h("span", { class: "dot", style: `background:${pieceColor(dot)}` }) : null, names.join(" · ")];
@@ -1167,7 +1178,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       "div",
       { class: "selp" },
       panelHead("Seam", [side(0), h("small", {}, " | "), side(1)], ["Two walls back to back"], [clearBtn()]),
-      section("Pieces", null, actionTray([joinAction(v), ...seamMergeAction(v)])),
+      section("Pieces", null, actionTray(stretch ? [wired(stretchJoinPlanAction(d, good!.result, v, stretch))] : [joinAction(v), ...seamMergeAction(v)])),
     );
   }
 

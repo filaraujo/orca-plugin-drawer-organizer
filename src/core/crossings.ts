@@ -30,7 +30,9 @@ import {
   dividerRange,
   maxLayoutId,
   mergeCells,
+  enableSeam,
   moveDivider,
+  setSeam,
   type Axis,
   type Cell,
   type ComputedLayout,
@@ -493,6 +495,50 @@ export function flipCrossing(root: LayoutNode, region: Rect, t: number, ref: Cro
   const atHighEnd = new Set(layout.dividers.filter((z) => z.axis !== p.axis && Math.abs(along(z, z.axis)[0] - pEnd) < EPS).map((z) => z.id));
   out = renamePairs(out, c.divider, newId, atHighEnd);
   return computeLayout(out, region, t).problems.length ? undefined : out;
+}
+
+/**
+ * Divider `id` cut at the crossings either end of its stretch `keys` (its segments' keys, in a row; #259), so the
+ * stretch is a divider of its own: each crossing flipped, the pair there one wall running through. The rest of the
+ * wall keeps its seam mode, and so does the pair (Split where either was, or where the wall was). No wall moves. The stretch's divider id
+ * (`id` where it starts the wall, else a new one), or null where a crossing can't flip (heights differ, the tree
+ * can't be regrouped).
+ */
+export function isolateStretch(root: LayoutNode, region: Rect, t: number, id: string, keys: readonly string[]): { root: LayoutNode; id: string } | null {
+  let out = root;
+  let at = id;
+  // One flip per pass, each leaving the stretch's divider fewer segments; checked after every flip.
+  for (let had = Infinity; ; ) {
+    const laid = computeLayout(out, region, t);
+    const segs = laid.segments.filter((s) => s.dividerId === at).sort((a, b) => a.from - b.from);
+    const inside = segs.map((s) => keys.includes(segmentKey(s.cells)));
+    if (inside.every(Boolean)) return { root: out, id: at };
+    if (segs.length >= had) return null;
+    had = segs.length;
+    const first = inside.indexOf(true);
+    const last = inside.lastIndexOf(true);
+    if (first < 0) return null;
+    // The crossing where the stretch meets the rest of the wall: before it, else after it.
+    const [lo, hi] = first > 0 ? [segs[first - 1], segs[first]] : [segs[last], segs[last + 1]];
+    const box = laid.dividers.find((v) => v.id === at)!;
+    const pos = (c: Crossing) => (box.axis === "x" ? c.y : c.x);
+    const c = crossingsOf(out, laid).find((x) => x.divider === at && pos(x) > lo.to - EPS && pos(x) < hi.from + EPS);
+    if (!c) return null;
+    const mode = (d: string) => laid.dividers.find((v) => v.id === d)?.seamMode ?? "auto";
+    const [wall, low, high] = [mode(at), mode(c.low), mode(c.high)];
+    // A crossing across a seam doesn't flip: the seams set aside while it does, and set back after.
+    const plainRoot = [at, c.low, c.high].reduce((r, d) => setSeam(r, d, "auto"), out);
+    const before = new Set(laid.dividers.map((v) => v.id));
+    const flipped = flipCrossing(plainRoot, region, t, c);
+    if (!flipped) return null;
+    const added = computeLayout(flipped, region, t).dividers.find((v) => !before.has(v.id))!.id;
+    const pair = low === "on" || high === "on" ? "on" : low === "off" && high === "off" ? "off" : "auto";
+    // A half set to Split turns the wall it now ends at on too, as Split on a nested divider does.
+    out = setSeam(flipped, c.low, pair);
+    out = wall === "on" ? enableSeam(enableSeam(out, at), added) : setSeam(setSeam(out, at, wall), added, wall);
+    // The low part keeps the id: the stretch is the high part where it starts after the crossing.
+    if (first > 0) at = added;
+  }
 }
 
 /** The states a crossing can take, in CROSSING_CYCLE order: all three, or across a tile seam joined or not. */

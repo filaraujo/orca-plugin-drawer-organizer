@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.26.11
+
+### Bug Fixes
+
+- **plan:** tap a seam's stretch between two pieces to join them (#259)
+
 ## 0.26.10
 
 ### Bug Fixes
