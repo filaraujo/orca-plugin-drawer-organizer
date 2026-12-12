@@ -11,17 +11,14 @@ import { expect } from "storybook/test";
 import { layoutOf, type Design, type LayoutNode, type Rect } from "../core/index.js";
 import { liveOf } from "./live.js";
 import { atStep, openFile, sized, sizeOf } from "./play.js";
-import type { Step } from "./scenario.js";
 import { drawActual, play } from "./story.js";
 
 export default { title: "Plan/5 Older designs", tags: ["play"] } satisfies Meta;
 
 const draw = (id: string) => drawActual(id, "the v2 file opened; tap and edit as in the editor");
 
-/** Open step `step`'s v2 file on the live plan and check it: the step's compartments and `expect`, and no compartment an L or notched. */
-async function opens(root: HTMLElement, step: Step) {
-  await openFile(root, step.file!);
-  await atStep(root, step);
+/** No compartment on the live plan an L or notched. */
+async function rectangles(root: HTMLElement) {
   const shaped = liveOf(root).result.layout.compartments.filter((c) => c.parts).map((c) => c.id);
   await expect(shaped, "compartments that aren't rectangles").toEqual([]);
 }
@@ -51,43 +48,62 @@ const linked = (n: LayoutNode): boolean => n.kind === "split" && (n.dividers.som
 export const OlderSteppedWall: StoryObj = {
   name: "A stepped wall from a v2 file",
   render: draw("older-stepped-wall"),
-  play: play("older-stepped-wall", async (root, [rows, v2]) => {
-    await atStep(root, rows);
-    await opens(root, v2);
-    await unmoved(root, v2.file!);
-    // The jog's wall in line with the row wall; front left 20 mm wider, front right 20 mm narrower.
-    await expect(lineOf(root, "d3")).toBeCloseTo(lineOf(root, "d2"), 3);
-    await expect(sizeOf(root, "c1", "x")).toBeCloseTo(sizeOf(root, "c3", "x") + 20, 3);
-    await expect(sizeOf(root, "c2", "x")).toBeCloseTo(sizeOf(root, "c4", "x") - 20, 3);
+  play: play("older-stepped-wall", async (root, [rows, v2], reach) => {
+    await reach(rows);
+    await reach(
+      v2,
+      () => openFile(root, v2.file!),
+      async () => {
+        await rectangles(root);
+        await unmoved(root, v2.file!);
+        // The jog's wall in line with the row wall; front left 20 mm wider, front right 20 mm narrower.
+        await expect(lineOf(root, "d3")).toBeCloseTo(lineOf(root, "d2"), 3);
+        await expect(sizeOf(root, "c1", "x")).toBeCloseTo(sizeOf(root, "c3", "x") + 20, 3);
+        await expect(sizeOf(root, "c2", "x")).toBeCloseTo(sizeOf(root, "c4", "x") - 20, 3);
+      },
+    );
   }),
 };
 
 export const OlderNotchedMerge: StoryObj = {
   name: "A merged L from a v2 file",
   render: draw("older-notched-merge"),
-  play: play("older-notched-merge", async (root, [grid, v2]) => {
-    await atStep(root, grid);
+  play: play("older-notched-merge", async (root, [grid, v2], reach) => {
+    await reach(grid);
     const column = sizeOf(root, "c4", "x");
-    await opens(root, v2);
-    await unmoved(root, v2.file!);
-    // The front row whole; back left and back right as they were.
-    await expect(sizeOf(root, "c1", "x")).toBeGreaterThan(2 * column);
-    await sized(root, "x", ["c2", "c4"], column);
+    await reach(
+      v2,
+      () => openFile(root, v2.file!),
+      async () => {
+        await rectangles(root);
+        await unmoved(root, v2.file!);
+        // The front row whole; back left and back right as they were.
+        await expect(sizeOf(root, "c1", "x")).toBeGreaterThan(2 * column);
+        await sized(root, "x", ["c2", "c4"], column);
+      },
+    );
   }),
 };
 
 export const OlderCrossingLinks: StoryObj = {
   name: "Crossing links dropped on load",
   render: draw("older-crossing-links"),
-  play: play("older-crossing-links", async (root, [grid, v2]) => {
-    await atStep(root, grid);
+  play: play("older-crossing-links", async (root, [grid, v2], reach) => {
+    await reach(grid);
     // Not a design file: nothing opens, the plan as it was.
-    await expect(liveOf(root).open("{ not json"), "a bad file opens").toBe(false);
-    await atStep(root, grid);
-    await opens(root, v2);
-    // The link gone, nothing moved.
-    await expect(linked(liveOf(root).design.layout), "a crossing link").toBe(false);
-    await unmoved(root, v2.file!);
-    await atStep(root, grid);
+    await reach({ ...grid, label: "A file that isn't a design opens nothing" }, () =>
+      expect(liveOf(root).open("{ not json"), "a bad file opens").toBe(false),
+    );
+    await reach(
+      v2,
+      () => openFile(root, v2.file!),
+      async () => {
+        await rectangles(root);
+        // The link gone, nothing moved.
+        await expect(linked(liveOf(root).design.layout), "a crossing link").toBe(false);
+        await unmoved(root, v2.file!);
+        await atStep(root, grid);
+      },
+    );
   }),
 };

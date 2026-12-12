@@ -9,7 +9,7 @@
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect } from "storybook/test";
 import { liveOf } from "./live.js";
-import { atStep, press, refused, sized, sizeOf, tapSeam, tapWall } from "./play.js";
+import { press, refused, sized, sizeOf, tapSeam, tapWall } from "./play.js";
 import { drawActual, play } from "./story.js";
 
 export default { title: "Plan/2 Merges", tags: ["play"] } satisfies Meta;
@@ -26,17 +26,23 @@ async function mergeSeam(root: HTMLElement, id: string) {
 export const MergeInPiece: StoryObj = {
   name: "Merge two compartments in a piece",
   render: draw("merge-in-piece"),
-  play: play("merge-in-piece", async (root, [start, merged]) => {
-    await atStep(root, start);
+  play: play("merge-in-piece", async (root, [start, merged], reach) => {
+    await reach(start);
     const width = sizeOf(root, "c3", "x");
-    await tapWall(root, "d1");
-    await press(root, "Merge");
-    // The merged compartment stays selected, as in the editor.
-    await expect(liveOf(root).selection).toEqual({ kind: "cell", id: "c1" });
-    await atStep(root, merged);
-    // The right one as it was (#241).
-    await sized(root, "x", ["c3"], width);
-    await expect(sizeOf(root, "c1", "x")).toBeGreaterThan(2 * width);
+    await reach(
+      merged,
+      async () => {
+        await tapWall(root, "d1");
+        await press(root, "Merge");
+        // The merged compartment stays selected, as in the editor.
+        await expect(liveOf(root).selection).toEqual({ kind: "cell", id: "c1" });
+      },
+      async () => {
+        // The right one as it was (#241).
+        await sized(root, "x", ["c3"], width);
+        await expect(sizeOf(root, "c1", "x")).toBeGreaterThan(2 * width);
+      },
+    );
   }),
 };
 
@@ -44,68 +50,63 @@ export const MergeInPiece: StoryObj = {
 export const MergeRefusedL: StoryObj = {
   name: "A merge that would leave an L is refused",
   render: draw("merge-refused-l"),
-  play: play("merge-refused-l", async (root, [start, refusedStep]) => {
-    await atStep(root, start);
-    await tapWall(root, "d1");
-    await refused(root, "Merge", "Merge would leave a compartment that isn’t a rectangle.");
-    await atStep(root, refusedStep);
+  play: play("merge-refused-l", async (root, [start, refusedStep], reach) => {
+    await reach(start);
+    await reach(refusedStep, async () => {
+      await tapWall(root, "d1");
+      await refused(root, "Merge", "Merge would leave a compartment that isn’t a rectangle.");
+    });
   }),
 };
 
 export const MergeAcrossSeam: StoryObj = {
   name: "Merge two pieces across a seam",
   render: draw("merge-across-seam"),
-  play: play("merge-across-seam", async (root, [start, merged]) => {
-    await atStep(root, start);
-    await mergeSeam(root, "d1");
-    await atStep(root, merged);
-    await sized(root, "y", ["c1", "c2"]);
+  play: play("merge-across-seam", async (root, [start, merged], reach) => {
+    await reach(start);
+    await reach(merged, () => mergeSeam(root, "d1"), () => sized(root, "y", ["c1", "c2"]));
   }),
 };
 
 export const MergeAcrossSeamTooBig: StoryObj = {
   name: "Merge across a seam, too big for the bed",
   render: draw("merge-across-seam-too-big"),
-  play: play("merge-across-seam-too-big", async (root, [start, merged]) => {
-    await atStep(root, start);
-    await mergeSeam(root, "d3");
-    await atStep(root, merged);
+  play: play("merge-across-seam-too-big", async (root, [start, merged], reach) => {
+    await reach(start);
+    await reach(merged, () => mergeSeam(root, "d3"));
   }),
 };
 
 export const MergeTJoints: StoryObj = {
   name: "Walls that don't line up meet the joined wall",
   render: draw("merge-t-joints"),
-  play: play("merge-t-joints", async (root, [start, merged]) => {
-    await atStep(root, start);
-    await mergeSeam(root, "d1");
-    await atStep(root, merged);
+  play: play("merge-t-joints", async (root, [start, merged], reach) => {
+    await reach(start);
+    await reach(merged, () => mergeSeam(root, "d1"));
   }),
 };
 
 export const MergeChain: StoryObj = {
   name: "Chained merges",
   render: draw("merge-chain"),
-  play: play("merge-chain", async (root, [start, front, all]) => {
-    await atStep(root, start);
-    await mergeSeam(root, "d1");
-    await atStep(root, front);
-    await mergeSeam(root, "d2");
-    await atStep(root, all);
+  play: play("merge-chain", async (root, [start, front, all], reach) => {
+    await reach(start);
+    await reach(front, () => mergeSeam(root, "d1"));
+    await reach(all, () => mergeSeam(root, "d2"));
   }),
 };
 
 export const MergeKeepsNeighbourSeams: StoryObj = {
   name: "A merge that must not move a neighbour's seams",
   render: draw("merge-keeps-neighbour-seams"),
-  play: play("merge-keeps-neighbour-seams", async (root, [start, merged]) => {
-    await atStep(root, start);
+  play: play("merge-keeps-neighbour-seams", async (root, [start, merged], reach) => {
     // The seam at the right compartment's wall (#233), where the plan cuts at the start.
     const seamAt = () => liveOf(root).result.seams.find((s) => s.kind === "divider" && s.dividerId === "d3")?.position;
-    const before = seamAt();
-    await expect(before).toBeDefined();
-    await mergeSeam(root, "d1");
-    await atStep(root, merged);
-    await expect(seamAt()).toBe(before);
+    let before: number | undefined;
+    await reach(start, undefined, async () => {
+      before = seamAt();
+      await expect(before).toBeDefined();
+    });
+    await reach(merged, () => mergeSeam(root, "d1"), () => expect(seamAt()).toBe(before));
   }),
 };

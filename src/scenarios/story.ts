@@ -6,6 +6,7 @@ import { h } from "../app/dom.js";
 import { drawPlan } from "./draw.js";
 import { scenario, type Step } from "./index.js";
 import { BAR_ROOM, drawLive, liveOf } from "./live.js";
+import { atStep } from "./play.js";
 
 /** Scenario `id`'s story: Actual, the live plan, captioned `hint` (what to tap), and Expected, side by side; then what to check. */
 export const drawActual = (id: string, hint: string) => () => {
@@ -28,8 +29,29 @@ export const drawActual = (id: string, hint: string) => () => {
   );
 };
 
-/** Scenario `id`'s story's play, given its steps. */
+/**
+ * Reach scenario step `target` as one Storybook step, named after it: `act` (the taps that get there),
+ * then the live plan checked against it (`atStep`), then `check`, what else the step must hold. Without
+ * `act`, the plan is checked where it is: the start.
+ */
+/** Storybook's `step`: a named group in the Interactions panel. */
+type StepFunction = Parameters<NonNullable<StoryObj["play"]>>[0]["step"];
+
+export type Reach = (target: Step, act?: () => unknown, check?: () => unknown) => Promise<void>;
+
+/** Scenario `id`'s story's play, given its steps, `reach` and, for what no step is, Storybook's `step`. */
 export const play =
-  (id: string, run: (root: HTMLElement, steps: Step[]) => Promise<void>): StoryObj["play"] =>
-  ({ canvasElement }) =>
-    run(canvasElement, scenario(id).steps);
+  (id: string, run: (root: HTMLElement, steps: Step[], reach: Reach, step: StepFunction) => Promise<void>): StoryObj["play"] =>
+  ({ canvasElement, step }) =>
+    run(
+      canvasElement,
+      scenario(id).steps,
+      async (target, act, check) => {
+        await step(target.label, async () => {
+          await act?.();
+          await atStep(canvasElement, target);
+          await check?.();
+        });
+      },
+      step,
+    );

@@ -11,7 +11,7 @@
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect } from "storybook/test";
 import { liveOf } from "./live.js";
-import { atStep, gapIds, press, pushWall, sizeOf, tapGap } from "./play.js";
+import { gapIds, press, pushWall, sizeOf, tapGap } from "./play.js";
 import { drawActual, play } from "./story.js";
 
 export default { title: "Plan/4 Pieces and gaps", tags: ["play"] } satisfies Meta;
@@ -39,85 +39,96 @@ const boxes = (root: HTMLElement, ids: string[]) => new Map(ids.map((id) => [id,
 export const FirstPushFree: StoryObj = {
   name: "The first wall push turns the layout free",
   render: draw("first-push-free"),
-  play: play("first-push-free", async (root, [pair, pushed]) => {
-    await atStep(root, pair);
+  play: play("first-push-free", async (root, [pair, pushed], reach) => {
+    await reach(pair);
     const [left, right] = [sizeOf(root, "c1", "x"), sizeOf(root, "c2", "x")];
-    await pushWall(root, "c1", "right", 30);
-    await atStep(root, pushed);
-    await expect(sizeOf(root, "c1", "x")).toBeCloseTo(left + 30, 3);
-    await expect(sizeOf(root, "c2", "x")).toBeCloseTo(right - 30, 3);
+    await reach(
+      pushed,
+      () => pushWall(root, "c1", "right", 30),
+      async () => {
+        await expect(sizeOf(root, "c1", "x")).toBeCloseTo(left + 30, 3);
+        await expect(sizeOf(root, "c2", "x")).toBeCloseTo(right - 30, 3);
+      },
+    );
   }),
 };
 
 export const Pinwheel: StoryObj = {
   name: "A pinwheel round a gap",
   render: draw("pinwheel"),
-  play: play("pinwheel", async (root, [four, pinwheel]) => {
-    await atStep(root, four);
+  play: play("pinwheel", async (root, [four, pinwheel], reach) => {
+    await reach(four);
     // Front-left c1, back-left c2 above it; front-right c3, back-right c4.
     const before = boxes(root, ["c2", "c3", "c4"]);
-    await pushWall(root, "c1", "back", 20);
-    await atStep(root, pinwheel);
-    await expect(sizeOf(root, "c2", "y")).toBeCloseTo(before.get("c2")![3] - 20, 3);
-    await stayed(root, before, ["c3", "c4"]);
+    await reach(
+      pinwheel,
+      () => pushWall(root, "c1", "back", 20),
+      async () => {
+        await expect(sizeOf(root, "c2", "y")).toBeCloseTo(before.get("c2")![3] - 20, 3);
+        await stayed(root, before, ["c3", "c4"]);
+      },
+    );
   }),
 };
 
 export const PushOnlyTouched: StoryObj = {
   name: "Push and pull only the pieces touched",
   render: draw("push-only-touched"),
-  play: play("push-only-touched", async (root, [pinwheel, pushed]) => {
-    await atStep(root, pinwheel);
+  play: play("push-only-touched", async (root, [pinwheel, pushed], reach) => {
+    await reach(pinwheel);
     const before = boxes(root, ["c1", "c2", "c4"]);
     const gap = liveOf(root).result.layout.gaps[0];
-    await pushWall(root, "c3", "back", 10);
-    await atStep(root, pushed);
-    await expect(sizeOf(root, "c4", "y")).toBeCloseTo(before.get("c4")![3] - 10, 3);
-    await stayed(root, before, ["c1", "c2"]);
-    const now = liveOf(root).result.layout.gaps[0];
-    await expect(now.w).toBeCloseTo(gap.w, 3);
-    await expect(now.d).toBeCloseTo(gap.d - 10, 3);
+    await reach(
+      pushed,
+      () => pushWall(root, "c3", "back", 10),
+      async () => {
+        await expect(sizeOf(root, "c4", "y")).toBeCloseTo(before.get("c4")![3] - 10, 3);
+        await stayed(root, before, ["c1", "c2"]);
+        const now = liveOf(root).result.layout.gaps[0];
+        await expect(now.w).toBeCloseTo(gap.w, 3);
+        await expect(now.d).toBeCloseTo(gap.d - 10, 3);
+      },
+    );
   }),
 };
 
 export const GapFill: StoryObj = {
   name: "A gap opens, then Fill",
   render: draw("gap-fill"),
-  play: play("gap-fill", async (root, [pair, opened, filled]) => {
-    await atStep(root, pair);
-    await pushWall(root, "c2", "back", -40);
-    await atStep(root, opened);
-    const [gap] = gapIds(root);
-    await tapGap(root, gap);
-    await press(root, "Fill with new piece");
-    await atStep(root, filled);
-    // The new piece is selected.
-    await expect(liveOf(root).selection).toEqual({ kind: "cell", id: "c3" });
+  play: play("gap-fill", async (root, [pair, opened, filled], reach) => {
+    await reach(pair);
+    await reach(opened, () => pushWall(root, "c2", "back", -40));
+    await reach(filled, async () => {
+      const [gap] = gapIds(root);
+      await tapGap(root, gap);
+      await press(root, "Fill with new piece");
+      // The new piece is selected.
+      await expect(liveOf(root).selection).toEqual({ kind: "cell", id: "c3" });
+    });
   }),
 };
 
 export const GapGrow: StoryObj = {
   name: "Grow over a gap",
   render: draw("gap-grow"),
-  play: play("gap-grow", async (root, [opened, grown]) => {
-    await atStep(root, opened);
-    const [gap] = gapIds(root);
-    await tapGap(root, gap);
-    await press(root, "Grow B");
-    await atStep(root, grown);
-    // The piece grown is selected.
-    await expect(liveOf(root).selection).toEqual({ kind: "cell", id: "c2" });
+  play: play("gap-grow", async (root, [opened, grown], reach) => {
+    await reach(opened);
+    await reach(grown, async () => {
+      const [gap] = gapIds(root);
+      await tapGap(root, gap);
+      await press(root, "Grow B");
+      // The piece grown is selected.
+      await expect(liveOf(root).selection).toEqual({ kind: "cell", id: "c2" });
+    });
   }),
 };
 
 export const GapUnder5mm: StoryObj = {
   name: "A gap under 5 mm closes",
   render: draw("gap-under-5mm"),
-  play: play("gap-under-5mm", async (root, [pair, pulled]) => {
-    await atStep(root, pair);
+  play: play("gap-under-5mm", async (root, [pair, pulled], reach) => {
+    await reach(pair);
     const before = boxes(root, ["c1", "c2"]);
-    await pushWall(root, "c2", "back", -3);
-    await atStep(root, pulled);
-    await stayed(root, before, ["c1", "c2"]);
+    await reach(pulled, () => pushWall(root, "c2", "back", -3), () => stayed(root, before, ["c1", "c2"]));
   }),
 };
