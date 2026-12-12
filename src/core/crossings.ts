@@ -589,16 +589,39 @@ export function cycleCrossing(
  * or a pair running through a cut), in layout order.
  */
 export function joinedWall(root: LayoutNode, layout: ComputedLayout, dividerId: string): string[] {
-  const next = new Map<string, string[]>();
+  return wallsOf(root, layout).find((ids) => ids.includes(dividerId)) ?? [];
+}
+
+/** Walls joined across crossings (#188, for the tile plan): each `joinedWall` of two or more dividers, in layout order. */
+export const joinedWalls = (root: LayoutNode, layout: ComputedLayout): string[][] => wallsOf(root, layout).filter((ids) => ids.length > 1);
+
+/**
+ * Every divider's `joinedWall`, each once, in layout order: from one `crossingsOf`, the dividers
+ * that cross in line (+, or a pair running through a cut) grouped (#272: a pass per divider was O(D³)).
+ */
+function wallsOf(root: LayoutNode, layout: ComputedLayout): string[][] {
+  // Union-find: each divider's root, the path halved on the way up.
+  const up = new Map<string, string>();
+  const find = (id: string): string => {
+    while (up.has(id) && up.get(id) !== id) {
+      const p = up.get(id)!;
+      up.set(id, up.get(p) ?? p);
+      id = p;
+    }
+    return id;
+  };
   for (const c of crossingsOf(root, layout)) {
     if (c.state === c.axis) continue;
-    next.set(c.low, [...(next.get(c.low) ?? []), c.high]);
-    next.set(c.high, [...(next.get(c.high) ?? []), c.low]);
+    const [a, b] = [find(c.low), find(c.high)];
+    if (a !== b) up.set(a, b);
   }
-  const seen = new Set([dividerId]);
-  const todo = [dividerId];
-  while (todo.length) for (const id of next.get(todo.pop()!) ?? []) if (!seen.has(id)) seen.add(id), todo.push(id);
-  return layout.dividers.filter((d) => seen.has(d.id)).map((d) => d.id);
+  const groups = new Map<string, string[]>();
+  for (const d of layout.dividers) {
+    const r = find(d.id);
+    if (!groups.has(r)) groups.set(r, []);
+    groups.get(r)!.push(d.id);
+  }
+  return [...groups.values()];
 }
 
 /**

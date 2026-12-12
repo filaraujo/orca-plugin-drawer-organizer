@@ -514,7 +514,8 @@ export function mergePieces(
     const segs = at.segments.filter((g) => g.dividerId === s.id && (!s.keys || s.keys.includes(`${g.cells[0]}|${g.cells[1]}`)));
     return segs.length > 0 && segs.every((g) => merged.has(g.cells[0]) && merged.has(g.cells[1]));
   };
-  const want = planSeams ? planSeams(root).filter((s) => s.id !== wallId && !ours(s, laid) && (!standing || standing.has(s.id))) : [];
+  const cutBefore = planSeams ? planSeams(root) : [];
+  const want = cutBefore.filter((s) => s.id !== wallId && !ours(s, laid) && (!standing || standing.has(s.id)));
   const keepNeighbours = (r0: LayoutNode) => {
     const r = keepSeams(r0, region, t, root, want, planSeams!);
     if (!r) return null;
@@ -526,7 +527,6 @@ export function mergePieces(
   // Nor do the merged pieces' own joins (#253): once the split is joined, a wall inside one of them
   // the old plan didn't cut stays a join, set Joined where the new plan would cut it, even where the
   // piece is then too big for the bed.
-  const cutBefore = planSeams ? planSeams(root) : [];
   const keepJoins = (r0: LayoutNode | null) => {
     let r = r0;
     for (let guard = 0; r && planSeams && guard < 8; guard++) {

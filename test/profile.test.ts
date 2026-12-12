@@ -1,6 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
-import { generate, initGeometry, loadDesign, type Phase } from "../src/core/index.js";
+import { equalParts, generate, initGeometry, innerRegion, layoutOf, loadDesign, newDesign, settleLayout, splitCell, type Design, type Phase } from "../src/core/index.js";
+import { mapDividers } from "../src/core/layout.js";
+import { dragPieceWall, pieceWallTo, printedPieceWall } from "../src/app/dragstart.js";
+import { tappableSeams } from "../src/app/seamjoin.js";
 import { profileMatrix } from "../scripts/profile/matrix.js";
 import { readStl } from "./stl-reader.js";
 
@@ -90,5 +93,29 @@ describe("profileMatrix", () => {
     const m = profileMatrix({ templates: TEMPLATES.slice(0, 1), settings: ["none"] });
     expect(m.settings).toEqual(["none"]);
     expect(m.ms[0]).toHaveLength(1);
+  });
+});
+
+describe("tappableSeams: time per edit (#272)", () => {
+  // A 7 × 7 grid, every divider a seam, a middle piece's wall dragged: free pieces, 84 seams to check
+  // after each edit (it took about 750 ms, now about 80). Generous, as the budget above, and only under PERF=1.
+  it.runIf(process.env.PERF === "1")("checks every seam of a 7 × 7 seam grid within its budget", () => {
+    let d: Design = newDesign("grid", { w: 600, d: 500, h: 40 }, { w: 256, d: 256 });
+    let layout = splitCell(d.layout, "c1", "x", equalParts(7));
+    for (const c of layoutOf({ ...d, layout }).compartments.map((c) => c.id)) layout = splitCell(layout, c, "y", equalParts(7));
+    d = { ...d, layout: mapDividers(layout, (v) => ({ ...v, seam: "on" })) };
+    const wall = printedPieceWall(d, generate(d).layout.dividers, [layoutOf(d).compartments[24].id], { axis: "x", high: true }, false)!;
+    const dragged = dragPieceWall(d.layout, innerRegion(d), d.wall, wall, pieceWallTo(wall, -3, false))!;
+    d = { ...d, layout: settleLayout(dragged, innerRegion(d), d.wall)! };
+    const r = generate(d);
+    // Each run on a copy of the layout, as an edit gives a new one: nothing remembered from the last.
+    const ms = Array.from({ length: 6 }, () => {
+      const copy = { ...d, layout: structuredClone(d.layout) };
+      const t0 = performance.now();
+      expect(tappableSeams(copy, r).length).toBeGreaterThan(70);
+      return performance.now() - t0;
+    });
+    const budget = 150 * (process.env.CI ? 2 : 1);
+    expect(Math.min(...ms), ms.map((x) => x.toFixed(0)).join(" ")).toBeLessThan(budget);
   });
 });
