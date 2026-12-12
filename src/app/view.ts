@@ -112,8 +112,8 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     return apartCache.bounds;
   }
 
-  /** Lay out both layers and the controls for the current state. */
-  function update() {
+  /** Lay out both layers and the controls for the current state. `redraw` false: the plan is rendered next (setModel). */
+  function update(redraw = true) {
     const W = host.clientWidth;
     const H = host.clientHeight;
     if (!model || !W || !H) return;
@@ -134,7 +134,7 @@ export function createView(host: HTMLElement, events: ViewEvents) {
 
     // Plan layer: drawn flat in plan px, then laid on z = −gap.
     const { ox, oy } = planOrigin(cam);
-    plan.setFrame({ width: W, height: H, k, ox, oy, exploded: ex, editable: nowEditable, labelOpacity: labelOpacity(state.pitch) });
+    plan.setFrame({ width: W, height: H, k, ox, oy, exploded: ex, editable: nowEditable, labelOpacity: labelOpacity(state.pitch) }, redraw);
     const m = planMatrix(cam, -gap);
     const identity = Math.abs(m[0] - 1) + Math.abs(m[1]) + Math.abs(m[2]) + Math.abs(m[3] - 1) + Math.abs(m[4]) + Math.abs(m[5]) < 1e-6;
     planLayer.style.transform = identity ? "" : `matrix(${m.join(",")})`;
@@ -394,14 +394,15 @@ export function createView(host: HTMLElement, events: ViewEvents) {
   return {
     plan,
     /**
-     * Show a generated design in both layers. `meshes` false: its tiles come without meshes (a
-     * plan-only frame mid-drag, #271), so the hidden 3D layer keeps its last ones until the next.
+     * Show a generated design in both layers; the caller renders the plan next (its new frame isn't
+     * drawn with the old input). `meshes` false: its tiles come without meshes (a plan-only frame
+     * mid-drag, #271), so the hidden 3D layer keeps its last ones until the next.
      */
     setModel(next: ViewModel, meshes = true) {
       model = next;
       exploded = null;
       if (meshes) preview.update(next.tiles, next.shape, next.cells);
-      update();
+      update(false);
     },
     /** The plan's selection, shown on the model too. */
     setSelection(next: PreviewSelection) {
