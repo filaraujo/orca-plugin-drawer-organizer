@@ -108,7 +108,7 @@ export const merges: Scenario[] = [
       "Spice rows: C merges onto A in front of it, one colour for all four left compartments",
       "The seam between them becomes a joined wall even at 480 mm deep (#254), A's and C's joins stay joins (#253)",
       "A is one tile, too big for the bed, outlined as a warning",
-      "The old D is now C; the right column keeps its pieces and colours",
+      "D keeps its letter, C goes unused (#230); the right column keeps its pieces and colours",
       "Every compartment keeps its size",
     ],
     steps: withTaps([
@@ -116,7 +116,7 @@ export const merges: Scenario[] = [
       tap("Select the seam between A and C", { kind: "divider", id: "d3" }),
       { label: "Merge on the seam between A and C", design: mergeAcross(spice, "d3"), expect: {
       pieces: 3,
-      tiles: ["A.1", "B.1", "C.1"],
+      tiles: ["A.1", "B.1", "D.1"],
       warnings: 1,
       sameColour: [["c1", "c3", "c4", "c5"], ["c2", "c6"], ["c7", "c8"]],
       distinctColour: [["c1", "c2", "c7"]],
@@ -144,7 +144,7 @@ export const merges: Scenario[] = [
     title: "Chained merges",
     check: [
       "Three rows of two, each its own piece: three colours",
-      "Front and middle merged: two pieces, the back one now lettered B",
+      "Front and middle merged: two pieces, the back one keeps C (#230)",
       "Then with the back row: one piece, two joined walls, all six compartments kept",
     ],
     steps: withTaps([
@@ -163,7 +163,7 @@ export const merges: Scenario[] = [
       "One row 200 | 40 | 40 | 200, too wide for the bed: the first wall Split, the plan cutting at the last; three pieces",
       "Merged across the first seam: the left three one piece, one colour, the seam now a joined wall",
       "B's join stays a join (#253): A is one tile, too big for the bed, outlined as a warning",
-      "The right compartment stays its own piece B: the seam at its wall stays where it was",
+      "The right compartment stays its own piece C: the seam at its wall stays where it was",
       "Every compartment keeps its size",
     ],
     steps: withTaps([
@@ -172,7 +172,7 @@ export const merges: Scenario[] = [
       {
         label: "Merge on the first seam",
         design: mergeAcross(row, "d1"),
-        expect: { pieces: 2, tiles: ["A.1", "B.1"], sameColour: [["c1", "c2", "c3"]], distinctColour: [["c3", "c4"]], warnings: 1 },
+        expect: { pieces: 2, tiles: ["A.1", "C.1"], sameColour: [["c1", "c2", "c3"]], distinctColour: [["c3", "c4"]], warnings: 1 },
       },
     ]),
   },
@@ -181,17 +181,17 @@ export const merges: Scenario[] = [
     rung: "merges",
     title: "Split into columns inside a merged piece",
     check: [
-      "The row merged across its first seam: A the left three, one colour, one tile too big for the bed; B the right compartment",
+      "The row merged across its first seam: A the left three, one colour, one tile too big for the bed; C the right compartment",
       "A's wide compartment split into columns: both halves stay in A, one colour, still one tile",
       "The new wall is Joined, as A's own walls are: no seam, no new letter",
     ],
     steps: withTaps([
-      { label: "One row, merged across the first seam", design: rowMerged, expect: { pieces: 2, tiles: ["A.1", "B.1"], sameColour: [["c1", "c2", "c3"]], warnings: 1 } },
+      { label: "One row, merged across the first seam", design: rowMerged, expect: { pieces: 2, tiles: ["A.1", "C.1"], sameColour: [["c1", "c2", "c3"]], warnings: 1 } },
       tap("Select A's wide compartment", { kind: "cell", id: "c1" }),
       {
         label: "Split into columns",
         design: splitTwo(rowMerged, "c1", "x"),
-        expect: { pieces: 2, tiles: ["A.1", "B.1"], sameColour: [["c1", "c5", "c2", "c3"]], distinctColour: [["c3", "c4"]], warnings: 1 },
+        expect: { pieces: 2, tiles: ["A.1", "C.1"], sameColour: [["c1", "c5", "c2", "c3"]], distinctColour: [["c3", "c4"]], warnings: 1 },
       },
     ]),
   },
@@ -205,14 +205,14 @@ export const merges: Scenario[] = [
       "The new wall is Joined: no seam, the other pieces keep their letters",
     ],
     steps: withTaps([
-      { label: "Spice rows, C merged onto A", design: spiceMerged, expect: { pieces: 3, tiles: ["A.1", "B.1", "C.1"], warnings: 1, sameColour: [["c1", "c3", "c4", "c5"]] } },
+      { label: "Spice rows, C merged onto A", design: spiceMerged, expect: { pieces: 3, tiles: ["A.1", "B.1", "D.1"], warnings: 1, sameColour: [["c1", "c3", "c4", "c5"]] } },
       tap("Select a compartment of the old C", { kind: "cell", id: "c4" }),
       {
         label: "Split into rows",
         design: splitTwo(spiceMerged, "c4", "y"),
         expect: {
           pieces: 3,
-          tiles: ["A.1", "B.1", "C.1"],
+          tiles: ["A.1", "B.1", "D.1"],
           warnings: 1,
           sameColour: [["c1", "c3", "c4", "c5", "c9"], ["c2", "c6"], ["c7", "c8"]],
           distinctColour: [["c1", "c2", "c7"]],

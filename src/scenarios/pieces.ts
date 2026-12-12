@@ -38,12 +38,12 @@ export const pieces: Scenario[] = [
       "Before: four pieces, the front row parted at 119 mm, the back row at 206, out of line",
       "Front-left's back wall pushed 20 mm: the back-left piece above it gives way, front-right and back-right stay",
       "A gap opens in the middle, hatched, between all four: a pinwheel no tree of splits can hold",
-      "Letters follow position: the back-right piece is now C (#230)",
+      "Every piece keeps its letter, though the back row now starts out of line (#230)",
     ],
     steps: withTaps([
-      { label: "Four pieces", design: four },
+      { label: "Four pieces", design: four, expect: { tiles: ["A.1", "C.1", "B.1", "D.1"] } },
       tap("Select the front-left piece", { kind: "cell", id: "c1" }),
-      { label: "Front-left's back wall +20 mm", design: pinwheel, expect: { pieces: 4, tiles: ["A.1", "B.1", "D.1", "C.1"], distinctColour: [["c1", "c2", "c3", "c4"]], gaps: 1 } },
+      { label: "Front-left's back wall +20 mm", design: pinwheel, expect: { pieces: 4, tiles: ["A.1", "C.1", "B.1", "D.1"], distinctColour: [["c1", "c2", "c3", "c4"]], gaps: 1 } },
     ]),
   },
   {

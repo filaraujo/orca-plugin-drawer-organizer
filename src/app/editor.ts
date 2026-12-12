@@ -45,7 +45,7 @@ import {
   derived,
   kept,
   laidOf,
-  named,
+  lettered,
   pieceWalls,
   placeBar,
   planInputOf,
@@ -218,18 +218,19 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
    */
   function apply(candidate: Design, force = true, rough = false, render = true): boolean {
     try {
-      const r = named(candidate, rough ? planDesign(candidate) : generate(candidate));
-      design = candidate;
+      // Lettered (#230): the pieces this edit kept keep their letters.
+      const { design: d, result: r } = lettered(candidate, rough ? planDesign(candidate) : generate(candidate));
+      design = d;
       result = r;
-      good = { design: candidate, result: r };
+      good = { design: d, result: r };
       problems = [];
       view.setModel(
         {
-          size: insertSize(candidate),
-          tileGap: candidate.tileGap,
-          shape: { floor: candidate.floor, scoop: candidate.scoop },
+          size: insertSize(d),
+          tileGap: d.tileGap,
+          shape: { floor: d.floor, scoop: d.scoop },
           tiles: r.tiles,
-          cells: derived(candidate, r).cells,
+          cells: derived(d, r).cells,
         },
         !rough,
       );

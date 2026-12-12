@@ -115,12 +115,65 @@ const bbox = (rs: readonly Rect[]): Rect => {
   return { x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, d: Math.max(...rs.map((r) => r.y + r.d)) - y };
 };
 
+const isLetter = (v: unknown): v is string => typeof v === "string" && /^[A-Z]+$/.test(v);
+/** Letters in order: A…Z, then AA, AB… */
+const byLetter = (a: string, b: string) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * The letters of printed pieces `groups` (compartment ids; the laid-out compartments `laid` place
+ * them), in `groups` order. A piece keeps a letter its compartments were given (`stored`, a design's
+ * `letters`, #230): merged, the first of theirs; when two pieces hold the same one (a piece separated),
+ * the first in grid order keeps it. A piece without one takes the first letter no piece holds, in grid
+ * order: row = rank of its front edge among the pieces' (front first), then column = rank of its left
+ * edge in that row (#122). With nothing stored that is A, B, C… in grid order.
+ */
+export function pieceNames(groups: readonly (readonly string[])[], laid: readonly (Rect & { id: string })[], stored?: Design["letters"]): string[] {
+  const byId = new Map(laid.map((c) => [c.id, c]));
+  const raws = groups.map((ids) => bbox(ids.map((id) => byId.get(id)!)));
+  const key = (v: number) => Math.round(v * 10);
+  const rows = [...new Set(raws.map((r) => key(r.y)))].sort((a, b) => a - b);
+  const order = raws
+    .map((r, i) => {
+      const cols = [...new Set(raws.filter((o) => key(o.y) === key(r.y)).map((o) => key(o.x)))].sort((a, b) => a - b);
+      return { i, row: rows.indexOf(key(r.y)), col: cols.indexOf(key(r.x)) };
+    })
+    .sort((a, b) => a.row - b.row || a.col - b.col)
+    .map((o) => o.i);
+  const given = stored && typeof stored === "object" ? stored : {};
+  const names: string[] = [];
+  const held = new Set<string>();
+  for (const i of order) {
+    const own = [...new Set(groups[i].map((id) => (Object.hasOwn(given, id) ? given[id] : undefined)).filter(isLetter))].sort(byLetter);
+    const letter = own.find((l) => !held.has(l));
+    if (letter) held.add((names[i] = letter));
+  }
+  let n = 0;
+  for (const i of order) {
+    if (names[i]) continue;
+    while (held.has(pieceLetter(n))) n++;
+    held.add((names[i] = pieceLetter(n)));
+  }
+  return names;
+}
+
+/** Each compartment's piece letter, lowest id first: what a design keeps as `letters` (#230). */
+export function letterMap(pieces: readonly { ids: readonly string[]; name: string }[]): Record<string, string> {
+  const pairs = pieces.flatMap((p) => p.ids.map((id) => [id, p.name] as const));
+  return Object.fromEntries(pairs.sort(([a], [b]) => idNum(a) - idNum(b) || a.localeCompare(b)));
+}
+
+/** Whether two designs' `letters` give every compartment the same letter. */
+export function sameLetters(a: Design["letters"], b: Design["letters"]): boolean {
+  const ka = Object.keys(a ?? {});
+  return ka.length === Object.keys(b ?? {}).length && ka.every((k) => a![k] === b?.[k]);
+}
+
 /** A printed piece: its compartments (lowest id first), its name and its extent. */
 export interface Piece {
   /** Its lowest compartment id. */
   id: string;
   ids: string[];
-  /** Its letter, by grid position among the pieces: A, B… */
+  /** Its letter: A, B… (`pieceNames`), kept while it changes (#230). */
   name: string;
   /** Its compartments' extent as laid out (before seams). */
   raw: Rect;
@@ -134,9 +187,8 @@ export interface Piece {
 
 /**
  * The design's printed pieces (#125): compartments joined by a shared wall on one
- * tile, as `joinedGroups` (#123) finds them. Ordered by position among the pieces,
- * row = rank of its front edge among the pieces' (front first), then column = rank of
- * its left edge among the pieces in that row, and lettered A, B, C… in that order (#122).
+ * tile, as `joinedGroups` (#123) finds them, lettered by `pieceNames` (#122, #230) and in
+ * letter order.
  */
 export function printedPieces(design: Design, result: GenerateResult, laid = layoutOf(design)): Piece[] {
   // Gaps (#202) are no piece: nothing is printed there.
@@ -148,16 +200,14 @@ export function printedPieces(design: Design, result: GenerateResult, laid = lay
     const floor = sorted.map((id): Rect => cut.get(id) ?? rawById.get(id)!);
     return { ids: sorted, raw: bbox(sorted.map((id) => rawById.get(id)!)), rect: bbox(floor), floor, size: sizeTexts(floor) };
   });
-  const key = (v: number) => Math.round(v * 10);
-  const rows = [...new Set(groups.map((g) => key(g.raw.y)))].sort((a, b) => a - b);
+  const names = pieceNames(
+    groups.map((g) => g.ids),
+    raw,
+    design.letters,
+  );
   return groups
-    .map((g) => {
-      const row = groups.filter((o) => key(o.raw.y) === key(g.raw.y));
-      const cols = [...new Set(row.map((o) => key(o.raw.x)))].sort((a, b) => a - b);
-      return { g, row: rows.indexOf(key(g.raw.y)), col: cols.indexOf(key(g.raw.x)) };
-    })
-    .sort((a, b) => a.row - b.row || a.col - b.col)
-    .map(({ g }, i) => ({ id: g.ids[0], ids: g.ids, name: pieceLetter(i), raw: g.raw, rect: g.rect, floor: g.floor, size: g.size }));
+    .map((g, i) => ({ id: g.ids[0], ids: g.ids, name: names[i], raw: g.raw, rect: g.rect, floor: g.floor, size: g.size }))
+    .sort((a, b) => byLetter(a.name, b.name));
 }
 
 /**

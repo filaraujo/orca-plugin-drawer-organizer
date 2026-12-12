@@ -33,7 +33,7 @@ const seamBetween = (root: HTMLElement, low: string, high: string) => {
   return v.seam;
 };
 
-/** After a join behind on the middle seam (#259): no seam between D and E there; the seam in front as it was. */
+/** After a join behind on the middle seam (#259): no seam between C and D there; the seam in front as it was. */
 async function joinedBehind(root: HTMLElement) {
   for (const [a, b] of [["c4", "c7"], ["c5", "c8"]]) await expect(seamBetween(root, a, b), `${a}|${b}`).toBe(false);
   for (const [a, b] of [["c1", "c2"], ["c3", "c6"]]) await expect(seamBetween(root, a, b), `${a}|${b}`).toBe(true);
@@ -100,10 +100,10 @@ export const SeparateOnlyThatPiece: StoryObj = {
     await reach(start);
     await reach(wall, () => tapWall(root, "d5"));
     await reach(parted, () => separate(root));
-    // B | C: Join applies to all of it, so a tap selects it whole.
+    // B | E: Join applies to all of it, so a tap selects it whole.
     await reach(whole, () => tapSeam(root, "d5"));
     // The middle seam parts A from B and C in front and D from E behind (#259): a tap behind selects
-    // only that stretch, and Join there makes D and E one piece, the seam kept.
+    // only that stretch, and Join there makes C and D one piece, the seam kept.
     await reach(stretch, () => tapSeam(root, "d1", backStretch));
     await reach(joined, () => join(root), () => joinedBehind(root));
   }),
