@@ -44,7 +44,9 @@ function labelsOnSeams(design: Design, r: GenerateResult): string[] {
  */
 export function stepChecks(design: Design, r: GenerateResult, want: Expect = {}): Check[] {
   const checks: Check[] = [
-    { what: `warnings ${JSON.stringify(r.warnings)}`, got: r.warnings.length, want: want.warnings ?? 0 },
+    want.warnings === "oversize"
+      ? { what: `warnings ${JSON.stringify(r.warnings)}`, got: r.warnings.filter((w) => w.kind !== "oversizeCompartment").length, want: 0 }
+      : { what: `warnings ${JSON.stringify(r.warnings)}`, got: r.warnings.length, want: want.warnings ?? 0 },
     { what: "gaps", got: r.layout.gaps.length, want: want.gaps ?? 0 },
     { what: "tiles closed", got: tileProblems(design), want: [] },
     { what: "size labels on a floor seam", got: labelsOnSeams(design, r), want: [] },

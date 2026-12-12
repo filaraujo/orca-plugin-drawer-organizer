@@ -51,9 +51,10 @@ export interface Expect {
   distinctColour?: string[][];
   /**
    * Warnings generate() reports (oversizeCompartment, tileTooLarge, seamNotPossible); 0 when absent.
-   * A problem (GLOSSARY.md) stops generate(), so a step with one fails whatever it expects.
+   * `"oversize"`: any number, each an oversized compartment, the floor seams a drawer bigger than
+   * the bed needs. A problem (GLOSSARY.md) stops generate(), so a step with one fails whatever it expects.
    */
-  warnings?: number;
+  warnings?: number | "oversize";
   /** Gaps the plan shows (generate()'s `layout.gaps`); 0 when absent. */
   gaps?: number;
   /** Seams the plan draws dashed (#242): forced floor seams (`forcedSeams`) and a stepped seam's stretches through a floor (`floorSeams`). */

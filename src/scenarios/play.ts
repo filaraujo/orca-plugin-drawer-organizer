@@ -2,7 +2,7 @@
 // live plan as a person would, and check it against a scenario step, in the
 // browser, with Storybook's `expect`. `npm run test:stories` runs them headless.
 import { expect, userEvent } from "storybook/test";
-import { enableSeam, generate, setSeam, type Axis, type Compartment, type SeamMode } from "../core/index.js";
+import { enableSeam, generate, setNotch, setSeam, type Axis, type Compartment, type SeamMode } from "../core/index.js";
 import { splitBy, splitSelection } from "../app/planactions.js";
 import type { SplitSpec } from "../app/split.js";
 import { stepChecks } from "./check.js";
@@ -136,6 +136,14 @@ export async function setSeamMode(root: HTMLElement, id: string, mode: SeamMode)
   const live = liveOf(root);
   const next = mode === "on" ? enableSeam(live.design.layout, id) : setSeam(live.design.layout, id, mode);
   await expect(live.edit(next, () => ({ kind: "divider", id })), `${id} seam ${mode}`).toBe(true);
+}
+
+/** A finger notch in the centre of the wall selected, as the inspector's Finger notch, Centre, does: the plan has no control for it. */
+export async function notchSelected(root: HTMLElement) {
+  const live = liveOf(root);
+  const sel = live.selection;
+  if (sel?.kind !== "divider") throw new Error("no wall selected");
+  await expect(live.edit(setNotch(live.design.layout, sel.id, {}), () => sel), `notch on ${sel.id}`).toBe(true);
 }
 
 /** Open design file `text` on the live plan, as the editor's Open design file does (#264). */
