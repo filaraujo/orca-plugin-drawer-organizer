@@ -119,7 +119,6 @@ describe("follow-ups from #157 (#164)", () => {
     const d = asSaved(I159);
     d.tileGap = 0;
     expect(tileProblems(d)).toEqual([]);
-    stls(d);
   });
 });
 

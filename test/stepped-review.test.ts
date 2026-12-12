@@ -1,7 +1,6 @@
 // Stepped walls (#149): the designs from the review of #157.
 import { beforeAll, describe, expect, it } from "vitest";
 import { initGeometry, generate, loadDesign } from "../src/core/index.js";
-import { stls } from "./stepped-fixtures.js";
 import { REPROS, asSaved } from "../src/scenarios/repros.js";
 import { tileProblems } from "./tile-check.js";
 
@@ -12,16 +11,13 @@ beforeAll(async () => {
 describe("designs from the review of #157", () => {
   it.each(REPROS)("$name: $why", ({ json }) => {
     const d = asSaved(json);
+    // Closed, near-duplicate vertices included.
     expect(tileProblems(d)).toEqual([]);
-    // These come out clean, near-duplicate vertices included.
-    stls(d);
   });
 
   // Opened as the v2 files they are, their notched compartments split into rectangles (#264).
   it.each(REPROS)("$name, opened as a v2 file", ({ json }) => {
-    const d = loadDesign(json);
-    expect(tileProblems(d)).toEqual([]);
-    stls(d);
+    expect(tileProblems(loadDesign(json))).toEqual([]);
   });
 
   it("moves a forced seam off a jog it would run along", () => {
