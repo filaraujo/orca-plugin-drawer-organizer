@@ -255,9 +255,10 @@ function movingWall(
 
 /**
  * The compartment's edge on a divider (#180), from `edge` (default: the
- * segments bordering it): only those move, when they are less than the whole
- * divider or stand moved off its line (#173). Undefined when the edge is the
- * whole divider in line: the divider itself moves.
+ * segments bordering it): only those move when they stand moved off its line
+ * (#173), or, on a merged compartment (#199), are less than the whole divider.
+ * Undefined when the edge is in line: the whole divider moves, as a drag moves
+ * it, never a stepped wall (#266, #277).
  */
 export type EdgeOf = (cellId: string, dividerId: string, side?: WallSide) => readonly WallSegment[];
 
@@ -267,7 +268,7 @@ function edgeSegments(raw: ComputedLayout, cellId: string, dividerId: string, ed
   const run = side === undefined ? (edge ? [...edge(cellId, dividerId)] : all.filter((s) => s.cells.includes(cellId))) : sideRun(raw, cellId, dividerId, side, edge);
   if (!run.length) return undefined;
   const moved = run.some((s) => Math.abs(s.offset) > EPS);
-  return moved || run.length < all.length ? run : undefined;
+  return moved || (side !== undefined && run.length < all.length) ? run : undefined;
 }
 
 /**

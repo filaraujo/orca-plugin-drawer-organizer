@@ -32,5 +32,5 @@ A divider used to be one straight wall. Users wanted one stretch of it, the part
 ## Consequences
 
 - No new layout node: removing a divider or splitting a compartment works on the tree as before. `splitCell` hands a moved segment to the part facing it; `removeDivider` lines up the segments beside the merged compartments.
-- ~~Compartment **Size** still moves a full wall; only a segment's own Size rows move a segment.~~ Since #180 compartment **Size** moves only the picked edge, its segments where the edge is part of a longer wall ([ADR 0002](0002-compartment-layout-tree.md), #134).
+- ~~Compartment **Size** still moves a full wall; only a segment's own Size rows move a segment.~~ ~~Since #180 compartment **Size** moves only the picked edge, its segments where the edge is part of a longer wall~~ ([ADR 0002](0002-compartment-layout-tree.md), #134). Since #277 it moves the whole divider where the edge is in line, as a drag does; only segments already moved off the line (older designs) still move as a run.
 - A property test of 3000 random layouts with moves inside `range` must stay free of problems, overlaps, touching compartments and slots under 5 mm, so a range change that lets one through fails the build.
