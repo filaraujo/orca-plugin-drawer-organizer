@@ -5,7 +5,7 @@ import { crossingsOf, joinedWall } from "./crossings.js";
 import { computeLayout, isFree, type Compartment, type ComputedLayout, type DividerBox, type EffectiveNotch, type LayoutNode, type Rect, type WallPart } from "./layout.js";
 import { tileSeams, type TileSeam } from "./planner.js";
 import { encodeStl } from "./stl.js";
-import { cutDividers, planTiles, type Cut, type TilePlan } from "./tiles.js";
+import { cutDividers, planTiles, type Cut, type PlannedTile, type TilePlan } from "./tiles.js";
 
 export {
   DEFAULTS,
@@ -294,6 +294,113 @@ function plannedLayout(design: Design) {
 }
 
 /**
+ * What generate() reports, from a design's planned layout, all but the meshes: the tiles it
+ * builds (`planned`; none in a gap, #202) and its seams, warnings and layout as built.
+ */
+function planReport(design: Design, { dividers, gaps, filled, usable, plan, seamIds, partSeam }: ReturnType<typeof plannedLayout>) {
+  const { wall, tileGap: gap } = design;
+  const { tiles: allPlanned, cuts, unmet, unmetParts } = plan;
+  const planned = gaps.length ? allPlanned.filter((t) => filled.some((c) => floorOverlaps(c, t))) : allPlanned;
+  const warnings: Warning[] = [];
+  // One warning per compartment and axis, listing its forced lines (a line
+  // split into segments by other seams counts once).
+  const forced = new Map<string, { compartmentId: string; axis: "x" | "y"; positions: Set<number> }>();
+  // A line through several oversized compartments' floors (one seam across a
+  // row of them) counts for each of them, not only the one it was planned for
+  // (#117). A small compartment it also crosses isn't larger than the bed.
+  const crossed = (cut: Cut) =>
+    filled.filter((c) => {
+      const [a0, a1, b0, b1] = cut.axis === "x" ? [c.x, c.x + c.w, c.y, c.y + c.d] : [c.y, c.y + c.d, c.x, c.x + c.w];
+      const big = a1 - a0 + 2 * wall > (cut.axis === "x" ? usable.w : usable.d);
+      return big && cut.position > a0 + 1e-6 && cut.position < a1 - 1e-6 && Math.min(b1, cut.span[1]) - Math.max(b0, cut.span[0]) > 1e-6;
+    });
+  for (const c of cuts) {
+    if (c.kind !== "forced" || !c.compartmentId) continue;
+    const ids = new Set([c.compartmentId, ...crossed(c).map((x) => x.id)]);
+    for (const compartmentId of ids) {
+      const key = `${compartmentId}:${c.axis}`;
+      const entry = forced.get(key) ?? { compartmentId, axis: c.axis, positions: new Set() };
+      entry.positions.add(c.position);
+      forced.set(key, entry);
+    }
+  }
+  for (const { compartmentId, axis, positions } of forced.values()) {
+    const all = [...positions].sort((a, b) => a - b);
+    warnings.push({
+      kind: "oversizeCompartment",
+      compartmentId,
+      axis,
+      forcedSeamPosition: all[0],
+      forcedSeamPositions: all,
+    });
+  }
+  for (const id of unmet) {
+    warnings.push({ kind: "seamNotPossible", dividerId: id });
+  }
+  for (const { dividerId, keys } of unmetParts) {
+    warnings.push({ kind: "seamNotPossible", dividerId, part: keys });
+  }
+  for (const t of planned) {
+    if (t.fits) continue;
+    warnings.push({ kind: "tileTooLarge", tileId: t.id });
+  }
+
+  const dividerCuts = cuts.filter((c) => c.kind === "divider");
+  const seams: Seam[] = cuts.map(({ dividerId, axis, position, kind, manual, span }) => ({
+    dividerId,
+    axis,
+    position,
+    kind,
+    manual,
+    span,
+  }));
+  const report = {
+    seams: tidy(seams),
+    warnings: tidy(warnings),
+    layout: tidy({
+      // Forced seams cut only the floor; no wall is added beside them.
+      compartments: filled.map((c) => shrinkBesideSeams(c, dividerCuts, wall, gap)),
+      gaps: gaps.map(({ empty: _e, ...c }) => c),
+      dividers: dividers.map((v): GeneratedDivider => {
+        const h = dividerHeight(design, v.height);
+        const { parts, ...rest } = v;
+        const out: GeneratedDivider = { ...rest, seam: seamIds.has(v.id), effectiveHeight: h, effectiveNotch: dividerNotch(design, h, v.notch) };
+        if (parts) {
+          out.parts = parts.map((q) => {
+            const ph = dividerHeight(design, q.height);
+            return { ...q, seam: partSeam(v.id, q), effectiveHeight: ph, effectiveNotch: dividerNotch(design, ph, q.notch) };
+          });
+        }
+        return out;
+      }),
+    }),
+  };
+  return { planned, report };
+}
+
+/** A planned tile as generate() reports it, with its mesh. */
+const builtTile = (t: PlannedTile, stl: Uint8Array): Tile => ({
+  id: t.id,
+  row: t.row,
+  col: t.col,
+  rotated: t.rotated,
+  footprint: tidy({ x: t.x, y: t.y, w: t.w, d: t.d }),
+  fits: t.fits,
+  stl,
+});
+
+/**
+ * generate() without the geometry (#271): the same tiles (ids, footprints, fit), seams, warnings
+ * and layout, each tile's `stl` empty. Refuses what generate() refuses (a DesignError). Needs no
+ * initGeometry(). For what doesn't show the model: the plan's frames mid-drag.
+ */
+export function planDesign(input: Design): GenerateResult {
+  const design = onGrid(input);
+  const { planned, report } = planReport(design, plannedLayout(design));
+  return { ...report, tiles: planned.map((t) => builtTile(t, new Uint8Array(0))) };
+}
+
+/**
  * The tile plan of a design's layout. A tree: one plan over the insert. Free pieces (schema v3,
  * #214): each piece planned on its own, as an insert of its own (no cut can run across a
  * pinwheel), its tiles losing half a tile gap on every side that isn't the drawer's; every wall
@@ -504,10 +611,11 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     // Pocket runs past the top so the boolean never leaves a sliver skin.
     const pocket = own(own(pocketProfile.extrude(size.h - floor + 1)).translate([0, 0, floor]));
     const shell = own(outer.subtract(pocket));
-    const { laid, compartments, dividers, gaps, filled, usable, plan, seamIds, partSeam } = plannedLayout(design);
+    const layoutPlan = plannedLayout(design);
+    const { laid, compartments, dividers, plan } = layoutPlan;
+    const { planned, report: reported } = planReport(design, layoutPlan);
     const gap = design.tileGap;
-    const { tiles: allPlanned, cuts, unmet, unmetParts } = plan;
-    const planned = gaps.length ? allPlanned.filter((t) => filled.some((c) => floorOverlaps(c, t))) : allPlanned;
+    const { cuts } = plan;
     // A divider cut into parts with settings of their own (#188) is built part by part.
     const heightOf = (h: number | undefined) => dividerHeight(design, h);
     /** How tall a laid-out divider stands at a point along it: its part's height there (#188), or its own. */
@@ -845,7 +953,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       return own(own(solid.subtract(own(Manifold.union(cuts)))).simplify(MIN_BAND / 100));
     };
 
-    const tiles: Tile[] = planned.map((t) => {
+    const meshes = planned.map((t) => {
       const clip = own(own(Manifold.cube([t.w, t.d, size.h + 2])).translate([t.x, t.y, -1]));
       const clipped = own(tray.intersect(clip));
       lap("clip", clipped);
@@ -855,92 +963,9 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       lap("topEdge", solid);
       const stl = encodeStl(solid.getMesh());
       lap("stl");
-      return {
-        id: t.id,
-        row: t.row,
-        col: t.col,
-        rotated: t.rotated,
-        footprint: tidy({ x: t.x, y: t.y, w: t.w, d: t.d }),
-        fits: t.fits,
-        stl,
-      };
+      return stl;
     });
-
-    const warnings: Warning[] = [];
-    // One warning per compartment and axis, listing its forced lines (a line
-    // split into segments by other seams counts once).
-    const forced = new Map<string, { compartmentId: string; axis: "x" | "y"; positions: Set<number> }>();
-    // A line through several oversized compartments' floors (one seam across a
-    // row of them) counts for each of them, not only the one it was planned for
-    // (#117). A small compartment it also crosses isn't larger than the bed.
-    const crossed = (cut: Cut) =>
-      filled.filter((c) => {
-        const [a0, a1, b0, b1] = cut.axis === "x" ? [c.x, c.x + c.w, c.y, c.y + c.d] : [c.y, c.y + c.d, c.x, c.x + c.w];
-        const big = a1 - a0 + 2 * wall > (cut.axis === "x" ? usable.w : usable.d);
-        return big && cut.position > a0 + 1e-6 && cut.position < a1 - 1e-6 && Math.min(b1, cut.span[1]) - Math.max(b0, cut.span[0]) > 1e-6;
-      });
-    for (const c of cuts) {
-      if (c.kind !== "forced" || !c.compartmentId) continue;
-      const ids = new Set([c.compartmentId, ...crossed(c).map((x) => x.id)]);
-      for (const compartmentId of ids) {
-        const key = `${compartmentId}:${c.axis}`;
-        const entry = forced.get(key) ?? { compartmentId, axis: c.axis, positions: new Set() };
-        entry.positions.add(c.position);
-        forced.set(key, entry);
-      }
-    }
-    for (const { compartmentId, axis, positions } of forced.values()) {
-      const all = [...positions].sort((a, b) => a - b);
-      warnings.push({
-        kind: "oversizeCompartment",
-        compartmentId,
-        axis,
-        forcedSeamPosition: all[0],
-        forcedSeamPositions: all,
-      });
-    }
-    for (const id of unmet) {
-      warnings.push({ kind: "seamNotPossible", dividerId: id });
-    }
-    for (const { dividerId, keys } of unmetParts) {
-      warnings.push({ kind: "seamNotPossible", dividerId, part: keys });
-    }
-    for (const t of planned) {
-      if (t.fits) continue;
-      warnings.push({ kind: "tileTooLarge", tileId: t.id });
-    }
-
-    const dividerCuts = cuts.filter((c) => c.kind === "divider");
-    const seams: Seam[] = cuts.map(({ dividerId, axis, position, kind, manual, span }) => ({
-      dividerId,
-      axis,
-      position,
-      kind,
-      manual,
-      span,
-    }));
-    return {
-      tiles,
-      seams: tidy(seams),
-      warnings: tidy(warnings),
-      layout: tidy({
-        // Forced seams cut only the floor; no wall is added beside them.
-        compartments: filled.map((c) => shrinkBesideSeams(c, dividerCuts, wall, gap)),
-        gaps: gaps.map(({ empty: _e, ...c }) => c),
-        dividers: dividers.map((v): GeneratedDivider => {
-          const h = dividerHeight(design, v.height);
-          const { parts, ...rest } = v;
-          const out: GeneratedDivider = { ...rest, seam: seamIds.has(v.id), effectiveHeight: h, effectiveNotch: dividerNotch(design, h, v.notch) };
-          if (parts) {
-            out.parts = parts.map((q) => {
-              const ph = dividerHeight(design, q.height);
-              return { ...q, seam: partSeam(v.id, q), effectiveHeight: ph, effectiveNotch: dividerNotch(design, ph, q.notch) };
-            });
-          }
-          return out;
-        }),
-      }),
-    };
+    return { ...reported, tiles: planned.map((t, i) => builtTile(t, meshes[i])) };
   } finally {
     owned.forEach((o) => o.delete());
   }

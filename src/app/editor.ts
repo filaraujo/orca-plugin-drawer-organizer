@@ -10,6 +10,7 @@ import {
   dividerRange,
   enableSeam,
   generate,
+  planDesign,
   dividerHeight,
   insertSize,
   canMerge,
@@ -234,24 +235,27 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   /**
    * Try a design; keep it only if it generates (unless `force`, which shows its problems).
-   * `rough` leaves out the slow finishes (scoop, top edges) for frames mid-drag.
+   * `rough` builds the plan only, no 3D model (#271), for frames mid-drag: edits happen at
+   * Top, where the model is hidden. It refuses what the full build refuses.
    */
   function apply(candidate: Design, force = true, rough = false): boolean {
     candidate = prepared(candidate);
     try {
-      const built = rough ? { ...candidate, scoop: 0, topEdge: { ...candidate.topEdge, style: "none" as const } } : candidate;
-      const r = withTileNames(built, generate(built));
+      const r = withTileNames(candidate, rough ? planDesign(candidate) : generate(candidate));
       design = candidate;
       result = r;
       good = { design: candidate, result: r };
       problems = [];
-      view.setModel({
-        size: insertSize(candidate),
-        tileGap: candidate.tileGap,
-        shape: { floor: built.floor, scoop: built.scoop },
-        tiles: r.tiles,
-        cells: pieceColoredCells(candidate, r),
-      });
+      view.setModel(
+        {
+          size: insertSize(candidate),
+          tileGap: candidate.tileGap,
+          shape: { floor: candidate.floor, scoop: candidate.scoop },
+          tiles: r.tiles,
+          cells: pieceColoredCells(candidate, r),
+        },
+        !rough,
+      );
       const ids = new Set([...r.layout.compartments, ...r.layout.dividers, ...r.layout.gaps].map((x) => x.id));
       // A forced seam by its place among them; it goes when there's no seam there any more.
       const forced = r.seams.filter((x) => x.kind === "forced").length;
@@ -287,7 +291,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   // Dragging: positions snap to 0.5 mm (mm dividers) or 0.5 % (ratio dividers); see walldrag.ts.
   let dragStart: WallDrag | null = null;
   let frame = 0;
-  /** The preview shows a rough (unfinished) frame of the drag. */
+  /** The plan shows a frame of the drag with no model built for it (#271): the release builds it. */
   let rough = false;
   function dragTo(deltaMm: number, done: boolean, snapped = false) {
     if (!dragStart || !design) return;
@@ -312,11 +316,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       if (deltaMm === 0) setTimeout(() => (renderPlan(), renderInspector()));
     } else if (base.layout !== next) {
       frame = requestAnimationFrame(() => {
-        const slow = base.scoop > 0 || base.topEdge.style !== "none";
-        const ok = apply({ ...base, layout: next }, false, slow);
+        const ok = apply({ ...base, layout: next }, false, true);
         // Refused: the drag stays at the last frame that built, the limit (#180).
         if (!run && !drag.piece) drag.limit = !ok;
-        if (ok && slow) rough = true;
+        if (ok) rough = true;
       });
     } else if (!run) drag.limit = false;
   }
@@ -353,7 +356,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function stopDrag() {
     cancelAnimationFrame(frame);
     dragStart = null;
-    // A rough frame left on screen gets its finishes back.
+    // A rough frame left on screen gets its model built.
     if (rough && design) {
       rough = false;
       apply(design);

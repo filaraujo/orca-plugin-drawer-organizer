@@ -393,11 +393,14 @@ export function createView(host: HTMLElement, events: ViewEvents) {
 
   return {
     plan,
-    /** Show a generated design in both layers. */
-    setModel(next: ViewModel) {
+    /**
+     * Show a generated design in both layers. `meshes` false: its tiles come without meshes (a
+     * plan-only frame mid-drag, #271), so the hidden 3D layer keeps its last ones until the next.
+     */
+    setModel(next: ViewModel, meshes = true) {
       model = next;
       exploded = null;
-      preview.update(next.tiles, next.shape, next.cells);
+      if (meshes) preview.update(next.tiles, next.shape, next.cells);
       update();
     },
     /** The plan's selection, shown on the model too. */
