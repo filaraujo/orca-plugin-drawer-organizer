@@ -1,6 +1,6 @@
 # Planner: pieces own their walls, seams are two walls, gaps are empty
 
-Status: accepted, records the code at 0.24.0. Issue: #202. Prototype: the "Planner Interactions" artifact linked from the issue.
+Status: accepted, records the code at 0.24.0. Issue: #202. Prototype: the "Planner Interactions" artifact linked from the issue. Its gaps on a tree are superseded by [ADR 0021](0021-older-shapes-dropped-on-load.md).
 
 Superseded at 0.25.0 by [ADR 0018](0018-free-rectangle-pieces.md) (#214): pieces move as free rectangles, seams are inert and nothing is locked.
 

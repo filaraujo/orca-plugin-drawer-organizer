@@ -4,9 +4,13 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ## 0.29.0
 
+### ⚠ BREAKING CHANGES
+
+- **plan:** designs with stepped walls, merged cells, crossing cuts or links open simplified, not as saved
+
 ### Features
 
-- **plan:** straighten stepped walls on load, drop legacy shapes (#266)
+- **plan:** drop older shapes; old files open simplified (#278)
 
 ## 0.28.5
 
