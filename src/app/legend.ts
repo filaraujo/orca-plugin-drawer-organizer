@@ -12,7 +12,6 @@ export interface MarkInput {
   /** Tiles labelled on the plan (none for a single tile that fits). */
   tiles: unknown[];
   forcedSeams: unknown[];
-  floorSeams?: unknown[];
   dividers: { effectiveNotch?: unknown; height?: number }[];
   compartments: (Rect & { id: string })[];
   raw: Map<string, Rect>;
@@ -25,7 +24,7 @@ export const isShrunk = (c: Rect, raw: Rect | undefined) => !!raw && (Math.abs(r
 export function planMarks(input: MarkInput): MarkKind[] {
   const shows: Record<MarkKind, boolean> = {
     seam: input.tiles.length > 1,
-    forced: input.forcedSeams.length + (input.floorSeams?.length ?? 0) > 0,
+    forced: input.forcedSeams.length > 0,
     notch: input.dividers.some((v) => !!v.effectiveNotch),
     height: input.dividers.some((v) => v.height !== undefined),
     shrunk: input.compartments.some((c) => isShrunk(c, input.raw.get(c.id))),

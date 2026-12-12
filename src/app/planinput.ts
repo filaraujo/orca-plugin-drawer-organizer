@@ -4,7 +4,6 @@
 // seam taps) through `extras`.
 import { insertSize, layoutOf, type Design, type GenerateResult, type Rect } from "../core/index.js";
 import { pieceColors } from "./cellcolors.js";
-import { seamFloorSpans } from "./floorshape.js";
 import type { PlanInput, Selection } from "./plan.js";
 
 /** The editor-only parts of a plan's input: none by default. */
@@ -15,7 +14,7 @@ export type PlanExtras = Partial<Pick<PlanInput, "preview" | "resize" | "pieceWa
  * `laid` and `colors`: `d`'s layout and piece colours, when the caller has them already (plansession.ts, once per design).
  */
 export function planInput(d: Design, r: GenerateResult, selection: Selection, extras: PlanExtras = {}, laid = layoutOf(d), colors = pieceColors(d, r)): PlanInput {
-  const raw = new Map<string, Rect & { parts?: Rect[] }>(laid.compartments.filter((c) => !c.empty).map((c) => [c.id, c]));
+  const raw = new Map<string, Rect>(laid.compartments.filter((c) => !c.empty).map((c) => [c.id, c]));
   const showTiles = r.tiles.length > 1 || r.tiles.some((t) => !t.fits);
   return {
     size: insertSize(d),
@@ -28,10 +27,6 @@ export function planInput(d: Design, r: GenerateResult, selection: Selection, ex
     dividers: r.layout.dividers,
     segments: laid.segments,
     forcedSeams: r.seams.filter((s) => s.kind === "forced"),
-    floorSeams: r.seams.flatMap((s) => {
-      const v = s.kind === "divider" ? r.layout.dividers.find((v) => v.id === s.dividerId) : undefined;
-      return v ? seamFloorSpans(v, s.position, s.span, d.tileGap / 2 + d.wall).map((span) => ({ axis: s.axis, position: s.position, span })) : [];
-    }),
     tiles: showTiles ? r.tiles.map((t) => ({ id: t.id, ...t.footprint, fits: t.fits })) : [],
     selection,
     preview: null,

@@ -212,34 +212,6 @@ describe("merging two pieces that fit the bed as one joins the wall between them
   });
 });
 
-describe("a legacy notched compartment along a seam (#219)", () => {
-  it("no merge across a seam with several pieces on one side", () => {
-    // Left: cX | cA over cB merged into cA (#182), an L; right: cC over cD. d1 runs cA|cC twice and cA|cD.
-    const d = newDesign("m", { w: 300, d: 300, h: 40 }, { w: 256, d: 256 });
-    d.layout = {
-      kind: "split",
-      axis: "x",
-      children: [
-        {
-          kind: "split",
-          axis: "y",
-          children: [
-            { kind: "split", axis: "x", children: [{ kind: "cell", id: "cX" }, { kind: "cell", id: "cA" }], dividers: [{ id: "d3", at: { mm: 60 } }] },
-            { kind: "cell", id: "cB", into: "cA" },
-          ],
-          dividers: [{ id: "d2", at: { mm: 100 } }],
-        },
-        { kind: "split", axis: "y", children: [{ kind: "cell", id: "cC" }, { kind: "cell", id: "cD" }], dividers: [{ id: "d4", at: { mm: 150 }, seam: "on" }] },
-      ],
-      dividers: [{ id: "d1", at: { mm: 150 }, seam: "on" }],
-    };
-    const laid = layoutOf(d);
-    expect(laid.compartments.find((c) => c.id === "cA")!.parts).toBeTruthy();
-    expect(laid.segments.filter((s) => s.dividerId === "d1").length).toBeGreaterThan(1);
-    expect(merge(d, "d1")).toBeNull();
-  });
-});
-
 describe("a tap selects a seam where Join or Merge applies (#224)", () => {
   const seamOf = (d: Design, id: string) => generate(d).layout.dividers.find((v) => v.id === id)!;
   const taps = (d: Design) => tappableSeams(d, generate(d)).map(({ v, cells }) => [v.id, [...cells].sort().join("|")]);

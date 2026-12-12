@@ -107,22 +107,9 @@ export function planTiles(
   const allows = (v: DividerBox) => v.seamMode !== "off";
   const forces = (v: DividerBox) => v.seamMode === "on";
   // A divider can carry a seam through a piece only if it spans the piece's
-  // whole inside (its ends meet the walls or seams on both sides). A stepped
-  // one (#149) can too, as long as every moved segment inside the piece stands
-  // clear of the cut, as a parallel divider must of a forced seam: the seam
-  // doubles the wall where it is still on its line, runs through the floor
-  // where a segment moved off it, and crosses the jogs like any crossing wall.
+  // whole inside (its ends meet the walls or seams on both sides).
   const spans = (v: DividerBox, p: Piece) => {
     const c = centre(v);
-    const [b0, b1] = v.axis === "x" ? [p.y0 + wall, p.y1 - wall] : [p.x0 + wall, p.x1 - wall];
-    // Off the line by this much, for each segment band of v inside the piece.
-    const offs = (v.pieces ?? []).flatMap((r) => {
-      const [r0, r1, s0, s1] = v.axis === "x" ? [r.x, r.x + r.w, r.y, r.y + r.d] : [r.y, r.y + r.d, r.x, r.x + r.w];
-      return s1 <= b0 + EPS || s0 >= b1 - EPS || r1 - r0 > wall + EPS ? [] : [Math.abs((r0 + r1) / 2 - c)];
-    });
-    // Some of the wall still stands on the line (a divider moved its whole length has
-    // left it: no seam there), and the rest stands clear of it.
-    if (v.pieces && (!offs.some((o) => o < EPS) || offs.some((o) => o >= EPS && o < wall + gap - EPS))) return false;
     if (v.axis === "x") {
       return c > p.x0 + EPS && c < p.x1 - EPS && v.y <= p.y0 + wall + EPS && v.y + v.d >= p.y1 - wall - EPS;
     }
@@ -130,19 +117,16 @@ export function planTiles(
   };
   /**
    * A wall a forced seam on `axis` at `position` would run into, inside piece
-   * `p`: the centre of the wall-thick rect it would run along. That's a divider
-   * band (or moved segment of it) on `axis`, or a jog of a divider on the other
-   * axis: a seam along it would leave a fin. A wall the seam runs across never clashes.
+   * `p`: the centre of the divider band on `axis` it would run along: a seam along
+   * it would leave a fin. A wall the seam runs across never clashes.
    */
   const clashAt = (axis: Axis, position: number, p: Piece) => {
     const [a0, a1, b0, b1] = axis === "x" ? [p.x0, p.x1, p.y0, p.y1] : [p.y0, p.y1, p.x0, p.x1];
-    for (const v of layout.dividers) {
-      for (const r of v.pieces ?? [v]) {
-        const [r0, r1, s0, s1] = axis === "x" ? [r.x, r.x + r.w, r.y, r.y + r.d] : [r.y, r.y + r.d, r.x, r.x + r.w];
-        if (r1 - r0 > wall + EPS) continue;
-        const c = (r0 + r1) / 2;
-        if (c > a0 + EPS && c < a1 - EPS && s0 < b1 - EPS && s1 > b0 + EPS && Math.abs(c - position) < wall + gap) return c;
-      }
+    for (const r of layout.dividers) {
+      const [r0, r1, s0, s1] = axis === "x" ? [r.x, r.x + r.w, r.y, r.y + r.d] : [r.y, r.y + r.d, r.x, r.x + r.w];
+      if (r1 - r0 > wall + EPS) continue;
+      const c = (r0 + r1) / 2;
+      if (c > a0 + EPS && c < a1 - EPS && s0 < b1 - EPS && s1 > b0 + EPS && Math.abs(c - position) < wall + gap) return c;
     }
     return undefined;
   };

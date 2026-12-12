@@ -5,9 +5,8 @@
 import type { GeneratedDivider, Rect } from "../core/index.js";
 
 /**
- * Where a wall stands in the drawer, as the 3D view colours it: its pieces (a
- * stepped wall, #151) or its box, and on a seam divider (`seam`) every piece
- * on the seam's line widened to both walls back to back (`gap` apart, each
+ * Where a wall stands in the drawer, as the 3D view colours it: its box, and on
+ * a seam divider (`seam`) widened to both walls back to back (`gap` apart, each
  * `wall` thick), so a seam lights up in 3D as it does on the plan (#177).
  */
 export function wallFootprint(rects: readonly Rect[], axis: "x" | "y", line: number | null, wall: number, gap: number): Rect[] {
@@ -21,10 +20,10 @@ export function wallFootprint(rects: readonly Rect[], axis: "x" | "y", line: num
   });
 }
 
-/** A divider's footprint in 3D: its pieces or box, a seam's widened to both its walls. */
+/** A divider's footprint in 3D: its box, a seam's widened to both its walls. */
 export function dividerFootprint(v: GeneratedDivider, wall: number, gap: number): Rect[] {
   const line = v.seam ? (v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2) : null;
-  return wallFootprint(v.pieces?.length ? v.pieces : [v], v.axis, line, wall, gap);
+  return wallFootprint([v], v.axis, line, wall, gap);
 }
 
 /** A drag starts once the press has travelled this far, mm: a plain click only selects. */

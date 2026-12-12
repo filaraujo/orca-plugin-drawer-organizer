@@ -22,7 +22,7 @@ export function tileProblems(d: Design): string[] {
   const { wall, tileGap: gap } = d;
   for (const s of out.seams) {
     for (const v of out.layout.dividers) {
-      for (const r of v.pieces ?? [v]) {
+      for (const r of [v]) {
         // A piece a wall thick across the seam's axis, beside the seam's span: the seam runs along it.
         const [a0, a1, b0, b1] = s.axis === "x" ? [r.x, r.x + r.w, r.y, r.y + r.d] : [r.y, r.y + r.d, r.x, r.x + r.w];
         if (a1 - a0 > wall + 1e-6 || b1 <= s.span[0] + 1e-6 || b0 >= s.span[1] - 1e-6) continue;

@@ -71,9 +71,4 @@ describe("sizeLabelAt", () => {
   it("keeps off a forced floor seam", () => {
     expect(away({ forcedSeams: [seam] })).toBe(true);
   });
-
-  // A stepped seam's stretch through a floor (#242) is dashed like a forced seam: the label keeps off it too.
-  it("keeps off a stepped seam's floor seam", () => {
-    expect(away({ forcedSeams: [], floorSeams: [seam] })).toBe(true);
-  });
 });

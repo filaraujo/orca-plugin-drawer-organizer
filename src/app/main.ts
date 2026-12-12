@@ -61,10 +61,10 @@ async function main() {
     return opened(text);
   }
 
-  /** A design file's text opened; an older file's compartments it couldn't split into rectangles (#264) said. */
+  /** A design file's text opened; an older version's layout it simplified (#278) said. */
   function opened(text: string): Design {
-    const { design, reshaped } = openDesign(text);
-    if (reshaped.length) toast(`This older design's stepped walls couldn't be kept: they are back in line, and ${reshaped.join(", ")} changed shape`, "err");
+    const { design, simplified } = openDesign(text);
+    if (simplified) toast("This design was saved by an older version: stepped walls, merges and crossing cuts were removed. Check its layout.", "err");
     return design;
   }
 

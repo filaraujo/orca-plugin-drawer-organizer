@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import * as core from "../src/core/index.js";
 import * as tilebar from "../src/app/tilebar.js";
 import { generate, initGeometry, type Design, type GenerateResult } from "../src/core/index.js";
-import { createPlanSession, derived, kept, laidOf, named, pieceWalls, planInputOf, planPieceOf, prepared, stripItems, withPiece } from "../src/app/plansession.js";
+import { createPlanSession, derived, kept, laidOf, named, pieceWalls, planInputOf, planPieceOf, stripItems, withPiece } from "../src/app/plansession.js";
 import { planInput } from "../src/app/planinput.js";
 import { withTileNames } from "../src/app/tilebar.js";
 import type { Selection } from "../src/app/plan.js";
@@ -33,7 +33,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 /** A design built as the editor builds it. */
 function build(d: Design): { d: Design; r: GenerateResult } {
-  const p = prepared(d);
+  const p = d;
   return { d: p, r: named(p, generate(p)) };
 }
 

@@ -49,7 +49,6 @@ import {
   pieceWalls,
   placeBar,
   planInputOf,
-  prepared,
   stripItems,
   withPiece as withPieceNow,
   type PieceWall,
@@ -75,13 +74,10 @@ import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
 import { pieceOf, planPick, type BarItem, type BarProblem, type Dim } from "./tilebar.js";
 import { assemblyMap, tileColors } from "./tiles.js";
-import { floorRects, mainPart, sizeTexts, type Floor } from "./floorshape.js";
+import { sizeTexts } from "./floorshape.js";
 
-/** The middle of a compartment's largest floor part: inside it even when notched (#152). */
-const mainCentre = (c: Floor): [number, number] => {
-  const m = mainPart(c);
-  return [m.x + m.w / 2, m.y + m.d / 2];
-};
+/** The middle of a compartment's floor. */
+const mainCentre = (c: Rect): [number, number] => [c.x + c.w / 2, c.y + c.d / 2];
 import { createView } from "./view.js";
 import { wallDragStart } from "./walldrag.js";
 import { wallPicture } from "./wallpicture.js";
@@ -221,7 +217,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
    * `render` false: the caller renders once itself, after it has set what it sets (act).
    */
   function apply(candidate: Design, force = true, rough = false, render = true): boolean {
-    candidate = prepared(candidate);
     try {
       const r = named(candidate, rough ? planDesign(candidate) : generate(candidate));
       design = candidate;
@@ -472,7 +467,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     r.tiles.find((t) => x >= t.footprint.x && x <= t.footprint.x + t.footprint.w && y >= t.footprint.y && y <= t.footprint.y + t.footprint.d)?.id;
 
   function rawCells(d: Design) {
-    return new Map<string, Rect & { parts?: Rect[] }>(laidOf(d).compartments.map((c) => [c.id, c]));
+    return new Map<string, Rect>(laidOf(d).compartments.map((c) => [c.id, c]));
   }
 
   /** `laid`: `d`'s layout, as renderPlan has it. */
@@ -1060,7 +1055,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const errLine = (text = "") => h("p", { class: "errt", hidden: !text }, text);
   const showErr = (el: HTMLElement, text: string) => ((el.textContent = text), (el.hidden = !text));
 
-  function compartmentPanel(c: Floor & { id: string }, raw: Rect & { parts?: Rect[] }): HTMLElement {
+  function compartmentPanel(c: Rect & { id: string }, raw: Rect): HTMLElement {
     const d = design!;
     // Equal or By size (#202): a ratio typed before is equal parts again.
     if (split.mode === "ratio") split = { ...split, mode: "equal" };
@@ -1149,7 +1144,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const panelEl = h(
       "div",
       { class: "selp" },
-      panelHead("Compartment", [sizeTexts(floorRects(c)).join(" × "), h("small", {}, "mm")], [tileTag(...mainCentre(c))], [clearBtn()]),
+      panelHead("Compartment", [sizeTexts([c]).join(" × "), h("small", {}, "mm")], [tileTag(...mainCentre(c))], [clearBtn()]),
       sizeSection(c.id, raw),
       section(
         "Split",
@@ -1192,7 +1187,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   /** The Size section (#134): a W and a D row, each only when one of that axis's walls can move. */
-  function sizeSection(id: string, raw: Rect & { parts?: Rect[] }): HTMLElement | null {
+  function sizeSection(id: string, raw: Rect): HTMLElement | null {
     const rows = sizeRows();
     if (!rows.length) return null;
     const d = good!.design;
@@ -1219,7 +1214,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     );
   }
 
-  function sizeRow(id: string, raw: Rect & { parts?: Rect[] }, row: SizeAxis): Child[] {
+  function sizeRow(id: string, raw: Rect, row: SizeAxis): Child[] {
     const width = row.axis === "x";
     const typed = sizeError?.id === id && sizeError.axis === row.axis ? sizeError : null;
     const err = errLine(typed?.text);

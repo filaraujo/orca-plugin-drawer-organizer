@@ -24,7 +24,7 @@ const STORY_K = 1.2;
 /** Compartments whose size label, placed by the plan's own `sizeLabelAt`, a dashed floor seam runs through (#244). */
 function labelsOnSeams(design: Design, r: GenerateResult): string[] {
   const input = planInput(design, r, null);
-  const seams = [...input.forcedSeams, ...(input.floorSeams ?? [])];
+  const seams = input.forcedSeams;
   return input.compartments.flatMap((c) => {
     const { text, part: m, at } = sizeLabelAt(c, input, STORY_K);
     const half = labelHalf(text, STORY_K);
@@ -55,7 +55,7 @@ export function stepChecks(design: Design, r: GenerateResult, want: Expect = {})
   if (want.tiles) checks.push({ what: "tile names", got: [...tileNames(design, r).values()], want: want.tiles });
   if (want.dashedSeams !== undefined) {
     const p = planInput(design, r, null);
-    checks.push({ what: "dashed seams", got: p.forcedSeams.length + (p.floorSeams?.length ?? 0), want: want.dashedSeams });
+    checks.push({ what: "dashed seams", got: p.forcedSeams.length, want: want.dashedSeams });
   }
   const colors = pieceColors(design, r);
   const tint = (id: string) => {

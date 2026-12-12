@@ -12,7 +12,6 @@ import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.j
 import type { Rect } from "../core/index.js";
 import { basis, type Camera } from "./camera.js";
 import type { ColoredCell } from "./cellcolors.js";
-import { floorRects, type Floor } from "./floorshape.js";
 import { FACE, FACE_COLORS, INK, faceColors, selectedFloor, splitAtCells, tileParts, type FaceTile, type FloorProfile } from "./modelface.js";
 import { TILE_ID_INSET } from "./plan.js";
 
@@ -37,17 +36,16 @@ export type PreviewShape = FloorProfile;
 
 /** What the plan has selected, in the drawer, mm. */
 export interface PreviewSelection {
-  /** A notched compartment (#152) with its floor's parts: its wash follows them. */
-  cell: Floor | null;
+  cell: Rect | null;
   /** The selected compartment's id (its colour). */
   cellId?: string | null;
-  /** A stepped wall (#149) with its pieces: teal piece by piece. */
+  /** The selected wall, as its footprint: a seam's both walls (`pieces`, #177). */
   divider: Wall | null;
   /** The dividers the selected compartment's Size rows move (#134): teal like a selected divider. */
   moving?: readonly Wall[];
 }
 
-/** A divider as the selection takes it: its box, and a stepped one's pieces. */
+/** A divider as the selection takes it: its box, or its footprint's pieces (a seam's two walls). */
 type Wall = Rect & { pieces?: readonly Rect[] };
 /** A wall's footprint: its pieces, or its box. */
 const footprint = (v: Wall): readonly Rect[] => v.pieces ?? [v];
@@ -56,12 +54,6 @@ const footprint = (v: Wall): readonly Rect[] => v.pieces ?? [v];
 export const NO_SHAPE: PreviewShape = { floor: 0, scoop: 0 };
 
 const sameRect = (a: Rect | null, b: Rect | null) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.d === b.d);
-/** Two floors the same: their boxes, and a notched one's parts. */
-const sameFloor = (a: Floor | null, b: Floor | null) => {
-  if (!sameRect(a, b) || !a || !b) return sameRect(a, b);
-  const [p, q] = [floorRects(a), floorRects(b)];
-  return p.length === q.length && p.every((r, i) => sameRect(r, q[i]));
-};
 
 /**
  * A tile id lying flat (reading along +X, up along +Y), styled as the plan's
@@ -195,7 +187,7 @@ export function createPreview(host: HTMLElement) {
       // One floor across every tile the compartment spans, in its strong colour (#117).
       const cell = cells.find((c) => c.id === selection.cellId);
       const color = cell ? cell.color.solid : selectedFloor(FACE_COLORS[FACE.floor]);
-      for (const part of floorRects(sel).flatMap((r) => tileParts(r, meshes.map((m) => m.tile)))) {
+      for (const part of tileParts(sel, meshes.map((m) => m.tile))) {
         const plane = new THREE.Mesh(new THREE.PlaneGeometry(part.w, part.d), new THREE.MeshBasicMaterial({ color }));
         plane.renderOrder = 1;
         marked.push({ id: part.id, obj: plane, at: new THREE.Vector3(part.x + part.w / 2, part.y + part.d / 2, shape.floor + CELL_LIFT) });
@@ -280,8 +272,7 @@ export function createPreview(host: HTMLElement) {
       const a = [...(next.divider ? footprint(next.divider) : []), ...(next.moving ?? [])];
       const b = [...(selection.divider ? footprint(selection.divider) : []), ...(selection.moving ?? [])];
       const dividerChanged = !sameRect(next.divider, selection.divider) || a.length !== b.length || a.some((r, i) => !sameRect(r, b[i]));
-      // By its floor, not its box: a merged compartment (#182) has the box of the two it was made from.
-      const cellChanged = !sameFloor(next.cell, selection.cell);
+      const cellChanged = !sameRect(next.cell, selection.cell);
       selection = next;
       if (dividerChanged || cellChanged) colour();
       if (cellChanged) mark();

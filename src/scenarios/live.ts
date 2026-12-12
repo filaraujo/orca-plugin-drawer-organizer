@@ -15,7 +15,7 @@ import { PAD as STEP_PAD, planScale } from "./draw.js";
 import { printedPieceWall, type PieceWallDrag } from "../app/dragstart.js";
 import { createPlan, type PlanEvents, type PlanFrame, type Selection } from "../app/plan.js";
 import type { PlanAction } from "../app/planactions.js";
-import { createPlanSession, kept, named, pieceWalls, placeBar, planInputOf, prepared } from "../app/plansession.js";
+import { createPlanSession, kept, named, pieceWalls, placeBar, planInputOf } from "../app/plansession.js";
 import { explodeLayout } from "../app/pieces.js";
 import { wallDragStart } from "../app/walldrag.js";
 import type { SizeAxis, WallSide } from "../app/resize.js";
@@ -38,7 +38,7 @@ export interface Live {
   readonly k: number;
   /** Apply a layout as one edit, as the editor does (settled, then built); false when it is refused. `then`: what is selected after it. */
   edit(next: LayoutNode | null, then?: (after: GenerateResult) => Selection): boolean;
-  /** Open design file `text` (the same drawer: the plan's frame stays) as the editor does (`loadDesign`, then its `prepared`), nothing selected; false when it isn't a design or doesn't build. */
+  /** Open design file `text` (the same drawer: the plan's frame stays) as the editor does (`loadDesign`), nothing selected; false when it isn't a design or doesn't build. */
   open(text: string): boolean;
   /**
    * Type into a Design-tab field (`set` on a draft) and let the pause apply it, as the editor does (#214: free pieces
@@ -68,9 +68,8 @@ export function liveOf(root: Element): Live {
   return live;
 }
 
-/** A design as the editor builds it (`prepared`: no locks, no crossing links), with its tile names; null when it doesn't build. */
-function built(d: Design): { design: Design; result: GenerateResult } | null {
-  const design = prepared(d);
+/** A design as the editor builds it, with its tile names; null when it doesn't build. */
+function built(design: Design): { design: Design; result: GenerateResult } | null {
   try {
     return { design, result: named(design, generate(design)) };
   } catch {

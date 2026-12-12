@@ -22,7 +22,6 @@ import {
   settleLayout,
   splitCell,
   tileSeamDividers,
-  withoutLocks,
   type Axis,
   type Design,
   type LayoutNode,
@@ -53,7 +52,7 @@ export interface Expect {
   warnings?: number | "oversize";
   /** Gaps the plan shows (generate()'s `layout.gaps`); 0 when absent. */
   gaps?: number;
-  /** Seams the plan draws dashed (#242): forced floor seams (`forcedSeams`) and a stepped seam's stretches through a floor (`floorSeams`). */
+  /** Seams the plan draws dashed: forced floor seams (`forcedSeams`). */
   dashedSeams?: number;
 }
 
@@ -100,13 +99,13 @@ export function tray(w: number, d: number, h = 50, bed = 256): Design {
 }
 
 /**
- * A layout edit as the editor applies it: settled into free pieces when the layout is free (#214),
- * then its locks dropped. Throws when it can't settle, as the editor would refuse it.
+ * A layout edit as the editor applies it: settled into free pieces when the layout is free (#214).
+ * Throws when it can't settle, as the editor would refuse it.
  */
 export function edit(d: Design, layout: LayoutNode): Design {
   const settled = settleLayout(layout, innerRegion(d), d.wall);
   if (!settled) throw new Error("the edit doesn't settle");
-  return { ...d, layout: withoutLocks(settled) };
+  return { ...d, layout: settled };
 }
 
 /** Split compartment `cell` into `n` equal parts across `axis` (the editor's Split, equal parts). */
@@ -222,11 +221,7 @@ export function grow(d: Design, id: string, cell: string): Design {
 /** Design `d` as an older plugin (schema v2) saved it: its file's text. */
 export const savedBy = (d: Design, schemaVersion = 2): string => serializeDesign({ ...d, schemaVersion } as Design);
 
-/**
- * A design saved by an older plugin (schema v2) and opened in this one: loaded, migrated, its
- * compartments split into rectangles (#264), its crossing links dropped as the editor does.
- */
+/** A design saved by an older plugin (schema v2) and opened in this one: loaded, migrated and simplified (#278). */
 export function opened(d: Design, schemaVersion = 2): Design {
-  const loaded = loadDesign(savedBy(d, schemaVersion));
-  return { ...loaded, layout: withoutLocks(loaded.layout) };
+  return loadDesign(savedBy(d, schemaVersion));
 }

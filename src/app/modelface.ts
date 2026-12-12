@@ -4,7 +4,7 @@
 // wall faces looking into a compartment take its colour (#100, #111).
 import type { Rect } from "../core/index.js";
 import { cellAt } from "./cellcolors.js";
-import { floorRects, onFloor, type Floor } from "./floorshape.js";
+import { onFloor } from "./floorshape.js";
 
 /** A triangle's colour slot. */
 export const FACE = { floor: 0, top: 1, sideY: 2, sideX: 3, selTop: 4, selY: 5, selX: 6 } as const;
@@ -124,7 +124,7 @@ export const wallFace = (tint: string, kind: number, selected = false) =>
  * whose floor it is (where its centre sits in the drawer), or -1 when it isn't
  * floor (`kinds` from faceKinds). A compartment spanning tiles is found on each.
  */
-export function floorCells(position: ArrayLike<number>, kinds: ArrayLike<number>, tile: FaceTile, cells: readonly Floor[]): Int32Array {
+export function floorCells(position: ArrayLike<number>, kinds: ArrayLike<number>, tile: FaceTile, cells: readonly Rect[]): Int32Array {
   const out = new Int32Array(kinds.length).fill(-1);
   for (let t = 0; t < kinds.length; t++) {
     if (kinds[t] !== FACE.floor) continue;
@@ -147,7 +147,7 @@ const HOLD_TOL = 0.05;
  * divider, outer faces and a seam's cut faces (`kinds` from faceKinds). A
  * divider shared by two compartments gets each one on its own side.
  */
-export function wallCells(position: ArrayLike<number>, normal: ArrayLike<number>, kinds: ArrayLike<number>, tile: FaceTile, cells: readonly Floor[]): Int32Array {
+export function wallCells(position: ArrayLike<number>, normal: ArrayLike<number>, kinds: ArrayLike<number>, tile: FaceTile, cells: readonly Rect[]): Int32Array {
   const out = new Int32Array(kinds.length).fill(-1);
   for (let t = 0; t < kinds.length; t++) {
     if (kinds[t] !== FACE.sideX && kinds[t] !== FACE.sideY) continue;
@@ -172,19 +172,17 @@ export function wallCells(position: ArrayLike<number>, normal: ArrayLike<number>
 /** A cut lands this far inside a triangle's corners or it is skipped, mm. */
 const CUT_TOL = 0.01;
 
-/** Every compartment's floor rectangles, each with its compartment's index: a notched one's parts (#152). */
-const floorsOf = (cells: readonly Floor[]) => cells.flatMap((c, i) => floorRects(c).map((r) => ({ ...r, i })));
+/** Every compartment's floor, with its compartment's index. */
+const floorsOf = (cells: readonly Rect[]) => cells.map((c, i) => ({ x: c.x, y: c.y, w: c.w, d: c.d, i }));
 
 /**
  * Where dividers run in the drawer: the centre line between neighbouring
  * compartments, as [axis (0 a drawer x, 1 a drawer y), value, from, to]: the
- * line, then the stretch of the other axis it runs along, mm. A notched
- * compartment's parts count each (a stepped wall's segments and jogs), never
- * against each other. The stretch reaches half the divider's thickness past
+ * line, then the stretch of the other axis it runs along, mm. The stretch reaches half the divider's thickness past
  * the compartments' common edge: onto the inner face of the wall it meets, not
  * that wall's outer face.
  */
-function dividerLines(cells: readonly Floor[]): [number, number, number, number][] {
+function dividerLines(cells: readonly Rect[]): [number, number, number, number][] {
   const out: [number, number, number, number][] = [];
   const floors = floorsOf(cells);
   for (const a of floors) {
@@ -220,7 +218,7 @@ const overlap = (a: number, al: number, b: number, bl: number) => Math.min(a + a
  * of it, as if the divider went on up the wall (wallCells). Normals are
  * interpolated at cuts, then renormalised.
  */
-export function splitAtCells(position: ArrayLike<number>, normal: ArrayLike<number>, tile: FaceTile, cells: readonly Floor[]): { position: Float32Array; normal: Float32Array } {
+export function splitAtCells(position: ArrayLike<number>, normal: ArrayLike<number>, tile: FaceTile, cells: readonly Rect[]): { position: Float32Array; normal: Float32Array } {
   const lines = meshLines(tile, cells);
   const pos: number[] = [];
   const nor: number[] = [];
@@ -287,7 +285,7 @@ export function splitAtCells(position: ArrayLike<number>, normal: ArrayLike<numb
  * to], the stretch along the other mesh axis. A turned tile's mesh x runs back
  * to front, its y left to right: the inverse of toDrawer.
  */
-export function meshLines(tile: FaceTile, cells: readonly Floor[]): [number, number, number, number][] {
+export function meshLines(tile: FaceTile, cells: readonly Rect[]): [number, number, number, number][] {
   const f = tile.footprint;
   const out: [number, number, number, number][] = [];
   const seen = new Set<string>();
@@ -316,7 +314,7 @@ export function meshLines(tile: FaceTile, cells: readonly Floor[]): [number, num
  * face looks along): the compartment nearest it along the wall, when there is
  * one on each side of it, else -1 (outer faces look out of the drawer).
  */
-function overDivider(cells: readonly Floor[], x: number, y: number, across: number): number {
+function overDivider(cells: readonly Rect[], x: number, y: number, across: number): number {
   let before = -1;
   let after = -1;
   let db = Infinity;
@@ -348,7 +346,7 @@ export function tileParts(r: Rect, tiles: { id: string; footprint: Rect }[]): (R
 }
 
 /** A compartment as faceColors takes it: where it lies in the drawer and its colour. */
-export type TintedCell = Floor & { tint: string };
+export type TintedCell = Rect & { tint: string };
 
 /**
  * The colour of each triangle of a tile's mesh, as an index into `palette`

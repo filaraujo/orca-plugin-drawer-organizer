@@ -124,7 +124,6 @@ describe("sizeAxis: which wall moves", () => {
     // c3, below it across d3, moves with it and c4 gives up the room: d2 stays straight.
     expect(widthOf(d, "c3")).toBeCloseTo(80);
     expect(widthOf(d, "c4")).toBeCloseTo(51.6);
-    expect(layoutOf(d).segments.filter((x) => x.dividerId === "d2").map((x) => x.offset)).toEqual([0, 0]);
     expect(JSON.stringify(d.layout)).not.toContain('"segments"');
   });
 

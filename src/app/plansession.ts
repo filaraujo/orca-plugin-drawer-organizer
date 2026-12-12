@@ -7,7 +7,6 @@ import {
   innerRegion,
   layoutOf,
   planPieces,
-  withoutLocks,
   type ComputedLayout,
   type Design,
   type GenerateResult,
@@ -85,12 +84,6 @@ function derive(d: Design, r: GenerateResult): Derived {
       return (taps ??= seamTapTargets(tappableSeams(d, r, laidOf(d), all.map((p) => p.ids)), (id) => pieceOf(all, id)?.name ?? ""));
     },
   };
-}
-
-/** A design as the editor keeps it: no wall locks (#214), its crossing links and older seam locks dropped. */
-export function prepared(candidate: Design): Design {
-  const layout = withoutLocks(candidate.layout);
-  return layout === candidate.layout ? candidate : { ...candidate, layout };
 }
 
 /**

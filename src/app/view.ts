@@ -15,7 +15,7 @@ import { NO_SHAPE, createPreview, type PreviewSelection, type PreviewShape, type
 import { createViewState } from "./viewstate.js";
 import type { Rect } from "../core/index.js";
 import type { ColoredCell } from "./cellcolors.js";
-import { mainPart, onFloor, type Floor } from "./floorshape.js";
+import { onFloor } from "./floorshape.js";
 import { clampZoom, snapZoom, wheelZoom } from "./zoom.js";
 
 export interface ViewModel {
@@ -31,9 +31,9 @@ export interface ViewModel {
 
 /** Compartments marked on the model's floors (#117): the selected one (with its name) and the one hovered in the strip. */
 export interface CellHighlight {
-  selected: { rect: Floor; name: string } | null;
+  selected: { rect: Rect; name: string } | null;
   /** `rect` on the floors; `raw` (its compartments' faces on the dividers) on the plan's walls. */
-  hover: { rect: Floor; raw: Rect } | null;
+  hover: { rect: Rect; raw: Rect } | null;
 }
 
 /** The view zooms out at least this much while the tiles are apart (more if they would not fit). */
@@ -188,7 +188,7 @@ export function createView(host: HTMLElement, events: ViewEvents) {
   function highlightMarks(ex: Exploded, nameOpacity: number): SVGElement[] {
     const z = model!.shape.floor;
     const out: SVGElement[] = [];
-    const outline = (r: Floor, cls: string) => {
+    const outline = (r: Rect, cls: string) => {
       for (const p of ex.pieces(r)) {
         const corners: Vec3[] = [
           [p.x + p.dx, p.y + p.dy, z],
@@ -211,7 +211,7 @@ export function createView(host: HTMLElement, events: ViewEvents) {
       const from = out.length;
       outline(selected.rect, "hi-sel");
       for (const e of out.slice(from)) e.setAttribute("opacity", String(nameOpacity));
-      const r = mainPart(selected.rect);
+      const r = selected.rect;
       const [dx, dy] = ex.offsetAt(r.x + r.w / 2, r.y + r.d / 2);
       const [cx, cy] = project(cam!, [r.x + r.w / 2 + dx, r.y + r.d / 2 + dy, z]);
       const w = selected.name.length * 8 + 14;

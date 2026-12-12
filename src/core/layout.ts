@@ -6,11 +6,9 @@
 // means "the compartment before it is 100 mm wide inside", and ratios i/N give
 // exactly equal compartments that stay equal when the drawer is resized.
 //
-// A divider is cut into wall segments wherever a perpendicular wall meets it;
-// a segment can be moved off the divider's line on its own (`segments` on the
-// divider, see segments.ts), which notches the compartment it moves into.
-import { applySegments, type DividerSides, type WallSegment } from "./segments.js";
-import { resolveParts } from "./crossings.js";
+// A divider is cut into wall segments wherever a perpendicular wall meets it
+// (segments.ts).
+import { cutSegments, type DividerSides, type WallSegment } from "./segments.js";
 
 export type Axis = "x" | "y";
 /** "x": dividers run front-back and positions go left→right. "y": the reverse. */
@@ -41,43 +39,9 @@ export interface EffectiveNotch {
   depth: number;
 }
 
-/**
- * A moved wall segment, stored on its divider: the stretch between compartment
- * `cells[0]` (low side: left / front) and `cells[1]` (high side: right / back),
- * moved `offset` mm toward the high side (negative: toward the low side).
- * Offsets ride along when the whole divider moves. An entry whose two
- * compartments no longer face each other across the divider is ignored.
- */
-export interface SegmentOffset {
-  cells: [string, string];
-  offset: number;
-}
-
-/**
- * Settings of one part of a divider cut at crossings (#188): its height, finger
- * notch and tile seam, stored on the divider and named by one of the part's
- * segments (`cells`, `[low, high]` as a SegmentOffset names it). The part
- * holding that segment takes them. A field left out is the divider's own;
- * `height: null` is the design default and `notch: null` no notch, where the
- * divider has its own. Entries apply only while the divider is cut into parts:
- * kept, and ignored, while it isn't, the way crossing cuts are.
- */
-export interface PartSettings {
-  cells: [string, string];
-  height?: number | null;
-  notch?: NotchOverride | null;
-  seam?: SeamMode;
-}
-
-/**
- * `into`: merged (#182) into the compartment of that cell. The walls between
- * cells of one compartment are left out, so it is one floor, notched when it
- * isn't a rectangle. The compartment is named by the cell all the others name.
- */
 export interface Cell {
   kind: "cell";
   id: string;
-  into?: string;
   /**
    * Printed as one piece with every compartment whose cell names the same key (#226), across the
    * tile seams parting them: one colour, one strip card, one letter. Merge across a seam writes it.
@@ -97,22 +61,12 @@ export interface Split {
   /** dividers[k] sits between children[k] and children[k+1]. */
   /** `height`: override from the tray bottom, mm; absent uses the design default. */
   /** `notch`: present = finger notch on; its fields override the design's defaultNotch. */
-  /** `segments`: moved segments; absent or empty = a straight wall (schema v2). */
-  /** `links`: crossing links, pairs [low, high] of dividers meeting this one in line from either side, joined into one wall across it (crossings.ts). */
-  /** `cuts`: crossing cuts, pairs [low, high] joined into one wall running through this one, which is cut there into parts that move on their own (crossings.ts). */
-  /** `parts`: settings of its parts while it is cut at crossings (#188), see PartSettings. */
   dividers: {
     id: string;
     at: Position;
     seam?: SeamMode;
     height?: number;
     notch?: NotchOverride;
-    segments?: SegmentOffset[];
-    links?: [string, string][];
-    cuts?: [string, string][];
-    parts?: PartSettings[];
-    /** `lock`: on a tile seam (#202), the pieces' walls along it move together; else each piece's wall moves on its own. */
-    lock?: true;
   }[];
   /**
    * Free pieces (schema v3), on the root only: the children are pieces placed by these boxes
@@ -367,14 +321,9 @@ export interface Rect {
   d: number;
 }
 
-/**
- * A compartment as built. x, y, w, d is its bounding box; when a moved wall
- * segment notches it (it is no longer a rectangle), `parts` holds disjoint
- * rectangles whose union is its floor.
- */
+/** A compartment as built: a rectangle. */
 export interface Compartment extends Rect {
   id: string;
-  parts?: Rect[];
   /** A gap (#202): empty space, nothing built in it. */
   empty?: true;
 }
@@ -392,42 +341,10 @@ export interface DividerBox extends Rect {
   height?: number;
   /** Finger notch override; present = notch on. */
   notch?: NotchOverride;
-  /**
-   * The wall's footprint when it isn't the straight box x, y, w, d: one of its
-   * segments moved, or a wall it meets moved a segment and trimmed or extended
-   * this one's end. Segment pieces and the jogs between them, in order along it.
-   */
-  pieces?: Rect[];
-  /**
-   * Its parts, when it is cut at crossings and one of them has settings of its
-   * own (#188): each built at its own height, with its own notch and tile seam.
-   * Absent otherwise: the divider's settings hold for all of it.
-   */
-  parts?: WallPart[];
-}
-
-/** A part of a divider cut at crossings, with the settings it is built with (#188). */
-export interface WallPart {
-  /** Its segments' keys (`low|high`), in order along the divider. */
-  keys: string[];
-  /** Along the divider (y for an "x" divider, x for a "y" one), tile coordinates: its first segment's start to its last one's end. */
-  from: number;
-  to: number;
-  /** Height override, mm from the tray bottom; absent: the design default. */
-  height?: number;
-  /** Finger notch; present = on. */
-  notch?: NotchOverride;
-  /** Where its notch is centred, along the divider: the part's middle, or for the divider's own notch the wall's. */
-  notchAt?: number;
-  /** Its notch is the divider's own, on the part holding the wall's middle: one notch on the whole wall, sized against all of it. */
-  notchOfDivider?: boolean;
-  seamMode: SeamMode;
 }
 
 export interface ComputedLayout {
   compartments: Compartment[];
-  /** The layout's cells as laid out before merging (#182), present only when some are merged: each part of a merged compartment on its own. */
-  cells?: Compartment[];
   dividers: DividerBox[];
   /** Every divider's segments, in divider order then along each one (empty when the tree has problems). */
   segments: WallSegment[];
@@ -440,8 +357,6 @@ export const rootCell = (): Cell => ({ kind: "cell", id: "c1" });
 export function computeLayout(root: LayoutNode, region: Rect, t: number): ComputedLayout {
   const out: ComputedLayout = { compartments: [], dividers: [], segments: [], problems: [] };
   const sides = new Map<string, DividerSides>();
-  /** Merged cells (#182): each to the cell naming its compartment. */
-  const into = new Map<string, unknown>();
   const seen = new Set<string>();
   const claim = (id: unknown, what: string) => {
     if (typeof id !== "string" || !id) out.problems.push(`layout: ${what} without an id`);
@@ -517,16 +432,14 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
       if (entry?.height !== undefined) box.height = entry.height;
       if (entry?.notch !== undefined) box.notch = entry.notch;
       out.dividers.push(box);
-      sides.set(id, { low: things[c.lo], high: things[c.hi], offsets: [] });
+      sides.set(id, { low: things[c.lo], high: things[c.hi] });
     }
   };
 
   const walk = (node: LayoutNode, r: Rect) => {
     if (node?.kind === "cell") {
       claim(node.id, "compartment");
-      if (node.into !== undefined) into.set(node.id, node.into);
       if (node.empty !== undefined && node.empty !== true) out.problems.push(`compartment ${node.id} empty must be true`);
-      if (node.empty && node.into !== undefined) out.problems.push(`compartment ${node.id} is empty and can't be merged`);
       if (node.piece !== undefined && (typeof node.piece !== "string" || !node.piece)) out.problems.push(`compartment ${node.id} piece must be a string`);
       out.compartments.push({ id: node.id, ...r, ...(node.empty && { empty: true as const }) });
       return;
@@ -562,10 +475,6 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
       if (div.seam !== undefined && !SEAM_MODES.includes(div.seam)) {
         out.problems.push(`divider ${div.id} seam must be auto, on or off (got ${JSON.stringify(div.seam)})`);
       }
-      out.problems.push(...segmentOffsetProblems(div.id, div.segments));
-      out.problems.push(...linkProblems(div.id, div.links, div.cuts));
-      out.problems.push(...partSettingsProblems(div.id, div.parts));
-      if (div.lock !== undefined && div.lock !== true) out.problems.push(`divider ${div.id} lock must be true`);
       cuts.push(u);
       prev = u;
     }
@@ -590,127 +499,20 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
         const notch = node.dividers[k].notch;
         if (notch !== undefined) box.notch = notch;
         out.dividers.push(box);
-        const offsets = node.dividers[k].segments;
-        sides.set(id, {
-          low: cellIds(child),
-          high: cellIds(node.children[k + 1]),
-          offsets: Array.isArray(offsets) ? offsets : [],
-        });
+        sides.set(id, { low: cellIds(child), high: cellIds(node.children[k + 1]) });
       }
     });
   };
 
   if (isFree(root)) walkFree(root);
   else walk(root, region);
-  if (!out.problems.length) out.problems.push(...unknownLinkProblems(root, new Set(out.dividers.map((d) => d.id))));
-  const merged = new Map<string, string>();
-  for (const [id, to] of into) {
-    if (typeof to !== "string" || !to) out.problems.push(`compartment ${id} into must be a compartment id`);
-    else if (to === id || into.has(to) || !out.compartments.some((c) => c.id === to)) {
-      out.problems.push(`compartment ${id} is merged into ${to}, which isn't a compartment of its own`);
-    } else merged.set(id, to);
-  }
-  for (const [id, to] of merged) {
-    if (out.compartments.some((c) => c.id === to && c.empty)) out.problems.push(`compartment ${id} is merged into ${to}, which is empty`);
-  }
-  if (!out.problems.length) applySegments(out, sides, t, region, merged);
-  if (!out.problems.length) resolveParts(root, out);
+  if (!out.problems.length) cutSegments(out, sides, t);
   // Beside a gap (#202) every divider is a tile seam: the pieces round it keep their own walls.
   const empty = new Set(out.compartments.filter((c) => c.empty).map((c) => c.id));
   if (empty.size) {
     const beside = new Set(out.segments.filter((s) => s.cells.some((c) => empty.has(c))).map((s) => s.dividerId));
-    for (const v of out.dividers) {
-      if (!beside.has(v.id)) continue;
-      v.seamMode = "on";
-      for (const q of v.parts ?? []) q.seamMode = "on";
-    }
+    for (const v of out.dividers) if (beside.has(v.id)) v.seamMode = "on";
   }
-  return out;
-}
-
-/** What is wrong with a divider's stored part settings (#188), if anything. */
-function partSettingsProblems(id: string, parts: unknown): string[] {
-  if (parts === undefined) return [];
-  if (!Array.isArray(parts)) return [`divider ${id} parts must be a list`];
-  const out: string[] = [];
-  for (const p of parts as Partial<Record<keyof PartSettings, unknown>>[]) {
-    const cells = p?.cells;
-    if (!Array.isArray(cells) || cells.length !== 2 || cells.some((c) => typeof c !== "string") || cells[0] === cells[1]) {
-      out.push(`divider ${id} parts: each needs two different compartment ids`);
-      continue;
-    }
-    const key = `${cells[0]}|${cells[1]}`;
-    if (p.height !== undefined && p.height !== null && (typeof p.height !== "number" || !Number.isFinite(p.height))) {
-      out.push(`divider ${id} part ${key} height must be a number`);
-    }
-    if (p.notch !== undefined && p.notch !== null && (typeof p.notch !== "object" || Array.isArray(p.notch))) {
-      out.push(`divider ${id} part ${key} notch must be an object`);
-    }
-    if (p.seam !== undefined && !SEAM_MODES.includes(p.seam as SeamMode)) {
-      out.push(`divider ${id} part ${key} seam must be auto, on or off (got ${JSON.stringify(p.seam)})`);
-    }
-  }
-  return out;
-}
-
-/** What is wrong with a divider's stored segment offsets, if anything. */
-function segmentOffsetProblems(id: string, segments: unknown): string[] {
-  if (segments === undefined) return [];
-  if (!Array.isArray(segments)) return [`divider ${id} segments must be a list`];
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const s of segments as Partial<SegmentOffset>[]) {
-    const cells = s?.cells;
-    if (!Array.isArray(cells) || cells.length !== 2 || cells.some((c) => typeof c !== "string") || cells[0] === cells[1]) {
-      out.push(`divider ${id} segments: each needs two different compartment ids`);
-      continue;
-    }
-    const key = `${cells[0]}|${cells[1]}`;
-    if (typeof s.offset !== "number" || !Number.isFinite(s.offset)) out.push(`divider ${id} segment ${key} offset must be a number`);
-    if (seen.has(key)) out.push(`divider ${id} segment ${key} is listed twice`);
-    seen.add(key);
-  }
-  return out;
-}
-
-/** What is wrong with a divider's stored crossing links and cuts, if anything (a pair either way round counts once). */
-function linkProblems(id: string, links: unknown, cuts: unknown): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const [name, list] of [["links", links], ["cuts", cuts]] as const) {
-    if (list === undefined) continue;
-    if (!Array.isArray(list)) {
-      out.push(`divider ${id} ${name} must be a list`);
-      continue;
-    }
-    for (const l of list as unknown[]) {
-      if (!Array.isArray(l) || l.length !== 2 || l.some((x) => typeof x !== "string") || l[0] === l[1]) {
-        out.push(`divider ${id} ${name}: each needs two different divider ids`);
-        continue;
-      }
-      const key = [...l].sort().join("|");
-      if (seen.has(key)) out.push(`divider ${id} crossing ${l[0]}|${l[1]} is listed twice`);
-      seen.add(key);
-    }
-  }
-  return out;
-}
-
-/** Crossing links and cuts naming a divider that isn't in the tree. */
-function unknownLinkProblems(root: LayoutNode, ids: Set<string>): string[] {
-  const out: string[] = [];
-  const visit = (node: LayoutNode) => {
-    if (node?.kind !== "split" || !Array.isArray(node.children) || !Array.isArray(node.dividers)) return;
-    for (const d of node.dividers) {
-      for (const l of [...(Array.isArray(d?.links) ? d.links : []), ...(Array.isArray(d?.cuts) ? d.cuts : [])]) {
-        for (const x of Array.isArray(l) ? l : []) {
-          if (typeof x === "string" && !ids.has(x)) out.push(`divider ${d.id} names divider ${x} at a crossing, which isn't in the layout`);
-        }
-      }
-    }
-    node.children.forEach(visit);
-  };
-  visit(root);
   return out;
 }
 
@@ -753,18 +555,7 @@ export function splitCell(root: LayoutNode, cellId: string, axis: Axis, position
       dividers: positions.map((at) => ({ id: `d${++d}`, at })),
     };
   });
-  // Moved segments beside the split compartment follow it to the parts that
-  // face their divider: the last part on a divider's low side across the same
-  // axis (the first keeps the id), every part when cut the other way.
-  if (!added.length) return split;
-  return mapSegments(split, (divAxis, segs) =>
-    segs.flatMap((s) => {
-      const side = s.cells.indexOf(cellId);
-      if (side < 0) return [s];
-      if (divAxis === axis) return side === 0 ? [{ ...s, cells: [added[added.length - 1], s.cells[1]] }] : [s];
-      return [s, ...added.map((id): SegmentOffset => ({ ...s, cells: side === 0 ? [id, s.cells[1]] : [s.cells[0], id] }))];
-    }),
-  );
+  return split;
 }
 
 /** Every divider of the tree through `fn` (its split's axis given). */
@@ -772,40 +563,6 @@ export function mapDividers(root: LayoutNode, fn: (div: Split["dividers"][number
   if (root.kind !== "split") return root;
   return { ...root, dividers: root.dividers.map((d) => fn(d, root.axis)), children: root.children.map((c) => mapDividers(c, fn)) };
 }
-
-/**
- * Rewrite every divider's segment offsets (given its split axis); empty lists
- * drop the field. Part settings (#188) are named by a segment too, so they
- * follow the same edit (with `parts`, their own rewrite).
- */
-function mapSegments(
-  root: LayoutNode,
-  fn: (axis: Axis, segs: SegmentOffset[]) => SegmentOffset[],
-  parts: (axis: Axis, list: PartSettings[]) => PartSettings[] = (axis, list) => renamedParts(list, fn(axis, list.map(asOffset))),
-): LayoutNode {
-  if (root.kind !== "split") return root;
-  const dividers = root.dividers.map((div) => {
-    let out = div;
-    if (out.segments) {
-      const { segments, ...rest } = out;
-      const next = fn(root.axis, segments);
-      out = next.length ? { ...rest, segments: next } : rest;
-    }
-    if (out.parts) {
-      const { parts: list, ...rest } = out;
-      const next = parts(root.axis, list);
-      out = next.length ? { ...rest, parts: next } : rest;
-    }
-    return out;
-  });
-  return { ...root, dividers, children: root.children.map((child) => mapSegments(child, fn, parts)) };
-}
-
-/** A part setting as a segment offset, to run it through a segment rewrite: its index stands in the offset. */
-const asOffset = (p: PartSettings, k: number): SegmentOffset => ({ cells: p.cells, offset: k });
-/** Part settings after their stand-ins went through a segment rewrite: each stand-in left names one. */
-const renamedParts = (list: PartSettings[], offsets: SegmentOffset[]): PartSettings[] =>
-  offsets.map((o) => ({ ...list[o.offset], cells: o.cells }));
 
 export function moveDivider(root: LayoutNode, dividerId: string, at: Position): LayoutNode {
   return map(root, (node) => {
@@ -856,19 +613,15 @@ export function setNotch(root: LayoutNode, dividerId: string, notch: NotchOverri
 /**
  * Remove a divider: its two neighbours become one empty compartment (any
  * splits inside them are dropped), keeping a merged piece's key (#226). A split
- * left with one child collapses. Moved segments beside the merged compartments
- * line up again. No other wall moves: `t` is the divider thickness the dropped
- * divider gives back.
+ * left with one child collapses. No other wall moves: `t` is the divider
+ * thickness the dropped divider gives back.
  */
 export function removeDivider(root: LayoutNode, dividerId: string, t = 0): LayoutNode {
   const firstCell = (n: LayoutNode): string => (n.kind === "cell" ? n.id : firstCell(n.children[0]));
-  // Every compartment of the two merged sides.
-  let gone: Set<string> | undefined;
-  const removed = map(root, (node) => {
+  return map(root, (node) => {
     if (node.kind !== "split") return undefined;
     const k = node.dividers.findIndex((d) => d.id === dividerId);
     if (k < 0) return undefined;
-    gone = new Set([...cellIds(node.children[k]), ...cellIds(node.children[k + 1])]);
     // The merged compartment keeps the id of the first compartment on the left.
     const sides = [...cellsOf(node.children[k]), ...cellsOf(node.children[k + 1])];
     const piece = sides.map((c) => c.piece).find((x) => x !== undefined);
@@ -879,12 +632,6 @@ export function removeDivider(root: LayoutNode, dividerId: string, t = 0): Layou
     const dividers = node.dividers.flatMap((div, i) => (i === k ? [] : [{ ...div, at: shifted(div.at, i > k ? t : 0, t) }]));
     return children.length === 1 ? children[0] : { ...node, children, dividers };
   });
-  if (!gone) return removed;
-  // Segments beside the merged compartments line up again: two of them may
-  // have become one, and the tree can't tell which offset it should keep.
-  const lined = mapSegments(removed, (_axis, segs) => segs.filter((s) => !s.cells.some((c) => gone!.has(c))));
-  // Crossing links to dividers that are gone go too.
-  return pruneLinks(lined);
 }
 
 /**
@@ -904,17 +651,10 @@ function cellsOf(node: LayoutNode): Cell[] {
   return node?.kind === "split" && Array.isArray(node.children) ? node.children.flatMap(cellsOf) : [];
 }
 
-/** The tree cells making up each merged compartment (#182), by its id; a compartment of one cell isn't listed. */
-export function mergedCells(root: LayoutNode): Map<string, string[]> {
-  const out = new Map<string, string[]>();
-  for (const c of cellsOf(root)) if (c.into) out.set(c.into, [...(out.get(c.into) ?? [c.into]), c.id]);
-  return out;
-}
-
-/** Each compartment's printed-piece key (#226), by its id: cells naming one key print as one piece. A merged compartment's by its head cell. */
+/** Each compartment's printed-piece key (#226), by its id: cells naming one key print as one piece. */
 export function pieceKeys(root: LayoutNode): Map<string, string> {
   const out = new Map<string, string>();
-  for (const c of cellsOf(root)) if (typeof c.piece === "string" && c.piece && !c.into) out.set(c.id, c.piece);
+  for (const c of cellsOf(root)) if (typeof c.piece === "string" && c.piece) out.set(c.id, c.piece);
   return out;
 }
 
@@ -922,11 +662,11 @@ export function pieceKeys(root: LayoutNode): Map<string, string> {
 export const lowestId = (ids: readonly string[]): string =>
   [...ids].sort((x, y) => Number(/(\d+)$/.exec(x)?.[1] ?? Infinity) - Number(/(\d+)$/.exec(y)?.[1] ?? Infinity) || x.localeCompare(y))[0];
 
-/** The layout with compartments `ids` (and the cells merged into them) printed as one piece (#226): each cell names `key`; none, their key dropped. */
+/** The layout with compartments `ids` printed as one piece (#226): each cell names `key`; none, their key dropped. */
 export function setPieceKey(root: LayoutNode, ids: readonly string[], key: string | undefined): LayoutNode {
   const all = new Set(ids);
   return map(root, (node) => {
-    if (node.kind !== "cell" || !all.has(node.into ?? node.id)) return undefined;
+    if (node.kind !== "cell" || !all.has(node.id)) return undefined;
     const { piece: _old, ...cell } = node;
     return key === undefined ? cell : { ...cell, piece: key };
   });
@@ -958,34 +698,6 @@ export function splitPieceKeys(root: LayoutNode, region: Rect, t: number, divide
     }
   }
   return out;
-}
-
-/** Drop crossing links and cuts that name a divider no longer in the tree. */
-function pruneLinks(root: LayoutNode): LayoutNode {
-  const ids = new Set<string>();
-  const collect = (node: LayoutNode) => {
-    if (node.kind !== "split") return;
-    node.dividers.forEach((d) => ids.add(d.id));
-    node.children.forEach(collect);
-  };
-  collect(root);
-  const visit = (node: LayoutNode): LayoutNode => {
-    if (node.kind !== "split") return node;
-    const known = (l: [string, string]) => ids.has(l[0]) && ids.has(l[1]);
-    const dividers = node.dividers.map((d) => {
-      let out = d;
-      for (const key of ["links", "cuts"] as const) {
-        const list = out[key];
-        if (!list || list.every(known)) continue;
-        const { [key]: _old, ...rest } = out;
-        const kept = list.filter(known);
-        out = kept.length ? { ...rest, [key]: kept } : rest;
-      }
-      return out;
-    });
-    return { ...node, dividers, children: node.children.map(visit) };
-  };
-  return visit(root);
 }
 
 /**

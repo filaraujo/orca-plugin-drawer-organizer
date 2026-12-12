@@ -77,16 +77,14 @@ export interface PlanInput {
   tileGap: number;
   /** Inner sizes after seams (labels). */
   compartments: Compartment[];
-  /** Compartments as laid out, before seams shrink them (hit areas, placement); a notched one's floor is its `parts` (#151). */
-  raw: Map<string, Rect & { parts?: Rect[] }>;
+  /** Compartments as laid out, before seams shrink them (hit areas, placement). */
+  raw: Map<string, Rect>;
   /** Each compartment's colour, by id (cellcolors.ts). */
   colors: Map<string, CellColor>;
   dividers: GeneratedDivider[];
   /** Every divider's wall segments, as laid out (#148). */
   segments: WallSegment[];
   forcedSeams: ForcedSeam[];
-  /** Where a stepped tile seam runs through a floor (#242): no wall either side, dashed like a forced seam, never picked. */
-  floorSeams?: ForcedSeam[];
   /** Tiles to label (and outline when too large); empty for a single tile that fits. */
   tiles: { id: string; x: number; y: number; w: number; d: number; fits: boolean }[];
   selection: Selection;
@@ -224,8 +222,7 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   };
   /**
    * The lines a drag on `axis` may snap to (#180): every wall's stretch in line
-   * on that axis (a stepped wall's segments where they stand), less `skip`
-   * (the segments that move) and the line the drag starts on.
+   * on that axis, less `skip` (the segments that move) and the line the drag starts on.
    */
   const snapLines = (axis: Axis, start: number, skip: (seg: WallSegment) => boolean) => {
     const out = new Set<number>();

@@ -243,8 +243,7 @@ export function grouped(root: LayoutNode, ids: readonly string[]): LayoutNode | 
 
 /**
  * A finished edit of `before`: it lays out, and breaks no rule that `before`
- * kept. A piece or seam that already broke one (an L-shaped compartment or a
- * stepped wall from an older design) stays as it was and blocks nothing else.
+ * kept. A piece or seam that already broke one stays as it was and blocks nothing else.
  */
 function checked(root: LayoutNode, region: Rect, t: number, before: LayoutNode): LayoutNode | null {
   const after = computeLayout(root, region, t);
@@ -406,26 +405,7 @@ export function mergeAt(root: LayoutNode, region: Rect, t: number, dividerId: st
   if (sides.length !== 1 || !canRemoveDivider(root, dividerId)) return null;
   const next = removeDivider(root, dividerId, t);
   const after = computeLayout(next, region, t);
-  if (after.problems.length || after.compartments.some((c) => c.parts)) return null;
+  if (after.problems.length) return null;
   return checked(next, region, t, root);
 }
 
-/**
- * A layout without locks (#214): crossing links (`links`) and older seam locks (`lock`) dropped,
- * so every wall moves on its own. Its walls stand as they did. The same tree when it has none.
- */
-export function withoutLocks(root: LayoutNode): LayoutNode {
-  let any = false;
-  const strip = (n: LayoutNode): LayoutNode => {
-    if (n.kind !== "split") return n;
-    const dividers = n.dividers.map((x) => {
-      if (!x.links && !x.lock) return x;
-      any = true;
-      const { links: _l, lock: _k, ...rest } = x;
-      return rest;
-    });
-    return { ...n, dividers, children: n.children.map(strip) };
-  };
-  const out = strip(root);
-  return any ? out : root;
-}

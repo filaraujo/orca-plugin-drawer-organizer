@@ -169,7 +169,7 @@ export function innerRegion(d: Design): Rect {
 
 /**
  * Split cell `cellId` (#199), as `splitCell`: every compartment is a rectangle once opened
- * (#264, #278), so no cell is merged into another.
+ * (#278), so no cell is merged into another.
  */
 export function splitAt(d: Design, cellId: string, axis: Axis, positions: Position[]): LayoutNode | null {
   return splitCell(d.layout, cellId, axis, positions);
