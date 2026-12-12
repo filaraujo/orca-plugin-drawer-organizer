@@ -2,11 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   crossingsOf,
   flipCrossing,
-  joinedWall,
-  joinedWallRange,
   loadDesign,
   moveDivider,
-  moveJoinedWall,
   newDesign,
   removeDivider,
   serializeDesign,
@@ -15,7 +12,6 @@ import {
   setDividerHeight,
   setNotch,
   tileSeamDividers,
-  wallParts,
   splitCell,
   validateDesign,
   equalParts,
@@ -98,31 +94,6 @@ describe("crossings: joined", () => {
     expect(rooms(joined)).toEqual(rooms(d));
   });
 
-  it("joined walls move as one; the through wall alone does not", () => {
-    const d = grid();
-    const joined = join(d, only(d));
-    const lay = layoutOf(joined);
-    expect(joinedWall(joined.layout, lay, "d2")).toEqual(["d2", "d3"]);
-    expect(joinedWall(d.layout, layoutOf(d), "d2")).toEqual(["d2"]);
-    const moved = set(joined, moveJoinedWall(joined.layout, lay, "d2", { mm: 80 }));
-    const c = only(moved);
-    expect(c.state).toBe("both");
-    expect(r(c.y)).toBe(r(1.6 + 80 + 0.8));
-  });
-
-  it("a joined wall's range is inside every member's", () => {
-    const d = base();
-    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
-    d.layout = splitCell(d.layout, "c1", "y", [{ mm: 60 }]);
-    d.layout = splitCell(d.layout, "c2", "y", [{ mm: 60 }, { mm: 100 }]);
-    const c = only(d);
-    expect([c.low, c.high]).toEqual(["d2", "d3"]);
-    const joined = join(d, c);
-    // d2 alone reaches the back wall (free 142.2); d3 stops at d4 (100).
-    expect(joinedWallRange(joined.layout, layoutOf(joined), "d2")).toEqual({ min: 0, max: 100 });
-    expect(joinedWallRange(d.layout, layoutOf(d), "d2")!.max).toBeCloseTo(142.2);
-  });
-
   it("keeps the link while a wall it sits on is dragged", () => {
     const d = grid();
     const joined = join(d, only(d));
@@ -137,7 +108,6 @@ describe("crossings: joined", () => {
     const joined = join(d, only(d));
     const apart = { ...joined, layout: moveDivider(joined.layout, "d3", { mm: 75 }) };
     expect(crossings(apart)).toEqual([]);
-    expect(joinedWall(apart.layout, layoutOf(apart), "d2")).toEqual(["d2"]);
     const back = { ...apart, layout: moveDivider(apart.layout, "d3", { mm: 60 }) };
     expect(only(back).state).toBe("both");
   });
@@ -308,7 +278,7 @@ describe("crossings: flipping the parent", () => {
     expect(flipCrossing(d.layout, innerRegion(d), d.wall, c, seams)).toBeUndefined();
   });
 
-  it("where the tree can't regroup, — is a crossing cut and the parts move on their own", () => {
+  it("where the tree can't regroup, an older file's crossing cut reads as —", () => {
     // Right column cut front/back at 100 first, its front part then left/right and that
     // left part front/back: d5 meets d1 in line with d2, but no tree has d2+d5 as one wall.
     const d = base();
@@ -323,20 +293,6 @@ describe("crossings: flipping the parent", () => {
     const x = cut(d, c);
     expect(rooms(x)).toEqual(rooms(d));
     expect(crossings(x).find((y) => y.divider === "d1")!.state).toBe("y");
-    // Cut: d1 is two parts, front and back of the crossing.
-    const lay = layoutOf(x);
-    const parts = wallParts(x.layout, lay, "d1");
-    expect(parts.map((p) => p.map((s) => s.cells.join("|")))).toEqual([["c1|c2"], ["c3|c6", "c3|c4"]]);
-    expect(wallParts(d.layout, layoutOf(d), "d1")).toHaveLength(1);
-    // Move the back part 10 mm right on its own: no problem, the front part stays.
-    const moved = { ...x, layout: parts[1].reduce((l, s) => setSegmentOffset(l, "d1", s.cells, 10), x.layout) };
-    const after = layoutOf(moved);
-    expect(after.problems).toEqual([]);
-    expect(r(after.compartments.find((k) => k.id === "c1")!.w)).toBe(100);
-    expect(r(after.compartments.find((k) => k.id === "c3")!.w)).toBe(110);
-    // The pair still runs through as one wall.
-    expect(joinedWall(moved.layout, after, "d2")).toEqual(["d2", "d5"]);
-    expect(crossings(moved).find((y) => y.divider === "d1")!.state).toBe("y");
   });
 });
 

@@ -310,9 +310,8 @@ export function addDividerAtSeam(d: Design, cellId: string, axis: Axis, position
 }
 
 /**
- * What is wrong with a wall's notch, if anything: a divider's, or one part's
- * of a divider cut at crossings (#188). `name` starts each problem
- * (`divider d3`, `divider d3 part c2|c5`), `length` is the wall's along it.
+ * What is wrong with a divider's notch, if anything. `name` starts each problem
+ * (`divider d3`), `length` is the wall's along it.
  */
 function notchProblems(d: Design, name: string, height: number | undefined, notch: unknown, length: number): string[] {
   const n = notch as Record<string, unknown> | undefined;
@@ -337,18 +336,9 @@ function notchProblems(d: Design, name: string, height: number | undefined, notc
   return out;
 }
 
-/**
- * The walls a divider is built as, for checking: the divider itself, or each
- * part of one cut at crossings with settings of its own (#188).
- */
+/** The walls a divider is built as, for checking: the divider itself. */
 function builtWalls(v: DividerBox): { name: string; height?: number; notch?: NotchOverride; length: number }[] {
-  if (!v.parts) return [{ name: `divider ${v.id}`, height: v.height, notch: v.notch, length: v.axis === "x" ? v.d : v.w }];
-  // The divider's own notch on the part holding its middle is sized against the whole wall.
-  return v.parts.map((p) =>
-    p.notchOfDivider
-      ? { name: `divider ${v.id}`, height: p.height, notch: p.notch, length: v.axis === "x" ? v.d : v.w }
-      : { name: `divider ${v.id} part ${p.keys[0]}`, height: p.height, notch: p.notch, length: p.to - p.from },
-  );
+  return [{ name: `divider ${v.id}`, height: v.height, notch: v.notch, length: v.axis === "x" ? v.d : v.w }];
 }
 
 /** Throws a DesignError listing every problem; returns the design when valid. */

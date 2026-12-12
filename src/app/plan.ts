@@ -65,11 +65,10 @@ export { hitAt, type Hit } from "./planhit.js";
  * What a tap picked (#202): a compartment, a wall (`divider`: a divider or a
  * seam, told apart by its tile seam), a gap (an empty compartment) or a forced
  * floor seam (`forced`, `id` its index among the forced seams). `piece`: a
- * printed piece's compartments, all selected. A divider is selected whole,
- * unless it is cut at a crossing: then `part` is the part tapped, its segments' keys. A seam
+ * printed piece's compartments, all selected. A divider is selected whole. A seam
  * parting more than two pieces (#259): `stretch` is the stretch tapped between two of them, its segments' keys.
  */
-export type Selection = { kind: "cell" | "divider" | "gap" | "forced"; id: string; piece?: readonly string[]; part?: readonly string[]; stretch?: readonly string[] } | null;
+export type Selection = { kind: "cell" | "divider" | "gap" | "forced"; id: string; piece?: readonly string[]; stretch?: readonly string[] } | null;
 
 export interface PlanInput {
   size: { w: number; d: number };
@@ -100,10 +99,6 @@ export interface PlanInput {
    */
   /** `segments`: a wall of moved segments (#173), by key: only those move. */
   resize?: { moving: { id: string; axis: Axis; side: 0 | 1; segments?: string[] }[]; resized: string[] } | null;
-  /** Dividers joined to the selected one across crossings (#181): one wall, teal with it. */
-  joined?: readonly string[];
-  /** Parts of other walls cut at crossings joined to the selected part (#181), their segments: teal with it. */
-  joinedSegments?: readonly WallSegment[];
   /** Merged compartments (#182), by id. */
   merged?: ReadonlySet<string>;
   /** Gaps (#202): empty compartments as laid out, hatched, nothing printed in them. */
@@ -145,11 +140,8 @@ export interface PlanFrame {
 
 export interface PlanEvents {
   select(sel: Selection): void;
-  /**
-   * A whole wall's drag begins, pressed at `along` mm along it; `drag` calls
-   * follow until `done`. A wall cut at a crossing (#181) moves the part pressed.
-   */
-  dragStart(divider: GeneratedDivider, along: number): void;
+  /** A whole wall's drag begins; `drag` calls follow until `done`. */
+  dragStart(divider: GeneratedDivider): void;
   /** A printed piece's wall grip pressed (#214), by its index in `pieceWalls`; `drag` calls follow. */
   pieceWallStart(index: number): void;
   /**
@@ -376,10 +368,9 @@ export function createPlan(host: HTMLElement, events: PlanEvents, onMarks: (kind
   const pressWall = (e: PointerEvent, v: GeneratedDivider) => {
     capture(svg, e.pointerId);
     events.select({ kind: "divider", id: v.id });
-    const p = toMm(e);
     const c = dividerLine(v);
     beginDrag(e, v.axis, c, snapLines(v.axis, c, (x) => x.dividerId === v.id));
-    events.dragStart(v, p ? (v.axis === "x" ? p.y : p.x) : NaN);
+    events.dragStart(v);
   };
 
   /**

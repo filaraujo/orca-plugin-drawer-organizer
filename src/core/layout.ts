@@ -876,43 +876,6 @@ export function setSeam(root: LayoutNode, dividerId: string, mode: SeamMode): La
   });
 }
 
-/** What a part's settings edit (#188) sets: a field given as undefined goes back to the divider's own. */
-export type PartPatch = { [K in Exclude<keyof PartSettings, "cells">]?: PartSettings[K] | undefined };
-
-/**
- * Set settings of one part of a divider cut at crossings (#188): `keys` are its
- * segments' keys (`low|high`), as laid out. The part's entries become one,
- * named by its first segment; a height or seam equal to the divider's own is
- * left out (a notch only when it is "none" on a divider without one), and an
- * entry left with none goes.
- */
-export function setPartSettings(root: LayoutNode, dividerId: string, keys: readonly string[], patch: PartPatch): LayoutNode {
-  if (!keys.length) return root;
-  const mine = new Set(keys);
-  return map(root, (node) => {
-    if (node.kind !== "split" || !node.dividers.some((d) => d.id === dividerId)) return undefined;
-    const dividers = node.dividers.map((d) => {
-      if (d.id !== dividerId) return d;
-      const { parts = [], ...rest } = d;
-      const was = parts.find((p) => mine.has(`${p.cells[0]}|${p.cells[1]}`));
-      const others = parts.filter((p) => !mine.has(`${p.cells[0]}|${p.cells[1]}`));
-      const { cells: _c, ...had } = was ?? {};
-      const merged: Record<string, unknown> = { cells: keys[0].split("|") as [string, string], ...had, ...patch };
-      for (const k of Object.keys(patch) as (keyof PartPatch)[]) if (patch[k] === undefined) delete merged[k];
-      // Equal to the divider's own: no need to say it.
-      if (merged.height !== undefined && (merged.height ?? undefined) === d.height) delete merged.height;
-      // A part's notch: "none" where the divider has none says nothing. One equal to the divider's
-      // is kept: only the part holding the wall's middle inherits the divider's notch.
-      if (merged.notch === null && d.notch === undefined) delete merged.notch;
-      if (merged.seam !== undefined && merged.seam === (d.seam ?? "auto")) delete merged.seam;
-      const entry = merged as unknown as PartSettings;
-      const next = Object.keys(entry).length > 1 ? [...others, entry] : others;
-      return next.length ? { ...rest, parts: next } : rest;
-    });
-    return { ...node, dividers };
-  });
-}
-
 /** Set a divider's height override; undefined goes back to the design default. */
 export function setDividerHeight(root: LayoutNode, dividerId: string, height: number | undefined): LayoutNode {
   return map(root, (node) => {

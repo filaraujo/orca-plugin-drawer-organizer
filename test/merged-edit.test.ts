@@ -6,7 +6,6 @@ import {
   mergeCells,
   mergedCells,
   newDesign,
-  setPartSettings,
   setSeam,
   setSegmentOffset,
   splitAt,
@@ -218,19 +217,6 @@ describe("splitting a merged compartment (#199)", () => {
     const d = you();
     // Across the front strip below the notch: either part keeps one arm only.
     expect(splitAt(d, "c1", "x", [{ mm: 90 }])).toBeNull();
-  });
-
-  it("keeps a moved wall of the compartment far from the divider when the cell naming it leaves", () => {
-    const d = ell();
-    // d1's stretch under c3, moved 10 mm into the front row.
-    d.layout = setSegmentOffset(d.layout, "d1", ["c1", "c3"], -10);
-    d.layout = setPartSettings(d.layout, "d1", ["c1|c3"], { height: 30 });
-    expect(offsetOf(d, "d1", ["c1", "c3"])).toBe(-10);
-    const next = { ...d, layout: split(d, "c1", "y", [{ mm: 20 }]) };
-    expect(layoutOf(next).problems).toEqual([]);
-    expect(offsetOf(next, "d1", ["c1", "c3"])).toBe(-10);
-    const d1 = JSON.stringify(next.layout);
-    expect(d1).toContain('"parts":[{"cells":["c1","c3"],"height":30}]');
   });
 
   it("keeps a moved wall of the compartment on a split elsewhere in it, on each part it now borders", () => {

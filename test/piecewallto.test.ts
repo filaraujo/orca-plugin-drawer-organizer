@@ -1,8 +1,7 @@
 // Where a printed piece's wall goes when dragged (#212, #214): to 0.5 mm, or exactly in line with
 // another wall it snapped to, held in its range.
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, innerRegion, layoutOf, newDesign, setSeam, splitCell, type Design } from "../src/core/index.js";
-import { moveWall } from "../src/app/crossingmarks.js";
+import { generate, initGeometry, innerRegion, layoutOf, moveDivider, newDesign, setSeam, splitCell, type Design } from "../src/core/index.js";
 import { dragPieceWall, pieceWallTo, printedPieceWall } from "../src/app/dragstart.js";
 
 beforeAll(async () => {
@@ -40,7 +39,7 @@ describe("a piece's wall dragged", () => {
   it("lined up with another wall (snapped), lands exactly in line with it", () => {
     // Behind, d3 moved to a line off the 0.001 mm grid; the front piece's wall snapped to it.
     const base = rows();
-    const d = { ...base, layout: moveWall(base, "d3", { ratio: 1 / 3 }) };
+    const d = { ...base, layout: moveDivider(base.layout, "d3", { ratio: 1 / 3 }) };
     const target = line(d, "d3");
     expect(Math.abs(target * 1000 - Math.round(target * 1000))).toBeGreaterThan(1e-3);
     const p = wallOf(d);

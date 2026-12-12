@@ -1,14 +1,14 @@
 // What the plan draws for a design (#236): the design-only part of the plan's
 // input, pure, so the editor and the plan stories (src/scenarios) draw the same.
-// The editor adds its own marks (split preview, Size rows, joined walls, piece
-// wall grips, seam taps) through `extras`.
+// The editor adds its own marks (split preview, Size rows, piece wall grips,
+// seam taps) through `extras`.
 import { insertSize, layoutOf, mergedCells, type Design, type GenerateResult, type Rect } from "../core/index.js";
 import { pieceColors } from "./cellcolors.js";
 import { seamFloorSpans } from "./floorshape.js";
 import type { PlanInput, Selection } from "./plan.js";
 
 /** The editor-only parts of a plan's input: none by default. */
-export type PlanExtras = Partial<Pick<PlanInput, "preview" | "resize" | "joined" | "joinedSegments" | "pieceWalls" | "seamTaps">>;
+export type PlanExtras = Partial<Pick<PlanInput, "preview" | "resize" | "pieceWalls" | "seamTaps">>;
 
 /**
  * The plan's input for design `d`, generated as `r`, with `selection` (a piece selection's compartments as they are now).

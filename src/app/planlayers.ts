@@ -49,8 +49,6 @@ const NOTCH = "#C3C9D0";
 const NOTCH_SEL = "#9CCFC9";
 /** A notched compartment's selection outline: this far inside its walls' centre, mm, so a line on a seam stays on its own tile. */
 const OUTLINE_IN = 0.02;
-/** Selected divider's end handles, px. */
-const HANDLE_PX = 8;
 /** Ruler strips (plan front and left edges; the model's height in 3D): gap from the edge and thickness, px. */
 export const STRIP_GAP = 10;
 export const STRIP_PX = 22;
@@ -301,11 +299,8 @@ type DividerGeom = ReturnType<typeof dividerGeom>;
 
 function dividerGeom(ctx: PlanCtx, v: GeneratedDivider) {
   const { input } = ctx;
-  // Joined across crossings (#181), it is one wall with the one selected.
   const picked = input.selection?.kind === "divider" ? input.selection : null;
-  /** A part of this divider selected (#181): only its segments are the wall selected. */
-  const part = picked?.id === v.id ? picked.part : undefined;
-  const sel = !!picked && ((picked.id === v.id && !part) || !!input.joined?.includes(v.id));
+  const sel = picked?.id === v.id;
   const vertical = v.axis === "x";
   const c = dividerLine(v);
   const [a, b] = dividerEnds(v);
@@ -317,24 +312,18 @@ function dividerGeom(ctx: PlanCtx, v: GeneratedDivider) {
   const stepped = !v.seam && v.pieces?.length ? steppedLines(ctx, v.pieces, vertical, input.wall) : undefined;
   /** A stepped seam divider (#152): its moved segments and jogs stand off the seam, single walls drawn like any other. */
   const offSeam = v.seam && v.pieces?.length ? steppedLines(ctx, v.pieces, vertical, input.wall, c).filter((p) => p.off) : [];
-  return { v, picked, part, sel, vertical, c, a, b, pieces, withLine, spans, parts, stepped, offSeam };
+  return { v, picked, sel, vertical, c, a, b, pieces, withLine, spans, parts, stepped, offSeam };
 }
 
 /** From a seam's centreline to the centre of the wall on `side` of it (−1: left / front), px. */
 const wallPx = (vertical: boolean, side: -1 | 1) => (vertical ? side : -side) * (SEAM_GAP_PX / 2 + DIV_PX / 2);
 const nudge = <L extends Line>(l: L, vertical: boolean, px: number): L => (vertical ? { ...l, x1: l.x1 + px, x2: l.x2 + px } : { ...l, y1: l.y1 + px, y2: l.y2 + px });
 
-/** A divider's own lines; a seam divider has none on its line (the gap and both tiles' walls show it), only its parts off it or not a seam (#152, #188). */
-function dividerWalls(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
-  const { v, sel, vertical, c, a, b } = g;
+/** A divider's own lines; a seam divider has none on its line (the gap and both tiles' walls show it), only its parts off it (#152). */
+function dividerWalls(g: DividerGeom): SVGElement[] {
+  const { v, sel } = g;
   const line = (l: Line) => s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX });
   const out = g.offSeam.map(({ l }) => line(l));
-  // A seam along some parts of a wall cut at crossings (#188): the others are walls drawn like any other.
-  if (v.seam && v.parts?.some((q) => !q.seam)) {
-    const ps = v.parts;
-    const unseamed = ps.flatMap((q, k): [number, number][] => (q.seam ? [] : [[k === 0 ? a : ps[k - 1].to, k === ps.length - 1 ? b : ps[k + 1].from]]));
-    out.push(...unseamed.flatMap(([p, q]) => ctx.lineParts(vertical, c, p, q)).map((p) => line(g.withLine(p).l)));
-  }
   if (!v.seam) out.push(...(g.stepped ?? g.parts).map(({ l }) => line(l)));
   return out;
 }
@@ -376,13 +365,12 @@ function dividerHits(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
 }
 
 /**
- * A divider's teal marks: moved by the selected compartment's Size row (#134, #173); a part of a wall cut at a
- * crossing selected, or one joined to it (#181), with handles on its ends; the wall selected, or both walls of
- * a seam (#202), or of its stretch (#259), and the seam's pill anchor over its midpoint (#222).
+ * A divider's teal marks: moved by the selected compartment's Size row (#134, #173); the wall selected, or both
+ * walls of a seam (#202), or of its stretch (#259), and the seam's pill anchor over its midpoint (#222).
  */
 function dividerSelection(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
-  const { input, lineParts, lineAt } = ctx;
-  const { v, picked, part, sel, vertical, c, a, b } = g;
+  const { input } = ctx;
+  const { v, picked, sel, vertical, c, a, b } = g;
   const out: SVGElement[] = [];
   for (const m of input.resize?.moving.filter((m) => m.id === v.id) ?? []) {
     // Moved segments (#173): those alone, where they stand.
@@ -390,20 +378,6 @@ function dividerSelection(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
       ? input.segments.filter((x) => x.dividerId === v.id && m.segments!.includes(segmentKey(x.cells))).flatMap((x) => segmentLines(ctx, x))
       : (g.stepped ?? g.parts).map((p) => p.l);
     for (const l of lines) out.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit moving" }));
-  }
-  const joinedHere = input.joinedSegments?.filter((x) => x.dividerId === v.id) ?? [];
-  if (part || joinedHere.length) {
-    const ps = input.segments
-      .filter((x) => x.dividerId === v.id && (part?.includes(segmentKey(x.cells)) || joinedHere.some((j) => segmentKey(j.cells) === segmentKey(x.cells))))
-      .flatMap((x) => lineParts(vertical, segmentLine(x), x.from, x.to).map((q) => ({ a: q.a, b: q.b, l: lineAt(vertical, segmentLine(x), q.a, q.b, q.dx, q.dy) })));
-    for (const { l } of ps) out.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit part sel-anchor" }));
-    if (ps.length) {
-      const first = ps.reduce((p, q) => (q.a < p.a ? q : p));
-      const last = ps.reduce((p, q) => (q.b > p.b ? q : p));
-      for (const [hx, hy] of [[first.l.x1, first.l.y1], [last.l.x2, last.l.y2]]) {
-        out.push(s("rect", { x: hx - HANDLE_PX / 2, y: hy - HANDLE_PX / 2, width: HANDLE_PX, height: HANDLE_PX, class: "handle" }));
-      }
-    }
   }
   if (!sel) return out;
   const stretchKeys = picked?.id === v.id && v.seam ? picked.stretch : undefined;
@@ -431,13 +405,11 @@ function dividerSelection(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
   return out;
 }
 
-/** Where a divider's notch and height go (#188): each part of a wall cut at a crossing with settings of its own, centred on it; else the wall's middle as built (#152). */
+/** Where a divider's notch and height go: the wall's middle as built (#152). */
 const marksOf = (g: DividerGeom) => {
   const { v, a, b } = g;
   const mid = notchCentre(v);
-  return v.parts
-    ? v.parts.map((q) => ({ at: (q.from + q.to) / 2, from: q.from, to: q.to, notchAt: q.notchAt ?? (q.from + q.to) / 2, notch: q.effectiveNotch, seam: q.seam, height: q.height === undefined ? undefined : q.effectiveHeight }))
-    : [{ at: mid, from: a, to: b, notchAt: mid, notch: v.effectiveNotch, seam: v.seam, height: v.height === undefined ? undefined : v.effectiveHeight }];
+  return [{ at: mid, from: a, to: b, notchAt: mid, notch: v.effectiveNotch, seam: v.seam, height: v.height === undefined ? undefined : v.effectiveHeight }];
 };
 
 /** Plan px of a point `along` divider `g`, on its line (on a stepped wall, the segment there), through the tile holding it. */
@@ -499,7 +471,7 @@ export function dividersLayer(ctx: PlanCtx, taken: Box[]) {
   const hits: SVGElement[] = [];
   for (const v of ctx.input.dividers) {
     const g = dividerGeom(ctx, v);
-    walls.push(...dividerWalls(ctx, g));
+    walls.push(...dividerWalls(g));
     hits.push(...dividerHits(ctx, g));
     overlays.push(...dividerSelection(ctx, g), ...dividerNotches(ctx, g));
     tags.push(...dividerHeights(ctx, g, taken));

@@ -64,26 +64,23 @@ function rootOf(pieces: readonly Placed[], region: Rect, t: number, lines: Reado
 /** A free root's pieces as placed. */
 const placedOf = (root: FreeRoot): Placed[] => root.children.map((node, k) => ({ ids: cellIds(node), box: root.free[k], node }));
 
-/** The settings a wall takes from a divider of `hint` on its line: its part's there, or its own. */
-function settingsFrom(root: LayoutNode, v: DividerBox, from: number, to: number, bothPieces: boolean): Omit<FreeWall, "id" | "cells"> {
-  const part = v.parts?.find((q) => Math.min(q.to, to) - Math.max(q.from, from) > EPS);
-  const height = part ? part.height : v.height;
-  const notch = part ? part.notch : v.notch;
+/** The settings a wall takes from a divider of `hint` on its line. */
+function settingsFrom(root: LayoutNode, v: DividerBox, bothPieces: boolean): Omit<FreeWall, "id" | "cells"> {
+  const { height, notch } = v;
   // The seam mode as stored: beside a gap a divider is laid out as a seam whatever it says.
-  const stored = storedSeam(root, v.id, part?.keys);
+  const stored = storedSeam(root, v.id);
   const auto = bothPieces && (v.apart ? v.seamMode !== "on" : stored !== "on");
   return { ...(auto && { seam: "auto" as const }), ...(height !== undefined && { height }), ...(notch !== undefined && { notch }) };
 }
 
-/** A tree divider's seam mode as stored (a part's, by its keys, where it has one), or a free wall's. */
-function storedSeam(root: LayoutNode, id: string, keys?: readonly string[]): string | undefined {
+/** A tree divider's seam mode as stored, or a free wall's. */
+function storedSeam(root: LayoutNode, id: string): string | undefined {
   let out: string | undefined;
   const visit = (n: LayoutNode) => {
     if (n.kind === "cell" || out !== undefined) return;
     for (const d of n.dividers) {
       if (d.id !== id) continue;
-      const part = keys && d.parts?.find((p) => keys.includes(`${p.cells[0]}|${p.cells[1]}`));
-      out = part?.seam ?? d.seam ?? "auto";
+      out = d.seam ?? "auto";
     }
     if (isFree(n)) for (const w of n.walls ?? []) if (w.id === id) out = w.seam ?? "on";
     n.children.forEach(visit);
@@ -115,7 +112,7 @@ function stored(root: FreeRoot, region: Rect, hint?: { root: LayoutNode; laid: C
     if (!v || !hint) return { id: `d${++next}`, cells };
     const wallId = used.has(v.id) ? `d${++next}` : v.id;
     used.add(wallId);
-    return { id: wallId, cells, ...settingsFrom(hint.root, v, c.from, c.to, c.lo < n && c.hi < n) };
+    return { id: wallId, cells, ...settingsFrom(hint.root, v, c.lo < n && c.hi < n) };
   });
   // Fresh ids past every id the entries hold too.
   return { ...root, walls: entries, gaps };
@@ -511,7 +508,7 @@ export function mergePieces(
   const merged = new Set(ids);
   /** Whether seam `s` of a layout laid out as `at` runs inside the merged piece only: a divider with no wall there is no one's. */
   const ours = (s: TileSeam, at: ComputedLayout) => {
-    const segs = at.segments.filter((g) => g.dividerId === s.id && (!s.keys || s.keys.includes(`${g.cells[0]}|${g.cells[1]}`)));
+    const segs = at.segments.filter((g) => g.dividerId === s.id);
     return segs.length > 0 && segs.every((g) => merged.has(g.cells[0]) && merged.has(g.cells[1]));
   };
   const cutBefore = planSeams ? planSeams(root) : [];

@@ -11,7 +11,6 @@ import {
   computeLayout,
   maxLayoutId,
   removeDivider,
-  setPartSettings,
   setSeam,
   splitPieceKeys,
   type Axis,
@@ -23,7 +22,6 @@ import {
   type Split,
 } from "./layout.js";
 import { liftBeside } from "./crossings.js";
-import { segmentKey } from "./segments.js";
 
 const EPS = 1e-6;
 /** The narrowest gap a piece wall leaves when it moves off its neighbour, mm, wall face to wall face: narrower, it stays where it was (or closes). */
@@ -95,14 +93,13 @@ export interface PlanPiece {
   rectangular: boolean;
 }
 
-/** Whether a segment of a divider is a tile seam: its part's mode (#188), or the divider's. */
-function seamAt(laid: ComputedLayout, dividerId: string, key: string): boolean {
+/** Whether a divider is a tile seam. */
+function seamAt(laid: ComputedLayout, dividerId: string): boolean {
   const v = laid.dividers.find((x) => x.id === dividerId);
   if (!v) return false;
   // A wall between free pieces (#214) parts them, an auto one too.
   if (v.apart) return true;
-  const part = v.parts?.find((q) => q.keys.includes(key));
-  return (part?.seamMode ?? v.seamMode) === "on";
+  return v.seamMode === "on";
 }
 
 const floors = (c: Rect & { parts?: Rect[] }): Rect[] => c.parts ?? [c];
@@ -128,7 +125,7 @@ export function planPieces(laid: ComputedLayout, seams?: ReadonlySet<string>): P
   for (const s of laid.segments) {
     const [a, b] = s.cells;
     // `seams`: dividers a tile seam runs along (the tile plan's): they part the printed pieces too.
-    if (!parent.has(a) || !parent.has(b) || seamAt(laid, s.dividerId, segmentKey(s.cells)) || seams?.has(s.dividerId)) continue;
+    if (!parent.has(a) || !parent.has(b) || seamAt(laid, s.dividerId) || seams?.has(s.dividerId)) continue;
     parent.set(find(a), find(b));
   }
   const groups = new Map<string, string[]>();
@@ -152,7 +149,7 @@ function violations(laid: ComputedLayout): Violations {
   const of = new Map(pieces.flatMap((p, i) => p.ids.map((id) => [id, i] as const)));
   const seams = new Set<string>();
   for (const s of laid.segments) {
-    if (!seamAt(laid, s.dividerId, segmentKey(s.cells))) continue;
+    if (!seamAt(laid, s.dividerId)) continue;
     const [a, b] = s.cells.map((c) => of.get(c));
     if (a !== undefined && a === b) seams.add(s.dividerId);
   }
@@ -460,27 +457,21 @@ export function joinSeam(root: LayoutNode, region: Rect, t: number, dividerId: s
   if (!v) return null;
   const empty = new Set(laid.compartments.filter((c) => c.empty).map((c) => c.id));
   if (laid.segments.some((s) => s.dividerId === dividerId && s.cells.some((c) => empty.has(c)))) return null;
-  let next = setSeam(root, dividerId, "auto");
-  // Parts with a seam of their own (#188) join too.
-  for (const q of v.parts ?? []) next = setPartSettings(next, dividerId, q.keys, { seam: undefined });
-  return checked(next, region, t, root);
+  return checked(setSeam(root, dividerId, "auto"), region, t, root);
 }
 
-/** An auto seam the tile plan cuts: a divider, or a part of one by its keys. */
+/** An auto seam the tile plan cuts: a divider. */
 export interface TileSeam {
   id: string;
-  keys?: string[];
 }
 
-/** The auto seams a tile plan cuts (`seam` on a divider or part not set to Split): where its pieces already part. */
-export function tileSeams(dividers: readonly { id: string; seam: boolean; seamMode: string; parts?: readonly { keys: string[]; seam: boolean; seamMode: string }[] }[]): TileSeam[] {
-  return dividers.flatMap((v): TileSeam[] =>
-    v.parts ? v.parts.filter((q) => q.seam && q.seamMode !== "on").map((q) => ({ id: v.id, keys: q.keys })) : v.seam && v.seamMode !== "on" ? [{ id: v.id }] : [],
-  );
+/** The auto seams a tile plan cuts (`seam` on a divider not set to Split): where its pieces already part. */
+export function tileSeams(dividers: readonly { id: string; seam: boolean; seamMode: string }[]): TileSeam[] {
+  return dividers.flatMap((v): TileSeam[] => (v.seam && v.seamMode !== "on" ? [{ id: v.id }] : []));
 }
 
-export const sameSeam = (a: TileSeam, b: TileSeam) => a.id === b.id && (a.keys ?? []).join() === (b.keys ?? []).join();
-const pinSeam = (r: LayoutNode, s: TileSeam) => (s.keys ? setPartSettings(r, s.id, s.keys, { seam: "on" }) : setSeam(r, s.id, "on"));
+export const sameSeam = (a: TileSeam, b: TileSeam) => a.id === b.id;
+const pinSeam = (r: LayoutNode, s: TileSeam) => setSeam(r, s.id, "on");
 
 /**
  * `want`, the neighbours' auto seams, kept where the plan of `r0` would drop them (#227, #233): the
@@ -501,8 +492,7 @@ export function keepSeams(
     const laid = computeLayout(r, region, t);
     const on = (s: TileSeam) => {
       const v = laid.dividers.find((x) => x.id === s.id);
-      const q = s.keys ? v?.parts?.find((p) => p.keys.join() === s.keys!.join()) : v;
-      return q?.seamMode === "on";
+      return v?.seamMode === "on";
     };
     return want.filter((s) => !on(s) && !now.some((x) => sameSeam(x, s)));
   };
@@ -525,7 +515,7 @@ export function keepSeams(
 }
 
 /**
- * Make a divider a seam (#202): the pieces either side each a rectangle. A part of a wall cut at crossings by its keys.
+ * Make a divider a seam (#202): the pieces either side each a rectangle.
  * Inside a piece the tile plan cuts with auto seams (#206), the fewest of those `tileSeams` it needs are made seams too:
  * the piece shown is a tile, its edges seams already, so nothing is cut that wasn't, and the rest stay auto.
  * Given `planSeams` (the auto seams a layout's tile plan cuts), the fewest of `tileSeams` the new plan would drop are
@@ -536,11 +526,10 @@ export function separateAt(
   region: Rect,
   t: number,
   dividerId: string,
-  keys?: readonly string[],
   tileSeams: readonly TileSeam[] = [],
   planSeams?: (root: LayoutNode) => readonly TileSeam[],
 ): LayoutNode | null {
-  const seam = (r: LayoutNode) => (keys?.length ? setPartSettings(r, dividerId, keys, { seam: "on" }) : setSeam(r, dividerId, "on"));
+  const seam = (r: LayoutNode) => setSeam(r, dividerId, "on");
   // A merged piece (#226) the seam cuts through parts there too.
   const parted = (r: LayoutNode | null) => r && kept(splitPieceKeys(r, region, t, dividerId));
   // The divider separated is set on: no longer the plan's.
@@ -554,7 +543,7 @@ export function separateAt(
     return checked(seam(r), region, t, root);
   };
   // The divider itself is made a seam anyway; of the rest, only those it needs (#208 review): each that can go, goes.
-  let pins = tileSeams.filter((s) => !(s.id === dividerId && !s.keys && !keys?.length));
+  let pins = tileSeams.filter((s) => s.id !== dividerId);
   let next = pin(pins);
   if (!next) return null;
   for (const s of [...pins]) {
@@ -567,7 +556,7 @@ export function separateAt(
 
 /**
  * Make a line of dividers a seam (#202): those joined across crossings, `ids`, the last made one by
- * `separateAt` (its `keys`, `tileSeams` and `planSeams`), the rest set on. Every merged piece (#226) any of them
+ * `separateAt` (its `tileSeams` and `planSeams`), the rest set on. Every merged piece (#226) any of them
  * cuts through parts there.
  */
 export function separateLine(
@@ -575,13 +564,12 @@ export function separateLine(
   region: Rect,
   t: number,
   ids: readonly string[],
-  keys?: readonly string[],
   tileSeams: readonly TileSeam[] = [],
   planSeams?: (root: LayoutNode) => readonly TileSeam[],
 ): LayoutNode | null {
   let next = root;
   for (const id of ids.slice(0, -1)) next = splitPieceKeys(setSeam(next, id, "on"), region, t, id);
-  return separateAt(next, region, t, ids[ids.length - 1], keys, tileSeams, planSeams);
+  return separateAt(next, region, t, ids[ids.length - 1], tileSeams, planSeams);
 }
 
 /**

@@ -1,8 +1,8 @@
 // Core: pure, deterministic design -> tiles generator. No DOM, no host.
 import Module from "manifold-3d/manifold.js";
 import { dividerHeight, dividerNotch, innerRegion, insertSize, validateDesign, type Design } from "./design.js";
-import { crossingsOf, joinedWalls } from "./crossings.js";
-import { computeLayout, isFree, type Compartment, type ComputedLayout, type DividerBox, type EffectiveNotch, type LayoutNode, type Rect, type WallPart } from "./layout.js";
+import { crossingsOf } from "./crossings.js";
+import { computeLayout, isFree, type Compartment, type ComputedLayout, type DividerBox, type EffectiveNotch, type LayoutNode, type Rect } from "./layout.js";
 import { tileSeams, type TileSeam } from "./planner.js";
 import { encodeStl } from "./stl.js";
 import { cutDividers, planTiles, type Cut, type PlannedTile, type TilePlan } from "./tiles.js";
@@ -55,7 +55,6 @@ export {
   setDividerHeight,
   setNotch,
   setSeam,
-  setPartSettings,
   setSegmentOffset,
   splitCell,
   type Axis,
@@ -66,7 +65,6 @@ export {
   type EffectiveNotch,
   type NotchOverride,
   type NotchSize,
-  type PartPatch,
   type PartSettings,
   type Position,
   type Rect,
@@ -78,14 +76,7 @@ export {
   crossingsOf,
   findCrossing,
   flipCrossing,
-  joinedWall,
-  joinedWallRange,
   liftBeside,
-  moveJoinedWall,
-  notchHolder,
-  removeWallPart,
-  shiftDivider,
-  wallParts,
   type Crossing,
   type CrossingRef,
   type CrossingState,
@@ -165,23 +156,12 @@ export type Warning =
       /** Every forced seam line through this compartment on this axis, ascending. */
       forcedSeamPositions: number[];
     }
-  /** `part`: a part of a divider cut at crossings (#188), its segment keys; absent: the divider. */
-  | { kind: "seamNotPossible"; dividerId: string; part?: string[] };
-
-/** A part of a divider cut at crossings (#188), as built. */
-export type GeneratedPart = WallPart & {
-  /** A tile seam runs along it. */
-  seam: boolean;
-  effectiveHeight: number;
-  effectiveNotch: EffectiveNotch | null;
-};
+  | { kind: "seamNotPossible"; dividerId: string };
 
 export type GeneratedDivider = Omit<DividerBox, "parts"> & {
   seam: boolean;
   effectiveHeight: number;
   effectiveNotch: EffectiveNotch | null;
-  /** Its parts with settings of their own (#188), each built on its own; absent when the divider's hold for all of it. */
-  parts?: GeneratedPart[];
 };
 
 export interface GenerateResult {
@@ -243,7 +223,7 @@ export function tileSeamDividers(design: Design): Set<string> {
   if (laid.problems.length) return new Set();
   const usable = { w: design.bed.w - 2 * design.bedMargin, d: design.bed.d - 2 * design.bedMargin };
   const compartments = laid.compartments.filter((c) => !c.empty);
-  const { cuts } = planLayoutTiles(design, { ...laid, compartments, joined: joinedWalls(design.layout, laid) }, usable, design.wall, design.tileGap);
+  const { cuts } = planLayoutTiles(design, { ...laid, compartments }, usable, design.wall, design.tileGap);
   return throughSeams(laid.dividers, cuts);
 }
 
@@ -252,9 +232,9 @@ export function tileSeamDividers(design: Design): Set<string> {
  * without building anything: what Separate keeps where its neighbours part (#227).
  */
 export function planTileSeams(input: Design): TileSeam[] {
-  const { laid, dividers, seamIds, partSeam } = plannedLayout(onGrid(input));
+  const { laid, dividers, seamIds } = plannedLayout(onGrid(input));
   if (laid.problems.length) return [];
-  return tileSeams(dividers.map((v) => ({ ...v, seam: seamIds.has(v.id), parts: v.parts?.map((q) => ({ ...q, seam: partSeam(v.id, q) })) })));
+  return tileSeams(dividers.map((v) => ({ ...v, seam: seamIds.has(v.id) })));
 }
 
 /** A design with its sizes on the generator's grid, so a face worked out from the wall (a centre less half a wall) lands where the laid-out rects put it. */
@@ -272,7 +252,7 @@ function onGrid(input: Design): Design {
 
 /**
  * A design's layout laid out on the grid and its tile plan: what generate() builds, and which
- * dividers (`seamIds`) and parts of them (`partSeam`, #188) a seam runs along. Gaps (#202): nothing
+ * dividers (`seamIds`) a seam runs along. Gaps (#202): nothing
  * is built in them, so no tile of them is printed and none needs to fit.
  */
 function plannedLayout(design: Design) {
@@ -282,19 +262,18 @@ function plannedLayout(design: Design) {
   const usable = { w: design.bed.w - 2 * design.bedMargin, d: design.bed.d - 2 * design.bedMargin };
   const gaps = compartments.filter((c) => c.empty);
   const filled = compartments.filter((c) => !c.empty);
-  const plan = planLayoutTiles(design, { dividers, compartments: filled, joined: joinedWalls(design.layout, laid) }, usable, design.wall, design.tileGap);
+  const plan = planLayoutTiles(design, { dividers, compartments: filled }, usable, design.wall, design.tileGap);
   const seamIds = new Set(plan.cuts.flatMap(cutDividers));
-  const partSeam = (id: string, q: WallPart) => plan.cuts.some((k) => cutDividers(k).includes(id) && alongPart(k, q.from, q.to));
-  return { laid, compartments, dividers, gaps, filled, usable, plan, seamIds, partSeam };
+  return { laid, compartments, dividers, gaps, filled, usable, plan, seamIds };
 }
 
 /**
  * What generate() reports, from a design's planned layout, all but the meshes: the tiles it
  * builds (`planned`; none in a gap, #202) and its seams, warnings and layout as built.
  */
-function planReport(design: Design, { dividers, gaps, filled, usable, plan, seamIds, partSeam }: ReturnType<typeof plannedLayout>) {
+function planReport(design: Design, { dividers, gaps, filled, usable, plan, seamIds }: ReturnType<typeof plannedLayout>) {
   const { wall, tileGap: gap } = design;
-  const { tiles: allPlanned, cuts, unmet, unmetParts } = plan;
+  const { tiles: allPlanned, cuts, unmet } = plan;
   const planned = gaps.length ? allPlanned.filter((t) => filled.some((c) => floorOverlaps(c, t))) : allPlanned;
   const warnings: Warning[] = [];
   // One warning per compartment and axis, listing its forced lines (a line
@@ -332,9 +311,6 @@ function planReport(design: Design, { dividers, gaps, filled, usable, plan, seam
   for (const id of unmet) {
     warnings.push({ kind: "seamNotPossible", dividerId: id });
   }
-  for (const { dividerId, keys } of unmetParts) {
-    warnings.push({ kind: "seamNotPossible", dividerId, part: keys });
-  }
   for (const t of planned) {
     if (t.fits) continue;
     warnings.push({ kind: "tileTooLarge", tileId: t.id });
@@ -358,15 +334,8 @@ function planReport(design: Design, { dividers, gaps, filled, usable, plan, seam
       gaps: gaps.map(({ empty: _e, ...c }) => c),
       dividers: dividers.map((v): GeneratedDivider => {
         const h = dividerHeight(design, v.height);
-        const { parts, ...rest } = v;
-        const out: GeneratedDivider = { ...rest, seam: seamIds.has(v.id), effectiveHeight: h, effectiveNotch: dividerNotch(design, h, v.notch) };
-        if (parts) {
-          out.parts = parts.map((q) => {
-            const ph = dividerHeight(design, q.height);
-            return { ...q, seam: partSeam(v.id, q), effectiveHeight: ph, effectiveNotch: dividerNotch(design, ph, q.notch) };
-          });
-        }
-        return out;
+        const { parts: _p, ...rest } = v;
+        return { ...rest, seam: seamIds.has(v.id), effectiveHeight: h, effectiveNotch: dividerNotch(design, h, v.notch) };
       }),
     }),
   };
@@ -404,7 +373,7 @@ export function planDesign(input: Design): GenerateResult {
  */
 function planLayoutTiles(
   design: Design,
-  layout: { dividers: DividerBox[]; compartments: Compartment[]; joined?: string[][] },
+  layout: { dividers: DividerBox[]; compartments: Compartment[] },
   usable: { w: number; d: number },
   wall: number,
   gap: number,
@@ -414,7 +383,7 @@ function planLayoutTiles(
   if (!isFree(root)) return planTiles(size, layout, usable, wall, gap);
   const region = innerRegion(design);
   const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
-  const out: TilePlan = { tiles: [], cuts: [], unmet: [], unmetParts: [] };
+  const out: TilePlan = { tiles: [], cuts: [], unmet: [] };
   const own = new Set<string>();
   root.free.forEach((b, k) => {
     const child = root.children[k];
@@ -427,18 +396,12 @@ function planLayoutTiles(
     const dividers = layout.dividers
       .filter((v) => divs.has(v.id))
       .map((v) => {
-        const along = v.axis === "x" ? lo.y : lo.x;
-        return {
-          ...sh(v),
-          ...(v.pieces && { pieces: v.pieces.map(sh) }),
-          ...(v.parts && { parts: v.parts.map((q) => ({ ...q, from: q.from - along, to: q.to - along })) }),
-        };
+        return { ...sh(v), ...(v.pieces && { pieces: v.pieces.map(sh) }) };
       });
     const compartments = layout.compartments.filter((c) => cells.has(c.id)).map((c) => ({ ...sh(c), ...(c.parts && { parts: c.parts.map(sh) }) }));
     if (!compartments.length) return;
-    const joined = (layout.joined ?? []).filter((ids) => ids.every((id) => divs.has(id)));
     const [w, d] = [hi.x - lo.x, hi.y - lo.y];
-    const plan = planTiles({ w, d }, { dividers, compartments, joined }, usable, wall, gap);
+    const plan = planTiles({ w, d }, { dividers, compartments }, usable, wall, gap);
     for (const t of plan.tiles) {
       let [x0, y0, x1, y1] = [t.x, t.y, t.x + t.w, t.y + t.d];
       if (lo.x > 0 && near(x0, 0)) x0 += gap / 2;
@@ -452,7 +415,6 @@ function planLayoutTiles(
       out.cuts.push({ ...c, position: c.position + at, span: [c.span[0] + along, c.span[1] + along] });
     }
     out.unmet.push(...plan.unmet);
-    out.unmetParts.push(...plan.unmetParts);
   });
   // Row and column on the grid of every tile's corner: the same ids a tree's plan gives.
   const grid = (vs: number[]) => [...new Set(vs.map((v) => Math.round(v * 1e3) / 1e3))].sort((a, b) => a - b);
@@ -476,17 +438,12 @@ function planLayoutTiles(
 const subtreeCells = (n: LayoutNode): string[] => (n.kind === "cell" ? [n.id] : n.children.flatMap(subtreeCells));
 const subtreeDividers = (n: LayoutNode): string[] => (n.kind === "cell" ? [] : [...n.dividers.map((v) => v.id), ...n.children.flatMap(subtreeDividers)]);
 
-/** Whether a cut runs along a stretch [from, to] of its divider. */
-const alongPart = (k: Cut, from: number, to: number) => Math.min(k.span[1], to) - Math.max(k.span[0], from) > 1e-6;
 
 /**
- * The dividers a tile seam runs along, as crossings take it: a divider cut at
- * crossings (#188) counts only when the seam runs along every part of it, so a
- * seam along one part leaves its crossing cuts standing.
+ * The dividers a tile seam runs along, as crossings take it.
  */
 function throughSeams(dividers: readonly DividerBox[], cuts: readonly Cut[]): Set<string> {
-  const along = (v: DividerBox) => cuts.filter((k) => cutDividers(k).includes(v.id));
-  return new Set(dividers.filter((v) => along(v).length && (!v.parts || v.parts.every((q) => along(v).some((k) => alongPart(k, q.from, q.to))))).map((v) => v.id));
+  return new Set(dividers.filter((v) => cuts.some((k) => cutDividers(k).includes(v.id))).map((v) => v.id));
 }
 
 export async function initGeometry(wasmBinary?: Uint8Array): Promise<void> {
@@ -598,22 +555,18 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     const { planned, report: reported } = planReport(design, layoutPlan);
     const gap = design.tileGap;
     const { cuts } = plan;
-    // A divider cut into parts with settings of their own (#188) is built part by part.
     const heightOf = (h: number | undefined) => dividerHeight(design, h);
-    /** How tall a laid-out divider stands at a point along it: its part's height there (#188), or its own. */
-    const heightAt = (v: DividerBox, at: number) => heightOf((v.parts?.find((q) => at >= q.from - wall && at <= q.to + wall) ?? v).height);
-    // Where walls run through a crossing (+, or a pair through a cut), the stretch of the
+    // Where walls are joined through a crossing (+, an older file's link), the stretch of the
     // divider they meet stands as tall as they do: a lower divider would leave a slot in them.
     const posts = new Map<string, Stretch[]>();
     for (const c of crossingsOf(design.layout, laid)) {
       if (c.state === c.axis) continue;
       const along = c.axis === "x" ? c.y : c.x;
       const pair = [c.low, c.high].map((id) => laid.dividers.find((q) => q.id === id)!);
-      const through = c.axis === "x" ? c.x : c.y;
-      const height = Math.max(...pair.map((q) => heightAt(q, through)));
+      const height = Math.max(...pair.map((q) => heightOf(q.height)));
       posts.set(c.divider, [...(posts.get(c.divider) ?? []), { lo: along - wall / 2, hi: along + wall / 2, height }]);
     }
-    const built = dividers.flatMap((v) => (v.parts || posts.has(v.id) ? (splitWall(v, heightOf, posts.get(v.id) ?? []) ?? [v]) : [v]));
+    const built = dividers.flatMap((v) => (posts.has(v.id) ? (splitWall(v, heightOf, posts.get(v.id) ?? []) ?? [v]) : [v]));
 
     // Dividers stand in the floor at full height: they start halfway down it, so
     // no divider's bottom lies on the tray's (coplanar bottoms leave near-duplicate
@@ -744,8 +697,8 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       }
       const notch = dividerNotch(design, h, v.notch);
       if (!notch) return out;
-      // Centred on the wall as built (a jog may have trimmed or extended it), or on
-      // its part (#188), and deep enough across to reach every piece it runs over, jogs included.
+      // Centred on the wall as built (a jog may have trimmed or extended it), and deep
+      // enough across to reach every piece it runs over, jogs included.
       const ends = v.pieces!.flatMap(bOf);
       const at = v.notchAt ?? (Math.min(...ends) + Math.max(...ends)) / 2;
       const under = v.pieces!.filter((r) => {
@@ -964,37 +917,22 @@ interface Stretch {
   lo: number;
   hi: number;
   height: number;
-  notch?: WallPart["notch"];
+  notch?: DividerBox["notch"];
   notchAt?: number;
 }
 
 /**
  * A divider as the walls it is built as (#188): one per stretch with its own
  * height and notch, each standing as the divider's pieces over that stretch.
- * A divider cut into parts with settings of their own has a stretch per part
- * (the stretch between two parts, where the crossing's walls meet it, going to
- * the taller one); `posts` raise the stretches where walls running through a
- * crossing (+, or a pair through a cut) meet it, so the wall running through
- * has no slot there. Undefined when it stands as one wall.
+ * `posts` raise the stretches where walls joined through a crossing (+) meet
+ * it, so the wall running through has no slot there. Undefined when it stands
+ * as one wall.
  */
 function splitWall(v: DividerBox, heightOf: (h: number | undefined) => number, posts: Stretch[]): (DividerBox & { notchAt?: number })[] | undefined {
   const bOf = (r: Rect): [number, number] => (v.axis === "x" ? [r.y, r.y + r.d] : [r.x, r.x + r.w]);
   const rects = v.pieces ?? [{ x: v.x, y: v.y, w: v.w, d: v.d }];
-  let stretches: Stretch[];
-  if (v.parts) {
-    const parts = v.parts;
-    const tall = (q: WallPart) => heightOf(q.height);
-    stretches = parts.map((q, k) => {
-      const prev = parts[k - 1];
-      const next = parts[k + 1];
-      const lo = !prev ? -Infinity : snap(tall(prev) >= tall(q) ? q.from : prev.to);
-      const hi = !next ? Infinity : snap(tall(next) > tall(q) ? q.to : next.from);
-      return { lo, hi, height: tall(q), notch: q.notch, notchAt: q.notchAt ?? (q.from + q.to) / 2 };
-    });
-  } else {
-    const ends = rects.flatMap(bOf);
-    stretches = [{ lo: -Infinity, hi: Infinity, height: heightOf(v.height), notch: v.notch, notchAt: (Math.min(...ends) + Math.max(...ends)) / 2 }];
-  }
+  const ends = rects.flatMap(bOf);
+  let stretches: Stretch[] = [{ lo: -Infinity, hi: Infinity, height: heightOf(v.height), notch: v.notch, notchAt: (Math.min(...ends) + Math.max(...ends)) / 2 }];
   // A post cuts its stretch out of the lower stretch it stands in.
   for (const p of posts) {
     const lo = snap(p.lo);
@@ -1006,7 +944,7 @@ function splitWall(v: DividerBox, heightOf: (h: number | undefined) => number, p
     const after: Stretch = { lo: hi, hi: under.hi, height: under.height };
     stretches = stretches.flatMap((x) => (x !== under ? [x] : [{ ...before, ...notchHere(before) }, { lo, hi, height: p.height }, { ...after, ...notchHere(after) }]));
   }
-  if (stretches.length < 2 && !v.parts) return undefined;
+  if (stretches.length < 2) return undefined;
   return stretches.flatMap((x) => {
     const pieces = rects.flatMap((r) => {
       const [b0, b1] = bOf(r);

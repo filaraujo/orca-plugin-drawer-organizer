@@ -115,7 +115,7 @@ describe("plan session: taps, actions and the drag loop (#273)", () => {
     expect([...taps.keys()]).toEqual(["d1"]);
     expect(session.seamTaps(a.d, a.r)).toBe(taps);
     const d1 = a.r.layout.dividers.find((v) => v.id === "d1")!;
-    session.start(wallDragStart(a.d, d1, 10).drag);
+    session.start(wallDragStart(a.d, d1).drag);
     expect(session.seamTaps(b.d, b.r)).toBe(taps);
     session.stop();
     base = b.d;
@@ -143,7 +143,7 @@ describe("plan session: taps, actions and the drag loop (#273)", () => {
       release: (_base, next, _drag, delta) => released.push({ next, delta }),
     });
     const d1 = r.layout.dividers.find((v) => v.id === "d1")!;
-    session.start(wallDragStart(d, d1, 10).drag);
+    session.start(wallDragStart(d, d1).drag);
     session.to(20, false, false);
     expect(shown).toEqual([]);
     frames.shift()!();

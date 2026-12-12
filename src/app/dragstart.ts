@@ -13,7 +13,15 @@ import {
   type PieceSide,
   type Rect,
 } from "../core/index.js";
-import { pieceWallOn } from "./crossingmarks.js";
+
+/**
+ * Whether a piece has a wall of its own on a seam's line (#207), on its `high` side or its low one:
+ * not when it runs on across the line, a seam inside one piece (beside an auto seam).
+ */
+export function pieceWallOn(piece: Rect, axis: "x" | "y", high: boolean, line: number, t: number): boolean {
+  const edge = high ? (axis === "x" ? piece.x + piece.w : piece.y + piece.d) + t / 2 : (axis === "x" ? piece.x : piece.y) - t / 2;
+  return Math.abs(edge - line) < 1e-6;
+}
 
 /** A piece by its compartments, and one of its walls. */
 export interface PieceRef {

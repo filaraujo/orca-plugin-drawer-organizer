@@ -21,9 +21,8 @@ describe("planInput (#236)", () => {
     expect(p.tiles).toEqual([]);
     expect(p.selection).toEqual({ kind: "cell", id: "c2" });
     expect(p.preview).toBeNull();
-    for (const key of ["resize", "joined", "joinedSegments", "pieceWalls", "seamTaps"] as const) expect(p[key]).toBeUndefined();
-    const marked = planInput(d, r, null, { joined: ["d1"], seamTaps: new Map() });
-    expect(marked.joined).toEqual(["d1"]);
+    for (const key of ["resize", "pieceWalls", "seamTaps"] as const) expect(p[key]).toBeUndefined();
+    const marked = planInput(d, r, null, { seamTaps: new Map() });
     expect(marked.seamTaps?.size).toBe(0);
   });
 

@@ -32,7 +32,7 @@ import {
   type Design,
   type LayoutNode,
 } from "../src/core/index.js";
-import { moveWall, pieceWallOn } from "../src/app/crossingmarks.js";
+import { pieceWallOn } from "../src/app/dragstart.js";
 import { draggedPosition } from "../src/app/placement.js";
 
 beforeAll(async () => {
@@ -332,7 +332,7 @@ describe("separate inside a piece the tile plan cuts (#206)", () => {
     const d = cutlery();
     const seams = tileSeams(generate(d).layout.dividers);
     expect(seams.map((s) => s.id).sort()).toEqual(["d1", "d3", "d6"]);
-    return withLayout(d, separateAt(d.layout, innerRegion(d), t, id, undefined, seams));
+    return withLayout(d, separateAt(d.layout, innerRegion(d), t, id, seams));
   };
 
   it("parts a full-depth divider in a piece of three compartments, only the auto seams it needs made seams", () => {
@@ -385,7 +385,7 @@ describe("a seam's line (#207)", () => {
     const v = layoutOf(d).dividers.find((x) => x.id === "d6")!;
     const at = draggedPosition({ ratio: 0.5 }, v.u + line(d, "d3") - line(d, "d6"), v.free, true);
     expect("ratio" in at && String(at.ratio).replace(/^0\./, "").length).toBeLessThanOrEqual(12);
-    const snapped = { ...d, layout: moveWall(d, "d6", at) };
+    const snapped = { ...d, layout: moveDivider(d.layout, "d6", at) };
     expect(crossings(snapped).map((c) => [c.divider, c.low, c.high])).toEqual([["d1", "d6", "d3"]]);
     // In mm: float noise gone.
     expect(draggedPosition({ mm: 10 }, 0.1 + 0.2 + 100, v.free, true)).toEqual({ mm: 100.3 });

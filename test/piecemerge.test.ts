@@ -91,7 +91,7 @@ describe("merging across a split joins the whole pieces (#226)", () => {
   ])("spice rows: Separate on %s inside the merged piece parts it there again", (id, pieces) => {
     const d = spice();
     const m = { ...d, layout: merge(d, "d3")! };
-    const next = separateAt(m.layout, innerRegion(m), m.wall, id, undefined, tileSeams(generate(m).layout.dividers));
+    const next = separateAt(m.layout, innerRegion(m), m.wall, id, tileSeams(generate(m).layout.dividers));
     expect(next).not.toBeNull();
     const s = { ...m, layout: next! };
     expect(layoutOf(s).problems).toEqual([]);
@@ -103,7 +103,7 @@ describe("merging across a split joins the whole pieces (#226)", () => {
     const d = spice();
     const m = { ...d, layout: merge(d, "d3")! };
     // d2 (left column) and d5 (right column) stand in line; d5, the last, is in piece B, not the merged one.
-    const next = separateLine(m.layout, innerRegion(m), m.wall, ["d2", "d5"], undefined, tileSeams(generate(m).layout.dividers));
+    const next = separateLine(m.layout, innerRegion(m), m.wall, ["d2", "d5"], tileSeams(generate(m).layout.dividers));
     expect(next).not.toBeNull();
     const s = { ...m, layout: next! };
     expect(layoutOf(s).problems).toEqual([]);
@@ -187,7 +187,7 @@ describe("merging two pieces that fit the bed as one joins the wall between them
   it("Separate on the joined wall splits the piece again (#227)", () => {
     const d = pair();
     const m = { ...d, layout: merge(d, "d1")! };
-    const next = separateAt(m.layout, innerRegion(m), m.wall, "d1", undefined, tileSeams(generate(m).layout.dividers));
+    const next = separateAt(m.layout, innerRegion(m), m.wall, "d1", tileSeams(generate(m).layout.dividers));
     expect(next).not.toBeNull();
     const s = { ...m, layout: next! };
     expect(layoutOf(s).problems).toEqual([]);
@@ -278,14 +278,14 @@ describe("separating a piece splits only that piece (#227)", () => {
   const spice = () => loadDesign(TEMPLATES.find((t) => t.name === "Spice rows")!.text);
   /** Separate as the editor does: the tile plan's auto seams, kept where the new plan would drop them. */
   const separate = (d: Design, ids: string[]) =>
-    separateLine(d.layout, innerRegion(d), d.wall, ids, undefined, tileSeams(generate(d).layout.dividers), (layout) => planTileSeams({ ...d, layout }));
+    separateLine(d.layout, innerRegion(d), d.wall, ids, tileSeams(generate(d).layout.dividers), (layout) => planTileSeams({ ...d, layout }));
 
   it.each(TEMPLATES.map((t) => [t.name, t.text]))("%s: planTileSeams finds the auto seams generate() cuts, at every Separate too", (_, text) => {
     const d = loadDesign(text);
     const same = (x: Design) => expect(planTileSeams(x)).toEqual(tileSeams(generate(x).layout.dividers));
     same(d);
     for (const v of layoutOf(d).dividers) {
-      const next = separateAt(d.layout, innerRegion(d), d.wall, v.id, undefined, tileSeams(generate(d).layout.dividers));
+      const next = separateAt(d.layout, innerRegion(d), d.wall, v.id, tileSeams(generate(d).layout.dividers));
       if (next) same({ ...d, layout: next });
     }
   });
@@ -298,12 +298,6 @@ describe("separating a piece splits only that piece (#227)", () => {
     const free = { ...c, layout: dragPieceWall(c.layout, innerRegion(c), c.wall, p, p.line - 20)! };
     expect(isFree(free.layout)).toBe(true);
     same(free);
-    // A wall cut at crossings with a seam of its own on one part (#188).
-    const parts = loadDesign(TEMPLATES.find((t) => t.name === "Junk drawer")!.text);
-    const v = layoutOf(parts).dividers.find((x) => layoutOf(parts).segments.filter((q) => q.dividerId === x.id).length > 1)!;
-    const seg = layoutOf(parts).segments.find((q) => q.dividerId === v.id)!;
-    const one = separateAt(parts.layout, innerRegion(parts), parts.wall, v.id, [`${seg.cells[0]}|${seg.cells[1]}`], tileSeams(generate(parts).layout.dividers));
-    if (one) same({ ...parts, layout: one });
     function same(x: Design) {
       expect(planTileSeams(x)).toEqual(tileSeams(generate(x).layout.dividers));
     }
@@ -350,7 +344,7 @@ describe("separating a piece splits only that piece (#227)", () => {
     expect(piecesOf(s).map(([, x]) => x).sort()).toEqual(["c1", "c2,c3", "c4,c5", "c6", "c7"]);
     // d1 the piece's own tile seam (#206); d3 because without it the plan parts c2 from c3 and puts c3 with c4, c5.
     expect(setOn(s)).toEqual(["d1", "d3", "d5"]);
-    const without = separateAt(d.layout, innerRegion(d), d.wall, "d5", undefined, tileSeams(generate(d).layout.dividers));
+    const without = separateAt(d.layout, innerRegion(d), d.wall, "d5", tileSeams(generate(d).layout.dividers));
     const w = { ...d, layout: without! };
     expect(setOn(w)).toEqual(["d1", "d5"]);
     expect(piecesOf(w).map(([, x]) => x)).toContain("c3,c4,c5");
@@ -359,7 +353,7 @@ describe("separating a piece splits only that piece (#227)", () => {
   it("refuses Separate when a neighbour's seam can't be kept, rather than shifting it unnoticed", () => {
     const d = spice();
     // A plan that drops a seam no pin can bring back.
-    const next = separateLine(d.layout, innerRegion(d), d.wall, ["d5"], undefined, [...tileSeams(generate(d).layout.dividers), { id: "d99" }], () => []);
+    const next = separateLine(d.layout, innerRegion(d), d.wall, ["d5"], [...tileSeams(generate(d).layout.dividers), { id: "d99" }], () => []);
     expect(next).toBeNull();
   });
 });

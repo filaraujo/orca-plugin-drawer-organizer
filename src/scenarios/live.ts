@@ -11,7 +11,6 @@
 import { generate, innerRegion, insertSize, loadDesign, settleLayout, type Axis, type Design, type GenerateResult, type LayoutNode } from "../core/index.js";
 import { h } from "../app/dom.js";
 import type { Action } from "../app/actionbar.js";
-import { partKeys } from "../app/crossingmarks.js";
 import { PAD as STEP_PAD, planScale } from "./draw.js";
 import { printedPieceWall, type PieceWallDrag } from "../app/dragstart.js";
 import { createPlan, type PlanEvents, type PlanFrame, type Selection } from "../app/plan.js";
@@ -201,14 +200,9 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
       selection = sel;
       render();
     },
-    dragStart(divider, along) {
+    dragStart(divider) {
       session.cancel();
-      const started = wallDragStart(design, divider, along);
-      session.start(started.drag);
-      if (started.part) {
-        selection = { kind: "divider", id: divider.id, part: partKeys(started.part) };
-        render();
-      }
+      session.start(wallDragStart(design, divider).drag);
     },
     pieceWallStart(index) {
       session.cancel();

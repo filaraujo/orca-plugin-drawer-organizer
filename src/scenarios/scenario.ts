@@ -143,7 +143,7 @@ export const separate = (d: Design, ...ids: string[]): Design =>
     d,
     must(
       `Separate on ${ids.join(", ")}`,
-      separateLine(d.layout, innerRegion(d), d.wall, ids, undefined, planTileSeams(d), (layout) => planTileSeams({ ...d, layout })),
+      separateLine(d.layout, innerRegion(d), d.wall, ids, planTileSeams(d), (layout) => planTileSeams({ ...d, layout })),
     ),
   );
 
