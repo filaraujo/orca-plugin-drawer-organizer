@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.30.1
+
+### Bug Fixes
+
+- **editor:** piece and tile names underlined in their colour, not dotted
+
 ## 0.30.0
 
 ### Features

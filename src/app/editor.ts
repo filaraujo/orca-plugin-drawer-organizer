@@ -74,7 +74,7 @@ import {
 import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
 import { pieceOf, planPick, type BarItem, type BarProblem, type Dim } from "./tilebar.js";
-import { assemblyMap, tileColors } from "./tiles.js";
+import { assemblyMap } from "./tiles.js";
 import { sizeTexts } from "./floorshape.js";
 
 /** The middle of a compartment's floor. */
@@ -952,17 +952,17 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         h(
           "div",
           { class: "prows" },
-          all.map((p) => h("div", { class: "prow" }, h("span", { class: "dot", style: `background:${colors.get(p.id)?.solid ?? "#ccc"}` }), h("b", {}, p.name), h("span", { class: "m" }, `${p.size[0]} × ${p.size[1]} mm`))),
+          all.map((p) => h("div", { class: "prow" }, h("b", { class: "pc", style: `--pc:${colors.get(p.id)?.solid ?? "#ccc"}` }, p.name), h("span", { class: "m" }, `${p.size[0]} × ${p.size[1]} mm`))),
         ),
       ),
     );
   }
 
-  /** One piece's row: its colour, name and size. */
+  /** One piece's row: its name underlined in its colour, and its size. */
   function pieceRow(id: string): Child {
     const p = pieceOf(pieces(), id);
     if (!p) return null;
-    return h("div", { class: "prow" }, h("span", { class: "dot", style: `background:${pieceColor(id)}` }), h("b", {}, p.name), h("span", { class: "m" }, `${p.size[0]} × ${p.size[1]} mm`));
+    return h("div", { class: "prow" }, h("b", { class: "pc", style: `--pc:${pieceColor(id)}` }, p.name), h("span", { class: "m" }, `${p.size[0]} × ${p.size[1]} mm`));
   }
 
   /** A seam (#202): two walls back to back, one per piece. Join them. */
@@ -975,14 +975,22 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const side = (k: 0 | 1) => {
       const segs = laid.segments.filter((x) => x.dividerId === v.id && (!stretch || stretch.includes(segmentKey(x.cells))));
       const ids = [...new Set(segs.map((x) => x.cells[k]))];
-      const names = [...new Set(ids.map((id) => (laid.compartments.some((c) => c.id === id && c.empty) ? "Empty" : (pieceOf(all, id)?.name ?? ""))))];
-      const dot = ids.find((id) => !laid.compartments.some((c) => c.id === id && c.empty));
-      return [dot ? h("span", { class: "dot", style: `background:${pieceColor(dot)}` }) : null, names.join(" · ")];
+      // Each name underlined in its piece's colour; Empty in grey.
+      const byName = new Map<string, string | null>();
+      for (const id of ids) {
+        const empty = laid.compartments.some((c) => c.id === id && c.empty);
+        const name = empty ? "Empty" : (pieceOf(all, id)?.name ?? "");
+        if (!byName.has(name)) byName.set(name, empty ? null : id);
+      }
+      return [...byName].flatMap(([name, id], i) => [
+        i > 0 ? " · " : null,
+        id ? h("span", { class: "pc", style: `--pc:${pieceColor(id)}` }, name) : h("span", { class: "pc empty" }, name),
+      ]);
     };
     return h(
       "div",
       { class: "selp" },
-      panelHead("Seam", [side(0), h("small", {}, " | "), side(1)], ["Two walls back to back"], [clearBtn()]),
+      panelHead("Seam", [side(0), h("span", { class: "sep" }, "|"), side(1)], ["Two walls back to back"], [clearBtn()]),
       section("Pieces", null, actionTray(stretch ? [wired(stretchJoinPlanAction(d, good!.result, v, stretch))] : [joinAction(v), ...seamMergeAction(v)])),
     );
   }
@@ -1026,13 +1034,15 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return { mode: "ratio", text: split.ratio };
   }
 
-  /** The tile under a point, with its colour dot, when the design has more than one. */
+  /** The tile under a point, underlined in its piece's colour, when the design has more than one. */
   function tileTag(x: number, y: number): Child {
     const r = good!.result;
     if (r.tiles.length < 2) return null;
     const id = tileAt(r, x, y);
-    const i = r.tiles.findIndex((t) => t.id === id);
-    return i < 0 ? null : [h("span", { class: "dot", style: `background:${tileColors(i).dot}` }), id];
+    if (!id || !r.tiles.some((t) => t.id === id)) return null;
+    // Tiles are named `<piece letter>.<n>`: underline in the piece's colour, as the plan fills it.
+    const piece = pieces().find((p) => p.name === id.split(".")[0]);
+    return h("span", { class: "pc", style: `--pc:${piece ? pieceColor(piece.id) : "#ccc"}` }, id);
   }
 
   /** The panel header: kind, title, grey sub-line, icon buttons. */
@@ -1341,7 +1351,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return h(
       "div",
       { class: "selp" },
-      panelHead("Divider", [mm(length), h("small", {}, "mm")], [vertical ? "Front to back" : "Left to right", tag && " · ", tag], [clearBtn()]),
+      panelHead("Divider", [mm(length), h("small", {}, "mm")], [tag, tag && " · ", vertical ? "Front to back" : "Left to right"], [clearBtn()]),
       section("Position", null, ctlRow(pos.el), posErr),
       section("Height", null, heightSeg, customNote),
       section("Finger notch", null, notchSeg),
