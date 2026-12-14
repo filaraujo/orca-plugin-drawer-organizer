@@ -90,9 +90,11 @@ describe("npm run build:web", () => {
     expect(site).not.toContain("__APP_VERSION__");
   });
 
-  // One file: it works under any base path, from a local server, and fetches nothing.
+  // One file: it works under any base path and from a local server. The only thing it
+  // fetches is the Google Tag Manager script, which loads async; the app never waits for it.
   it("is one self-contained page", () => {
-    expect(site).not.toMatch(/<script[^>]+src=|<link[^>]+href=/);
+    const external = [...site.matchAll(/<script[^>]+src="([^"]+)"|<link[^>]+href="([^"]+)"/g)].map((m) => m[1] ?? m[2]);
+    expect(external).toEqual(["https://www.googletagmanager.com/gtm.js?id=GTM-TJ88VLWQ"]);
     expect(site).not.toContain("/*BUNDLE*/");
   });
 });
