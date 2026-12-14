@@ -7,10 +7,10 @@ import type { GeneratedDivider, Rect } from "../core/index.js";
 /**
  * Where a wall stands in the drawer, as the 3D view colours it: its box, and on
  * a seam divider (`seam`) widened to both walls back to back (`gap` apart, each
- * `wall` thick), so a seam lights up in 3D as it does on the plan (#177).
+ * `seamWall` thick), so a seam lights up in 3D as it does on the plan (#177).
  */
-export function wallFootprint(rects: readonly Rect[], axis: "x" | "y", line: number | null, wall: number, gap: number): Rect[] {
-  const half = gap / 2 + wall;
+export function wallFootprint(rects: readonly Rect[], axis: "x" | "y", line: number | null, wall: number, gap: number, seamWall = wall): Rect[] {
+  const half = gap / 2 + seamWall;
   return rects.map((r) => {
     if (line === null) return r;
     const centre = axis === "x" ? r.x + r.w / 2 : r.y + r.d / 2;
@@ -21,9 +21,9 @@ export function wallFootprint(rects: readonly Rect[], axis: "x" | "y", line: num
 }
 
 /** A divider's footprint in 3D: its box, a seam's widened to both its walls. */
-export function dividerFootprint(v: GeneratedDivider, wall: number, gap: number): Rect[] {
+export function dividerFootprint(v: GeneratedDivider, wall: number, gap: number, seamWall = wall): Rect[] {
   const line = v.seam ? (v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2) : null;
-  return wallFootprint([v], v.axis, line, wall, gap);
+  return wallFootprint([v], v.axis, line, wall, gap, seamWall);
 }
 
 /** A drag starts once the press has travelled this far, mm: a plain click only selects. */

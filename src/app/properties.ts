@@ -1,7 +1,7 @@
 // The controls for the design settings, shared by Home › Settings and the
 // editor's Design tab so both show the same boxes and pickers. Each builder
 // returns the controls of one property; the screen lays them out.
-import { JUNCTION_STYLES, type JunctionStyle, type UserDefaults } from "../core/index.js";
+import { JUNCTION_STYLES, SEAM_WALLS, type JunctionStyle, type SeamWall, type UserDefaults } from "../core/index.js";
 import { dimField, glyphSeg, h, type Child } from "./dom.js";
 import type { FieldKey } from "./designsections.js";
 import { glyph, type GlyphName } from "./glyphs.js";
@@ -9,6 +9,7 @@ import { picture, type PictureName } from "./pictures.js";
 
 const EDGE_GLYPHS: Record<JunctionStyle, GlyphName> = { none: "edgeFlat", chamfer: "edgeChamfer", round: "edgeRound" };
 const JUNCTION_GLYPHS: Record<JunctionStyle, GlyphName> = { none: "junctionNone", chamfer: "junctionChamfer", round: "junctionRound" };
+const SEAM_WALL_GLYPHS: Record<SeamWall, GlyphName> = { full: "seamWallFull", half: "seamWallHalf" };
 
 export interface PropertyHost<T extends UserDefaults> {
   /** The values shown: the defaults, or a design (which holds them all too). */
@@ -87,6 +88,14 @@ export function properties<T extends UserDefaults>(host: PropertyHost<T>) {
       box("wall", "Wall", d.wall, (x, v) => (x.wall = v), { pre: "Wall" }),
       box("floor", "Floor", d.floor, (x, v) => (x.floor = v), { pre: "Floor" }),
       mmAfter(),
+    ],
+    /** Each tile's wall at a seam: a full wall, or half so the two back to back make one. */
+    seamWall: (): Child[] => [
+      glyphSeg(
+        SEAM_WALLS.map((v) => ({ value: v, label: cap(v), glyph: segGlyph(SEAM_WALL_GLYPHS[v]) })),
+        d.seamWall,
+        (v) => host.pick((x) => (x.seamWall = v)),
+      ),
     ],
     corner: (): Child[] => [box("cornerRadius", "Corner radius", d.cornerRadius, (x, v) => (x.cornerRadius = v), { own: "R", unit: "mm" }), pic("corner")],
     dividerHeight: (): Child[] => [

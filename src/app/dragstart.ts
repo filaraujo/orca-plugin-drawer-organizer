@@ -7,6 +7,7 @@ import {
   planPieces,
   pushPieceWall,
   pushPieceWallRange,
+  seamShare,
   type Design,
   type GeneratedDivider,
   type LayoutNode,
@@ -109,7 +110,7 @@ export function pieceWallTo(p: Pick<PieceWallDrag, "line" | "range" | "lead">, d
 
 /**
  * Where a piece's wall goes for its compartment's shown size to change by `delta` (#214): the size
- * shown is the built one, on a seam's side short by half a wall and half a tile gap (a seam is two
+ * shown is the built one, on a seam's side short by the seam's share (`seamShare`: a seam is two
  * walls round the gap), on the drawer's wall not; so a wall leaving the drawer's wall goes that
  * much further, and the size typed is the size built.
  */
@@ -129,6 +130,6 @@ export function sizedWallDelta(d: Design, p: Pick<PieceWallDrag, "side" | "line"
 function sizing(d: Design, p: Pick<PieceWallDrag, "side" | "line">) {
   const [rlo, rhi] = ends(innerRegion(d), p.side.axis);
   const edge = p.side.high ? rhi : rlo;
-  const seam = (d.wall + d.tileGap) / 2;
+  const seam = seamShare(d);
   return { edge, dir: p.side.high ? 1 : -1, seam, short: Math.abs(p.line - edge) < 1e-6 ? 0 : seam };
 }

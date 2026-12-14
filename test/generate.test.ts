@@ -19,6 +19,7 @@ function design(overrides: Partial<Design> = {}): Design {
     clearance: { x: 1, y: 1.5, z: 2 },
     tileGap: 0.2,
     wall: 1.6,
+    seamWall: "full",
     floor: 1.2,
     cornerRadius: 3,
     defaultDividerHeight: null,

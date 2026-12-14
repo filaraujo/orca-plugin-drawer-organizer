@@ -159,4 +159,20 @@ export const seams: Scenario[] = [
       { label: "Join", design: join(parted, "d1"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2"]] } },
     ]),
   },
+  {
+    id: "half-seam-walls",
+    rung: "seams",
+    title: "Half seam walls",
+    check: [
+      "Separate: the divider becomes a seam, two full walls round the tile gap; each compartment loses (wall + gap) / 2 beside it",
+      "Design › Walls › Seam walls Half: each piece's wall at the seam is half a wall, so the two together are one divider thick",
+      "Both compartments 0.8 mm wider than with full walls, the seam drawn as before; two pieces, two colours",
+    ],
+    steps: withTaps([
+      { label: "1 × 2", design: cols2 },
+      tap("Select the divider", { kind: "divider", id: "d1" }),
+      { label: "Separate", design: parted, expect: { pieces: 2, distinctColour: [["c1", "c2"]] } },
+      { label: "Seam walls Half", design: { ...parted, seamWall: "half" }, expect: { pieces: 2, tiles: ["A.1", "B.1"], distinctColour: [["c1", "c2"]] } },
+    ]),
+  },
 ];

@@ -76,6 +76,21 @@ function seam(mode: "auto" | "on" | "off", on: boolean): string {
   return out;
 }
 
+/**
+ * Top view of a tile seam: each tile's wall either side of the gap, full or half thick, in accent;
+ * the compartments either side, in their own colours, run up to them.
+ */
+function seamWall(half: boolean, on: boolean): string {
+  const t = half ? 3 : 6;
+  const [l, r] = [31 - t, 33 + t];
+  return (
+    `<rect x="4" y="6" width="${l - 4}" height="32" fill="${fill(LEFT, on)}"/>` +
+    `<rect x="${r}" y="6" width="${60 - r}" height="32" fill="${fill(RIGHT, on)}"/>` +
+    `<rect x="${l}" y="6" width="${t}" height="32" fill="${CHANGE}"/><rect x="33" y="6" width="${t}" height="32" fill="${CHANGE}"/>` +
+    `<path d="M31 6H4V38H31M33 6H60V38H33" fill="none" stroke="${INK}" stroke-width="1.5"/>`
+  );
+}
+
 /** Side section of a compartment; the scoop (or the plain floor) is the only accent. */
 const floor = (scoop: boolean, on: boolean) =>
   `<path d="M6 6V38H58V6" fill="none" stroke="${INK}" stroke-width="2.5"/>` +
@@ -98,6 +113,8 @@ const GLYPHS = {
   seamAuto: (on: boolean) => seam("auto", on),
   seamSplit: (on: boolean) => seam("on", on),
   seamJoined: (on: boolean) => seam("off", on),
+  seamWallFull: (on: boolean) => seamWall(false, on),
+  seamWallHalf: (on: boolean) => seamWall(true, on),
   floorNone: (on: boolean) => floor(false, on),
   floorScoop: (on: boolean) => floor(true, on),
   dividerFull: (on: boolean) => dividerHeight(false, on),

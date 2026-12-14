@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.30.0
+
+### Features
+
+- **generator:** half seam walls, one wall thick back to back
+
 ## 0.29.2
 
 ### Bug Fixes

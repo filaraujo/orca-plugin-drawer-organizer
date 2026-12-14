@@ -16,6 +16,7 @@ import {
   moveDivider,
   removeDivider,
   innerRegion,
+  seamWallThickness,
   segmentKey,
   serializeDesign,
   setDividerHeight,
@@ -504,10 +505,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     // 3D marks what the plan marks (#180): the whole divider; on a seam both its walls (#177).
     const moving = (resize?.moving ?? []).flatMap((m) => {
       const v = r.layout.dividers.find((x) => x.id === m.id);
-      return v ? dividerFootprint(v, d.wall, d.tileGap) : [];
+      return v ? dividerFootprint(v, d.wall, d.tileGap, seamWallThickness(d)) : [];
     });
     const v = selection?.kind === "divider" ? r.layout.dividers.find((x) => x.id === selection!.id) : undefined;
-    const divider = v ? { ...v, pieces: dividerFootprint(v, d.wall, d.tileGap) } : null;
+    const divider = v ? { ...v, pieces: dividerFootprint(v, d.wall, d.tileGap, seamWallThickness(d)) } : null;
     view.setSelection({ cell, cellId: selection?.kind === "cell" ? selection.id : null, divider, moving });
     syncStrip();
   }
@@ -1457,7 +1458,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       ),
       sec("bed", line(p.bedSize()), line(p.bedMargin())),
       sec("clearance", line(p.clearance()), line(p.gap())),
-      sec("walls", line(p.thickness()), line(p.corner())),
+      sec("walls", line(p.thickness()), sub("Seam walls"), line(p.seamWall()), line(p.corner())),
       sec("dividers", sub("Height"), line(p.dividerHeight()), sub("Finger notch"), line(p.notch()), sub("Junctions"), line(p.junctions())),
       sec("finish", sub("Floor"), line(p.floor()), sub("Top edge"), line(p.topEdge())),
     );

@@ -1,6 +1,6 @@
 // Core: pure, deterministic design -> tiles generator. No DOM, no host.
 import Module from "manifold-3d/manifold.js";
-import { dividerHeight, dividerNotch, innerRegion, insertSize, validateDesign, type Design } from "./design.js";
+import { dividerHeight, dividerNotch, innerRegion, insertSize, seamShare, seamWallThickness, validateDesign, type Design } from "./design.js";
 import { computeLayout, isFree, type Compartment, type DividerBox, type EffectiveNotch, type LayoutNode, type Rect } from "./layout.js";
 import { tileSeams, type TileSeam } from "./planner.js";
 import { encodeStl } from "./stl.js";
@@ -10,6 +10,7 @@ export {
   DEFAULTS,
   DesignError,
   JUNCTION_STYLES,
+  SEAM_WALLS,
   addDividerAtSeam,
   defaultsOf,
   dividerHeight,
@@ -17,11 +18,14 @@ export {
   insertSize,
   layoutOf,
   newDesign,
+  seamShare,
+  seamWallThickness,
   splitAt,
   validateDesign,
   type Design,
   type Junction,
   type JunctionStyle,
+  type SeamWall,
   type UserDefaults,
 } from "./design.js";
 export { createHistory, type History } from "./history.js";
@@ -255,7 +259,7 @@ function plannedLayout(design: Design) {
  * builds (`planned`; none in a gap, #202) and its seams, warnings and layout as built.
  */
 function planReport(design: Design, { dividers, gaps, filled, usable, plan, seamIds }: ReturnType<typeof plannedLayout>) {
-  const { wall, tileGap: gap } = design;
+  const { wall } = design;
   const { tiles: allPlanned, cuts, unmet } = plan;
   const planned = gaps.length ? allPlanned.filter((t) => filled.some((c) => floorOverlaps(c, t))) : allPlanned;
   const warnings: Warning[] = [];
@@ -313,7 +317,7 @@ function planReport(design: Design, { dividers, gaps, filled, usable, plan, seam
     warnings: tidy(warnings),
     layout: tidy({
       // Forced seams cut only the floor; no wall is added beside them.
-      compartments: filled.map((c) => shrinkBesideSeams(c, dividerCuts, wall, gap)),
+      compartments: filled.map((c) => shrinkBesideSeams(c, dividerCuts, wall, seamShare(design))),
       gaps: gaps.map(({ empty: _e, ...c }) => c),
       dividers: dividers.map((v): GeneratedDivider => {
         const h = dividerHeight(design, v.height);
@@ -532,13 +536,15 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     const { compartments, dividers, plan } = layoutPlan;
     const { planned, report: reported } = planReport(design, layoutPlan);
     const gap = design.tileGap;
+    /** Each tile's wall at a seam. */
+    const sw = seamWallThickness(design);
     const { cuts } = plan;
 
     // Dividers stand in the floor at full height: they start halfway down it, so
     // no divider's bottom lies on the tray's (coplanar bottoms leave near-duplicate
     // vertices in the tray's bottom face).
     // Where a seam runs along a divider (a cross seam may leave part of it
-    // uncut), it becomes two full walls, one per tile, around the gap.
+    // uncut), it becomes two walls, one per tile, around the gap: each a full wall, or half of one (`seamWall`).
     /** Each divider's finger notch cutter, by its id: the junction finishes in its faces are cut too. */
     const cutters = new Map<string, Deletable & Parameters<typeof shell.subtract>[0]>();
     /** Where the walls within `half` of `across` start and end along a divider on `axis`. */
@@ -579,7 +585,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       // mesh. In a rounded corner the wall is thicker and already holds the end; there
       // the pieces are trimmed to the outline instead, or they would poke through it.
       const [along, across] = v.axis === "x" ? [size.d, size.w] : [size.w, size.d];
-      const reach = gap / 2 + wall;
+      const reach = gap / 2 + sw;
       const straight = c - reach >= cornerRadius && c + reach <= across - cornerRadius;
       const runFrom = straight && near(s0, wall) ? s0 - wall / 2 : s0;
       const runTo = straight && near(s1, along - wall) ? s1 + wall / 2 : s1;
@@ -597,7 +603,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       let from = runFrom;
       for (const [a, b] of cutSpans) {
         if (a > from) out.push(piece(from, a, c - wall / 2, wall));
-        out.push(piece(a, b, c - gap / 2 - wall, wall), piece(a, b, c + gap / 2, wall));
+        out.push(piece(a, b, c - gap / 2 - sw, sw), piece(a, b, c + gap / 2, sw));
         from = Math.max(from, b);
       }
       if (from < runTo) out.push(piece(from, runTo, c - wall / 2, wall));
@@ -658,9 +664,10 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       const m = reaches.length;
       if (m) {
         const groups = scoopGroups(reaches, SCOOP_TOL);
-        // Reaches a quarter wall into the walls so no face lies on theirs, and starts
-        // inside the floor so it joins it without a coplanar bottom.
-        const block = own(own(own(free.offset(wall / 4, "Miter")).extrude(z(m) - floor / 2)).translate([0, 0, floor / 2]));
+        // Reaches a quarter of a seam's wall into the walls so no face lies on theirs (and
+        // none meets the one reaching in from a seam's gap), and starts inside the floor so
+        // it joins it without a coplanar bottom.
+        const block = own(own(own(free.offset(sw / 4, "Miter")).extrude(z(m) - floor / 2)).translate([0, 0, floor / 2]));
         const hollows = groups.map(([from, to], g) => {
           // The group's reach is the average over all its layers.
           const reach = arcInset(r, (r * from) / n, (r * to) / n);
@@ -799,12 +806,13 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 /**
  * Inside corners where a divider meets a wall or another divider. Corners
  * between two outer walls are left to the tray's corner radius. Where a seam
- * runs along a divider, its wall face stands (wall + gap) / 2 further into the
+ * runs along a divider, its wall face stands `seamShare` further into the
  * compartment, and the corner moves with it.
  */
 function junctionCorners(design: Design, compartments: Compartment[], dividers: DividerBox[], cuts: Cut[]): JunctionCorner[] {
   if (design.junction.style === "none" || design.junction.size <= 0) return [];
   const { wall, tileGap: gap } = design;
+  const sw = seamWallThickness(design);
   const rim = insertSize(design).h;
   // The face at x = at (axis "x") or y = at (axis "y"), along the other axis
   // from `p` toward `dir`, and where it really stands: computed as generate()
@@ -831,7 +839,7 @@ function junctionCorners(design: Design, compartments: Compartment[], dividers: 
       (k) => k.kind === "divider" && k.axis === axis && near(k.position, centre) && k.span[0] - 1e-6 <= p && p <= k.span[1] + 1e-6,
     );
     const high = at > centre;
-    const shifted = cut ? (high ? centre + gap / 2 + wall : centre - gap / 2 - wall) : high ? centre - wall / 2 + wall : centre - wall / 2;
+    const shifted = cut ? (high ? centre + gap / 2 + sw : centre - gap / 2 - sw) : high ? centre - wall / 2 + wall : centre - wall / 2;
     return { h, id: v.id, at: shifted };
   };
   // Where wall pieces with a face at x = at (axis "x") or y = at start or end along it:
@@ -889,7 +897,7 @@ function floorCorners(c: Compartment): { x: number; y: number; sx: 1 | -1; sy: 1
 }
 
 /**
- * A compartment beside a seam loses (wall + gap) / 2 on that side. Only seams
+ * A compartment beside a seam loses `loss` (`seamShare`) on that side. Only seams
  * whose span overlaps the compartment count, and each side shrinks once even
  * when a cross seam splits the divider into several cut segments.
  */
@@ -897,9 +905,8 @@ function shrinkBesideSeams(
   c: Compartment,
   cuts: { axis: "x" | "y"; position: number; span: [number, number] }[],
   wall: number,
-  gap: number,
+  loss: number,
 ): Compartment {
-  const loss = (wall + gap) / 2;
   const sides = { left: false, right: false, front: false, back: false };
   for (const cut of cuts) {
     const [a0, a1] = cut.axis === "x" ? [c.y, c.y + c.d] : [c.x, c.x + c.w];
