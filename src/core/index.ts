@@ -75,6 +75,7 @@ export {
   findCrossing,
   flipCrossing,
   liftBeside,
+  notchStretch,
   type Crossing,
   type CrossingRef,
   type CrossingState,

@@ -16,11 +16,13 @@ import {
   enableSeam,
   freeFloor,
   isFree,
+  setNotch,
   setSeam,
   type Axis,
   type Cell,
   type ComputedLayout,
   type LayoutNode,
+  type NotchOverride,
   type Position,
   type Rect,
   type Split,
@@ -411,4 +413,14 @@ export function isolateStretch(root: LayoutNode, region: Rect, t: number, id: st
     // The low part keeps the id: the stretch is the high part where it starts after the crossing.
     if (first > 0) at = added;
   }
+}
+
+/**
+ * A finger notch on the stretch `keys` of seam `id` (#306): a notch sits in its divider's middle, so on a seam
+ * that parts more than two pieces the stretch is made a divider of its own first (`isolateStretch`, as Join
+ * on a stretch does) and takes the notch there. Null where it can't be.
+ */
+export function notchStretch(root: LayoutNode, region: Rect, t: number, id: string, keys: readonly string[], notch: NotchOverride | undefined): { root: LayoutNode; id: string } | null {
+  const own = isolateStretch(root, region, t, id, keys);
+  return own && { root: setNotch(own.root, own.id, notch), id: own.id };
 }

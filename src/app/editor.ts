@@ -20,6 +20,7 @@ import {
   segmentKey,
   serializeDesign,
   setDividerHeight,
+  notchStretch,
   setNotch,
   splitAt,
   type Axis,
@@ -991,13 +992,20 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       { class: "selp" },
       panelHead("Seam", [side(0), h("span", { class: "sep" }, "|"), side(1)], ["Two walls back to back"], [clearBtn()]),
       section("Pieces", null, actionTray(stretch ? [wired(stretchJoinPlanAction(d, good!.result, v, stretch))] : [joinAction(v), ...seamMergeAction(v)])),
-      // Both walls back to back take it, cut in line (#306); on the whole seam, at its middle.
-      notchSection(v, stretch && h("p", { class: "why" }, "On the whole seam, at its middle.")),
+      // Both walls back to back take it, cut in line (#306).
+      notchSection(v, stretch),
     );
   }
 
-  /** A wall's finger notch (a divider's, or a seam's two walls, #306): none, or one in the centre. */
-  function notchSection(v: GeneratedDivider, note?: Child): HTMLElement {
+  /**
+   * A wall's finger notch (a divider's, or a seam's two walls, #306): none, or one in the centre. On a stretch of a
+   * seam that parts more than two pieces, the stretch becomes a divider of its own first, so the notch sits in its
+   * middle and not on a crossing; the selection follows it there.
+   */
+  function notchSection(v: GeneratedDivider, stretch?: readonly string[]): HTMLElement {
+    const d = good!.design;
+    const own = stretch && !v.notch ? notchStretch(d.layout, innerRegion(d), d.wall, v.id, stretch, {}) : null;
+    if (stretch && !v.notch && !own) return section("Finger notch", null, h("p", { class: "why" }, "This stretch can’t take a notch of its own."));
     // The shape and size come from Design › Dividers (#300).
     const en = v.effectiveNotch;
     const shape =
@@ -1006,7 +1014,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         "p",
         { class: "why" },
         h("b", {}, NOTCH_NAMES[en.shape]),
-        `, ${mm(en.width)} mm × ${Math.round((v.notch?.depthRatio ?? good!.design.defaultNotch.depthRatio) * 100)} %, R ${mm(en.lip)} · set in Design`,
+        `, ${mm(en.width)} mm × ${Math.round((v.notch?.depthRatio ?? d.defaultNotch.depthRatio) * 100)} %, R ${mm(en.lip)} · set in Design`,
       );
     const pick = seg(
       [
@@ -1016,11 +1024,15 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       v.notch ? "centre" : "none",
       (x) => {
         if (!design) return;
-        editLayout(setNotch(design.layout, v.id, x === "centre" ? {} : undefined), true);
+        const made = x === "centre" && own ? notchStretch(design.layout, innerRegion(design), design.wall, v.id, stretch!, {}) : null;
+        if (made) {
+          selection = { kind: "divider", id: made.id };
+          editLayout(made.root, true);
+        } else editLayout(setNotch(design.layout, v.id, x === "centre" ? {} : undefined), true);
         renderInspector();
       },
     );
-    return section("Finger notch", null, pick, shape, note);
+    return section("Finger notch", null, pick, shape);
   }
 
   /** An auto seam (#202): the piece is over the bed, so the tile plan cuts it. Join its pieces (#283), or make it a seam. */
@@ -1031,6 +1043,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       panelHead("Auto seam", [v ? (v.axis === "x" ? "Front to back" : "Left to right") : "Through a floor"], ["Over the print bed, so the piece prints in tiles."], [clearBtn()]),
       v ? section("Pieces", null, actionTray([joinAction(v), ...seamMergeAction(v)])) : null,
       section("Seam", null, actionTray([makeSeamAction(v)]), h("p", { class: "why" }, "It becomes a normal seam.")),
+      // Two walls back to back as any seam (#306); a floor seam has no wall.
+      v ? notchSection(v) : null,
     );
   }
 
