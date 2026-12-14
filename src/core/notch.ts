@@ -10,12 +10,11 @@ const TOLERANCE = 0.004;
 /** The cut starts and ends this deep (mm), so no face of it lies on the wall top. */
 export const EDGE_STEP = 0.01;
 
-const chains = new Map<string, number>();
+/** The last catenary solved: a notch's edge asks for the same one at every sample. */
+let chain = { width: NaN, depth: NaN, a: NaN };
 /** The catenary a(cosh(u/a) − 1) through (±width/2, depth): its `a`. */
 function catenaryA(width: number, depth: number): number {
-  const key = `${width}:${depth}`;
-  const hit = chains.get(key);
-  if (hit !== undefined) return hit;
+  if (chain.width === width && chain.depth === depth) return chain.a;
   let lo = Math.log(width * 1e-4);
   let hi = Math.log(width * 1e4);
   for (let i = 0; i < 100; i++) {
@@ -26,7 +25,7 @@ function catenaryA(width: number, depth: number): number {
     else hi = mid;
   }
   const a = Math.exp((lo + hi) / 2);
-  chains.set(key, a);
+  chain = { width, depth, a };
   return a;
 }
 

@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Features
 
-- **generator:** cove and catenary finger notches with rounded lips (#300)
+- **generator:** cove and catenary notches with rounded lips (#300)
 
 ## 0.31.0
 

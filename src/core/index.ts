@@ -531,10 +531,11 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
   /**
    * A notch cutter of any shape, as notchCutter: the side view `edge` (notchEdge: along the
    * divider, depth below the top `h`) closed over the top, extruded `half` either side of the
-   * divider's centreline `across`. Its ends start a hair deep, so none of it lies on the top.
-   * `top`: how high it runs (1 mm past the top unless a taller wall needs more).
+   * divider's centreline `across`. Its ends start a hair deep, so none of it lies on the top;
+   * it runs 1 mm past the top so no skin is left.
    */
-  const shapedCutter = (edge: [number, number][], h: number, across: number, half: number, axis: "x" | "y", top = h + 1) => {
+  const shapedCutter = (edge: [number, number][], h: number, across: number, half: number, axis: "x" | "y") => {
+    const top = h + 1;
     const [u0] = edge[0];
     const [u1] = edge[edge.length - 1];
     const ring = [...edge.map(([u, d]): [number, number] => [u, h - d]), [u1, top] as [number, number], [u0, top] as [number, number]];
@@ -608,11 +609,10 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       const along = (s0 + s1) / 2;
       const half = wall + gap / 2 + 1;
       const ends = joints(v.axis, c, half);
-      const edge = notchEdge(notch.shape, notch.width, notch.depth, notch.lip);
       if (notch.shape === "u" && notch.lip === 0) {
         addCutter(v.id, notchCutter(notch.width, notch.depth, h, along, c, half, v.axis, ends));
       } else {
-        const placed = placeEdge(edge, along, ends, MIN_BAND);
+        const placed = placeEdge(notchEdge(notch.shape, notch.width, notch.depth, notch.lip), along, ends, MIN_BAND);
         if (placed.length < 2) continue;
         addCutter(v.id, shapedCutter(placed, h, c, half, v.axis));
       }
