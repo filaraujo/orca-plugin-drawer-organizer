@@ -613,7 +613,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     // Each divider's own notch at its middle, and each stretch notch at its stretch's middle (#306).
     const notched = notchesAt(design, layoutPlan.laid);
     /** Along each notched divider, the stretches its notches' top edge finish can reach. */
-    const notchReach = new Map<string, (readonly [number, number])[]>();
+    const notchReach = new Map<string, (readonly [number, number, number])[]>();
     for (const v of dividers) {
       const list = notched.get(v.id);
       if (!list) continue;
@@ -624,7 +624,8 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       for (const at of list) {
         const notch = dividerNotch(design, h, at.notch)!;
         const spread = notchSpan(notch) / 2 + design.topEdge.size + 1;
-        notchReach.set(v.id, [...(notchReach.get(v.id) ?? []), [at.along - spread, at.along + spread]]);
+        const below = h - notch.depth - design.topEdge.size - 1;
+        notchReach.set(v.id, [...(notchReach.get(v.id) ?? []), [at.along - spread, at.along + spread, below]]);
         if (notch.shape === "u" && notch.lip === 0) {
           addCutter(v.id, notchCutter(notch.width, notch.depth, h, at.along, c, half, v.axis, ends));
           continue;
@@ -638,7 +639,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
      * notch's edges lie on: `at` across, `out` the side open air lies on. The faces a seam
      * puts back to back, across its gap, are left out: they face the other tile.
      */
-    const notchFaces: { axis: "x" | "y"; at: number; out: 1 | -1; from: number; to: number; thick: number }[] = [];
+    const notchFaces: { axis: "x" | "y"; at: number; out: 1 | -1; from: number; to: number; below: number; thick: number }[] = [];
     const walls = dividers.flatMap((v) => {
       const h = dividerHeight(design, v.height);
       const cube = (x: number, y: number, w: number, d: number) =>
@@ -666,18 +667,18 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       };
       const out = [];
       // Notches close together share one stretch, so no two cuts overlap.
-      const reaches: [number, number][] = [];
-      for (const [lo, hi] of [...(notchReach.get(v.id) ?? [])].sort((p, q) => p[0] - q[0])) {
+      const reaches: [number, number, number][] = [];
+      for (const [lo, hi, below] of [...(notchReach.get(v.id) ?? [])].sort((p, q) => p[0] - q[0])) {
         const last = reaches[reaches.length - 1];
-        if (last && lo <= last[1]) last[1] = Math.max(last[1], hi);
-        else reaches.push([lo, hi]);
+        if (last && lo <= last[1]) [last[1], last[2]] = [Math.max(last[1], hi), Math.min(last[2], below)];
+        else reaches.push([lo, hi, below]);
       }
       /** A stretch from `a` to `b` whose faces stand `t` either side of the centreline, a wall `thick` thick behind each. */
       const faces = (a: number, b: number, t: number, thick: number) => {
-        for (const [lo, hi] of reaches) {
+        for (const [lo, hi, below] of reaches) {
           const [from, to] = [Math.max(a, lo), Math.min(b, hi)];
           if (to <= from) continue;
-          notchFaces.push({ axis: v.axis, at: c - t, out: -1, from, to, thick }, { axis: v.axis, at: c + t, out: 1, from, to, thick });
+          notchFaces.push({ axis: v.axis, at: c - t, out: -1, from, to, below, thick }, { axis: v.axis, at: c + t, out: 1, from, to, below, thick });
         }
       };
       let from = runFrom;
@@ -795,8 +796,15 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
        * within `window` when given, reaching at most `deepest` below H.
        */
       const edgeCut = (solid: typeof tray, H: number, window?: ReturnType<typeof tray.slice>, deepest = r) => {
-        const at = closed(own(solid.slice(H - SLICE_OFF)));
-        const above = closed(own(solid.slice(H + SLICE_OFF)));
+        // Within a window only what lies near it counts: the slices are clipped well clear of
+        // it (further than any inset), so the layers work on a little of the section, not all.
+        const near = window && own(window.offset(r + 1, "Miter"));
+        const slice = (z: number) => {
+          const s = own(solid.slice(z));
+          return closed(near ? own(own(s.intersect(near)).simplify(MIN_BAND / 2)) : s);
+        };
+        const at = slice(H - SLICE_OFF);
+        const above = slice(H + SLICE_OFF);
         // Reaches a little past the faces into open air, and stops a little short of
         // taller material, so no face of the cut lies on a face of the tray. Where a wall
         // runs on past H the two slices should match, but float noise (worst with a scoop,
@@ -829,15 +837,25 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       // T, a junction finish, the scoop) is taller material and keeps its edge square.
       // A finish as big as half the wall would meet the other face's at the middle, face to
       // face; each stops short of it.
-      const notchCuts = notchFaces.flatMap(({ axis, at, out, from, to, thick }) => {
-        // Axis "x" (a face x = at): local (−z, y, x). Axis "y" (y = at): local (x, −z, y).
-        const turn: [number, number, number] = axis === "x" ? [0, -90, 0] : [90, 0, 0];
+      // The tray turned each way a face can look, once each: turning it is a copy of its mesh.
+      const frames = new Map<string, typeof tray>();
+      const framed = (axis: "x" | "y", out: number) => {
+        const key = axis + out;
+        let local = frames.get(key);
+        if (!local) {
+          // Axis "x" (a face x = at): local (−z, y, x). Axis "y" (y = at): local (x, −z, y).
+          const turned = own(tray.rotate(axis === "x" ? [0, -90, 0] : [90, 0, 0]));
+          local = out > 0 ? turned : own(turned.mirror([0, 0, 1]));
+          frames.set(key, local);
+        }
+        return local;
+      };
+      const notchCuts = notchFaces.flatMap(({ axis, at, out, from, to, below, thick }) => {
         const back: [number, number, number] = axis === "x" ? [0, 90, 0] : [-90, 0, 0];
-        const turned = own(tray.rotate(turn));
-        const local = out > 0 ? turned : own(turned.mirror([0, 0, 1]));
-        // The stretch along the face the notch's edges lie on, every height.
-        const [u, z] = [to - from, size.h + 4];
-        const window = own(own(CrossSection.square(axis === "x" ? [z, u] : [u, z])).translate(axis === "x" ? [-z + 2, from] : [from, -z + 2]));
+        const local = framed(axis, out);
+        // The stretch along the face the notch's edges lie on, from below its bottom to past the top.
+        const [u, z] = [to - from, size.h + 2 - below];
+        const window = own(own(CrossSection.square(axis === "x" ? [z, u] : [u, z])).translate(axis === "x" ? [-size.h - 2, from] : [from, -size.h - 2]));
         return edgeCut(local, out * at, window, thick / 2 - MIN_BAND).map((c) => {
           const flipped = out > 0 ? c : own(c.mirror([0, 0, 1]));
           return own(flipped.rotate(back));
