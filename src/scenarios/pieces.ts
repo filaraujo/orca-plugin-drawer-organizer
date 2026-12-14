@@ -8,7 +8,7 @@ const pair = separate(splitEqual(tray(240, 180), "c1", "x", 2), "d1");
 // The owner's case: front c1 | c3 parted at 119, back c2 | c4 at 206, every wall a seam.
 const rows = splitMm(tray(300, 380), "c1", "y", 185);
 const four = separate(separate(separate(splitMm(splitMm(rows, "c1", "x", 119), "c2", "x", 206), "d1"), "d2"), "d3");
-const pinwheel = push(four, "c1", "back", 20);
+const pinwheel = push(four, "c1", "back", 30);
 
 // A gap behind the right piece: its back wall pulled in.
 const opened = push(pair, "c2", "back", -40);
@@ -36,14 +36,14 @@ export const pieces: Scenario[] = [
     title: "A pinwheel round a gap",
     check: [
       "Before: four pieces, the front row parted at 119 mm, the back row at 206, out of line",
-      "Front-left's back wall pushed 20 mm: the back-left piece above it gives way, front-right and back-right stay",
+      "Front-left's back wall pushed 30 mm: the back-left piece above it gives way, front-right and back-right stay",
       "A gap opens in the middle, hatched, between all four: a pinwheel no tree of splits can hold",
       "Every piece keeps its letter, though the back row now starts out of line (#230)",
     ],
     steps: withTaps([
       { label: "Four pieces", design: four, expect: { tiles: ["A.1", "C.1", "B.1", "D.1"] } },
       tap("Select the front-left piece", { kind: "cell", id: "c1" }),
-      { label: "Front-left's back wall +20 mm", design: pinwheel, expect: { pieces: 4, tiles: ["A.1", "C.1", "B.1", "D.1"], distinctColour: [["c1", "c2", "c3", "c4"]], gaps: 1 } },
+      { label: "Front-left's back wall +30 mm", design: pinwheel, expect: { pieces: 4, tiles: ["A.1", "C.1", "B.1", "D.1"], distinctColour: [["c1", "c2", "c3", "c4"]], gaps: 1 } },
     ]),
   },
   {

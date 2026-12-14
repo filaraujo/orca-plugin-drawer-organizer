@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { fieldErrors, sectionOf, summary, type FieldKey } from "../src/app/designsections.js";
-import { newDesign } from "../src/core/index.js";
+import { testDesign } from "./fixtures.js";
 
 // Defaults: bed margin 5, clearance 1 / 1.5 / 2, gap 0.2, wall 1.6, floor 1.2, corner 3,
 // full-height dividers, notch 25 × 50 %, round junctions, no scoop, flat top edge.
-const make = () => newDesign("t", { w: 450, d: 500, h: 70 }, { w: 256, d: 256 });
+const make = () => testDesign("t", { w: 450, d: 500, h: 70 }, { w: 256, d: 256 });
 
 describe("summary", () => {
   it("drawer: the inside size", () => {

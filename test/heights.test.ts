@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { DesignError, generate, initGeometry, newDesign, setDividerHeight, splitCell, type Design } from "../src/core/index.js";
+import { DesignError, generate, initGeometry, setDividerHeight, splitCell, type Design } from "../src/core/index.js";
 import { readStl } from "./stl-reader.js";
+import { testDesign } from "./fixtures.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -20,7 +21,7 @@ const TRAY = roundedRect(198, 147, 3) * 48 - roundedRect(194.8, 143.8, 1.4) * 46
 const wallVol = (len: number, h: number) => T * len * (h - FLOOR);
 
 function twoDividers(): Design {
-  const d = newDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
+  const d = testDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
   d.layout = splitCell(d.layout, "c2", "y", [{ mm: 70 }]);
   d.junction = { style: "none", size: 2 };
@@ -91,7 +92,7 @@ describe("divider heights", () => {
 
   it("keeps seam walls at the divider's height and tiles manifold", () => {
     // 400 wide: d1 at x = 192.4 carries the seam; both doubled walls are 15 mm tall.
-    const d = newDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
+    const d = testDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
     d.dividerDrop = 0;
     d.junction = { style: "none", size: 2 };
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);

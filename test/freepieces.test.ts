@@ -1,6 +1,7 @@
 // Free pieces (schema v3), pieces placed by boxes, walls and gaps following from them.
 import { beforeAll, describe, expect, it } from "vitest";
-import { initGeometry, innerRegion, layoutOf, newDesign, planPieces, type Design } from "../src/core/index.js";
+import { initGeometry, innerRegion, layoutOf, planPieces, type Design } from "../src/core/index.js";
+import { testDesign } from "./fixtures.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -8,7 +9,7 @@ beforeAll(async () => {
 
 /** A pinwheel round a gap: A front-left, B front-right, C back-left over A, D back-right over B. */
 export function pinwheel(): Design {
-  const d = newDesign("p", { w: 300, d: 380, h: 40 }, { w: 256, d: 256 });
+  const d = testDesign("p", { w: 300, d: 380, h: 40 }, { w: 256, d: 256 });
   const r = innerRegion(d);
   const [X0, Y0, X1, Y1] = [r.x, r.y, r.x + r.w, r.y + r.d];
   d.layout = {
@@ -74,7 +75,7 @@ describe("free pieces built", () => {
 describe("pushing A.1 up (owner's case)", () => {
   /** Front: A.1 | B.1 parted at 119 mm; back: C.1 | D.1 parted at 206 mm; every wall between them a seam. */
   function rows(): Design {
-    const d = newDesign("o", { w: 300, d: 380, h: 40 }, { w: 256, d: 256 });
+    const d = testDesign("o", { w: 300, d: 380, h: 40 }, { w: 256, d: 256 });
     d.layout = {
       kind: "split",
       axis: "y",
@@ -142,9 +143,9 @@ describe("free pieces edited and saved", () => {
 
 describe("a second drag on free pieces", () => {
   it("B.1's top pushed up into the gap pushes D.1's bottom (back to back), C.1 stays", async () => {
-    const { generate, newDesign } = await import("../src/core/index.js");
+    const { generate } = await import("../src/core/index.js");
     const { printedPieceWall, dragPieceWall } = await import("../src/app/dragstart.js");
-    const d = newDesign("o", { w: 300, d: 380, h: 40 }, { w: 256, d: 256 });
+    const d = testDesign("o", { w: 300, d: 380, h: 40 }, { w: 256, d: 256 });
     d.layout = {
       kind: "split",
       axis: "y",

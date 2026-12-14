@@ -1,8 +1,9 @@
 // Where a printed piece's wall goes when dragged (#212, #214): to 0.5 mm, or exactly in line with
 // another wall it snapped to, held in its range.
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, innerRegion, layoutOf, moveDivider, newDesign, setSeam, splitCell, type Design } from "../src/core/index.js";
+import { generate, initGeometry, innerRegion, layoutOf, moveDivider, setSeam, splitCell, type Design } from "../src/core/index.js";
 import { dragPieceWall, pieceWallTo, printedPieceWall } from "../src/app/dragstart.js";
+import { testDesign } from "./fixtures.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -18,7 +19,7 @@ const line = (d: Design, id: string) => {
  * behind, c2 | c4 parted by d3, in line with d2. Every compartment is a piece, with its own walls.
  */
 function rows(): Design {
-  const d = newDesign("t", { w: 400, d: 250, h: 40 }, { w: 256, d: 256 });
+  const d = testDesign("t", { w: 400, d: 250, h: 40 }, { w: 256, d: 256 });
   d.layout = splitCell(d.layout, "c1", "y", [{ mm: 120 }]);
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
   d.layout = splitCell(d.layout, "c2", "x", [{ mm: 150 }]);
