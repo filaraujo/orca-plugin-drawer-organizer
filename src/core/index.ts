@@ -2,6 +2,8 @@
 import Module from "manifold-3d/manifold.js";
 import { dividerHeight, dividerNotch, innerRegion, insertSize, seamShare, seamWallThickness, validateDesign, type Design } from "./design.js";
 import { computeLayout, isFree, type Compartment, type DividerBox, type EffectiveNotch, type LayoutNode, type Rect } from "./layout.js";
+import { notchEdge, placeEdge } from "./notch.js";
+export { notchEdge, notchSpan } from "./notch.js";
 import { tileSeams, type TileSeam } from "./planner.js";
 import { encodeStl } from "./stl.js";
 import { cutDividers, planTiles, type Cut, type PlannedTile, type TilePlan } from "./tiles.js";
@@ -52,6 +54,7 @@ export {
   removeDivider,
   setDividerHeight,
   setNotch,
+  NOTCH_SHAPES,
   setSeam,
   splitCell,
   type Axis,
@@ -61,6 +64,7 @@ export {
   type LayoutNode,
   type EffectiveNotch,
   type NotchOverride,
+  type NotchShape,
   type NotchSize,
   type Position,
   type Rect,
@@ -524,6 +528,22 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     return axis === "y" ? prism : own(prism.mirror([1, -1, 0]));
   };
 
+  /**
+   * A notch cutter of any shape, as notchCutter: the side view `edge` (notchEdge: along the
+   * divider, depth below the top `h`) closed over the top, extruded `half` either side of the
+   * divider's centreline `across`. Its ends start a hair deep, so none of it lies on the top;
+   * it runs 1 mm past the top so no skin is left.
+   */
+  const shapedCutter = (edge: [number, number][], h: number, across: number, half: number, axis: "x" | "y") => {
+    const top = h + 1;
+    const [u0] = edge[0];
+    const [u1] = edge[edge.length - 1];
+    const ring = [...edge.map(([u, d]): [number, number] => [u, h - d]), [u1, top] as [number, number], [u0, top] as [number, number]];
+    const profile = own(new CrossSection([ring]));
+    const prism = own(own(own(profile.extrude(2 * half)).rotate([90, 0, 0])).translate([0, across + half, 0]));
+    return axis === "y" ? prism : own(prism.mirror([1, -1, 0]));
+  };
+
   try {
     const size = insertSize(design);
     const { wall, floor, cornerRadius } = design;
@@ -545,8 +565,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     // vertices in the tray's bottom face).
     // Where a seam runs along a divider (a cross seam may leave part of it
     // uncut), it becomes two walls, one per tile, around the gap: each a full wall, or half of one (`seamWall`).
-    /** Each divider's finger notch cutter, by its id: the junction finishes in its faces are cut too. */
-    const cutters = new Map<string, Deletable & Parameters<typeof shell.subtract>[0]>();
+    type Cutter = Deletable & Parameters<typeof shell.subtract>[0] & { boundingBox(): { min: number[]; max: number[] } };
     /** Where the walls within `half` of `across` start and end along a divider on `axis`. */
     const joints = (axis: "x" | "y", across: number, half: number) =>
       dividers.flatMap((r) => {
@@ -574,6 +593,30 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
         .map(([a, b]) => [a > from + 1e-6 ? a + pull : a, b < to - 1e-6 ? b - pull : b] as const)
         .filter(([a, b]) => b > a);
     };
+    /**
+     * The finger notch cutters, by the divider whose pieces (and the junction finishes in whose
+     * faces) they cut. A notch is cut from its own divider's pieces only, so it never touches
+     * the outer walls or a divider that butts against this one (keeping it off a T is #302).
+     */
+    const cutters = new Map<string, Cutter[]>();
+    const addCutter = (id: string, c: Cutter) => cutters.set(id, [...(cutters.get(id) ?? []), c]);
+    for (const v of dividers) {
+      const h = dividerHeight(design, v.height);
+      const notch = dividerNotch(design, h, v.notch);
+      if (!notch) continue;
+      const [s0, s1] = v.axis === "x" ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
+      const c = v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
+      const along = (s0 + s1) / 2;
+      const half = wall + gap / 2 + 1;
+      const ends = joints(v.axis, c, half);
+      if (notch.shape === "u" && notch.lip === 0) {
+        addCutter(v.id, notchCutter(notch.width, notch.depth, h, along, c, half, v.axis, ends));
+      } else {
+        const placed = placeEdge(notchEdge(notch.shape, notch.width, notch.depth, notch.lip), along, ends, MIN_BAND);
+        if (placed.length < 2) continue;
+        addCutter(v.id, shapedCutter(placed, h, c, half, v.axis));
+      }
+    }
     const walls = dividers.flatMap((v) => {
       const h = dividerHeight(design, v.height);
       const cube = (x: number, y: number, w: number, d: number) =>
@@ -607,13 +650,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
         from = Math.max(from, b);
       }
       if (from < runTo) out.push(piece(from, runTo, c - wall / 2, wall));
-      const notch = dividerNotch(design, h, v.notch);
-      if (!notch) return out;
-      // The notch is cut from this divider's own pieces only, so it never
-      // touches the outer walls or a divider that butts against this one.
-      const cutter = notchCutter(notch.width, notch.depth, h, (s0 + s1) / 2, c, wall + gap / 2 + 1, v.axis, joints(v.axis, c, wall + gap / 2 + 1));
-      cutters.set(v.id, cutter);
-      return out.map((p) => own(p.subtract(cutter)));
+      return out.map((p) => (cutters.get(v.id) ?? []).reduce((q, k) => own(q.subtract(k)), p));
     });
     lap("walls");
     const finishes = junctionCorners(design, compartments, dividers, cuts).map(({ x, y, sx, sy, h, size: r, dividerIds }) => {
@@ -636,8 +673,9 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       // A finger notch in either face cuts the finish too, unless it only touches it (a
       // notch that starts where the finish ends): that cut leaves an edge the union can't close.
       for (const id of dividerIds) {
-        const cutter = cutters.get(id);
-        if (cutter && overlaps(finish.boundingBox(), cutter.boundingBox())) finish = own(finish.subtract(cutter));
+        for (const cutter of cutters.get(id) ?? []) {
+          if (overlaps(finish.boundingBox(), cutter.boundingBox())) finish = own(finish.subtract(cutter));
+        }
       }
       return finish;
     });

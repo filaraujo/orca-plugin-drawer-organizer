@@ -23,6 +23,7 @@ const FIELDS = {
   dividerDrop: "dividers",
   "defaultNotch.width": "dividers",
   "defaultNotch.depthRatio": "dividers",
+  "defaultNotch.lip": "dividers",
   "junction.size": "dividers",
   scoop: "finish",
   "topEdge.size": "finish",
@@ -71,7 +72,7 @@ export function summary(key: SectionKey, d: Design): string {
     case "dividers":
       return join([
         d.defaultDividerHeight == null ? "Full" : `H${n(d.defaultDividerHeight)}`,
-        `notch ${n(d.defaultNotch.width)}`,
+        `${d.defaultNotch.shape === "u" ? "notch" : d.defaultNotch.shape} ${n(d.defaultNotch.width)}`,
         d.junction.style !== "none" && d.junction.style,
       ]);
     case "finish":

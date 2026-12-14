@@ -44,7 +44,8 @@ Too tight: raise the clearance. Loose: lower it.
 |---|---|---|
 | Height | Full | **Full** stops dividers *Drop* below the rim; **Custom** sets one height. |
 | Drop | 5 | |
-| Finger notch W / D | 25 / 50 % | Width, and depth as a share of height. |
+| Finger notch | U | Shape seen from the side: **U** (straight sides, round bottom), **Cove** (flat floor, sides leaning out) or **Catenary** (a hanging chain, narrowing to the middle). |
+| Notch size W / D / R | 50 / 20 % / 10 | Width, depth as a share of height, and the radius rounding the lips where the notch meets the wall top (smaller on a divider whose notch is too small for it). |
 | Junctions | Round, 2 | Divider-to-wall corner: None, Chamfer or Round. |
 
 A divider's own panel overrides height and notch.

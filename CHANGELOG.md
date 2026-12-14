@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.32.0
+
+### Features
+
+- **generator:** cove and catenary notches with rounded lips (#300)
+
 ## 0.31.0
 
 ### Features
