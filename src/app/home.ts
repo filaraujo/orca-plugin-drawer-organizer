@@ -389,7 +389,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
         section("Printer bed", row("Size", p.bedSize()), row("Margin", p.bedMargin())),
         section("Fit and clearance", row("Clearance, each side", p.clearance()), row("Gap between tiles", p.gap())),
         section("Walls", row("Thickness", p.thickness()), row("Seam walls", p.seamWall()), row("Corner radius", p.corner())),
-        section("Dividers", row("Height", p.dividerHeight()), row("Finger notch", p.notch()), row("Junctions", p.junctions())),
+        section("Dividers", row("Height", p.dividerHeight()), row("Finger notch", p.notchShape()), row("Notch size", p.notchSize()), row("Junctions", p.junctions())),
         section("Finish", row("Floor fillet", p.floor()), row("Top edge", p.topEdge())),
       ),
       h("p", { class: "muted ver" }, `v${APP_VERSION} · `, guideLink(guideDeps, { page: "index", anchor: "" }, "ilink", "User guide")),

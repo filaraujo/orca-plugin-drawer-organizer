@@ -3,6 +3,7 @@ import Module from "manifold-3d/manifold.js";
 import { dividerHeight, dividerNotch, innerRegion, insertSize, seamShare, seamWallThickness, validateDesign, type Design } from "./design.js";
 import { computeLayout, isFree, type Compartment, type DividerBox, type EffectiveNotch, type LayoutNode, type Rect } from "./layout.js";
 import { notchEdge, placeEdge } from "./notch.js";
+export { notchEdge } from "./notch.js";
 import { tileSeams, type TileSeam } from "./planner.js";
 import { encodeStl } from "./stl.js";
 import { cutDividers, planTiles, type Cut, type PlannedTile, type TilePlan } from "./tiles.js";

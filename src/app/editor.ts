@@ -54,7 +54,7 @@ import {
   withPiece as withPieceNow,
   type PieceWall,
 } from "./plansession.js";
-import { mmAfter, properties, times } from "./properties.js";
+import { mmAfter, NOTCH_NAMES, properties, times } from "./properties.js";
 import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { glyph } from "./glyphs.js";
 import { dragPieceWall, printedPieceWall, tileSeamIds, type PieceWallDrag } from "./dragstart.js";
@@ -1347,6 +1347,17 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       },
     );
 
+    // The shape and size come from Design › Dividers (#300).
+    const en = v.effectiveNotch;
+    const notchNote =
+      en &&
+      h(
+        "p",
+        { class: "why" },
+        h("b", {}, NOTCH_NAMES[en.shape]),
+        `, ${mm(en.width)} mm × ${Math.round((v.notch?.depthRatio ?? d.defaultNotch.depthRatio) * 100)} %, R ${mm(en.lip)} · set in Design`,
+      );
+
     const tag = tileTag(v.x + v.w / 2, v.y + v.d / 2);
     return h(
       "div",
@@ -1354,7 +1365,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       panelHead("Divider", [mm(length), h("small", {}, "mm")], [tag, tag && " · ", vertical ? "Front to back" : "Left to right"], [clearBtn()]),
       section("Position", null, ctlRow(pos.el), posErr),
       section("Height", null, heightSeg, customNote),
-      section("Finger notch", null, notchSeg),
+      section("Finger notch", null, notchSeg, notchNote),
       section("Divider", null, actionTray(dividerActions(v))),
     );
   }
@@ -1469,7 +1480,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       sec("bed", line(p.bedSize()), line(p.bedMargin())),
       sec("clearance", line(p.clearance()), line(p.gap())),
       sec("walls", line(p.thickness()), sub("Seam walls"), line(p.seamWall()), line(p.corner())),
-      sec("dividers", sub("Height"), line(p.dividerHeight()), sub("Finger notch"), line(p.notch()), sub("Junctions"), line(p.junctions())),
+      sec("dividers", sub("Height"), line(p.dividerHeight()), sub("Finger notch"), line([...p.notchShape(), ...p.notchSize()]), sub("Junctions"), line(p.junctions())),
       sec("finish", sub("Floor"), line(p.floor()), sub("Top edge"), line(p.topEdge())),
     );
     designTabLive = () => {

@@ -4,6 +4,7 @@
 // Floor, Divider height). Compartments keep their colour, only what the option
 // changes is drawn in currentColor: the picker's CSS makes it --accent in the
 // picked segment and grey in the others.
+import { notchEdge, type NotchShape } from "../core/index.js";
 import { CELL_PALETTE } from "./cellcolors.js";
 import { s } from "./dom.js";
 
@@ -101,6 +102,17 @@ const dividerHeight = (custom: boolean, on: boolean) =>
   `<path d="M6 6V38H58V6" fill="none" stroke="${INK}" stroke-width="2.5"/>` +
   `<rect x="29" y="${custom ? 20 : 6}" width="6" height="${custom ? 18 : 32}" fill="${CHANGE}"/>`;
 
+/**
+ * Side section of a divider with its finger notch (#300): the wall grey, the notch's edge in
+ * accent, drawn from the shape itself (40 wide, 28 deep, the cove and catenary with rounded lips).
+ */
+function notch(shape: NotchShape): string {
+  const top = 6;
+  const pts = notchEdge(shape, 40, 28, shape === "u" ? 0 : 5).map(([u, d]) => `${+(32 + u).toFixed(1)} ${+(top + d).toFixed(1)}`);
+  const edge = `M4 ${top}L${pts.join("L")}L60 ${top}`;
+  return `<path d="${edge}V42H4Z" fill="${BODY}"/><path d="${edge}" fill="none" stroke="${CHANGE}" stroke-width="3" stroke-linejoin="round"/>`;
+}
+
 const GLYPHS = {
   cols: (on: boolean) => split("x", on),
   rows: (on: boolean) => split("y", on),
@@ -119,6 +131,9 @@ const GLYPHS = {
   floorScoop: (on: boolean) => floor(true, on),
   dividerFull: (on: boolean) => dividerHeight(false, on),
   dividerCustom: (on: boolean) => dividerHeight(true, on),
+  notchU: () => notch("u"),
+  notchCove: () => notch("cove"),
+  notchCatenary: () => notch("catenary"),
 };
 
 export type GlyphName = keyof typeof GLYPHS;

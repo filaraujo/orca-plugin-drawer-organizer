@@ -21,6 +21,7 @@ describe("flat picker glyphs (#140)", () => {
         "seamWallFull", "seamWallHalf",
         "floorNone", "floorScoop",
         "dividerFull", "dividerCustom",
+        "notchU", "notchCove", "notchCatenary",
       ].sort(),
     );
   });

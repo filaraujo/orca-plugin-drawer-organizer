@@ -24,16 +24,26 @@ describe("summary", () => {
   });
 
   it("dividers: full height, the notch width and the junction style", () => {
-    expect(summary("dividers", make())).toBe("Full · notch 25 · round");
+    const d = make();
+    d.defaultNotch = { ...d.defaultNotch, shape: "u" };
+    expect(summary("dividers", d)).toBe("Full · notch 25 · round");
+  });
+
+  it("dividers: a cove or catenary notch is named by its shape (#300)", () => {
+    const d = make();
+    d.defaultNotch = { ...d.defaultNotch, shape: "cove" };
+    expect(summary("dividers", d)).toBe("Full · cove 25 · round");
+    d.defaultNotch.shape = "catenary";
+    expect(summary("dividers", d)).toBe("Full · catenary 25 · round");
   });
 
   it("dividers: a custom height shows as H, and no junction style when none", () => {
     const d = make();
     d.defaultDividerHeight = 40;
     d.junction.style = "none";
-    expect(summary("dividers", d)).toBe("H40 · notch 25");
+    expect(summary("dividers", d)).toBe("H40 · cove 25");
     d.junction.style = "chamfer";
-    expect(summary("dividers", d)).toBe("H40 · notch 25 · chamfer");
+    expect(summary("dividers", d)).toBe("H40 · cove 25 · chamfer");
   });
 
   it("finish: Flat with no scoop and a flat top edge", () => {

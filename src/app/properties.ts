@@ -1,7 +1,7 @@
 // The controls for the design settings, shared by Home › Settings and the
 // editor's Design tab so both show the same boxes and pickers. Each builder
 // returns the controls of one property; the screen lays them out.
-import { JUNCTION_STYLES, SEAM_WALLS, type JunctionStyle, type SeamWall, type UserDefaults } from "../core/index.js";
+import { JUNCTION_STYLES, NOTCH_SHAPES, SEAM_WALLS, type JunctionStyle, type NotchShape, type SeamWall, type UserDefaults } from "../core/index.js";
 import { dimField, glyphSeg, h, type Child } from "./dom.js";
 import type { FieldKey } from "./designsections.js";
 import { glyph, type GlyphName } from "./glyphs.js";
@@ -9,6 +9,8 @@ import { picture, type PictureName } from "./pictures.js";
 
 const EDGE_GLYPHS: Record<JunctionStyle, GlyphName> = { none: "edgeFlat", chamfer: "edgeChamfer", round: "edgeRound" };
 const JUNCTION_GLYPHS: Record<JunctionStyle, GlyphName> = { none: "junctionNone", chamfer: "junctionChamfer", round: "junctionRound" };
+const NOTCH_GLYPHS: Record<NotchShape, GlyphName> = { u: "notchU", cove: "notchCove", catenary: "notchCatenary" };
+export const NOTCH_NAMES: Record<NotchShape, string> = { u: "U", cove: "Cove", catenary: "Catenary" };
 const SEAM_WALL_GLYPHS: Record<SeamWall, GlyphName> = { full: "seamWallFull", half: "seamWallHalf" };
 
 export interface PropertyHost<T extends UserDefaults> {
@@ -111,10 +113,18 @@ export function properties<T extends UserDefaults>(host: PropertyHost<T>) {
         ? box("defaultDividerHeight", "Divider height", d.defaultDividerHeight, (x, v) => (x.defaultDividerHeight = v), { pre: "H", unit: "mm", picks: true })
         : box("dividerDrop", "Below rim", d.dividerDrop, (x, v) => (x.dividerDrop = v), { pre: "Drop", unit: "mm" }),
     ],
-    notch: (): Child[] => [
+    /** The notch's shape (#300): a side section of each. */
+    notchShape: (): Child[] => [
+      glyphSeg(
+        NOTCH_SHAPES.map((v) => ({ value: v, label: NOTCH_NAMES[v], glyph: segGlyph(NOTCH_GLYPHS[v]) })),
+        d.defaultNotch.shape,
+        (v) => host.pick((x) => (x.defaultNotch.shape = v)),
+      ),
+    ],
+    notchSize: (): Child[] => [
       box("defaultNotch.width", "Notch width", d.defaultNotch.width, (x, v) => (x.defaultNotch.width = v), { pre: "W", unit: "mm" }),
       box("defaultNotch.depthRatio", "Notch depth", d.defaultNotch.depthRatio * 100, (x, v) => (x.defaultNotch.depthRatio = v / 100), { pre: "D", unit: "%" }),
-      pic("notch"),
+      box("defaultNotch.lip", "Notch lip radius", d.defaultNotch.lip, (x, v) => (x.defaultNotch.lip = v), { pre: "R", unit: "mm" }),
     ],
     junctions: (): Child[] => [
       glyphSeg(styleOptions("None", JUNCTION_GLYPHS), d.junction.style, (v) => host.pick((x) => (x.junction.style = v))),
