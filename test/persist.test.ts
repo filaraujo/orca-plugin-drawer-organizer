@@ -98,20 +98,29 @@ describe("persistence", () => {
   it("loads a v1 file written before finger notches existed", () => {
     const old = JSON.parse(serializeDesign(newDesign("old", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 })));
     delete old.defaultNotch;
-    expect(loadDesign(JSON.stringify(old)).defaultNotch).toEqual({ width: 25, depthRatio: 0.5 });
+    expect(loadDesign(JSON.stringify(old)).defaultNotch).toEqual({ width: 25, depthRatio: 0.5, shape: "u", lip: 0 });
   });
 
   it("keeps notch defaults and per-divider notches through save and load", () => {
     const d = sample();
-    d.defaultNotch = { width: 30, depthRatio: 0.4 };
-    d.layout = setNotch(d.layout, "d2", { width: 20 });
+    d.defaultNotch = { width: 30, depthRatio: 0.4, shape: "catenary", lip: 2 };
+    d.layout = setNotch(d.layout, "d2", { width: 20, shape: "cove", lip: 1.5 });
     expect(loadDesign(serializeDesign(d))).toEqual(d);
   });
 
   it("keeps notch defaults in the user's defaults, falling back per field", () => {
-    expect(loadDefaults({ defaultNotch: { width: 30, depthRatio: 0.4 } }).defaultNotch).toEqual({ width: 30, depthRatio: 0.4 });
-    expect(loadDefaults({ defaultNotch: { width: -1, depthRatio: 1.5 } }).defaultNotch).toEqual({ width: 25, depthRatio: 0.5 });
-    expect(loadDefaults({ defaultNotch: { depthRatio: 0.3 } }).defaultNotch).toEqual({ width: 25, depthRatio: 0.3 });
+    expect(loadDefaults({ defaultNotch: { width: 30, depthRatio: 0.4, shape: "u", lip: 0 } }).defaultNotch).toEqual({ width: 30, depthRatio: 0.4, shape: "u", lip: 0 });
+    expect(loadDefaults({ defaultNotch: { width: -1, depthRatio: 1.5, shape: "v", lip: -2 } }).defaultNotch).toEqual({ width: 25, depthRatio: 0.5, shape: "cove", lip: 3 });
+    // Settings kept before shapes existed: new designs still get the new default shape.
+    expect(loadDefaults({ defaultNotch: { depthRatio: 0.3 } }).defaultNotch).toEqual({ width: 25, depthRatio: 0.3, shape: "cove", lip: 3 });
+    // A lip too big for a narrow notch is dropped, or every new design would be invalid.
+    expect(loadDefaults({ defaultNotch: { width: 5 } }).defaultNotch.lip).toBe(0);
+  });
+
+  it("opens a design saved before notch shapes as sharp U notches", () => {
+    const old = JSON.parse(serializeDesign(sample()));
+    old.defaultNotch = { width: 30, depthRatio: 0.4 };
+    expect(loadDesign(JSON.stringify(old)).defaultNotch).toEqual({ width: 30, depthRatio: 0.4, shape: "u", lip: 0 });
   });
 
   it("runs migrations one version at a time up to the current schema", () => {

@@ -13,10 +13,18 @@ const T = 1.6;
 /** A U notch w wide and h deep: a rectangle above a half disc of radius w/2. */
 const uArea = (w: number, h: number) => w * (h - w / 2) + (Math.PI * (w / 2) ** 2) / 2;
 
+/** A plain design whose notches are today's sharp U, the shape these tests measure. */
+function uDesign(drawer: Design["drawer"]): Design {
+  const d = plainDesign("t", drawer, { w: 256, d: 256 });
+  d.defaultNotch = { ...d.defaultNotch, shape: "u", lip: 0 };
+  return d;
+}
+
 function twoDividers(): Design {
-  const d = plainDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
+  const d = uDesign({ w: 200, d: 150, h: 50 });
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
-  d.layout = splitCell(d.layout, "c2", "y", [{ mm: 70 }]);
+  // Clear of d1's notch: a divider standing against a notch dips with it.
+  d.layout = splitCell(d.layout, "c2", "y", [{ mm: 20 }]);
   return d;
 }
 const tiles = (d: Design) => generate(d).tiles.map((t) => readStl(t.stl));
@@ -42,18 +50,18 @@ describe("finger notches", () => {
     expect((before - volume(d)) / (T * uArea(25, 15))).toBeCloseTo(1, 2);
     expect(generate(d).layout.dividers.map((v) => [v.id, v.effectiveNotch])).toEqual([
       ["d1", null],
-      ["d2", { width: 25, depth: 15 }],
+      ["d2", { width: 25, depth: 15, shape: "u", lip: 0 }],
     ]);
   });
 
   it("uses the design's notch defaults, and a divider's own width and depth over them", () => {
     const d = twoDividers();
-    d.defaultNotch = { width: 30, depthRatio: 0.75 };
+    d.defaultNotch = { width: 30, depthRatio: 0.75, shape: "u", lip: 0 };
     d.layout = setNotch(d.layout, "d1", {});
     d.layout = setNotch(d.layout, "d2", { width: 20, depthRatio: 0.25 });
     expect(generate(d).layout.dividers.map((v) => v.effectiveNotch)).toEqual([
-      { width: 30, depth: 36 },
-      { width: 20, depth: 12 },
+      { width: 30, depth: 36, shape: "u", lip: 0 },
+      { width: 20, depth: 12, shape: "u", lip: 0 },
     ]);
     const plain = twoDividers();
     expect((volume(plain) - volume(d)) / (T * (uArea(30, 36) + uArea(20, 12)))).toBeCloseTo(1, 2);
@@ -70,7 +78,7 @@ describe("finger notches", () => {
 
   it("cuts both walls of a doubled seam divider, and tiles stay manifold", () => {
     // 400 wide: d1 at x = 192.4 carries the seam, as two 1.6 mm walls 38 mm tall.
-    const d = plainDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
+    const d = uDesign({ w: 400, d: 200, h: 40 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
     expect(generate(d).seams.map((s) => s.dividerId)).toEqual(["d1"]);
     const before = volume(d);
@@ -81,14 +89,16 @@ describe("finger notches", () => {
     expect(removed / (2 * T * uArea(25, 19))).toBeCloseTo(1, 2);
   });
 
-  it("leaves the outer walls and butting dividers alone", () => {
-    // Notch on d1 at the middle of its 143.8 mm run; d2 butts d1 at its middle too.
-    const d = plainDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
+  it("leaves the outer walls alone, and dips a divider standing against it within the notch", () => {
+    // Notch on d1 at the middle of its 143.8 mm run; d2 butts d1 at its middle too, so its end
+    // is cut as well (notchshapes.test.ts measures that cut).
+    const d = uDesign({ w: 200, d: 150, h: 50 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
     d.layout = splitCell(d.layout, "c2", "y", [{ ratio: 0.5 }]);
     const before = volume(d);
     d.layout = setNotch(d.layout, "d1", {});
-    expect((before - volume(d)) / (T * uArea(25, 24))).toBeCloseTo(1, 2);
+    expect(tiles(d).every((s) => s.closed)).toBe(true);
+    expect((before - volume(d)) / (T * uArea(25, 24))).toBeGreaterThan(1.1);
   });
 
   it("turning the notch off removes it from the design JSON", () => {
@@ -109,7 +119,7 @@ describe("finger notches", () => {
       }
     };
     const d = twoDividers();
-    d.defaultNotch = { width: 0, depthRatio: 1 };
+    d.defaultNotch = { width: 0, depthRatio: 1, shape: "u", lip: 0 };
     expect(problems(d)).toEqual(
       expect.arrayContaining([expect.stringMatching(/defaultNotch.width/), expect.stringMatching(/defaultNotch.depthRatio/)]),
     );

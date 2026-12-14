@@ -22,21 +22,33 @@ export type Position = { mm: number } | { ratio: number; plusMm?: number };
 export type SeamMode = "auto" | "on" | "off";
 export const SEAM_MODES: readonly SeamMode[] = ["auto", "on", "off"];
 
-/** A U-shaped finger notch centred on a divider. */
+/**
+ * A finger notch's profile seen from the side: `u` straight sides into a round bottom,
+ * `cove` a flat floor with sides leaning out (depth·(1 − t³)), `catenary` a hanging chain.
+ */
+export type NotchShape = "u" | "cove" | "catenary";
+export const NOTCH_SHAPES: readonly NotchShape[] = ["u", "cove", "catenary"];
+
+/** A finger notch's size and shape. */
 export interface NotchSize {
-  /** mm */
+  /** mm, across the notch's mouth at the wall top (before the lips are rounded). */
   width: number;
   /** Fraction of the divider's height, measured down from its top (0..1). */
   depthRatio: number;
+  shape: NotchShape;
+  /** Radius rounding the two corners where the notch meets the wall top, mm; 0 leaves them sharp. */
+  lip: number;
 }
 
 /** Per-divider notch: absent fields use the design's defaultNotch. */
 export type NotchOverride = Partial<NotchSize>;
 
-/** A notch as built: width and depth in mm. */
+/** A notch as built: width, depth and lip in mm. */
 export interface EffectiveNotch {
   width: number;
   depth: number;
+  shape: NotchShape;
+  lip: number;
 }
 
 export interface Cell {

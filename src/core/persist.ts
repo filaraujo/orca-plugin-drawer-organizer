@@ -7,7 +7,7 @@
 // (`sanitizeLayout`, #278).
 import { DEFAULTS, JUNCTION_STYLES, SEAM_WALLS, innerRegion, isRatio, type Design, type UserDefaults } from "./design.js";
 import { toFree } from "./free.js";
-import type { LayoutNode, Rect } from "./layout.js";
+import { NOTCH_SHAPES, type LayoutNode, type NotchShape, type Rect } from "./layout.js";
 
 /** Fields older versions stored on a divider that this one no longer reads: moved segments, crossing cuts, part settings, crossing links, seam locks. */
 const LEGACY_DIVIDER = ["segments", "cuts", "parts", "links", "lock"] as const;
@@ -134,7 +134,12 @@ export function openDesign(input: string | unknown): OpenedDesign {
   if (d.defaultDividerHeight === undefined) d.defaultDividerHeight = null;
   // Dividers used to be full height; keep older files as they were.
   if (d.dividerDrop === undefined) d.dividerDrop = 0;
-  if (d.defaultNotch === undefined) d.defaultNotch = { ...DEFAULTS.defaultNotch };
+  // Notches used to be a sharp U; keep older files as they were.
+  if (d.defaultNotch === undefined) d.defaultNotch = { width: DEFAULTS.defaultNotch.width, depthRatio: DEFAULTS.defaultNotch.depthRatio };
+  if (d.defaultNotch && typeof d.defaultNotch === "object") {
+    if (d.defaultNotch.shape === undefined) d.defaultNotch.shape = "u";
+    if (d.defaultNotch.lip === undefined) d.defaultNotch.lip = 0;
+  }
   // Junctions used to be square; keep older files as they were.
   if (d.junction === undefined) d.junction = { style: "none", size: DEFAULTS.junction.size };
   // Floors and tops used to be square.
@@ -149,6 +154,9 @@ export function openDesign(input: string | unknown): OpenedDesign {
   d.layout = s.layout;
   return { design: d as Design, simplified: s.simplified };
 }
+
+/** A default notch; a lip too big for the width is dropped, or every new design would be invalid. */
+const notchDefaults = (width: number, depthRatio: number, shape: NotchShape, lip: number) => ({ width, depthRatio, shape, lip: lip < width / 2 ? lip : 0 });
 
 /** User defaults from storage: any missing or invalid field falls back to the built-in default. */
 export function loadDefaults(raw: unknown): UserDefaults {
@@ -174,10 +182,12 @@ export function loadDefaults(raw: unknown): UserDefaults {
     cornerRadius: pick(r.cornerRadius, DEFAULTS.cornerRadius, "nonNegative"),
     defaultDividerHeight: typeof h === "number" && Number.isFinite(h) && h > 0 ? h : null,
     dividerDrop: pick(r.dividerDrop, DEFAULTS.dividerDrop, "nonNegative"),
-    defaultNotch: {
-      width: pick(r.defaultNotch?.width, DEFAULTS.defaultNotch.width, "positive"),
-      depthRatio: isRatio(r.defaultNotch?.depthRatio) ? r.defaultNotch.depthRatio : DEFAULTS.defaultNotch.depthRatio,
-    },
+    defaultNotch: notchDefaults(
+      pick(r.defaultNotch?.width, DEFAULTS.defaultNotch.width, "positive"),
+      isRatio(r.defaultNotch?.depthRatio) ? r.defaultNotch.depthRatio : DEFAULTS.defaultNotch.depthRatio,
+      NOTCH_SHAPES.includes(r.defaultNotch?.shape) ? r.defaultNotch.shape : DEFAULTS.defaultNotch.shape,
+      pick(r.defaultNotch?.lip, DEFAULTS.defaultNotch.lip, "nonNegative"),
+    ),
     junction: {
       style: JUNCTION_STYLES.includes(r.junction?.style) ? r.junction.style : DEFAULTS.junction.style,
       size: pick(r.junction?.size, DEFAULTS.junction.size, "nonNegative"),

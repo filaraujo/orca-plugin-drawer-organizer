@@ -23,6 +23,7 @@ const FIELDS = {
   dividerDrop: "dividers",
   "defaultNotch.width": "dividers",
   "defaultNotch.depthRatio": "dividers",
+  "defaultNotch.lip": "dividers",
   "junction.size": "dividers",
   scoop: "finish",
   "topEdge.size": "finish",

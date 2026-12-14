@@ -27,7 +27,7 @@ function design(overrides: Partial<Design> = {}): Design {
     junction: { style: "none", size: 2 },
     scoop: 0,
     topEdge: { style: "none", size: 0.6 },
-    defaultNotch: { width: 25, depthRatio: 0.5 },
+    defaultNotch: { width: 25, depthRatio: 0.5, shape: "u", lip: 0 },
     layout: { kind: "cell", id: "c1" },
     ...overrides,
   };

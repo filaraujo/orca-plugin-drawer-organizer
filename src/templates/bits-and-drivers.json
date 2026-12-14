@@ -25,7 +25,9 @@
   "dividerDrop": 5,
   "defaultNotch": {
     "width": 25,
-    "depthRatio": 0.5
+    "depthRatio": 0.5,
+    "shape": "cove",
+    "lip": 3
   },
   "junction": {
     "style": "round",

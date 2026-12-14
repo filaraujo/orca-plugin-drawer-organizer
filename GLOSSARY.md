@@ -32,7 +32,7 @@ _Avoid_: cell (code-only name), bin, pocket
 
 **Crossing**: where two walls meet a third in line, one from each side of it, or across a tile seam. One wall runs through it (the divider higher in the tree), the other is two walls that move on their own. **Flipping** a crossing makes the other wall the one running through: the pair becomes one divider and the old one is cut in two (#179, `src/core/crossings.ts`). Across a tile seam (Split, or a divider the tile plan cuts) the seam always runs through. The plan marks no crossings (#202), and no wall is locked to another (#214); the crossing links, crossing cuts and part settings of older designs are dropped when they are opened (#278).
 
-**Notch**: a U-shaped finger cut-out centred on a divider, its depth a fraction of that divider's height.
+**Notch**: a finger cut-out centred on a divider, its depth a fraction of that divider's height. Seen from the side it is a **U** (straight sides into a round bottom), a **cove** (a flat floor, sides leaning out) or a **catenary** (a hanging chain), and its **lip**, where it meets the wall top, is rounded by a radius (`src/core/notch.ts`, #300). New designs get a cove with 3 mm lips; files saved before shapes open as a sharp U. A divider standing against the notched one within the notch dips with it: its end is cut with the notch's profile, at each point as deep as the notch is that far from its middle, and the junction finishes there with it. Outer walls are never cut.
 
 ### Tiles and seams
 
