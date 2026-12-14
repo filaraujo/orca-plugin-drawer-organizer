@@ -12,7 +12,7 @@ import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.j
 import type { Rect } from "../core/index.js";
 import { basis, type Camera } from "./camera.js";
 import type { ColoredCell } from "./cellcolors.js";
-import { FACE, FACE_COLORS, INK, faceColors, selectedFloor, splitAtCells, tileParts, type FaceTile, type FloorProfile } from "./modelface.js";
+import { FACE, FACE_COLORS, INK, faceColors, scoopEdges, selectedFloor, splitAtCells, tileParts, type FaceTile, type FloorProfile } from "./modelface.js";
 import { TILE_ID_INSET } from "./plan.js";
 
 /** Faces meeting at less than this are one curved surface (coloured by their mean normal), degrees. */
@@ -25,6 +25,9 @@ const ID_RES = 8;
 /** Above the floor: the selected compartment, then the id over it, mm. */
 const CELL_LIFT = 0.05;
 const ID_LIFT = 0.1;
+/** The scoop's lines: lifted as the ids are, over the selected compartment; ink this opaque. */
+const LINE_LIFT = ID_LIFT;
+const LINE_ALPHA = 0.8;
 
 export interface PreviewTile extends FaceTile {
   id: string;
@@ -104,7 +107,7 @@ function rgbOf(hex: string) {
 
 function dispose(o: THREE.Object3D) {
   o.traverse((x) => {
-    if (!(x instanceof THREE.Mesh)) return;
+    if (!(x instanceof THREE.Mesh || x instanceof THREE.LineSegments)) return;
     x.geometry.dispose();
     const m = x.material as THREE.MeshBasicMaterial;
     m.map?.dispose();
@@ -211,6 +214,7 @@ export function createPreview(host: HTMLElement) {
       const buf = tile.stl.buffer.slice(tile.stl.byteOffset, tile.stl.byteOffset + tile.stl.byteLength) as ArrayBuffer;
       // Curved surfaces (rounded junctions, corners, the scoop) share their normals, so they colour as one.
       const creased = toCreasedNormals(loader.parse(buf), THREE.MathUtils.degToRad(CREASE_DEG));
+      const scoop = scoopEdges(creased.getAttribute("position").array, shape);
       // Cut on the dividers' lines, so a wall face above a lower divider splits between its compartments.
       const split = splitAtCells(creased.getAttribute("position").array, creased.getAttribute("normal").array, tile, nextCells);
       creased.dispose();
@@ -218,7 +222,13 @@ export function createPreview(host: HTMLElement) {
       geometry.setAttribute("position", new THREE.BufferAttribute(split.position, 3));
       geometry.setAttribute("normal", new THREE.BufferAttribute(split.normal, 3));
       geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(geometry.getAttribute("position").count * 3), 3));
-      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true }));
+      // Pushed back a little, so the scoop's lines on its faces stay in front.
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+      if (scoop.length) {
+        // Where the scoop starts on the floor and meets the walls: unlit, its curve doesn't show.
+        const lines = new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(scoop, 3)).translate(0, 0, LINE_LIFT);
+        mesh.add(new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: LINE_ALPHA })));
+      }
       meshes.push({ tile, mesh });
       // Printed tiles may be turned 90°; put them back where they sit in the drawer.
       const f = tile.footprint;
