@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Bug Fixes
 
-- **generator:** no top edge finish where walls meet back to back at a seam (#304)
+- **generator:** square top edges where walls meet back to back (#304)
 
 ## 0.32.0
 
