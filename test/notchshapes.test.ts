@@ -12,7 +12,7 @@ import {
   type NotchOverride,
   type NotchShape,
 } from "../src/core/index.js";
-import { edgeDepth, notchCut, notchEdge, stemEdge } from "../src/core/notch.js";
+import { notchCut, notchEdge } from "../src/core/notch.js";
 import { plainDesign } from "./fixtures.js";
 import { readStl } from "./stl-reader.js";
 
@@ -27,13 +27,6 @@ const volume = (d: Design) => tiles(d).reduce((a, s) => a + s.volume, 0);
 const edgeArea = (edge: [number, number][]) => {
   let a = 0;
   for (let i = 0; i < edge.length - 1; i++) a += ((edge[i + 1][0] - edge[i][0]) * (edge[i][1] + edge[i + 1][1])) / 2;
-  return a;
-};
-/** Area of `edge` from `from` to `to` along it. */
-const areaBetween = (edge: [number, number][], from: number, to: number) => {
-  let a = 0;
-  const n = 4000;
-  for (let i = 0; i < n; i++) a += edgeDepth(edge, from + ((i + 0.5) * (to - from)) / n) * ((to - from) / n);
   return a;
 };
 
@@ -108,57 +101,28 @@ describe("notch shapes on a divider", () => {
   });
 });
 
+// Keeping a notch off a T is #302; until then it is cut from its own divider only.
 describe("a notch over a T", () => {
-  it("dips the divider standing against it the same way, tiles closed", () => {
+  it("leaves the divider standing against it alone, tiles closed", () => {
     for (const shape of NOTCH_SHAPES) {
       for (const lip of [0, 3]) {
-        const plain = tee(undefined);
-        const d = tee({ shape, lip });
-        const after = tiles(d);
-        expect(after.every((s) => s.closed), `${shape} lip ${lip}`).toBe(true);
-        const removed = volume(plain) - after.reduce((a, s) => a + s.volume, 0);
-        // The stem's end, from d1's face outward, as deep as the notch that far from its middle.
-        const [d1, d2] = generate(d).layout.dividers;
-        const middle = d1.y + d1.d / 2;
-        const edge = notchEdge(shape, 25, 24, lip);
-        const dip = stemEdge(edge, d2.y + d2.d / 2 - middle, d1.x + d1.w / 2, 1);
-        const stem = areaBetween(dip, d1.x + d1.w, dip[dip.length - 1][0]);
-        expect(stem).toBeGreaterThan(20);
-        expect(removed / (T * (edgeArea(edge) + stem))).toBeCloseTo(1, 2);
+        for (const junction of ["none", "round"] as const) {
+          const d = tee({ shape, lip }, 70, junction);
+          const after = tiles(d);
+          expect(after.every((s) => s.closed), `${shape} lip ${lip} ${junction}`).toBe(true);
+          const removed = volume(tee(undefined, 70, junction)) - after.reduce((a, s) => a + s.volume, 0);
+          // At most d1's own notch (and, with round junctions, the finishes in its faces): nothing of d2 is cut.
+          const ratio = removed / (T * edgeArea(notchEdge(shape, 25, 24, lip)));
+          expect(ratio).toBeGreaterThan(0.9);
+          expect(ratio).toBeLessThan(junction === "none" ? 1.01 : 1.1);
+        }
       }
-    }
-  });
-
-  it("cuts the junction finishes there, tiles closed", () => {
-    for (const shape of NOTCH_SHAPES) {
-      const d = tee({ shape, lip: 3 }, 70, "round");
-      expect(tiles(d).every((s) => s.closed), shape).toBe(true);
-      // Every finish in the notch is cut down with it: nothing stands above the notch there.
-      expect(volume(tee(undefined, 70, "round")) - volume(d)).toBeGreaterThan(volume(tee(undefined)) - volume(tee({ shape, lip: 3 })));
-    }
-  });
-
-  it("dips a divider standing against a seam, tiles closed", () => {
-    // 400 wide: d1 at x = 192.4 carries a seam; d2 stands against it at 90 mm, inside its notch.
-    const seamTee = (notch?: NotchOverride) => {
-      const d = plainDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
-      d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
-      d.layout = splitCell(d.layout, "c2", "y", [{ mm: 90 }]);
-      if (notch) d.layout = setNotch(d.layout, "d1", notch);
-      return d;
-    };
-    for (const shape of NOTCH_SHAPES) {
-      const after = tiles(seamTee({ shape, lip: 3 }));
-      expect(after.every((s) => s.closed), shape).toBe(true);
-      const removed = volume(seamTee()) - after.reduce((a, s) => a + s.volume, 0);
-      expect(removed).toBeGreaterThan(2 * T * edgeArea(notchEdge(shape, 25, 19, 3)) + T * 10);
     }
   });
 });
 
 describe("notch settings", () => {
   it("open as a sharp U in a design saved before shapes existed, cut as before", () => {
-    // d2 clear of d1's notch: a notch over a T now dips the divider standing there too.
     const now = tee({}, 10);
     now.defaultNotch = { ...now.defaultNotch, shape: "u", lip: 0 };
     const old = JSON.parse(serializeDesign(now));

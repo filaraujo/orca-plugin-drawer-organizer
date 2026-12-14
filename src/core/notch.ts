@@ -131,37 +131,6 @@ export function notchEdge(shape: NotchShape, width: number, depth: number, lip: 
   return simplify(pts, TOLERANCE);
 }
 
-/** How deep `edge` (from notchEdge) is at `u`, along its line; 0 outside it. */
-export function edgeDepth(edge: [number, number][], u: number): number {
-  for (let i = 0; i < edge.length - 1; i++) {
-    const [a, da] = edge[i];
-    const [b, db] = edge[i + 1];
-    if (u >= a && u <= b) return b === a ? Math.max(da, db) : da + ((db - da) * (u - a)) / (b - a);
-  }
-  return 0;
-}
-
-/**
- * The dip a notch leaves in a divider standing against the notched wall within it: along that
- * divider, from the notched wall's centreline `from` outward (`dir` +1 or −1), at each point as
- * deep as the notch (`edge`, from notchEdge) is that far from its middle, the standing divider's
- * centreline being `offset` along the wall from it. Points [position along the standing
- * divider, depth], ascending; [] where the notch is too shallow there.
- */
-export function stemEdge(edge: [number, number][], offset: number, from: number, dir: number): [number, number][] {
-  const reach = Math.max(-edge[0]?.[0] || 0, edge[edge.length - 1]?.[0] || 0);
-  const pts: [number, number][] = [];
-  // Off the grid by a fraction of a step, so no sample lands on the notched wall's face.
-  for (let i = 0, v = 0; v <= reach; i++, v = (i - 0.629) * STEP) {
-    const d = edgeDepth(edge, Math.hypot(offset, v));
-    if (d < EDGE_STEP) break;
-    pts.push([from + dir * v, d]);
-  }
-  if (pts.length < 2) return [];
-  const out = simplify(pts, TOLERANCE);
-  return dir > 0 ? out : out.reverse();
-}
-
 /**
  * `edge` (from notchEdge) placed at `along`, with any end that lands within `band` of one of
  * `joints` (where a wall standing against the divider starts or ends) pulled in to `band` from

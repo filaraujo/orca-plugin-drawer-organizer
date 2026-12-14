@@ -2,7 +2,7 @@
 import Module from "manifold-3d/manifold.js";
 import { dividerHeight, dividerNotch, innerRegion, insertSize, seamShare, seamWallThickness, validateDesign, type Design } from "./design.js";
 import { computeLayout, isFree, type Compartment, type DividerBox, type EffectiveNotch, type LayoutNode, type Rect } from "./layout.js";
-import { notchEdge, placeEdge, stemEdge } from "./notch.js";
+import { notchEdge, placeEdge } from "./notch.js";
 import { tileSeams, type TileSeam } from "./planner.js";
 import { encodeStl } from "./stl.js";
 import { cutDividers, planTiles, type Cut, type PlannedTile, type TilePlan } from "./tiles.js";
@@ -592,29 +592,9 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
         .filter(([a, b]) => b > a);
     };
     /**
-     * Dividers standing against `v` (one end on its wall) whose wall meets `v`'s between `lo`
-     * and `hi` along it: their box, centre along `v`, which way they run from it (+1 or −1), and
-     * `v`'s centreline along them.
-     */
-    const butting = (v: DividerBox, lo: number, hi: number) =>
-      dividers.flatMap((b) => {
-        if (b.id === v.id || b.axis === v.axis) return [];
-        // A divider on axis "x" runs along Y, so b runs along X.
-        const byX = v.axis === "x";
-        const [t0, t1] = byX ? [v.x, v.x + v.w] : [v.y, v.y + v.d];
-        const [r0, r1] = byX ? [b.x, b.x + b.w] : [b.y, b.y + b.d];
-        const [f0, f1] = byX ? [b.y, b.y + b.d] : [b.x, b.x + b.w];
-        if (f1 <= lo + MIN_BAND || f0 >= hi - MIN_BAND) return [];
-        const on = (r: number) => r >= t0 - 1e-3 && r <= t1 + 1e-3;
-        const dir = on(r0) ? 1 : on(r1) ? -1 : 0;
-        return dir ? [{ b, mid: (f0 + f1) / 2, dir, from: (t0 + t1) / 2 }] : [];
-      });
-    /**
      * The finger notch cutters, by the divider whose pieces (and the junction finishes in whose
-     * faces) they cut. A notch is cut from its own divider's pieces, never the outer walls; a
-     * divider standing against it within the notch dips the same way (its end cut with the
-     * notch's profile, at each point as deep as the notch that far from its middle), so it
-     * doesn't stand full height in the notch.
+     * faces) they cut. A notch is cut from its own divider's pieces only, so it never touches
+     * the outer walls or a divider that butts against this one (keeping it off a T is #302).
      */
     const cutters = new Map<string, Cutter[]>();
     const addCutter = (id: string, c: Cutter) => cutters.set(id, [...(cutters.get(id) ?? []), c]);
@@ -628,21 +608,12 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       const half = wall + gap / 2 + 1;
       const ends = joints(v.axis, c, half);
       const edge = notchEdge(notch.shape, notch.width, notch.depth, notch.lip);
-      let span: [number, number];
       if (notch.shape === "u" && notch.lip === 0) {
         addCutter(v.id, notchCutter(notch.width, notch.depth, h, along, c, half, v.axis, ends));
-        span = [along - notch.width / 2, along + notch.width / 2];
       } else {
         const placed = placeEdge(edge, along, ends, MIN_BAND);
         if (placed.length < 2) continue;
         addCutter(v.id, shapedCutter(placed, h, c, half, v.axis));
-        span = [placed[0][0], placed[placed.length - 1][0]];
-      }
-      for (const { b, mid, dir, from } of butting(v, ...span)) {
-        const dip = stemEdge(edge, mid - along, from, dir);
-        if (dip.length < 2) continue;
-        const across = b.axis === "x" ? b.x + b.w / 2 : b.y + b.d / 2;
-        addCutter(b.id, shapedCutter(dip, h, across, half, b.axis, Math.max(h, dividerHeight(design, b.height)) + 1));
       }
     }
     const walls = dividers.flatMap((v) => {

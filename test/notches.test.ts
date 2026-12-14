@@ -23,8 +23,7 @@ function uDesign(drawer: Design["drawer"]): Design {
 function twoDividers(): Design {
   const d = uDesign({ w: 200, d: 150, h: 50 });
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
-  // Clear of d1's notch: a divider standing against a notch dips with it.
-  d.layout = splitCell(d.layout, "c2", "y", [{ mm: 20 }]);
+  d.layout = splitCell(d.layout, "c2", "y", [{ mm: 70 }]);
   return d;
 }
 const tiles = (d: Design) => generate(d).tiles.map((t) => readStl(t.stl));
@@ -89,16 +88,14 @@ describe("finger notches", () => {
     expect(removed / (2 * T * uArea(25, 19))).toBeCloseTo(1, 2);
   });
 
-  it("leaves the outer walls alone, and dips a divider standing against it within the notch", () => {
-    // Notch on d1 at the middle of its 143.8 mm run; d2 butts d1 at its middle too, so its end
-    // is cut as well (notchshapes.test.ts measures that cut).
+  it("leaves the outer walls and butting dividers alone", () => {
+    // Notch on d1 at the middle of its 143.8 mm run; d2 butts d1 at its middle too.
     const d = uDesign({ w: 200, d: 150, h: 50 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
     d.layout = splitCell(d.layout, "c2", "y", [{ ratio: 0.5 }]);
     const before = volume(d);
     d.layout = setNotch(d.layout, "d1", {});
-    expect(tiles(d).every((s) => s.closed)).toBe(true);
-    expect((before - volume(d)) / (T * uArea(25, 24))).toBeGreaterThan(1.1);
+    expect((before - volume(d)) / (T * uArea(25, 24))).toBeCloseTo(1, 2);
   });
 
   it("turning the notch off removes it from the design JSON", () => {
