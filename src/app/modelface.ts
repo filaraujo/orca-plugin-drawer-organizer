@@ -79,6 +79,59 @@ export function faceKinds(
   return out;
 }
 
+/** Heights this close are the same, mm; a face this close to flat or upright is, as a fraction of its normal. */
+const LEVEL_TOL = 1e-4;
+const SLOPE_TOL = 1e-6;
+
+/**
+ * Where the scoop starts on the floor and ends on the walls, as line segments
+ * (6 floats each) in the mesh's coordinates. Unlit, its 0.2 mm terraces can't
+ * be seen; these lines show where it is. Each is a concave level edge, a flat
+ * face meeting an upright one that rises from it: at the floor, the first
+ * riser; at the top, a wall rising past the scoop from the last tread. A closed
+ * mesh shares its vertices exactly, so the two faces' edge is found by its
+ * corners. A floor's edge at a tile's end drops, convex, so seams draw no line.
+ */
+export function scoopEdges(position: ArrayLike<number>, profile: FloorProfile): Float32Array {
+  if (profile.scoop <= 0) return new Float32Array(0);
+  const top = profile.floor + profile.scoop + LEVEL_TOL;
+  const n = Math.floor(position.length / 9);
+  const key = (a: number, b: number) => {
+    const [ka, kb] = [a, b].map((i) => `${position[i]},${position[i + 1]},${position[i + 2]}`);
+    return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+  };
+  /** The face's up component, as a fraction of its normal (0 for a degenerate triangle). */
+  const up = (i: number) => {
+    const [ux, uy, uz] = [position[i + 3] - position[i], position[i + 4] - position[i + 1], position[i + 5] - position[i + 2]];
+    const [vx, vy, vz] = [position[i + 6] - position[i], position[i + 7] - position[i + 1], position[i + 8] - position[i + 2]];
+    const nz = ux * vy - uy * vx;
+    const len = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, nz);
+    return len === 0 ? NaN : nz / len;
+  };
+  const sides = (i: number) => [[i, i + 3, i + 6], [i + 3, i + 6, i], [i + 6, i, i + 3]];
+  // The flat, up-facing faces from the floor to the scoop's top: their edges.
+  const flat = new Set<string>();
+  for (let t = 0; t < n; t++) {
+    const i = t * 9;
+    const z = position[i + 2];
+    if (z < profile.floor - LEVEL_TOL || z > top || !(up(i) > 1 - SLOPE_TOL)) continue;
+    for (const [a, b] of sides(i)) flat.add(key(a, b));
+  }
+  const out: number[] = [];
+  for (let t = 0; t < n; t++) {
+    const i = t * 9;
+    if (!(Math.abs(up(i)) < SLOPE_TOL)) continue;
+    for (const [a, b, c] of sides(i)) {
+      const z = position[a + 2];
+      if (Math.abs(position[b + 2] - z) >= LEVEL_TOL || position[c + 2] <= z + LEVEL_TOL) continue;
+      const atFloor = Math.abs(z - profile.floor) < LEVEL_TOL;
+      const atWall = z > profile.floor && position[c + 2] > top;
+      if ((atFloor || atWall) && flat.has(key(a, b))) out.push(position[a], position[a + 1], z, position[b], position[b + 1], z);
+    }
+  }
+  return new Float32Array(out);
+}
+
 /** Wall and divider tops (and the plan's walls, dividers and tile ids). */
 export const INK = "#2A3038";
 /** Tops stay neutral (a divider's belongs to the compartments on both sides); a floor or face nothing claims is white. */
