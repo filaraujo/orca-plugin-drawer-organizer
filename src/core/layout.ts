@@ -596,30 +596,32 @@ export function setSeam(root: LayoutNode, dividerId: string, mode: SeamMode): La
   });
 }
 
+/**
+ * Set or drop (undefined) one setting of a divider, or of a free root's wall between pieces (#306):
+ * a seam on a free layout is a stored wall of the root, not a divider of the tree.
+ */
+function setWallSetting<K extends "height" | "notch">(root: LayoutNode, dividerId: string, key: K, value: Split["dividers"][number][K] & FreeWall[K]): LayoutNode {
+  const put = <T extends { id: string; height?: number; notch?: NotchOverride }>(d: T): T => {
+    if (d.id !== dividerId) return d;
+    const { [key]: _old, ...rest } = d;
+    return (value === undefined ? rest : { ...rest, [key]: typeof value === "object" ? { ...value } : value }) as T;
+  };
+  return map(root, (node) => {
+    if (node.kind !== "split") return undefined;
+    if (isFree(node) && node.walls?.some((w) => w.id === dividerId)) return { ...node, walls: node.walls.map(put) };
+    if (!node.dividers.some((d) => d.id === dividerId)) return undefined;
+    return { ...node, dividers: node.dividers.map(put) };
+  });
+}
+
 /** Set a divider's height override; undefined goes back to the design default. */
 export function setDividerHeight(root: LayoutNode, dividerId: string, height: number | undefined): LayoutNode {
-  return map(root, (node) => {
-    if (node.kind !== "split" || !node.dividers.some((d) => d.id === dividerId)) return undefined;
-    const dividers = node.dividers.map((d) => {
-      if (d.id !== dividerId) return d;
-      const { height: _old, ...rest } = d;
-      return height === undefined ? rest : { ...rest, height };
-    });
-    return { ...node, dividers };
-  });
+  return setWallSetting(root, dividerId, "height", height);
 }
 
 /** Turn a divider's finger notch on (with optional overrides) or off (undefined). */
 export function setNotch(root: LayoutNode, dividerId: string, notch: NotchOverride | undefined): LayoutNode {
-  return map(root, (node) => {
-    if (node.kind !== "split" || !node.dividers.some((d) => d.id === dividerId)) return undefined;
-    const dividers = node.dividers.map((d) => {
-      if (d.id !== dividerId) return d;
-      const { notch: _old, ...rest } = d;
-      return notch === undefined ? rest : { ...rest, notch: { ...notch } };
-    });
-    return { ...node, dividers };
-  });
+  return setWallSetting(root, dividerId, "notch", notch);
 }
 
 /**
