@@ -162,3 +162,10 @@ export function placeEdge(edge: [number, number][], along: number, joints: numbe
   }
   return pts.filter(([x], i) => i === 0 || i === pts.length - 1 || joints.every((j) => Math.abs(x - j) >= band));
 }
+
+/** How wide a notch cuts the wall top, mm: its width, plus what rounding its lips takes off either side. */
+export function notchSpan(n: { shape: NotchShape; width: number; depth: number; lip: number }): number {
+  if (n.lip <= 0) return n.width;
+  const edge = notchEdge(n.shape, n.width, n.depth, n.lip);
+  return edge.length < 2 ? n.width : edge[edge.length - 1][0] - edge[0][0];
+}

@@ -24,10 +24,10 @@
   "defaultDividerHeight": null,
   "dividerDrop": 5,
   "defaultNotch": {
-    "width": 25,
-    "depthRatio": 0.5,
-    "shape": "cove",
-    "lip": 3
+    "width": 50,
+    "depthRatio": 0.2,
+    "shape": "u",
+    "lip": 10
   },
   "junction": {
     "style": "round",

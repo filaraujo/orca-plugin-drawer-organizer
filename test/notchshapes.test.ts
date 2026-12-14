@@ -5,6 +5,7 @@ import {
   initGeometry,
   loadDesign,
   NOTCH_SHAPES,
+  newDesign,
   serializeDesign,
   setNotch,
   splitCell,
@@ -12,7 +13,7 @@ import {
   type NotchOverride,
   type NotchShape,
 } from "../src/core/index.js";
-import { notchCut, notchEdge } from "../src/core/notch.js";
+import { notchCut, notchEdge, notchSpan } from "../src/core/notch.js";
 import { plainDesign } from "./fixtures.js";
 import { readStl } from "./stl-reader.js";
 
@@ -136,8 +137,8 @@ describe("notch settings", () => {
     expect((volume(tee(undefined, 10)) - volume(loaded)) / (T * uArea)).toBeCloseTo(1, 2);
   });
 
-  it("new designs get a cove with 3 mm lips", () => {
-    expect(tee().defaultNotch).toEqual({ width: 25, depthRatio: 0.5, shape: "cove", lip: 3 });
+  it("new designs get a U 50 mm wide, 20 % deep, with 10 mm lips", () => {
+    expect(newDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 }).defaultNotch).toEqual({ width: 50, depthRatio: 0.2, shape: "u", lip: 10 });
   });
 
   it("keep a divider's shape and lip through save and load", () => {
@@ -145,7 +146,7 @@ describe("notch settings", () => {
     expect(loadDesign(serializeDesign(d))).toEqual(d);
   });
 
-  it("reject an unknown shape, a negative lip, and a lip that eats the notch", () => {
+  it("reject an unknown shape and a negative lip, and cap a lip too big for the notch", () => {
     const problems = (d: Design) => {
       try {
         generate(d);
@@ -157,7 +158,15 @@ describe("notch settings", () => {
     };
     expect(problems(tee({ shape: "v" as NotchShape }))).toEqual([expect.stringMatching(/d1 notch shape must be one of u, cove, catenary/)]);
     expect(problems(tee({ lip: -1 }))).toEqual([expect.stringMatching(/d1 notch lip must be 0 or more/)]);
-    expect(problems(tee({ lip: 12.5 }))).toEqual([expect.stringMatching(/d1 notch lip 12.5 mm is not smaller/)]);
+    // A lip too big for the notch is capped to fit it (under half its width and its depth), not rejected.
+    expect(problems(tee({ lip: 12.5 }))).toEqual([]);
+    expect(generate(tee({ lip: 12.5 })).layout.dividers[0].effectiveNotch!.lip).toBeCloseTo(11.3, 9);
+    // Lips widen the cut past the notch's width: the whole cut has to fit the 143.8 mm divider.
+    const extra = notchSpan({ shape: "cove", width: 140, depth: 24, lip: 5 }) - 140;
+    expect(extra).toBeGreaterThan(1);
+    const wide = 143.8 - extra / 2;
+    expect(problems(tee({ shape: "cove", width: wide, lip: 5 }))).toEqual([expect.stringMatching(/d1 notch [\d.]+ mm with its lips is not narrower than the divider/)]);
+    expect(problems(tee({ shape: "cove", width: wide, lip: 0 }))).toEqual([]);
     const d = tee();
     d.defaultNotch = { ...d.defaultNotch, shape: "square" as NotchShape, lip: 20 };
     expect(problems(d)).toEqual([expect.stringMatching(/defaultNotch.shape must be one of/)]);

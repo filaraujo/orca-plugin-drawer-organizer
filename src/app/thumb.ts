@@ -3,7 +3,7 @@
 // and outlined; compartments in their colours (one per printed piece), the same on every tile it
 // spans (no tile tints, #100, #105); dark bars for dividers that are not seams;
 // grey finger notches, on white. No text, no orange.
-import { generate, insertSize, type Axis, type Design, type EffectiveNotch, type GenerateResult, type Rect } from "../core/index.js";
+import { generate, insertSize, notchSpan, type Axis, type Design, type EffectiveNotch, type GenerateResult, type Rect } from "../core/index.js";
 import { explodeLayout } from "./pieces.js";
 import { pieceColoredCells, type ColoredCell } from "./cellcolors.js";
 
@@ -111,7 +111,7 @@ export function planShapes({ size, tileGap, tiles, cells, dividers }: ThumbInput
     // On a tile only: never in a seam gap.
     const onTile = drawn.some((t) => (vertical ? c >= t.l && c <= t.r && m >= t.t && m <= t.b : c >= t.t && c <= t.b && m >= t.l && m <= t.r));
     if (v.notch && onTile) {
-      const len = v.notch.width * k;
+      const len = notchSpan(v.notch) * k;
       const [x, y, w, h] = vertical ? [c - p, m - len / 2, stroke, len] : [m - len / 2, c - p, len, stroke];
       notches.push({ x, y, w, h });
     }

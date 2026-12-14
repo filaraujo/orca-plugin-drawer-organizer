@@ -110,9 +110,9 @@ describe("persistence", () => {
 
   it("keeps notch defaults in the user's defaults, falling back per field", () => {
     expect(loadDefaults({ defaultNotch: { width: 30, depthRatio: 0.4, shape: "u", lip: 0 } }).defaultNotch).toEqual({ width: 30, depthRatio: 0.4, shape: "u", lip: 0 });
-    expect(loadDefaults({ defaultNotch: { width: -1, depthRatio: 1.5, shape: "v", lip: -2 } }).defaultNotch).toEqual({ width: 25, depthRatio: 0.5, shape: "cove", lip: 3 });
+    expect(loadDefaults({ defaultNotch: { width: -1, depthRatio: 1.5, shape: "v", lip: -2 } }).defaultNotch).toEqual({ width: 50, depthRatio: 0.2, shape: "u", lip: 10 });
     // Settings kept before shapes existed: new designs still get the new default shape.
-    expect(loadDefaults({ defaultNotch: { depthRatio: 0.3 } }).defaultNotch).toEqual({ width: 25, depthRatio: 0.3, shape: "cove", lip: 3 });
+    expect(loadDefaults({ defaultNotch: { depthRatio: 0.3 } }).defaultNotch).toEqual({ width: 50, depthRatio: 0.3, shape: "u", lip: 10 });
     // A lip too big for a narrow notch is dropped, or every new design would be invalid.
     expect(loadDefaults({ defaultNotch: { width: 5 } }).defaultNotch.lip).toBe(0);
   });

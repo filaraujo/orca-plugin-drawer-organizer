@@ -1,4 +1,5 @@
 // Design JSON schema v2: what the user edits and what gets saved.
+import { notchSpan } from "./notch.js";
 import { computeLayout, NOTCH_SHAPES, rootCell, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Position, type Rect } from "./layout.js";
 
 /** An edge finish: none, a chamfer or a round. */
@@ -69,7 +70,7 @@ export const DEFAULTS = {
   cornerRadius: 3,
   defaultDividerHeight: null,
   dividerDrop: 5,
-  defaultNotch: { width: 25, depthRatio: 0.5, shape: "cove", lip: 3 },
+  defaultNotch: { width: 50, depthRatio: 0.2, shape: "u", lip: 10 },
   junction: { style: "round", size: 2 },
   scoop: 0,
   topEdge: { style: "none", size: 0.6 },
@@ -168,15 +169,17 @@ export function dividerHeight(d: Design, override: number | undefined): number {
 /** A notch depth ratio: more than 0, less than 1 (a notch can't cut a divider through). */
 export const isRatio = (v: unknown): v is number => typeof v === "number" && v > 0 && v < 1;
 
-/** A divider's notch (width, depth and lip in mm) when its notch is on, else null. */
+/**
+ * A divider's notch (width, depth and lip in mm) when its notch is on, else null. The lip is
+ * capped to fit the notch it rounds (under half its width and its depth): a lip set for a full
+ * divider still works on a low one.
+ */
 export function dividerNotch(d: Design, height: number, notch: NotchOverride | undefined): EffectiveNotch | null {
   if (!notch) return null;
-  return {
-    width: notch.width ?? d.defaultNotch.width,
-    depth: (notch.depthRatio ?? d.defaultNotch.depthRatio) * height,
-    shape: notch.shape ?? d.defaultNotch.shape,
-    lip: notch.lip ?? d.defaultNotch.lip,
-  };
+  const width = notch.width ?? d.defaultNotch.width;
+  const depth = (notch.depthRatio ?? d.defaultNotch.depthRatio) * height;
+  const lip = notch.lip ?? d.defaultNotch.lip;
+  return { width, depth, shape: notch.shape ?? d.defaultNotch.shape, lip: Math.min(lip, Math.round(0.9 * Math.min(width / 2, depth) * 10) / 10) };
 }
 
 /** Outer size of the insert: drawer minus clearance. */
@@ -235,14 +238,14 @@ function notchProblems(d: Design, name: string, height: number | undefined, notc
   if (out.length) return out;
   const h = dividerHeight(d, height);
   const built = dividerNotch(d, h, n as NotchOverride)!;
-  if (built.width >= length) {
-    out.push(`${name} notch ${built.width} mm is not narrower than the ${name.includes(" part ") ? "part" : "divider"} (${+length.toFixed(1)} mm)`);
+  // Rounded lips widen the cut past the notch's width: the whole cut must fit the wall.
+  const span = notchSpan(built);
+  if (span >= length) {
+    const what = span > built.width ? `${+span.toFixed(1)} mm with its lips` : `${built.width} mm`;
+    out.push(`${name} notch ${what} is not narrower than the ${name.includes(" part ") ? "part" : "divider"} (${+length.toFixed(1)} mm)`);
   }
   if (h - built.depth <= d.floor) {
     out.push(`${name} notch reaches the floor: ${+built.depth.toFixed(1)} mm deep in a ${+h.toFixed(1)} mm divider (floor ${d.floor} mm)`);
-  }
-  if (built.lip > 0 && built.lip >= Math.min(built.width / 2, built.depth)) {
-    out.push(`${name} notch lip ${built.lip} mm is not smaller than half its width and its depth (${+Math.min(built.width / 2, built.depth).toFixed(1)} mm)`);
   }
   return out;
 }

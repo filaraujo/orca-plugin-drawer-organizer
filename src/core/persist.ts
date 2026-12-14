@@ -135,7 +135,8 @@ export function openDesign(input: string | unknown): OpenedDesign {
   // Dividers used to be full height; keep older files as they were.
   if (d.dividerDrop === undefined) d.dividerDrop = 0;
   // Notches used to be a sharp U; keep older files as they were.
-  if (d.defaultNotch === undefined) d.defaultNotch = { width: DEFAULTS.defaultNotch.width, depthRatio: DEFAULTS.defaultNotch.depthRatio };
+  // Files from before notch defaults were cut 25 mm wide, half the height deep (#300 moved the default).
+  if (d.defaultNotch === undefined) d.defaultNotch = { width: 25, depthRatio: 0.5 };
   if (d.defaultNotch && typeof d.defaultNotch === "object") {
     if (d.defaultNotch.shape === undefined) d.defaultNotch.shape = "u";
     if (d.defaultNotch.lip === undefined) d.defaultNotch.lip = 0;

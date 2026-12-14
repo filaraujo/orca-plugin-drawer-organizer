@@ -3,7 +3,7 @@
 // its elements. plan.ts stacks them and owns the state and the pointer; no
 // builder listens to anything: a hit line says what it is in its data
 // attributes (`data-div`, `data-piece-wall`, `data-stretch`, `data-forced`).
-import { type Compartment, type GeneratedDivider, type Rect, type WallSegment } from "../core/index.js";
+import { notchSpan, type Compartment, type GeneratedDivider, type Rect, type WallSegment } from "../core/index.js";
 import { s } from "./dom.js";
 import { mm } from "./format.js";
 import { isShrunk, type MarkKind } from "./legend.js";
@@ -355,7 +355,7 @@ function dividerNotches(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
   const out: SVGElement[] = [];
   for (const mark of marksOf(g)) {
     if (!mark.notch) continue;
-    const n = mark.notch.width * ctx.k;
+    const n = notchSpan(mark.notch) * ctx.k;
     for (const side of mark.seam ? ([-1, 1] as const) : ([0] as const)) {
       const m = alongPx(ctx, g, mark.notchAt, side);
       const off = side ? wallPx(g.vertical, side) : 0;
