@@ -61,7 +61,7 @@ _Avoid_: piece alone where a planner rectangle or an exploded part could be mean
 **Scoop**: a cove where the floor meets every wall, divider and junction. The guide and README call it Floor fillet › Scoop.
 _Avoid_: fillet alone
 
-**Top edge**: a chamfer or round band on edges facing open air at the rim and at each divider height.
+**Top edge**: a chamfer or round band on edges facing open air at the rim and at each divider height; walls back to back at a seam, or two pieces' walls, meet square on top as one wall (#304).
 
 ### Editor and output
 

@@ -727,17 +727,21 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     // Top edges: for each top height (the rim, each divider height), whatever ends
     // there loses a thin band along every edge that faces open air, layer by layer
     // down to the finish's size. Taller material it meets (a divider meeting the
-    // outer wall) is left alone, so only exposed edges are finished. Done per tile,
-    // so the ends of walls at a seam are finished too and no clip runs through a finish.
+    // outer wall) is left alone, so only exposed edges are finished. Worked out once
+    // on the whole tray with the tile gaps closed, so walls back to back at a seam,
+    // and the ends of walls a seam cuts across, meet square on top as one wall (#304).
     const top = design.topEdge;
     const heights = [...new Set([size.h, ...dividers.map((v) => dividerHeight(design, v.height))].map((z) => +z.toFixed(6)))];
-    const finishTop = (solid: typeof tray) => {
-      if (top.style === "none" || top.size <= 0) return solid;
+    /** Closes the tile gaps in a slice: wider than any of them, far narrower than a gap between pieces. */
+    const bridge = gap / 2 + MIN_BAND;
+    const closed = (s: ReturnType<typeof tray.slice>) => own(own(s.offset(bridge, "Miter")).offset(-bridge, "Miter"));
+    const topCut = (() => {
+      if (top.style === "none" || top.size <= 0) return undefined;
       const r = top.size;
       const n = layerCount(r, LAYER);
       const cuts = heights.flatMap((H) => {
-        const at = own(solid.slice(H - SLICE_OFF));
-        const above = own(solid.slice(H + SLICE_OFF));
+        const at = closed(own(tray.slice(H - SLICE_OFF)));
+        const above = closed(own(tray.slice(H + SLICE_OFF)));
         // Reaches a little past the faces into open air, and stops a little short of
         // taller material, so no face of the cut lies on a face of the tray. Where a wall
         // runs on past H the two slices should match, but float noise (worst with a scoop,
@@ -745,8 +749,8 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
         // pinches the wall open. Taller reaches a hair further, so none are left.
         const taller = own(above.offset(EDGE_OVERSHOOT + MIN_BAND / 10, "Miter"));
         const reach = own(own(at.offset(EDGE_OVERSHOOT, "Miter")).subtract(taller));
-        // Nothing ends at H here (a tile with no divider on it): an empty block
-        // is an invalid solid, and subtracting it empties the whole tile.
+        // Nothing ends at H here: an empty block is an invalid solid, and
+        // subtracting it empties the whole tile.
         if (reach.isEmpty()) return [];
         // The inset shrinks with depth, so the layers kept are the top ones.
         const insets = Array.from({ length: n }, (_, i) => {
@@ -768,10 +772,12 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
         });
         return [own(block.subtract(own(Manifold.union(keeps))))];
       });
-      if (!cuts.length) return solid;
-      // The cuts leave edges a float apart where their layers meet the tray; collapse them.
-      return own(own(solid.subtract(own(Manifold.union(cuts)))).simplify(MIN_BAND / 100));
-    };
+      return cuts.length ? own(Manifold.union(cuts)) : undefined;
+    })();
+    // Cut from each tile after its clip, so no clip runs through a finish. The cut leaves
+    // edges a float apart where its layers meet the tray; collapse them.
+    const finishTop = (solid: typeof tray) =>
+      topCut && overlaps(solid.boundingBox(), topCut.boundingBox()) ? own(own(solid.subtract(topCut)).simplify(MIN_BAND / 100)) : solid;
 
     const meshes = planned.map((t) => {
       const clip = own(own(Manifold.cube([t.w, t.d, size.h + 2])).translate([t.x, t.y, -1]));
