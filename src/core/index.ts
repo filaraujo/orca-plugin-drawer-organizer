@@ -1,6 +1,6 @@
 // Core: pure, deterministic design -> tiles generator. No DOM, no host.
 import Module from "manifold-3d/manifold.js";
-import { dividerHeight, dividerNotch, innerRegion, insertSize, seamShare, seamWallThickness, validateDesign, type Design } from "./design.js";
+import { dividerHeight, dividerNotch, innerRegion, notchesAt, insertSize, seamShare, seamWallThickness, validateDesign, type Design } from "./design.js";
 import { computeLayout, isFree, type Compartment, type DividerBox, type EffectiveNotch, type LayoutNode, type Rect } from "./layout.js";
 import { notchEdge, placeEdge } from "./notch.js";
 export { notchEdge, notchSpan } from "./notch.js";
@@ -22,9 +22,13 @@ export {
   newDesign,
   seamShare,
   seamWallThickness,
+  setStretchNotch,
   splitAt,
+  stretchNotchOn,
+  stretchSpan,
   validateDesign,
   type Design,
+  type NotchAt,
   type Junction,
   type JunctionStyle,
   type SeamWall,
@@ -64,6 +68,7 @@ export {
   type LayoutNode,
   type EffectiveNotch,
   type NotchOverride,
+  type StretchNotch,
   type NotchShape,
   type NotchSize,
   type Position,
@@ -152,7 +157,10 @@ export type Warning =
 export type GeneratedDivider = DividerBox & {
   seam: boolean;
   effectiveHeight: number;
+  /** Its own notch, at its middle. */
   effectiveNotch: EffectiveNotch | null;
+  /** Every notch cut in it (#306): its own, and those on stretches of it, each centred `along` it. */
+  notches: { along: number; notch: EffectiveNotch; on?: string[] }[];
 };
 
 export interface GenerateResult {
@@ -262,7 +270,8 @@ function plannedLayout(design: Design) {
  * What generate() reports, from a design's planned layout, all but the meshes: the tiles it
  * builds (`planned`; none in a gap, #202) and its seams, warnings and layout as built.
  */
-function planReport(design: Design, { dividers, gaps, filled, usable, plan, seamIds }: ReturnType<typeof plannedLayout>) {
+function planReport(design: Design, { laid, dividers, gaps, filled, usable, plan, seamIds }: ReturnType<typeof plannedLayout>) {
+  const placed = notchesAt(design, laid);
   const { wall } = design;
   const { tiles: allPlanned, cuts, unmet } = plan;
   const planned = gaps.length ? allPlanned.filter((t) => filled.some((c) => floorOverlaps(c, t))) : allPlanned;
@@ -325,7 +334,8 @@ function planReport(design: Design, { dividers, gaps, filled, usable, plan, seam
       gaps: gaps.map(({ empty: _e, ...c }) => c),
       dividers: dividers.map((v): GeneratedDivider => {
         const h = dividerHeight(design, v.height);
-        return { ...v, seam: seamIds.has(v.id), effectiveHeight: h, effectiveNotch: dividerNotch(design, h, v.notch) };
+        const notches = (placed.get(v.id) ?? []).map(({ along, notch, on }) => ({ along, notch: dividerNotch(design, h, notch)!, ...(on && { on }) }));
+        return { ...v, seam: seamIds.has(v.id), effectiveHeight: h, effectiveNotch: dividerNotch(design, h, v.notch), notches };
       }),
     }),
   };
@@ -600,21 +610,23 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
      */
     const cutters = new Map<string, Cutter[]>();
     const addCutter = (id: string, c: Cutter) => cutters.set(id, [...(cutters.get(id) ?? []), c]);
+    // Each divider's own notch at its middle, and each stretch notch at its stretch's middle (#306).
+    const notched = notchesAt(design, layoutPlan.laid);
     for (const v of dividers) {
+      const list = notched.get(v.id);
+      if (!list) continue;
       const h = dividerHeight(design, v.height);
-      const notch = dividerNotch(design, h, v.notch);
-      if (!notch) continue;
-      const [s0, s1] = v.axis === "x" ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
       const c = v.axis === "x" ? v.x + v.w / 2 : v.y + v.d / 2;
-      const along = (s0 + s1) / 2;
       const half = wall + gap / 2 + 1;
       const ends = joints(v.axis, c, half);
-      if (notch.shape === "u" && notch.lip === 0) {
-        addCutter(v.id, notchCutter(notch.width, notch.depth, h, along, c, half, v.axis, ends));
-      } else {
-        const placed = placeEdge(notchEdge(notch.shape, notch.width, notch.depth, notch.lip), along, ends, MIN_BAND);
-        if (placed.length < 2) continue;
-        addCutter(v.id, shapedCutter(placed, h, c, half, v.axis));
+      for (const at of list) {
+        const notch = dividerNotch(design, h, at.notch)!;
+        if (notch.shape === "u" && notch.lip === 0) {
+          addCutter(v.id, notchCutter(notch.width, notch.depth, h, at.along, c, half, v.axis, ends));
+          continue;
+        }
+        const edge = placeEdge(notchEdge(notch.shape, notch.width, notch.depth, notch.lip), at.along, ends, MIN_BAND);
+        if (edge.length >= 2) addCutter(v.id, shapedCutter(edge, h, c, half, v.axis));
       }
     }
     const walls = dividers.flatMap((v) => {

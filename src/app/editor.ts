@@ -21,6 +21,8 @@ import {
   serializeDesign,
   setDividerHeight,
   setNotch,
+  setStretchNotch,
+  stretchNotchOn,
   splitAt,
   type Axis,
   settleLayout,
@@ -29,7 +31,6 @@ import {
   type GenerateResult,
   type GeneratedDivider,
   type LayoutNode,
-  type NotchOverride,
   type Position,
   type Rect,
 } from "../core/index.js";
@@ -992,7 +993,47 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       { class: "selp" },
       panelHead("Seam", [side(0), h("span", { class: "sep" }, "|"), side(1)], ["Two walls back to back"], [clearBtn()]),
       section("Pieces", null, actionTray(stretch ? [wired(stretchJoinPlanAction(d, good!.result, v, stretch))] : [joinAction(v), ...seamMergeAction(v)])),
+      // Both walls back to back take it, cut in line (#306).
+      notchSection(v, stretch),
     );
+  }
+
+  /**
+   * A wall's finger notch (a divider's, or a seam's two walls, #306): none, or one in the centre. On a stretch of a
+   * seam that parts more than two pieces, the notch is the stretch's own, centred on it (`Design.stretchNotches`).
+   */
+  function notchSection(v: GeneratedDivider, stretch?: readonly string[]): HTMLElement {
+    const d = good!.design;
+    const placed = stretch ? v.notches.find((n) => n.on?.some((k) => stretch.includes(k))) : v.notches.find((n) => !n.on);
+    const override = stretch ? stretchNotchOn(d, stretch) : v.notch;
+    // The shape and size come from Design › Dividers (#300).
+    const en = placed?.notch;
+    const shape =
+      en &&
+      h(
+        "p",
+        { class: "why" },
+        h("b", {}, NOTCH_NAMES[en.shape]),
+        `, ${mm(en.width)} mm × ${Math.round((override?.depthRatio ?? d.defaultNotch.depthRatio) * 100)} %, R ${mm(en.lip)} · set in Design`,
+      );
+    const pick = seg(
+      [
+        { value: "none", label: "None" },
+        { value: "centre", label: "Centre" },
+      ],
+      override ? "centre" : "none",
+      (x) => {
+        if (!design) return;
+        if (stretch) {
+          stopDrag();
+          flushFormEdit();
+          apply(setStretchNotch(design, stretch, x === "centre" ? {} : undefined), true);
+          commit();
+        } else editLayout(setNotch(design.layout, v.id, x === "centre" ? {} : undefined), true);
+        renderInspector();
+      },
+    );
+    return section("Finger notch", null, pick, shape);
   }
 
   /** An auto seam (#202): the piece is over the bed, so the tile plan cuts it. Join its pieces (#283), or make it a seam. */
@@ -1003,6 +1044,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       panelHead("Auto seam", [v ? (v.axis === "x" ? "Front to back" : "Left to right") : "Through a floor"], ["Over the print bed, so the piece prints in tiles."], [clearBtn()]),
       v ? section("Pieces", null, actionTray([joinAction(v), ...seamMergeAction(v)])) : null,
       section("Seam", null, actionTray([makeSeamAction(v)]), h("p", { class: "why" }, "It becomes a normal seam.")),
+      // Two walls back to back as any seam (#306); a floor seam has no wall.
+      v ? notchSection(v) : null,
     );
   }
 
@@ -1313,7 +1356,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     pos.el.classList.toggle("err", !!typedPos);
 
     const setHeight = (root: LayoutNode, height: number | undefined) => setDividerHeight(root, v.id, height);
-    const setNotchOf = (root: LayoutNode, notch: NotchOverride | undefined) => setNotch(root, v.id, notch);
 
     // Height (#202): Full, the design's divider height, or Low, half of it.
     const full = dividerHeight(d, undefined);
@@ -1333,31 +1375,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     );
     const customNote = heightNow === "custom" && h("p", { class: "why" }, `Custom · ${mm(v.height!)} mm`);
 
-    // Finger notch: none, or one in the centre.
-    const notchSeg = seg(
-      [
-        { value: "none", label: "None" },
-        { value: "centre", label: "Centre" },
-      ],
-      v.notch ? "centre" : "none",
-      (v) => {
-        if (!design) return;
-        editLayout(setNotchOf(design.layout, v === "centre" ? {} : undefined), true);
-        renderInspector();
-      },
-    );
-
-    // The shape and size come from Design › Dividers (#300).
-    const en = v.effectiveNotch;
-    const notchNote =
-      en &&
-      h(
-        "p",
-        { class: "why" },
-        h("b", {}, NOTCH_NAMES[en.shape]),
-        `, ${mm(en.width)} mm × ${Math.round((v.notch?.depthRatio ?? d.defaultNotch.depthRatio) * 100)} %, R ${mm(en.lip)} · set in Design`,
-      );
-
     const tag = tileTag(v.x + v.w / 2, v.y + v.d / 2);
     return h(
       "div",
@@ -1365,7 +1382,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       panelHead("Divider", [mm(length), h("small", {}, "mm")], [tag, tag && " · ", vertical ? "Front to back" : "Left to right"], [clearBtn()]),
       section("Position", null, ctlRow(pos.el), posErr),
       section("Height", null, heightSeg, customNote),
-      section("Finger notch", null, notchSeg, notchNote),
+      notchSection(v),
       section("Divider", null, actionTray(dividerActions(v))),
     );
   }

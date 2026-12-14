@@ -43,7 +43,7 @@ describe("planMarks", () => {
         ...plain,
         tiles: [{}, {}],
         forcedSeams: [{}],
-        dividers: [{}, { height: 40 }, { effectiveNotch: { width: 25 } }],
+        dividers: [{}, { height: 40 }, { notches: [{ width: 25 }] }],
         compartments: [plain.compartments[0], shrunk],
       }),
     ).toEqual(["seam", "forced", "notch", "height", "shrunk"]);
@@ -51,7 +51,7 @@ describe("planMarks", () => {
 
   it("each mark alone", () => {
     expect(planMarks({ ...plain, forcedSeams: [{}] })).toEqual(["forced"]);
-    expect(planMarks({ ...plain, dividers: [{ effectiveNotch: { width: 25 } }] })).toEqual(["notch"]);
+    expect(planMarks({ ...plain, dividers: [{ notches: [{ width: 25 }] }] })).toEqual(["notch"]);
     expect(planMarks({ ...plain, dividers: [{ height: 40 }] })).toEqual(["height"]);
     expect(planMarks({ ...plain, compartments: [plain.compartments[0], { ...plain.compartments[1], d: 198.4 }] })).toEqual(["shrunk"]);
   });

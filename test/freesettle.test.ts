@@ -29,6 +29,7 @@ import {
 } from "../src/core/index.js";
 import { freeParts, maxLayoutId } from "../src/core/layout.js";
 import { createDesignRefit } from "../src/app/designform.js";
+import { readStl } from "./stl-reader.js";
 import { dragPieceWall, printedPieceWall, sizedWallDelta, sizedWallLine } from "../src/app/dragstart.js";
 
 beforeAll(async () => {
@@ -96,6 +97,28 @@ describe("a seam made free", () => {
       expect(v.height).toBe(20);
       expect(v.notch).toEqual({ width: 30 });
     }
+  });
+
+  it("takes a notch set or cleared on a seam between two pieces, and builds it (#306)", () => {
+    let d = drag(rows(), ["cA"], "y", true, 20);
+    const id = between(d, "cA", "cB").id;
+    expect(between(d, "cA", "cB").notch).toBeUndefined();
+    const vol = (x: Design) => generate(x).tiles.reduce((a, t) => a + readStl(t.stl).volume, 0);
+    const before = vol(d);
+    d = { ...d, layout: settleLayout(setNotch(d.layout, id, {}), innerRegion(d), d.wall) ?? d.layout };
+    expect(between(d, "cA", "cB").notch).toEqual({});
+    const g = generate(d);
+    expect(g.layout.dividers.find((v) => v.id === id)!.effectiveNotch).not.toBeNull();
+    // Both walls back to back are cut, and the tiles stay closed.
+    expect(g.tiles.every((t) => readStl(t.stl).closed)).toBe(true);
+    expect(vol(d)).toBeLessThan(before - 100);
+    // Kept through a drag, and cleared again.
+    d = drag(d, ["cB"], "y", true, 10);
+    expect(between(d, "cA", "cB").notch).toEqual({});
+    const ac = between(d, "cA", "cC").id;
+    d = { ...d, layout: setNotch(setNotch(d.layout, id, undefined), ac, undefined) };
+    expect(between(d, "cA", "cB").notch).toBeUndefined();
+    expect(between(d, "cA", "cC").notch).toBeUndefined();
   });
 });
 
