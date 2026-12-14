@@ -364,6 +364,9 @@ function drive() {
     document.querySelector(".guide-back").click();
     await until(() => !document.getElementById("editor").hidden);
     out.guideBack = true;
+    // What the page told Google Tag Manager (#311), less GTM's own start event.
+    out.events = window.dataLayer.filter((e) => e.event && !e.event.startsWith("gtm."));
+    out.gtmLoaded = "google_tag_manager" in window;
   })()
     .catch((e) => out.errors.push(e.message))
     .finally(() => {
@@ -488,6 +491,11 @@ for (const mode of ["web", "plugin"]) {
     r.barSplitDraws !== 1 && `Split into rows on the action bar drew the plan ${r.barSplitDraws} times, expected once (#270)`,
     r.releaseDraws !== 1 && `releasing a wall drag drew the plan ${r.releaseDraws} times, expected once (#270)`,
     !(r.downloads.length === 1 && r.downloads[0].endsWith(".zip")) && `expected one zip download, got ${JSON.stringify(r.downloads)}`,
+    // New design, example, export, two guide pages; each says where the app runs (#311).
+    (r.events?.map((e) => e.event).join() !== "design_create,design_create,export,guide_open,guide_open" ||
+      r.events.some((e) => e.host !== (mode === "plugin" ? "orca" : "web") || e.app_version !== version)) &&
+      `the page pushed the analytics events ${JSON.stringify(r.events)}, expected two design_create, export and two guide_open from ${mode}`,
+    r.gtmLoaded && "Google Tag Manager loaded in the smoke test: a test run counted as a visit",
     ...r.errors,
   ].filter(Boolean);
   if (fails.length) throw new Error(`${mode} smoke test failed: ${fails.join("; ")}`);
@@ -556,6 +564,9 @@ async function run(html) {
     const started = Date.now();
     console.log(`Chrome ready in ${started - t0} ms`);
     try {
+      // Google Tag Manager stays unloaded: a test run is no visit (the dataLayer still fills).
+      await send("Network.enable", {});
+      await send("Network.setBlockedURLs", { urls: ["*googletagmanager.com*", "*google-analytics.com*"] });
       await send("Page.navigate", { url: pathToFileURL(file).href });
       let json;
       while (!json && !exited && Date.now() - started < 120000) {

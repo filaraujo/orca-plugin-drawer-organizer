@@ -40,6 +40,7 @@ import { dimField, h, icon, isTextEntry, menuItem, glyphSeg, pictureToggles, pop
 import { allOrNone, exportSummary, miniPlan, miniPlanView } from "./exportpop.js";
 import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from "./designsections.js";
 import { exportFiles, safeFileName } from "./exportfiles.js";
+import { drawerParams, track } from "./track.js";
 import { mm } from "./format.js";
 import type { SeamTapTarget, Selection } from "./plan.js";
 import {
@@ -1605,9 +1606,20 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       // One zip download (src/web/host.ts), named after the design.
       const res = await call<{ folder: string; zip: string; written: string[] }>("export", { name: safeFileName(design.name), files });
       closeExport();
+      track("export", {
+        tiles: files.filter((f) => f.name.endsWith(".stl")).length,
+        tiles_total: tiles.length,
+        map: files.some((f) => f.name.endsWith(".svg")),
+        design_file: files.some((f) => f.name.endsWith(".json")),
+        warnings: result.warnings.length,
+        warning_kinds: [...new Set(result.warnings.map((w) => w.kind))].sort().join(","),
+        ...drawerParams(design),
+      });
       const n = res.written.length;
       deps.toast(`Saved ${n} file${n === 1 ? "" : "s"} to ${res.folder} (${res.zip})`, "ok");
     } catch (e) {
+      // The error's type only: its message can carry file paths.
+      track("export_error", { error: (e as Error).name ?? "unknown" });
       deps.toast(`Export failed: ${(e as Error).message}`, "err");
     }
   }
