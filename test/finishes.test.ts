@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
-import { generate, initGeometry, loadDesign, setDividerHeight, setNotch, splitCell, type Design } from "../src/core/index.js";
+import { generate, initGeometry, innerRegion, loadDesign, setDividerHeight, setNotch, setSeam, splitCell, type Design } from "../src/core/index.js";
 import { plainDesign } from "./fixtures.js";
 import { readStl } from "./stl-reader.js";
 
@@ -118,6 +118,47 @@ describe("top edge finish", () => {
     const plain = volume(d);
     d.topEdge = { style, size: 0.6 };
     close(plain - volume(d), (INNER + OUTER + 2 * 143.8) * EDGE[style](0.6), 0.05);
+  });
+
+  // Every top edge stands at the rim here, so the edges finished are the outside of the
+  // tray and every compartment's rim: walls back to back at a seam meet square (#304).
+  const rims = (d: Design) => OUTER + generate(d).layout.compartments.filter((c) => !c.empty).reduce((a, c) => a + 2 * (c.w + c.d), 0);
+
+  it.each([
+    ["full", "chamfer", 0.6],
+    ["full", "round", 0.6],
+    ["half", "chamfer", 0.4],
+  ] as const)("leaves the walls back to back at a %s seam square on top, and a T into them: %s", (seamWall, style, size) => {
+    // d1 a Split seam at x = 90; d2 across the right compartment butts the seam in a T.
+    const d = tray();
+    d.seamWall = seamWall;
+    d.layout = setSeam(splitCell(d.layout, "c1", "x", [{ mm: 90 }]), "d1", "on");
+    d.layout = splitCell(d.layout, "c3", "y", [{ mm: 70 }]);
+    const plain = volume(d);
+    d.topEdge = { style, size };
+    close(plain - volume(d), rims(d) * EDGE[style](size), 0.05);
+  });
+
+  it.each(STYLES)("leaves the walls of two pieces back to back square on top: %s", (style) => {
+    const d = tray();
+    const r = innerRegion(d);
+    d.layout = {
+      kind: "split",
+      axis: "x",
+      children: [
+        { kind: "cell", id: "cA" },
+        { kind: "cell", id: "cB" },
+      ],
+      dividers: [],
+      free: [
+        { x0: r.x, y0: r.y, x1: r.x + 90, y1: r.y + r.d },
+        { x0: r.x + 90, y0: r.y, x1: r.x + r.w, y1: r.y + r.d },
+      ],
+    };
+    expect(generate(d).tiles.length).toBe(2);
+    const plain = volume(d);
+    d.topEdge = { style, size: 0.6 };
+    close(plain - volume(d), rims(d) * EDGE[style](0.6), 0.05);
   });
 
   it("keeps every tile manifold with seams, notches, junctions and a scoop", () => {
