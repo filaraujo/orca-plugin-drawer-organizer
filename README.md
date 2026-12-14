@@ -54,6 +54,7 @@ All sizes are in mm. **Settings** on Home holds the defaults for new designs; ea
 | Margin | 5 | Space kept free on every bed edge for brim, skirt and purge. |
 | Gap between tiles | 0.2 | Gap between neighbouring tiles at a seam. |
 | Wall, Floor | 1.6, 1.2 | Wall and divider thickness; floor thickness. |
+| Seam walls | Full | Each tile's wall at a seam: **Full** (a whole wall each) or **Half** (the two back to back are one wall thick). |
 | Corner radius | 3 | Radius of the outer corners. |
 | Divider height | Full, drop 5 | **Full**: dividers stop *Drop* below the wall top. **Custom**: one height for all, from the tray bottom. |
 | Finger notch | W 25, D 50 % | Width, and depth as a share of the divider's height, for dividers with a notch. |

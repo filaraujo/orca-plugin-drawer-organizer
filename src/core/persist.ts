@@ -5,7 +5,7 @@
 // the current one, fills fields that newer versions added with defaults, and
 // simplifies what older versions stored that this one no longer makes
 // (`sanitizeLayout`, #278).
-import { DEFAULTS, JUNCTION_STYLES, innerRegion, isRatio, type Design, type UserDefaults } from "./design.js";
+import { DEFAULTS, JUNCTION_STYLES, SEAM_WALLS, innerRegion, isRatio, type Design, type UserDefaults } from "./design.js";
 import { toFree } from "./free.js";
 import type { LayoutNode, Rect } from "./layout.js";
 
@@ -140,6 +140,8 @@ export function openDesign(input: string | unknown): OpenedDesign {
   // Floors and tops used to be square.
   if (d.scoop === undefined) d.scoop = DEFAULTS.scoop;
   if (d.topEdge === undefined) d.topEdge = { ...DEFAULTS.topEdge };
+  // Seam walls used to be full walls.
+  if (d.seamWall === undefined) d.seamWall = "full";
   // A design without the sizes to lay it out keeps its tree gaps as compartments: toFree needs them.
   const sized = [d.drawer?.w, d.drawer?.d, d.clearance?.x, d.clearance?.y, d.wall].every((n) => typeof n === "number" && Number.isFinite(n));
   // Any version: a v3 file can hold an older version's shapes too.
@@ -167,6 +169,7 @@ export function loadDefaults(raw: unknown): UserDefaults {
     },
     tileGap: pick(r.tileGap, DEFAULTS.tileGap, "nonNegative"),
     wall: pick(r.wall, DEFAULTS.wall, "positive"),
+    seamWall: SEAM_WALLS.includes(r.seamWall) ? r.seamWall : DEFAULTS.seamWall,
     floor: pick(r.floor, DEFAULTS.floor, "positive"),
     cornerRadius: pick(r.cornerRadius, DEFAULTS.cornerRadius, "nonNegative"),
     defaultDividerHeight: typeof h === "number" && Number.isFinite(h) && h > 0 ? h : null,

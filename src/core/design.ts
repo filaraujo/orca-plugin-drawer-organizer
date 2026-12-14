@@ -4,6 +4,10 @@ import { computeLayout, rootCell, splitCell, type Axis, type DividerBox, type Ef
 /** An edge finish: none, a chamfer or a round. */
 export type JunctionStyle = "none" | "chamfer" | "round";
 export const JUNCTION_STYLES: readonly JunctionStyle[] = ["none", "chamfer", "round"];
+
+/** How thick each tile's wall at a tile seam is: a full wall, or half of one so the two back to back make one. */
+export type SeamWall = "full" | "half";
+export const SEAM_WALLS: readonly SeamWall[] = ["full", "half"];
 export interface Junction {
   style: JunctionStyle;
   /** Leg length along each face, mm. */
@@ -25,6 +29,8 @@ export interface Design {
   /** Gap between neighbouring tiles at a seam, mm. */
   tileGap: number;
   wall: number;
+  /** Each tile's wall at a tile seam: `wall` thick, or half that so the pair is one wall thick. */
+  seamWall: SeamWall;
   floor: number;
   cornerRadius: number;
   /**
@@ -58,6 +64,7 @@ export const DEFAULTS = {
   clearance: { x: 1, y: 1.5, z: 2 },
   tileGap: 0.2,
   wall: 1.6,
+  seamWall: "full",
   floor: 1.2,
   cornerRadius: 3,
   defaultDividerHeight: null,
@@ -76,6 +83,7 @@ export interface UserDefaults {
   clearance: { x: number; y: number; z: number };
   tileGap: number;
   wall: number;
+  seamWall: SeamWall;
   floor: number;
   cornerRadius: number;
   defaultDividerHeight: number | null;
@@ -102,6 +110,7 @@ export function newDesign(
     clearance: { ...defaults.clearance },
     tileGap: defaults.tileGap,
     wall: defaults.wall,
+    seamWall: defaults.seamWall,
     floor: defaults.floor,
     cornerRadius: defaults.cornerRadius,
     defaultDividerHeight: defaults.defaultDividerHeight,
@@ -122,6 +131,7 @@ export function defaultsOf(d: Design): UserDefaults {
     clearance: { ...d.clearance },
     tileGap: d.tileGap,
     wall: d.wall,
+    seamWall: d.seamWall,
     floor: d.floor,
     cornerRadius: d.cornerRadius,
     defaultDividerHeight: d.defaultDividerHeight,
@@ -139,6 +149,15 @@ export class DesignError extends Error {
     this.name = "DesignError";
   }
 }
+
+/** How thick each tile's wall at a tile seam is, mm. */
+export const seamWallThickness = (d: Pick<Design, "wall" | "seamWall">): number => (d.seamWall === "half" ? d.wall / 2 : d.wall);
+
+/**
+ * How much a compartment beside a tile seam loses on that side, mm: the seam's walls stand round
+ * the tile gap on the divider's centreline, where a plain divider stood half a wall each side.
+ */
+export const seamShare = (d: Pick<Design, "wall" | "seamWall" | "tileGap">): number => d.tileGap / 2 + seamWallThickness(d) - d.wall / 2;
 
 /** A divider's height: its override, else the default, else the drop below the rim; capped at the outer walls. */
 export function dividerHeight(d: Design, override: number | undefined): number {
@@ -268,6 +287,7 @@ export function validateDesign(input: unknown): Design {
     num("defaultNotch.width", d.defaultNotch?.width, "positive"),
     ratio("defaultNotch.depthRatio", d.defaultNotch?.depthRatio),
   ].every(Boolean);
+  if (!SEAM_WALLS.includes(d.seamWall)) problems.push(`seamWall must be one of ${SEAM_WALLS.join(", ")}`);
   if (!JUNCTION_STYLES.includes(d.junction?.style)) {
     problems.push(`junction.style must be one of ${JUNCTION_STYLES.join(", ")}`);
   }
@@ -276,8 +296,12 @@ export function validateDesign(input: unknown): Design {
   if (!JUNCTION_STYLES.includes(d.topEdge?.style)) {
     problems.push(`topEdge.style must be one of ${JUNCTION_STYLES.join(", ")}`);
   }
-  if (num("topEdge.size", d.topEdge?.size, "nonNegative") && typeof d.wall === "number" && d.wall > 0 && d.topEdge.size > d.wall / 2) {
-    problems.push(`topEdge.size ${d.topEdge.size} mm is more than half the wall (${d.wall} mm)`);
+  if (num("topEdge.size", d.topEdge?.size, "nonNegative") && typeof d.wall === "number" && d.wall > 0) {
+    // A seam's walls face open air on both sides, so the finish takes half of each.
+    if (d.topEdge.size > d.wall / 2) problems.push(`topEdge.size ${d.topEdge.size} mm is more than half the wall (${d.wall} mm)`);
+    else if (d.seamWall === "half" && d.topEdge.style !== "none" && d.topEdge.size > d.wall / 4) {
+      problems.push(`topEdge.size ${d.topEdge.size} mm is more than half the seam wall (${d.wall / 2} mm)`);
+    }
   }
 
   if (sizesOk && notchOk) {

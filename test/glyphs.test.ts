@@ -18,6 +18,7 @@ describe("flat picker glyphs (#140)", () => {
         "junctionNone", "junctionChamfer", "junctionRound",
         "edgeFlat", "edgeChamfer", "edgeRound",
         "seamAuto", "seamSplit", "seamJoined",
+        "seamWallFull", "seamWallHalf",
         "floorNone", "floorScoop",
         "dividerFull", "dividerCustom",
       ].sort(),
@@ -38,7 +39,7 @@ describe("flat picker glyphs (#140)", () => {
   });
 
   it("top views keep the compartments' plan colours when picked, white when not", () => {
-    for (const name of ["junctionRound", "seamAuto", "seamSplit"] as const) {
+    for (const name of ["junctionRound", "seamAuto", "seamSplit", "seamWallFull", "seamWallHalf"] as const) {
       for (const t of tints) expect(glyphMarkup(name, true)).toContain(t);
       for (const t of tints) expect(glyphMarkup(name, false)).not.toContain(t);
     }
@@ -72,6 +73,16 @@ describe("flat picker glyphs (#140)", () => {
     expect(glyphMarkup("seamJoined", true)).not.toContain("stroke-dasharray");
     expect(glyphMarkup("seamJoined", true)).not.toContain("<text");
     expect(glyphMarkup("seamAuto", true)).toMatch(/<text[^>]*>A<\/text>/);
+  });
+
+  it("Seam walls: Half draws each tile's wall half as thick as Full, round the same gap", () => {
+    const walls = (name: GlyphName) => [...glyphMarkup(name, true).matchAll(/<rect x="([\d.]+)" y="6" width="([\d.]+)" height="32" fill="currentColor"/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    const [full, half] = [walls("seamWallFull"), walls("seamWallHalf")];
+    expect(full).toHaveLength(2);
+    expect(half).toHaveLength(2);
+    for (let i = 0; i < 2; i++) expect(half[i][1] * 2).toBe(full[i][1]);
+    expect(half[0][0] + half[0][1]).toBe(full[0][0] + full[0][1]);
+    expect(half[1][0]).toBe(full[1][0]);
   });
 
   it("Junction and Top edge: None/Flat sharp, Chamfer straight, Round an arc", () => {

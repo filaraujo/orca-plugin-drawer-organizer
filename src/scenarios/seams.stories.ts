@@ -10,7 +10,7 @@ import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect } from "storybook/test";
 import { layoutOf } from "../core/index.js";
 import { liveOf } from "./live.js";
-import { press, refused, setSeamMode, sized, sizeOf, tapSeam, tapWall } from "./play.js";
+import { press, refused, setSeamMode, sized, sizeOf, tapSeam, tapWall, typeField } from "./play.js";
 import { backStretch } from "./seams.js";
 import { drawActual, play } from "./story.js";
 
@@ -155,5 +155,18 @@ export const SeparateThenJoin: StoryObj = {
     await reach(parted, () => separate(root), () => sized(root, "x", ["c1", "c2"]));
     await reach(seam, () => tapSeam(root, "d1"));
     await reach(joined, () => join(root), () => sized(root, "x", ["c1", "c2"], width));
+  }),
+};
+
+export const HalfSeamWalls: StoryObj = {
+  name: "Half seam walls",
+  render: draw("half-seam-walls"),
+  play: play("half-seam-walls", async (root, [start, wall, parted, half], reach) => {
+    await reach(start);
+    await reach(wall, () => tapWall(root, "d1"));
+    await reach(parted, () => separate(root), () => sized(root, "x", ["c1", "c2"]));
+    const width = sizeOf(root, "c1", "x");
+    // Each seam wall is half a wall (1.6 → 0.8): each compartment gains what its wall gave up.
+    await reach(half, () => typeField(root, (x) => (x.seamWall = "half")), () => sized(root, "x", ["c1", "c2"], width + 0.8));
   }),
 };
