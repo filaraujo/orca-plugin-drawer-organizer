@@ -43,7 +43,7 @@ export interface ThumbInput {
   tiles: (Rect & { id: string })[];
   /** The compartments as laid out, with their colours. */
   cells: ColoredCell[];
-  dividers: { axis: Axis; x: number; y: number; w: number; d: number; seam: boolean; notch: EffectiveNotch | null }[];
+  dividers: { axis: Axis; x: number; y: number; w: number; d: number; seam: boolean; notches: readonly { along: number; notch: EffectiveNotch }[] }[];
 }
 
 const n = (v: number) => +v.toFixed(2);
@@ -107,11 +107,12 @@ export function planShapes({ size, tileGap, tiles, cells, dividers }: ThumbInput
       const [x1, y1, x2, y2] = vertical ? [c, from, c, to] : [from, c, to, c];
       bars.push({ tile, x1, y1, x2, y2 });
     });
-    const m = (a + b) / 2;
-    // On a tile only: never in a seam gap.
-    const onTile = drawn.some((t) => (vertical ? c >= t.l && c <= t.r && m >= t.t && m <= t.b : c >= t.t && c <= t.b && m >= t.l && m <= t.r));
-    if (v.notch && onTile) {
-      const len = notchSpan(v.notch) * k;
+    // Each notch at its place along the wall (#306), on a tile only: never in a seam gap.
+    for (const { along, notch } of v.notches) {
+      const m = vertical ? Y(along) : X(along);
+      const onTile = drawn.some((t) => (vertical ? c >= t.l && c <= t.r && m >= t.t && m <= t.b : c >= t.t && c <= t.b && m >= t.l && m <= t.r));
+      if (!onTile) continue;
+      const len = notchSpan(notch) * k;
       const [x, y, w, h] = vertical ? [c - p, m - len / 2, stroke, len] : [m - len / 2, c - p, len, stroke];
       notches.push({ x, y, w, h });
     }
@@ -146,7 +147,7 @@ export function planInput(d: Design, r: GenerateResult): ThumbInput {
     tileGap: d.tileGap,
     tiles: r.tiles.map((t) => ({ id: t.id, ...t.footprint })),
     cells: pieceColoredCells(d, r),
-    dividers: r.layout.dividers.map((v) => ({ ...v, notch: v.effectiveNotch })),
+    dividers: r.layout.dividers,
   };
 }
 

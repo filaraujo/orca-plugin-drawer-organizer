@@ -334,11 +334,10 @@ function dividerSelection(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
   return out;
 }
 
-/** Where a divider's notch and height go: the wall's middle. */
+/** Where a divider's height goes: the wall's middle. */
 const marksOf = (g: DividerGeom) => {
   const { v, a, b } = g;
-  const mid = notchCentre(v);
-  return [{ at: mid, from: a, to: b, notchAt: mid, notch: v.effectiveNotch, seam: v.seam, height: v.height === undefined ? undefined : v.effectiveHeight }];
+  return [{ at: notchCentre(v), from: a, to: b, height: v.height === undefined ? undefined : v.effectiveHeight }];
 };
 
 /** Plan px of a point `along` divider `g`, on its line, through the tile holding it. */
@@ -353,11 +352,11 @@ function alongPx(ctx: PlanCtx, g: DividerGeom, along: number, side = 0) {
 /** A divider's finger notches: the notch section of the wall, light grey; a seam divider's on both tiles' walls. */
 function dividerNotches(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
   const out: SVGElement[] = [];
-  for (const mark of marksOf(g)) {
-    if (!mark.notch) continue;
+  // Its own at its middle, and each on a stretch of it at that stretch's middle (#306).
+  for (const mark of g.v.notches) {
     const n = notchSpan(mark.notch) * ctx.k;
-    for (const side of mark.seam ? ([-1, 1] as const) : ([0] as const)) {
-      const m = alongPx(ctx, g, mark.notchAt, side);
+    for (const side of g.v.seam ? ([-1, 1] as const) : ([0] as const)) {
+      const m = alongPx(ctx, g, mark.along, side);
       const off = side ? wallPx(g.vertical, side) : 0;
       const r = g.vertical ? { x: m.x + off - DIV_PX / 2, y: m.y - n / 2, width: DIV_PX, height: n } : { x: m.x - n / 2, y: m.y + off - DIV_PX / 2, width: n, height: DIV_PX };
       out.push(s("rect", { ...r, fill: g.sel ? NOTCH_SEL : NOTCH, class: "nohit" }));

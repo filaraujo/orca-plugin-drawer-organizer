@@ -20,8 +20,9 @@ import {
   segmentKey,
   serializeDesign,
   setDividerHeight,
-  notchStretch,
   setNotch,
+  setStretchNotch,
+  stretchNotchOn,
   splitAt,
   type Axis,
   settleLayout,
@@ -999,35 +1000,35 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   /**
    * A wall's finger notch (a divider's, or a seam's two walls, #306): none, or one in the centre. On a stretch of a
-   * seam that parts more than two pieces, the stretch becomes a divider of its own first, so the notch sits in its
-   * middle and not on a crossing; the selection follows it there.
+   * seam that parts more than two pieces, the notch is the stretch's own, centred on it (`Design.stretchNotches`).
    */
   function notchSection(v: GeneratedDivider, stretch?: readonly string[]): HTMLElement {
     const d = good!.design;
-    const own = stretch && !v.notch ? notchStretch(d.layout, innerRegion(d), d.wall, v.id, stretch, {}) : null;
-    if (stretch && !v.notch && !own) return section("Finger notch", null, h("p", { class: "why" }, "This stretch can’t take a notch of its own."));
+    const placed = stretch ? v.notches.find((n) => n.on?.some((k) => stretch.includes(k))) : v.notches.find((n) => !n.on);
+    const override = stretch ? stretchNotchOn(d, stretch) : v.notch;
     // The shape and size come from Design › Dividers (#300).
-    const en = v.effectiveNotch;
+    const en = placed?.notch;
     const shape =
       en &&
       h(
         "p",
         { class: "why" },
         h("b", {}, NOTCH_NAMES[en.shape]),
-        `, ${mm(en.width)} mm × ${Math.round((v.notch?.depthRatio ?? d.defaultNotch.depthRatio) * 100)} %, R ${mm(en.lip)} · set in Design`,
+        `, ${mm(en.width)} mm × ${Math.round((override?.depthRatio ?? d.defaultNotch.depthRatio) * 100)} %, R ${mm(en.lip)} · set in Design`,
       );
     const pick = seg(
       [
         { value: "none", label: "None" },
         { value: "centre", label: "Centre" },
       ],
-      v.notch ? "centre" : "none",
+      override ? "centre" : "none",
       (x) => {
         if (!design) return;
-        const made = x === "centre" && own ? notchStretch(design.layout, innerRegion(design), design.wall, v.id, stretch!, {}) : null;
-        if (made) {
-          selection = { kind: "divider", id: made.id };
-          editLayout(made.root, true);
+        if (stretch) {
+          stopDrag();
+          flushFormEdit();
+          apply(setStretchNotch(design, stretch, x === "centre" ? {} : undefined), true);
+          commit();
         } else editLayout(setNotch(design.layout, v.id, x === "centre" ? {} : undefined), true);
         renderInspector();
       },

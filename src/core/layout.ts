@@ -43,6 +43,14 @@ export interface NotchSize {
 /** Per-divider notch: absent fields use the design's defaultNotch. */
 export type NotchOverride = Partial<NotchSize>;
 
+/**
+ * A finger notch on one stretch of a seam (#306): the wall between two pieces, named by its wall segments'
+ * keys (`low|high` compartment ids), so it holds as dividers are cut, flipped or freed. Centred on the stretch.
+ */
+export interface StretchNotch extends NotchOverride {
+  on: string[];
+}
+
 /** A notch as built: width, depth and lip in mm. */
 export interface EffectiveNotch {
   width: number;

@@ -1,6 +1,7 @@
 // Design JSON schema v2: what the user edits and what gets saved.
 import { notchSpan } from "./notch.js";
-import { computeLayout, NOTCH_SHAPES, rootCell, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Position, type Rect } from "./layout.js";
+import { computeLayout, NOTCH_SHAPES, rootCell, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Position, type Rect, type StretchNotch } from "./layout.js";
+import { segmentKey, type WallSegment } from "./segments.js";
 
 /** An edge finish: none, a chamfer or a round. */
 export type JunctionStyle = "none" | "chamfer" | "round";
@@ -57,6 +58,8 @@ export interface Design {
    * files, new designs): pieces are lettered by grid position.
    */
   letters?: Record<string, string>;
+  /** Finger notches on stretches of seams (#306), each centred on its own stretch. Absent: none. */
+  stretchNotches?: StretchNotch[];
 }
 
 export const DEFAULTS = {
@@ -182,6 +185,52 @@ export function dividerNotch(d: Design, height: number, notch: NotchOverride | u
   return { width, depth, shape: notch.shape ?? d.defaultNotch.shape, lip: Math.min(lip, Math.round(0.9 * Math.min(width / 2, depth) * 10) / 10) };
 }
 
+/** A finger notch placed on a divider: `along` it (tile coordinates) at its centre, on a wall `length` long. */
+export interface NotchAt {
+  along: number;
+  notch: NotchOverride;
+  length: number;
+  /** A stretch notch's segment keys (#306); absent for the divider's own notch, at its middle. */
+  on?: string[];
+}
+
+/** The stretch `on` names: one divider's segments with those keys, from the first to the last. Null when none is left, or they lie on two dividers. */
+export function stretchSpan(on: readonly string[], segments: readonly WallSegment[]): { dividerId: string; from: number; to: number } | null {
+  const segs = segments.filter((s) => on.includes(segmentKey(s.cells)));
+  if (!segs.length || segs.some((s) => s.dividerId !== segs[0].dividerId)) return null;
+  return { dividerId: segs[0].dividerId, from: Math.min(...segs.map((s) => s.from)), to: Math.max(...segs.map((s) => s.to)) };
+}
+
+/**
+ * Each divider's finger notches, by divider id: its own at its middle, and every stretch notch whose stretch lies on it
+ * at that stretch's middle (#306). A stretch notch whose segments are gone is skipped.
+ */
+export function notchesAt(d: Design, laid: { dividers: readonly DividerBox[]; segments: readonly WallSegment[] }): Map<string, NotchAt[]> {
+  const out = new Map<string, NotchAt[]>();
+  const add = (id: string, n: NotchAt) => out.set(id, [...(out.get(id) ?? []), n]);
+  for (const v of laid.dividers) {
+    if (!v.notch) continue;
+    const [s0, s1] = v.axis === "x" ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
+    add(v.id, { along: (s0 + s1) / 2, notch: v.notch, length: s1 - s0 });
+  }
+  for (const { on, ...notch } of d.stretchNotches ?? []) {
+    const span = stretchSpan(on, laid.segments);
+    if (span) add(span.dividerId, { along: (span.from + span.to) / 2, notch, length: span.to - span.from, on });
+  }
+  return out;
+}
+
+/** The stretch notch on any of `keys` (#306), if one is. */
+export const stretchNotchOn = (d: Design, keys: readonly string[]): StretchNotch | undefined => d.stretchNotches?.find((n) => n.on.some((k) => keys.includes(k)));
+
+/** `d` with a finger notch on the stretch `keys` (#306), or none there (undefined). */
+export function setStretchNotch(d: Design, keys: readonly string[], notch: NotchOverride | undefined): Design {
+  const rest = (d.stretchNotches ?? []).filter((n) => !n.on.some((k) => keys.includes(k)));
+  const all = notch ? [...rest, { ...notch, on: [...keys] }] : rest;
+  const { stretchNotches: _old, ...plain } = d;
+  return all.length ? { ...plain, stretchNotches: all } : plain;
+}
+
 /** Outer size of the insert: drawer minus clearance. */
 export function insertSize(d: Design) {
   return {
@@ -253,6 +302,20 @@ function notchProblems(d: Design, name: string, height: number | undefined, notc
 /** The walls a divider is built as, for checking: the divider itself. */
 function builtWalls(v: DividerBox): { name: string; height?: number; notch?: NotchOverride; length: number }[] {
   return [{ name: `divider ${v.id}`, height: v.height, notch: v.notch, length: v.axis === "x" ? v.d : v.w }];
+}
+
+/** What is wrong with the stretch notches (#306): each names its segments and fits its stretch. One whose segments are gone is no problem: nothing is cut. */
+function stretchNotchProblems(d: Design, notches: unknown, laid: { dividers: readonly DividerBox[]; segments: readonly WallSegment[] }): string[] {
+  if (notches === undefined) return [];
+  if (!Array.isArray(notches)) return ["stretchNotches must be a list"];
+  return notches.flatMap((n, k) => {
+    const on = (n as { on?: unknown } | null)?.on;
+    if (!Array.isArray(on) || !on.length || !on.every((x) => typeof x === "string")) return [`stretchNotches[${k}] on must be a list of wall segments`];
+    const span = stretchSpan(on, laid.segments);
+    const v = span && laid.dividers.find((x) => x.id === span.dividerId);
+    const { on: _on, ...notch } = n as StretchNotch;
+    return v ? notchProblems(d, `stretch notch ${on.join(", ")}`, v.height, notch, span.to - span.from).map((p) => p.replace("than the divider", "than the stretch")) : [];
+  });
 }
 
 /** Throws a DesignError listing every problem; returns the design when valid. */
@@ -342,6 +405,7 @@ export function validateDesign(input: unknown): Design {
       if (!problems.length) {
         const layout = computeLayout(d.layout, innerRegion(d as Design), d.wall);
         problems.push(...layout.problems);
+        problems.push(...stretchNotchProblems(d as Design, d.stretchNotches, layout));
         for (const v of layout.dividers) {
           for (const w of builtWalls(v)) {
             if (w.height !== undefined && w.height <= d.floor) {
