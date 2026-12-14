@@ -4,13 +4,14 @@
 import { DEFAULTS, loadDefaults, loadDesign, newDesign, type Design, type UserDefaults } from "../core/index.js";
 import { h, icon, dimField, menuItem, popMenu, dots, type Child } from "./dom.js";
 import { mm, relativeTime } from "./format.js";
-import { guideLink, guideView, markSection, scrollToSection } from "./guide.js";
+import { guideLink, guidePage, guideView, markSection, scrollToSection } from "./guide.js";
 import { MEASURE, SETTINGS_SECTIONS, type GuideSpot } from "./guidelinks.js";
 import { estimateTiles, newDesignProblems, type NewDesignField } from "./newdesign.js";
 import { properties } from "./properties.js";
 import type { Route } from "./route.js";
 import { TEMPLATES } from "./templates.js";
 import { EXAMPLE_THUMB, ROW_THUMB, summarize, type DesignSummary } from "./thumb.js";
+import { drawerParams, track } from "./track.js";
 import { designStatus } from "./designstatus.js";
 import { APP_VERSION } from "./version.js";
 
@@ -64,9 +65,12 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
 
   /** Show a tab (and a guide page), scrolled to its top or the page's section. */
   function go(v: typeof view, spot?: GuideSpot, push = false) {
+    const fromPage = view === "guide" ? guideAt.page : null;
     view = v;
     if (view !== "guide") backTo = null;
     if (spot) guideAt = spot;
+    // A page typed in the URL that the guide doesn't have is user text: "unknown".
+    if (view === "guide" && guideAt.page !== fromPage) track("guide_open", { page: guidePage(guideAt.page) ? guideAt.page : "unknown" });
     render();
     if (view === "guide") {
       scrollToSection(body, guideAt.anchor);
@@ -164,7 +168,10 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
 
     create.addEventListener("click", () => {
       const v = valid();
-      if (v) deps.create(newDesign(form.name.trim() || "New design", v.drawer, v.bed, deps.defaults()));
+      if (!v) return;
+      const d = newDesign(form.name.trim() || "New design", v.drawer, v.bed, deps.defaults());
+      track("design_create", { source: "new", tiles: estimateTiles(v.drawer, v.bed, deps.defaults()), ...drawerParams(d) });
+      deps.create(d);
     });
 
     const card = h(
@@ -203,7 +210,12 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
           plan.innerHTML = s.thumb;
           return h(
             "button",
-            { type: "button", class: "ex-card", "aria-label": `Start from ${t.name}`, onClick: () => deps.create(loadDesign(t.text)) },
+            { type: "button", class: "ex-card", "aria-label": `Start from ${t.name}`, onClick: () => {
+                const d = loadDesign(t.text);
+                track("design_create", { source: "example", example: t.name, ...drawerParams(d) });
+                deps.create(d);
+              },
+            },
             plan,
             h("span", { class: "ex-name" }, t.name),
             h("span", { class: "ex-size" }, size(s.drawer)),

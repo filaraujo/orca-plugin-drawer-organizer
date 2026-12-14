@@ -9,6 +9,7 @@ import { createEditor } from "./editor.js";
 import { EDITOR_HELP } from "./guidelinks.js";
 import { createHome, type SavedDesign } from "./home.js";
 import { href, parseUrl, type Route } from "./route.js";
+import { drawerParams, track } from "./track.js";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
@@ -92,6 +93,7 @@ async function main() {
     try {
       const d = await readSaved(id);
       if (!editorEl.hidden) await editor.flush();
+      track("design_open", { source: "saved", ...drawerParams(d) });
       showEditor(d, id);
     } catch (e) {
       toast(`Could not open design: ${(e as Error).message}`, "err");
@@ -106,6 +108,7 @@ async function main() {
       const d = opened(res.text);
       if (!editorEl.hidden) await editor.flush();
       // A file from elsewhere becomes a new saved design.
+      track("design_open", { source: "file", ...drawerParams(d) });
       showEditor(d, null);
     } catch (e) {
       toast(`Could not open file: ${(e as Error).message}`, "err");
