@@ -64,9 +64,9 @@ export const Pinwheel: StoryObj = {
     await reach(selected, () => tapCell(root, "c1"));
     await reach(
       pinwheel,
-      () => pushWall(root, "back", 20),
+      () => pushWall(root, "back", 30),
       async () => {
-        await expect(sizeOf(root, "c2", "y")).toBeCloseTo(before.get("c2")![3] - 20, 3);
+        await expect(sizeOf(root, "c2", "y")).toBeCloseTo(before.get("c2")![3] - 30, 3);
         await stayed(root, before, ["c3", "c4"]);
       },
     );
