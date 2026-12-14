@@ -161,6 +161,25 @@ describe("top edge finish", () => {
     close(plain - volume(d), rims(d) * EDGE[style](0.6), 0.05);
   });
 
+  it.each([
+    ["chamfer", "off"],
+    ["round", "off"],
+    ["chamfer", "on"],
+  ] as const)("a %s finishes a notch's edges on the faces open to air, seam %s", (style, seam) => {
+    // d1 across the tray at 20 mm, a U notch 20 wide and 15 deep: its edge on each face runs
+    // 2 × 5 mm down the sides and a half circle of radius 10 round the bottom, where the top
+    // edge loses the 20 mm it spans. A seam's walls back to back across its gap stay square.
+    const d = tray();
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 90 }]);
+    d.layout = setSeam(setDividerHeight(d.layout, "d1", 20), "d1", seam);
+    const removed = (notched: boolean) => {
+      const n = { ...d, layout: notched ? setNotch(d.layout, "d1", { width: 20, depthRatio: 0.75, shape: "u", lip: 0 }) : d.layout };
+      const plain = volume({ ...n, topEdge: { style: "none", size: 0 } });
+      return plain - volume({ ...n, topEdge: { style, size: 0.6 } });
+    };
+    close(removed(true) - removed(false), 2 * (10 + 10 * Math.PI - 20) * EDGE[style](0.6), 0.15);
+  });
+
   it("keeps every tile manifold with seams, notches, junctions and a scoop", () => {
     const d = plainDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);

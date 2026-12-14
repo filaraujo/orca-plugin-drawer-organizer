@@ -61,7 +61,7 @@ A divider's own panel overrides height and notch.
 | Setting | Default | |
 |---|---|---|
 | Floor fillet | None | **Scoop** rounds floor-to-wall so things slide out. |
-| Top edge | Flat | **Chamfer** or **Round**, 0.6 by default, up to half the wall (a quarter with **Half** seam walls). |
+| Top edge | Flat | **Chamfer** or **Round**, 0.6 by default, up to half the wall (a quarter with **Half** seam walls). Finger notches get it too, on the edges facing a compartment. |
 
 | Floor: None | Scoop |
 |---|---|

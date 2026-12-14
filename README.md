@@ -60,7 +60,7 @@ All sizes are in mm. **Settings** on Home holds the defaults for new designs; ea
 | Finger notch | W 25, D 50 % | Width, and depth as a share of the divider's height, for dividers with a notch. |
 | Junctions | Round, 2 | Where dividers meet walls: None, Chamfer or Round. |
 | Floor fillet | None | **Scoop**: a cove of the given radius between the floor and the walls, for easy pick-up. |
-| Top edge | Flat | Chamfer or Round the top edges of walls and dividers. |
+| Top edge | Flat | Chamfer or Round the top edges of walls and dividers, and the edges of finger notches. |
 
 ## How it's built
 

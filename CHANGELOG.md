@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.35.0
+
+### Features
+
+- **generator:** top edge finish on finger notch edges open to air
+
 ## 0.34.0
 
 ### Features
