@@ -35,9 +35,17 @@ describe("faceKinds", () => {
       tri([2, 2, 2], [3, 2, 2], [2, 3, 2.2], [0.5, 0, 0.87]), // low on the cove: floor
       tri([2, 2, 4.6], [3, 2, 4.6], [2, 3, 4.8], [0.9, 0, 0.44]), // high on the cove: side
       tri([0, 0, 39.6], [1, 0, 39.6], [0, 1, 39.8], [0.6, 0, 0.8]), // rounded top edge: top
-      tri([0, 0, 39.2], [1, 0, 39.2], [0, 1, 39.4], [0, -0.8, 0.6]), // lower on it: side
+      tri([0, 0, 39.2], [1, 0, 39.2], [0, 1, 39.4], [0, -0.8, 0.6]), // lower on it: top too
     );
-    expect([...faceKinds(m.position, m.normal, tile, cove)]).toEqual([FACE.floor, FACE.sideX, FACE.top, FACE.sideY]);
+    expect([...faceKinds(m.position, m.normal, tile, cove)]).toEqual([FACE.floor, FACE.sideX, FACE.top, FACE.top]);
+  });
+
+  it("darkens a notch's steep sides with the tops, not plumb walls", () => {
+    const m = mesh(
+      tri([50, 10, 36], [51.2, 10, 36], [50, 11, 37], [0, -0.95, 0.31]), // steep side of a notch
+      tri([50, 10, 36], [51.2, 10, 36], [50, 11, 37], [0, -1, 0]), // a sharp U's plumb side: side
+    );
+    expect([...faceKinds(m.position, m.normal, tile, profile)]).toEqual([FACE.top, FACE.sideY]);
   });
 
   it("leaves a wall face that only centres on the selected divider unmarked", () => {

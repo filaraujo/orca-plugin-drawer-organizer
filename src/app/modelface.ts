@@ -25,6 +25,11 @@ export interface FloorProfile {
 
 /** Up-facing triangles this close above the floor (or its cove) are floor, mm. */
 const FLOOR_TOL = 0.05;
+/**
+ * Above the floor, a face whose summed corner normals rise this much is a top however steep:
+ * a finger notch's sides, so the ink runs on unbroken down into the notch. Walls stand plumb.
+ */
+const TILT = 0.05;
 /** A triangle's corners this close outside the divider still belong to it, mm. */
 const EDGE_TOL = 0.01;
 
@@ -58,8 +63,8 @@ export function faceKinds(
     let ny = Math.abs(normal[i + 1] + normal[i + 4] + normal[i + 7]);
     if (tile.rotated) [nx, ny] = [ny, nx];
     const nz = normal[i + 2] + normal[i + 5] + normal[i + 8];
-    const up = nz > nx && nz > ny;
-    if (up && z <= floorTop) {
+    const flat = nz > nx && nz > ny;
+    if (flat && z <= floorTop) {
       out[t] = FACE.floor;
       continue;
     }
@@ -73,7 +78,7 @@ export function faceKinds(
         corners.every(([x, y]) => x >= v.x - EDGE_TOL && x <= v.x + v.w + EDGE_TOL && y >= v.y - EDGE_TOL && y <= v.y + v.d + EDGE_TOL),
       );
     }
-    if (up) out[t] = selected ? FACE.selTop : FACE.top;
+    if (flat || (nz > TILT && z > floorTop)) out[t] = selected ? FACE.selTop : FACE.top;
     else out[t] = selected ? (side === FACE.sideY ? FACE.selY : FACE.selX) : side;
   }
   return out;

@@ -46,6 +46,13 @@ describe("stretch notches (#306)", () => {
     expect(g.layout.dividers.every((v) => v.effectiveNotch === null)).toBe(true);
   });
 
+  it.each(["chamfer", "round"] as const)("finishes the four notches round a crossing with a %s, every tile closed", (style) => {
+    let d = example("Bits and drivers");
+    for (const keys of [AB, DE, AD, BE]) d = setStretchNotch(d, keys, {});
+    const g = generate({ ...d, topEdge: { style, size: 0.6 } });
+    expect(g.tiles.map((t) => readStl(t.stl)).map((s) => s.closed && s.nearDuplicates === 0)).toEqual(g.tiles.map(() => true));
+  });
+
   it("turns off on its stretch only, and round-trips through the file", () => {
     let d = example("Bits and drivers");
     d = setStretchNotch(setStretchNotch(d, AB, {}), DE, { width: 30 });
