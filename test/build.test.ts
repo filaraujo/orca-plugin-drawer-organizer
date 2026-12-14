@@ -91,10 +91,10 @@ describe("npm run build:web", () => {
   });
 
   // One file: it works under any base path and from a local server. The only thing it
-  // fetches is the Google Tag Manager script, injected at run time; the app never waits for it.
+  // fetches is the Google Tag Manager script, which loads async; the app never waits for it.
   it("is one self-contained page", () => {
-    expect(site).not.toMatch(/<script[^>]+src=|<link[^>]+href=/);
-    expect(site).toContain("'dataLayer','GTM-TJ88VLWQ'");
+    const external = [...site.matchAll(/<script[^>]+src="([^"]+)"|<link[^>]+href="([^"]+)"/g)].map((m) => m[1] ?? m[2]);
+    expect(external).toEqual(["https://www.googletagmanager.com/gtm.js?id=GTM-TJ88VLWQ"]);
     expect(site).not.toContain("/*BUNDLE*/");
   });
 });
