@@ -20,6 +20,7 @@ import {
   validateDesign,
   type Design,
 } from "../src/core/index.js";
+import { testDesign } from "./fixtures.js";
 import { readStl } from "./stl-reader.js";
 
 beforeAll(async () => {
@@ -28,7 +29,7 @@ beforeAll(async () => {
 
 // Insert 198 × 147 × 38 (clearance 1 / 1.5 / 2), wall 1.6, floor 1.2, gap 0.2; d1 a Split seam at x = 92.4.
 const seamed = (seamWall: Design["seamWall"]): Design => {
-  const d = newDesign("t", { w: 200, d: 150, h: 40 }, { w: 256, d: 256 });
+  const d = testDesign("t", { w: 200, d: 150, h: 40 }, { w: 256, d: 256 });
   d.seamWall = seamWall;
   d.junction = { ...d.junction, style: "none" };
   d.layout = setSeam(splitCell(d.layout, "c1", "x", [{ mm: 90 }]), "d1", "on");

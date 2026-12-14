@@ -1,17 +1,18 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { equalParts, generate, initGeometry, insertSize, layoutOf, newDesign, setSeam, splitCell, type Design } from "../src/core/index.js";
+import { equalParts, generate, initGeometry, insertSize, layoutOf, setSeam, splitCell, type Design } from "../src/core/index.js";
 import { compartmentColors, pieceColors } from "../src/app/cellcolors.js";
 import { planInput } from "../src/app/thumb.js";
 import { cellSelected } from "../src/app/plan.js";
 import { safeFileName } from "../src/app/exportfiles.js";
 import { barItems, pieceLetter, planPick, printedPieces, tileNames, withTileNames, type BarItem } from "../src/app/tilebar.js";
+import { testDesign } from "./fixtures.js";
 
 beforeAll(async () => {
   await initGeometry();
 });
 
 // Defaults: clearance 1 / 1.5 / 2, wall 1.6, bed margin 5: a 256 × 256 bed leaves 246 × 246.
-const make = (drawer: Design["drawer"], bed = { w: 256, d: 256 }) => newDesign("t", drawer, bed);
+const make = (drawer: Design["drawer"], bed = { w: 256, d: 256 }) => testDesign("t", drawer, bed);
 const text = (i: BarItem) => ("dims" in i ? i.dims.map((x) => (x.big ? `**${x.text}**` : x.text)).join(" × ") : "");
 const rows = (i: BarItem) => i.problems.map((p) => [p.message, !!p.fix]);
 /** The design after an item's first fix. */

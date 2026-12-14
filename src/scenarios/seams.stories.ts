@@ -166,7 +166,7 @@ export const HalfSeamWalls: StoryObj = {
     await reach(wall, () => tapWall(root, "d1"));
     await reach(parted, () => separate(root), () => sized(root, "x", ["c1", "c2"]));
     const width = sizeOf(root, "c1", "x");
-    // Each seam wall is half a wall (1.6 → 0.8): each compartment gains what its wall gave up.
-    await reach(half, () => typeField(root, (x) => (x.seamWall = "half")), () => sized(root, "x", ["c1", "c2"], width + 0.8));
+    // Each seam wall is half a wall: each compartment gains what its wall gave up.
+    await reach(half, () => typeField(root, (x) => (x.seamWall = "half")), () => sized(root, "x", ["c1", "c2"], width + parted.design.wall / 2));
   }),
 };

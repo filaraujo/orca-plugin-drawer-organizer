@@ -4,13 +4,13 @@ import {
   equalParts,
   generate,
   initGeometry,
-  newDesign,
   setSeam,
   splitCell,
   type Design,
   type LayoutNode,
 } from "../src/core/index.js";
 import { readStl } from "./stl-reader.js";
+import { testDesign } from "./fixtures.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -21,7 +21,7 @@ beforeAll(async () => {
 const T = 1.6;
 const G = 0.2;
 const USABLE = 246;
-const make = (drawer: Design["drawer"]) => newDesign("t", drawer, { w: 256, d: 256 });
+const make = (drawer: Design["drawer"]) => testDesign("t", drawer, { w: 256, d: 256 });
 const round = (v: number) => +v.toFixed(2);
 const box = (stl: ReturnType<typeof readStl>) => [0, 1, 2].map((k) => round(stl.bbox.max[k] - stl.bbox.min[k]));
 const dividerSeams = (layout: LayoutNode): Record<string, unknown> => {

@@ -166,7 +166,7 @@ export const seams: Scenario[] = [
     check: [
       "Separate: the divider becomes a seam, two full walls round the tile gap; each compartment loses (wall + gap) / 2 beside it",
       "Design › Walls › Seam walls Half: each piece's wall at the seam is half a wall, so the two together are one divider thick",
-      "Both compartments 0.8 mm wider than with full walls, the seam drawn as before; two pieces, two colours",
+      "Both compartments half a wall (3 mm) wider than with full walls, the seam drawn as before; two pieces, two colours",
     ],
     steps: withTaps([
       { label: "1 × 2", design: cols2 },

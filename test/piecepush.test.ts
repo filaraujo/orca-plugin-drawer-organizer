@@ -1,7 +1,8 @@
 // A selected compartment's piece walls drag, pushing or pulling the piece back to back with it.
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, innerRegion, layoutOf, newDesign, planPieces, setSeam, splitCell, type Design } from "../src/core/index.js";
+import { generate, initGeometry, innerRegion, layoutOf, planPieces, setSeam, splitCell, type Design } from "../src/core/index.js";
 import { dragPieceWall, printedPieceWall } from "../src/app/dragstart.js";
+import { testDesign } from "./fixtures.js";
 const pieceWallOf = (d: Design, ids: string[], side: { axis: "x" | "y"; high: boolean }) => printedPieceWall(d, generate(d).layout.dividers, ids, side);
 
 beforeAll(async () => {
@@ -10,7 +11,7 @@ beforeAll(async () => {
 
 /** c1 | c3 in front parted by the seam d2 at x 150, c2 | c4 behind, the seam d1 between the rows. */
 function rows(): Design {
-  const d = newDesign("t", { w: 400, d: 250, h: 40 }, { w: 256, d: 256 });
+  const d = testDesign("t", { w: 400, d: 250, h: 40 }, { w: 256, d: 256 });
   d.layout = splitCell(d.layout, "c1", "y", [{ mm: 120 }]);
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
   d.layout = splitCell(d.layout, "c2", "x", [{ mm: 150 }]);
@@ -76,7 +77,7 @@ const kinds = (l: Design["layout"]): Record<string, string> => {
 describe("a drag never changes a divider's kind", () => {
   /** Two columns parted by the seam d1, each cut front | back by a divider the tile plan cuts (an auto seam). */
   function columns(back: number, front: number): Design {
-    const d = newDesign("t", { w: 400, d: 400, h: 40 }, { w: 256, d: 256 });
+    const d = testDesign("t", { w: 400, d: 400, h: 40 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 200 }]);
     d.layout = setSeam(d.layout, "d1", "on");
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: back }]);
@@ -130,7 +131,7 @@ describe("tan pushing green down (owner's screenshot)", () => {
    * Back row: tan C.1 (tan in front, one more behind) 196 wide | D.1. The rows' cuts don't line up.
    */
   function rows(): Design {
-    const d = newDesign("t", { w: 400, d: 480, h: 40 }, { w: 256, d: 256 });
+    const d = testDesign("t", { w: 400, d: 480, h: 40 }, { w: 256, d: 256 });
     d.layout = {
       kind: "split",
       axis: "y",
@@ -212,7 +213,7 @@ describe("D.1's bottom wall pulled up (owner's screenshot)", () => {
    * D.1 under F.1, E.1 under H.1. C.1, D.1 and E.1 stand back to back with A.1 and B.1.
    */
   function grid(): Design {
-    const d = newDesign("t", { w: 400, d: 480, h: 40 }, { w: 256, d: 256 });
+    const d = testDesign("t", { w: 400, d: 480, h: 40 }, { w: 256, d: 256 });
     const col = (lo: string, hi: string, id: string, at: number) => ({
       kind: "split" as const,
       axis: "y" as const,
@@ -287,7 +288,7 @@ describe("D.1's bottom wall pulled up (owner's screenshot)", () => {
 describe("a pushed piece wider than the one pushing it (#215 review)", () => {
   /** 400 × 250: the seam d1 at x 150, the left side split front | back at y 120; c3 the whole right side. */
   function split(): Design {
-    const d = newDesign("t", { w: 400, d: 250, h: 40 }, { w: 256, d: 256 });
+    const d = testDesign("t", { w: 400, d: 250, h: 40 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
     d.layout = setSeam(d.layout, "d1", "on");
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 120 }]);

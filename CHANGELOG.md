@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.31.0
+
+### Features
+
+- **settings:** new designs default to 6 mm walls and a 3 mm floor
+
 ## 0.30.1
 
 ### Bug Fixes

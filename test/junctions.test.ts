@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { generate, initGeometry, newDesign, setDividerHeight, setNotch, splitCell, type Design } from "../src/core/index.js";
+import { generate, initGeometry, setDividerHeight, setNotch, splitCell, type Design } from "../src/core/index.js";
 import { readStl } from "./stl-reader.js";
+import { testDesign } from "./fixtures.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -20,7 +21,7 @@ const AREA = { chamfer: CHAMFER, round: ROUND };
 const STYLES = ["chamfer", "round"] as const;
 
 function twoDividers(): Design {
-  const d = newDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
+  const d = testDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
   d.layout = splitCell(d.layout, "c2", "y", [{ mm: 70 }]);
   return d;
@@ -86,7 +87,7 @@ describe("junction finish", () => {
 
   it("keeps every tile manifold across seams", () => {
     // 400 wide: d1 carries a seam, d2 butts it on the right.
-    const d = newDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
+    const d = testDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
     d.layout = splitCell(d.layout, "c3", "y", [{ mm: 90 }]);
     d.junction = { style: "round", size: 4 };
@@ -98,7 +99,7 @@ describe("junction finish", () => {
 
   it.each(STYLES)("a %s sits against the walls of a seam divider at full size", (style) => {
     // 400 wide: insert 398×197×38, d1 carries the seam; 4 corners at the front and back walls, 33 mm.
-    const d = newDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
+    const d = testDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
     d.junction = { style, size: 2 };
     expect(generate(d).layout.dividers[0].seam).toBe(true);

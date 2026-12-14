@@ -4,7 +4,6 @@ import {
   flipCrossing,
   loadDesign,
   moveDivider,
-  newDesign,
   serializeDesign,
   setSeam,
   setDividerHeight,
@@ -20,9 +19,10 @@ import {
 import { computeLayout } from "../src/core/layout.js";
 import { innerRegion, layoutOf } from "../src/core/design.js";
 import { readFileSync } from "node:fs";
+import { testDesign } from "./fixtures.js";
 
 // Drawer 200×150: inner region x 1.6..196.4, y 1.6..145.4, walls 1.6.
-const base = (): Design => newDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
+const base = (): Design => testDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
 
 /** Two columns (d1), each cut front/back at 60 mm: d2 on the left, d3 on the right, in line. */
 function grid(): Design {

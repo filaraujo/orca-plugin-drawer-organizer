@@ -3,7 +3,7 @@
 ## Slicing
 
 - Tiles export flat and already rotated to fit. No supports needed.
-- 0.2 mm layers suit the 1.2 mm floor. PLA works; PETG takes knocks better.
+- 0.2 mm layers suit the 3 mm floor. PLA works; PETG takes knocks better.
 
 ## Walls and perimeters
 

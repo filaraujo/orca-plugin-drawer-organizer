@@ -13,7 +13,6 @@ import {
   loadDesign,
   moveDivider,
   mergeAt,
-  newDesign,
   pinLayout,
   planPieces,
   separateAt,
@@ -26,13 +25,14 @@ import {
 } from "../src/core/index.js";
 import { pieceWallOn } from "../src/app/dragstart.js";
 import { draggedPosition } from "../src/app/placement.js";
+import { testDesign } from "./fixtures.js";
 
 beforeAll(async () => {
   await initGeometry();
 });
 
 // Drawer 400×250: inner region x 1.6..396.4, y 1.6..246.4, walls 1.6.
-const base = (): Design => newDesign("t", { w: 400, d: 250, h: 40 }, { w: 256, d: 256 });
+const base = (): Design => testDesign("t", { w: 400, d: 250, h: 40 }, { w: 256, d: 256 });
 const t = 1.6;
 
 /** Red on the left (c1), a seam at 150; right of it Yellow front (c2) and Blue back (c3), a seam between them. */
@@ -105,7 +105,7 @@ describe("seams and dividers", () => {
   });
   it("merge moves no other wall in equal parts (#241)", () => {
     // 240 × 180, three equal columns: merging on d1 leaves d2 at 157.60, the right column 77.2 wide.
-    const cols = newDesign("t", { w: 240, d: 180, h: 40 }, { w: 256, d: 256 });
+    const cols = testDesign("t", { w: 240, d: 180, h: 40 }, { w: 256, d: 256 });
     cols.layout = splitCell(cols.layout, "c1", "x", [{ ratio: 1 / 3 }, { ratio: 2 / 3 }]);
     const merged = withLayout(cols, mergeAt(cols.layout, innerRegion(cols), t, "d1"));
     expect(layoutOf(merged).dividers.find((v) => v.id === "d2")!.x).toBeCloseTo(157.6, 9);
