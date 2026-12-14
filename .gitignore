@@ -2,3 +2,4 @@ node_modules/
 dist/
 .wrangler/
 storybook-static/
+debug-storybook.log
