@@ -1,8 +1,10 @@
 import { generateCodeVerifier, generateState } from "arctic";
+import { deviceLabel, type SessionKind } from "./device.js";
 import type { OAuthProvider } from "./oauth.js";
-import { escapeHtml, linkPage, linkProvidersPage, page, privacyPage } from "./pages.js";
+import { confirmHandoffPage, escapeHtml, linkPage, linkProvidersPage, page, privacyPage } from "./pages.js";
 import {
   bindHandoff,
+  cancelHandoff,
   claimHandoff,
   confirmHandoff,
   createHandoff,
@@ -132,7 +134,7 @@ export async function handleAuth(request: Request, deps: AuthDeps): Promise<Resp
     const result = await claimHandoff(db, body.id, body.secret, now);
     if (result.status === "gone") return json({ status: "gone" }, 410);
     if (result.status === "pending") return json({ status: "pending" }, 202);
-    const token = await createSession(db, result.userId, now);
+    const token = await createSession(db, result.userId, device(request, "orca"), now);
     return json({ status: "ready", account: await getAccount(db, result.userId) }, 200, {
       "Set-Cookie": setCookie(url, sessionCookieName(url), token, SESSION_MS),
     });
@@ -150,6 +152,17 @@ export async function handleAuth(request: Request, deps: AuthDeps): Promise<Resp
       200,
       { "Set-Cookie": setCookie(url, CONFIRM_COOKIE, "", 0, "/auth/handoff") },
     );
+  }
+
+  if (path === "/auth/handoff/cancel" && method === "POST") {
+    const form = await request.formData().catch(() => null);
+    const id = form?.get("id");
+    const token = cookies(request).get(CONFIRM_COOKIE);
+    const ok = typeof id === "string" && !!token && (await cancelHandoff(db, id, token, now));
+    if (!ok) return errorPage("This sign-in has expired. Start again from OrcaSlicer.", 410);
+    return page("Sign-in cancelled", "<p>OrcaSlicer won't be signed in. You can close this page.</p>", 200, {
+      "Set-Cookie": setCookie(url, CONFIRM_COOKIE, "", 0, "/auth/handoff"),
+    });
   }
 
   const m = /^\/auth\/([a-z]+)\/(start|callback)$/.exec(path);
@@ -238,28 +251,20 @@ async function callback(
   if (s.handoff) {
     const bound = await bindHandoff(deps.db, s.handoff, userId, now);
     if (!bound) return withCookie(errorPage("This sign-in has expired. Start again from OrcaSlicer.", 410), clearOAuth);
-    const res = page(
-      "Finish signing in to OrcaSlicer",
-      `<p>Sign in to Drawer Organizer in OrcaSlicer as <strong>${escapeHtml(who.email)}</strong>?</p>
-<p>Check that OrcaSlicer's tab shows this code:</p>
-<p><code class="handoff">${escapeHtml(bound.code)}</code></p>
-<form method="post" action="/auth/handoff/confirm">
-  <input type="hidden" name="id" value="${escapeHtml(s.handoff)}">
-  <button type="submit">Sign in to OrcaSlicer</button>
-</form>
-<p>If you didn't start this from OrcaSlicer, close this page.</p>`,
-    );
+    const res = confirmHandoffPage({ handoffId: s.handoff, email: who.email, code: bound.code, startedAgoMs: now - bound.startedAt });
     res.headers.append("Set-Cookie", clearOAuth);
     res.headers.append("Set-Cookie", setCookie(url, CONFIRM_COOKIE, bound.confirmToken, OAUTH_MS, "/auth/handoff"));
     return res;
   }
 
-  const token = await createSession(deps.db, userId, now);
+  const token = await createSession(deps.db, userId, device(request, "browser"), now);
   const headers = new Headers({ Location: safeReturn(s.returnTo), "Cache-Control": "no-store" });
   headers.append("Set-Cookie", clearOAuth);
   headers.append("Set-Cookie", setCookie(url, sessionCookieName(url), token, SESSION_MS));
   return new Response(null, { status: 302, headers });
 }
+
+const device = (request: Request, kind: SessionKind) => ({ label: deviceLabel(request.headers.get("User-Agent"), kind), kind });
 
 function withCookie(res: Response, cookie: string): Response {
   res.headers.append("Set-Cookie", cookie);

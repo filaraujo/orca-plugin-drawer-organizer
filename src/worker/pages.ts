@@ -15,6 +15,9 @@ export function page(title: string, body: string, status = 200, headers: Headers
   h1 { font-size: 1.5rem; }
   code.handoff { font-size: 1.5rem; letter-spacing: 0.2em; }
   button { font: inherit; padding: 0.5rem 1rem; }
+  .choice { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+  .choice button { flex: 1 1 12rem; font-weight: 600; }
+  .warning { border-left: 4px solid light-dark(#b3261e, #ff8a80); padding: 0.25rem 0 0.25rem 0.75rem; }
   input.code { font: inherit; font-size: 1.5rem; letter-spacing: 0.2em; text-transform: uppercase; width: 10ch; padding: 0.25rem 0.5rem; }
   .error { color: light-dark(#b3261e, #ff8a80); }
 </style>
@@ -65,6 +68,31 @@ ${items}
   );
 }
 
+/** "less than a minute", "1 minute", "4 minutes". */
+function minutesAgo(ms: number): string {
+  const m = Math.floor(ms / 60_000);
+  return m < 1 ? "less than a minute ago" : m === 1 ? "1 minute ago" : `${m} minutes ago`;
+}
+
+/**
+ * After the provider, in the browser that signed in: whether to sign Orca's tab in. It warns against a
+ * link someone else sent (they'd get the session), and Cancel weighs the same as Confirm.
+ */
+export function confirmHandoffPage(o: { handoffId: string; email: string; code: string; startedAgoMs: number }): Response {
+  return page(
+    "Finish signing in to OrcaSlicer",
+    `<p>Sign in to Drawer Organizer in OrcaSlicer as <strong>${escapeHtml(o.email)}</strong>?</p>
+<p class="warning" role="alert"><strong>Only continue if you started this sign-in in OrcaSlicer on your own computer, just now. If someone sent you this link or code, cancel.</strong></p>
+<p>This sign-in started ${minutesAgo(o.startedAgoMs)}. Check that OrcaSlicer's tab shows this code:</p>
+<p><code class="handoff">${escapeHtml(o.code)}</code></p>
+<form method="post" action="/auth/handoff/confirm" class="choice">
+  <input type="hidden" name="id" value="${escapeHtml(o.handoffId)}">
+  <button type="submit" class="choice-button" formaction="/auth/handoff/cancel">Cancel</button>
+  <button type="submit" class="choice-button">Sign in to OrcaSlicer</button>
+</form>`,
+  );
+}
+
 export function privacyPage(): Response {
   return page(
     "Privacy",
@@ -76,7 +104,7 @@ export function privacyPage(): Response {
   <li>your profile picture's address, as the provider you last signed in with gives it, to show it on your account button. The picture itself stays with the provider;</li>
   <li>the id each provider uses for your account there, to recognise you the next time;</li>
   <li>the designs you save while signed in, so they reach your other computers;</li>
-  <li>a session, so you stay signed in for 90 days after you last used the app. Your browser keeps it as one cookie.</li>
+  <li>a session for each browser or OrcaSlicer you sign in on, so you stay signed in for 90 days after you last used the app. Your browser keeps it as one cookie. With each session we store a short name for the device, such as "Chrome on Windows" or "OrcaSlicer on macOS", and when it was created and last used, so you can tell your sign-ins apart.</li>
 </ul>
 <p>We don't get your password, and we ask the provider for nothing more than your email address, name and profile picture.</p>
 <p>When a sign-in code typed at /link is wrong, we keep your IP address for 10 minutes, to stop codes being guessed.</p>
