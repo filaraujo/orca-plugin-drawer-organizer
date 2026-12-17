@@ -131,17 +131,17 @@ Use `install-plugin` **or** an install from the hub or from file, not both: each
    ```sh
    v=v$(node -p "require('./package.json').version") && git tag "$v" && git push origin "$v"
    ```
-3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and publishes a GitHub Release with `drawer-organizer_any.py` attached and that version's `CHANGELOG.md` section as its notes.
-4. Its **Plugin Hub** job then calls the **Publish to the Plugin Hub** workflow (`publish-orcacloud.yml`), which downloads the release's plugin file and uploads it to the plugin hub (Orca Cloud) with the release notes as its changelog, logging `HTTP 201` with the version and its security level.
+3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and drafts a GitHub Release with `drawer-organizer_any.py` attached and that version's `CHANGELOG.md` section as its notes.
+4. Publish the draft (on GitHub, or `gh release edit "$v" --draft=false --latest`). That runs the **Publish to the Plugin Hub** workflow (`publish-orcacloud.yml`), which downloads the release's plugin file and uploads it to the plugin hub (Orca Cloud) with the release notes as its changelog, logging `HTTP 201` with the version and its security level.
 
-The hub upload uses [Orca Cloud's GitHub publishing](https://cloud.orcaslicer.com/wiki/#publish-from-github): the workflow proves its identity with a GitHub OIDC token, so there is no secret. Only the hub job gets `id-token: write`, and it installs nothing, so that token never reaches npm. It needs a one-time setup by the plugin's owner:
+The hub upload uses [Orca Cloud's GitHub publishing](https://cloud.orcaslicer.com/wiki/#publish-from-github): the workflow proves its identity with a GitHub OIDC token, so there is no secret. Only that workflow gets `id-token: write`, and it installs nothing, so that token never reaches npm. It needs a one-time setup by the plugin's owner:
 
 1. In Orca Cloud, open **Plugins › Shared**, click the plugin, then **Edit plugin › GitHub publishing**. Connect `filaraujo/orca-plugin-drawer-organizer` and copy the **Release workflow URL**.
 2. In the repo's **Settings › Secrets and variables › Actions › Variables**, set `ORCACLOUD_PUBLISH_URL` to that URL.
 
 Without the variable the workflow skips the upload with a notice, and the file goes to the hub by hand. The tag must be higher than the hub's current version; re-running a publish that already went through fails without side effects.
 
-To retry a hub upload, open the failed **Release** run under **Actions** and re-run its **Plugin Hub** job. `publish-orcacloud.yml` also runs on `release: published` as a manual fallback: publishing a release by hand (or turning it back into a draft and publishing it again) uploads it. The Release workflow's own release, made with `GITHUB_TOKEN`, does not fire that trigger, so the upload never runs twice. GitHub runs the workflow file from the release's tagged commit, so the fallback only works for tags that contain `publish-orcacloud.yml` (v0.6.3 on).
+Orca Cloud accepts the token only from a `release: published` run; a job started by the tag push gets a 401, so the hub upload can't be part of the Release workflow. The Release workflow's draft, made with `GITHUB_TOKEN`, fires nothing, so publishing it by hand is the one upload. To retry a failed upload, re-run the **Publish to the Plugin Hub** run, or turn the release back into a draft and publish it again. GitHub runs the workflow file from the release's tagged commit, so this only works for tags that contain `publish-orcacloud.yml` (v0.6.3 on).
 
 If the hub answers HTTP 401, check that the repo connected under **GitHub publishing** is exactly `filaraujo/orca-plugin-drawer-organizer`. A typo there (`orca-plugin-drawer-organize`) caused the 401s before v0.6.3; the tag-push trigger was not the problem.
 

@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   release:
-    name: Build and release
+    name: Build and draft
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -45,17 +45,8 @@ jobs:
           PYTHON: python
       - name: Release notes from CHANGELOG.md
         run: node scripts/release-notes.mjs "$VERSION" > notes.md
-      - name: Publish the release
+      # A draft: publishing it by hand fires publish-orcacloud.yml, whose token Orca Cloud accepts.
+      - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/drawer-organizer/*.py --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
-
-  hub:
-    name: Plugin Hub
-    needs: release
-    permissions:
-      contents: read
-      id-token: write
-    uses: ./.github/workflows/publish-orcacloud.yml
-    with:
-      tag: ${{ github.ref_name }}
+        run: gh release create "$GITHUB_REF_NAME" dist/drawer-organizer/*.py --draft --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
