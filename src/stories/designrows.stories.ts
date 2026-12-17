@@ -1,0 +1,140 @@
+import type { Meta, StoryObj } from "@storybook/html-vite";
+import { expect, userEvent, waitFor } from "storybook/test";
+import { clearBody, fakeAccount, type Held } from "./account.js";
+import { example, mountHome, part, rowsDrawn, saved, type Saved } from "./home.js";
+
+/** Home's "Your designs": a row per saved design, with its plan, size, tiles, warnings and sync marks. */
+export default {
+  title: "Home/Your designs",
+  tags: ["play"],
+  beforeEach: () => clearBody,
+} satisfies Meta;
+
+const LIST = ".home-right > section:last-child > div:last-child";
+
+/** A bed smaller than the cutlery tray's compartments: tiles need forced seams, and the row warns. */
+function warns() {
+  const d = example("Cutlery tray");
+  d.bed = { w: 120, d: 120 };
+  return d;
+}
+
+/** The list of `designs`; `held` marks some Not synced, for a signed-in account unless `signedOut`. */
+function list(designs: Saved[], held?: Record<string, Held>, signedOut = false) {
+  return () => {
+    const account = held && fakeAccount({ account: signedOut ? null : undefined, count: 20, held }).state;
+    return part(mountHome({ designs, account }).root, LIST, 860);
+  };
+}
+
+const plain = () => [saved("Cutlery tray", example("Cutlery tray"), 0.2), saved("Junk drawer", example("Junk drawer"), 26), saved("Spice rows", example("Spice rows"), 24 * 9)];
+const row = (root: HTMLElement, i = 0) => root.querySelectorAll<HTMLElement>(".d-row")[i];
+
+export const Rows: StoryObj = {
+  name: "Rows",
+  render: list(plain()),
+  async play({ canvasElement }) {
+    await rowsDrawn(canvasElement);
+    await expect(row(canvasElement).querySelector(".d-sub")?.textContent).toMatch(/^380 × 300 × 60 mm · \d+ tiles$/);
+    await expect(row(canvasElement).querySelector(".d-date")?.textContent).toBe("12 min ago");
+  },
+};
+
+export const Warnings: StoryObj = {
+  name: "Warnings badge",
+  render: list([saved("Sink drawer", warns())]),
+  async play({ canvasElement }) {
+    await rowsDrawn(canvasElement);
+    await expect(row(canvasElement).querySelector(".d-badge")?.textContent).toMatch(/^\d+$/);
+  },
+};
+
+export const Unreadable: StoryObj = {
+  name: "Can't read this file",
+  render: list([saved("Old drawer", null)]),
+  async play({ canvasElement }) {
+    await rowsDrawn(canvasElement);
+    await expect(row(canvasElement).querySelector(".d-sub.bad")?.textContent).toBe("Can't read this file");
+  },
+};
+
+export const Conflict: StoryObj = {
+  name: "Conflict copy",
+  render: list([saved("Sink drawer", example("Junk drawer")), saved("Sink drawer (conflict)", example("Junk drawer"), 3)]),
+  async play({ canvasElement }) {
+    await expect(row(canvasElement, 1).querySelector(".d-name i")?.textContent).toBe("(conflict)");
+  },
+};
+
+const marked = () => {
+  const designs = [saved("Cutlery tray", example("Cutlery tray")), saved("Bits and drivers", example("Bits and drivers"))];
+  return { designs, held: { [designs[1].id]: "not-synced" as const } };
+};
+
+/** Hovers the Not synced mark and checks its tooltip. */
+const tipSays = (text: string) =>
+  async function play({ canvasElement }: { canvasElement: HTMLElement }) {
+    await rowsDrawn(canvasElement);
+    await userEvent.hover(canvasElement.querySelector<HTMLElement>(".ns")!);
+    await expect(document.querySelector(".tip")?.textContent).toBe(text);
+  };
+
+const full = marked();
+export const NotSyncedFull: StoryObj = {
+  name: "Not synced · account full",
+  render: list(full.designs, full.held),
+  play: tipSays("Account full · syncs when a slot frees up"),
+};
+
+const out = marked();
+export const NotSyncedSignedOut: StoryObj = {
+  name: "Not synced · signed out",
+  render: list(out.designs, out.held, true),
+  play: tipSays("Signed out · syncs when you sign in"),
+};
+
+const big = marked();
+export const TooLarge: StoryObj = {
+  name: "Not synced · too large",
+  render: list(big.designs, { [big.designs[1].id]: "too-large" }),
+  play: tipSays("Over 256 KB · too large to sync"),
+};
+
+export const Menu: StoryObj = {
+  name: "Row menu open",
+  render: list(plain()),
+  async play({ canvasElement }) {
+    await userEvent.click(row(canvasElement).querySelector<HTMLElement>(".d-more")!);
+    await waitFor(() => expect([...document.querySelectorAll(".menu .mi")].map((m) => m.textContent)).toEqual(["Rename", "Duplicate", "Delete"]));
+  },
+};
+
+export const ConfirmDelete: StoryObj = {
+  name: "Row menu · confirm delete",
+  render: list(plain()),
+  async play({ canvasElement }) {
+    await userEvent.click(row(canvasElement).querySelector<HTMLElement>(".d-more")!);
+    const del = await waitFor(() => [...document.querySelectorAll<HTMLElement>(".menu .mi")].find((m) => m.textContent === "Delete")!);
+    await userEvent.click(del);
+    await waitFor(() => expect(document.querySelector(".menu .mi.armed")?.textContent).toBe("Confirm delete"));
+  },
+};
+
+export const Renaming: StoryObj = {
+  name: "Renaming",
+  render: list(plain()),
+  async play({ canvasElement }) {
+    await userEvent.click(row(canvasElement).querySelector<HTMLElement>(".d-more")!);
+    const rename = await waitFor(() => [...document.querySelectorAll<HTMLElement>(".menu .mi")].find((m) => m.textContent === "Rename")!);
+    await userEvent.click(rename);
+    await waitFor(() => expect(canvasElement.querySelector<HTMLInputElement>("input.d-name")?.value).toBe("Cutlery tray"));
+  },
+};
+
+export const NoDesigns: StoryObj = {
+  name: "No designs yet",
+  render: list([]),
+  async play({ canvasElement }) {
+    await expect(canvasElement.querySelector(".nodesigns")?.textContent).toBe("No designs yet");
+  },
+};
