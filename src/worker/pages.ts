@@ -15,6 +15,8 @@ export function page(title: string, body: string, status = 200, headers: Headers
   h1 { font-size: 1.5rem; }
   code.handoff { font-size: 1.5rem; letter-spacing: 0.2em; }
   button { font: inherit; padding: 0.5rem 1rem; }
+  input.code { font: inherit; font-size: 1.5rem; letter-spacing: 0.2em; text-transform: uppercase; width: 10ch; padding: 0.25rem 0.5rem; }
+  .error { color: light-dark(#b3261e, #ff8a80); }
 </style>
 </head>
 <body>
@@ -30,6 +32,39 @@ ${body}
   return new Response(html, { status, headers: h });
 }
 
+/**
+ * `/link`: where the person types the code Orca's tab shows. `typed` refills the field after a
+ * wrong code; `error` says what went wrong.
+ */
+export function linkPage(typed = "", error = "", status = 200): Response {
+  return page(
+    "Sign in to OrcaSlicer",
+    `<p>Enter the code that OrcaSlicer's Drawer Organizer tab shows.</p>
+${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ""}
+<form method="get" action="/link">
+  <p><input class="code" name="code" value="${escapeHtml(typed)}" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code" required autofocus></p>
+  <p><button type="submit">Continue</button></p>
+</form>
+<p>No code? Open Drawer Organizer in OrcaSlicer and choose Sign in.</p>`,
+    status,
+  );
+}
+
+/** After a good code: the providers to sign in with, each carrying the handoff on to its start. */
+export function linkProvidersPage(handoffId: string, providers: { id: string; name: string }[]): Response {
+  const items = providers
+    .map((p) => `<li><a href="/auth/${p.id}/start?handoff=${encodeURIComponent(handoffId)}">Continue with ${escapeHtml(p.name)}</a></li>`)
+    .join("\n");
+  return page(
+    "Sign in to OrcaSlicer",
+    `<p>Choose how to sign in. Then check the code once more before OrcaSlicer signs in.</p>
+<ul>
+${items}
+</ul>
+<p>We store your email, name and designs. <a href="/privacy">Privacy</a></p>`,
+  );
+}
+
 export function privacyPage(): Response {
   return page(
     "Privacy",
@@ -43,6 +78,7 @@ export function privacyPage(): Response {
   <li>a session, so you stay signed in for 90 days after you last used the app. Your browser keeps it as one cookie.</li>
 </ul>
 <p>We don't get your password, and we ask the provider for nothing more than your email address and name.</p>
+<p>When a sign-in code typed at /link is wrong, we keep your IP address for 10 minutes, to stop codes being guessed.</p>
 <h2>Where</h2>
 <p>Your account and designs are stored with Cloudflare, which runs this site (Cloudflare Workers and Cloudflare D1).</p>
 <h2>Sharing</h2>

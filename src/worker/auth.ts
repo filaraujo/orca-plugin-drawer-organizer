@@ -1,6 +1,6 @@
 import { generateCodeVerifier, generateState } from "arctic";
 import type { OAuthProvider } from "./oauth.js";
-import { escapeHtml, page, privacyPage } from "./pages.js";
+import { escapeHtml, linkPage, linkProvidersPage, page, privacyPage } from "./pages.js";
 import {
   bindHandoff,
   claimHandoff,
@@ -9,9 +9,13 @@ import {
   createSession,
   deleteSession,
   getAccount,
+  handoffByCode,
   handoffIsOpen,
   isProvider,
+  linkBlocked,
+  PROVIDERS,
   readSession,
+  recordLinkFailure,
   resolveUser,
   SESSION_MS,
   type D1Database,
@@ -78,7 +82,7 @@ export async function sessionUser(request: Request, db: D1Database, now: number)
 }
 
 /**
- * The account routes: `/auth/*`, `/api/me` and `/privacy`. Returns null for any other path,
+ * The account routes: `/auth/*`, `/api/me`, `/link` and `/privacy`. Returns null for any other path,
  * which the Worker serves from the app's static assets.
  */
 export async function handleAuth(request: Request, deps: AuthDeps): Promise<Response | null> {
@@ -89,6 +93,7 @@ export async function handleAuth(request: Request, deps: AuthDeps): Promise<Resp
   const method = request.method;
 
   if (path === "/privacy" && (method === "GET" || method === "HEAD")) return privacyPage();
+  if (path === "/link" && (method === "GET" || method === "HEAD")) return link(request, url, deps, now);
   if (!path.startsWith("/auth/") && path !== "/api/me") return null;
 
   if (method === "POST" && request.headers.get("Origin") !== url.origin) {
@@ -156,6 +161,23 @@ export async function handleAuth(request: Request, deps: AuthDeps): Promise<Resp
   }
 
   return json({ error: "not found" }, 404);
+}
+
+/** `/link`: the code typed in, through the rate limit, to the providers that carry the handoff on. */
+async function link(request: Request, url: URL, deps: AuthDeps, now: number): Promise<Response> {
+  const typed = url.searchParams.get("code")?.trim() ?? "";
+  if (!typed) return linkPage();
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  if (await linkBlocked(deps.db, ip, now)) {
+    return linkPage(typed, "Too many wrong codes. Wait 10 minutes, then try again.", 429);
+  }
+  const id = await handoffByCode(deps.db, typed, now);
+  if (!id) {
+    await recordLinkFailure(deps.db, ip, now);
+    return linkPage(typed, "That code didn’t match a sign-in from OrcaSlicer. Check the code in the tab, or start again there: codes last 10 minutes.", 404);
+  }
+  const on = PROVIDERS.filter((p) => deps.providers[p]).map((p) => ({ id: p, name: PROVIDER_NAMES[p] }));
+  return linkProvidersPage(id, on);
 }
 
 async function start(url: URL, name: Provider, provider: OAuthProvider, deps: AuthDeps, now: number): Promise<Response> {

@@ -14,8 +14,6 @@ export interface WebHostIo {
   pickFile(): Promise<string | null>;
   now(): number;
   plugin?: (msg: Record<string, any>) => Promise<unknown>;
-  /** Opens a URL in a new window: the web app's way, and the fallback when the plugin can't. */
-  openUrl(url: string): void;
 }
 
 type Entry = { id: string; name: string; modified: number };
@@ -89,9 +87,6 @@ export function createWebHost(io: WebHostIo) {
   }
 
   function handle(msg: Record<string, any>): Promise<unknown> {
-    // Orca's tab keeps links inside itself, so the plugin opens them in the system browser.
-    // A plugin from before openUrl refuses it; the page's own window.open is the best left then.
-    if (io.plugin && msg.type === "openUrl") return viaPlugin(io.plugin, msg).catch(() => local(msg));
     if (io.plugin && PLUGIN_REQUESTS.has(msg.type)) return viaPlugin(io.plugin, msg);
     return local(msg);
   }
@@ -138,9 +133,6 @@ export function createWebHost(io: WebHostIo) {
       }
       case "setDefaults":
         put(KEYS.defaults, JSON.stringify(msg.defaults ?? {}));
-        return null;
-      case "openUrl":
-        io.openUrl(String(msg.url));
         return null;
       case "openDesignFile": {
         const text = await io.pickFile();

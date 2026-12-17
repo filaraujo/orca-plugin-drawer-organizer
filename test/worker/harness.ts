@@ -30,11 +30,11 @@ export interface Browser {
   cookies: Map<string, string>;
 }
 
-export function harness() {
+export function harness({ providers: on = ["google", "github", "microsoft"] as Provider[] } = {}) {
   const db = memoryD1();
   const people = new Map<string, Identity>();
   const clock = { now: Date.UTC(2026, 11, 17) };
-  const providers = { google: fakeProvider("google", people), github: fakeProvider("github", people), microsoft: fakeProvider("microsoft", people) };
+  const providers: Partial<Record<Provider, OAuthProvider>> = Object.fromEntries(on.map((p) => [p, fakeProvider(p, people)]));
 
   async function serve(request: Request): Promise<Response> {
     const deps = { db, providers, now: () => clock.now };

@@ -19,6 +19,9 @@ const DAY = 86_400_000;
 export const SESSION_MS = 90 * DAY;
 export const RENEW_AFTER_MS = DAY;
 export const HANDOFF_MS = 10 * 60_000;
+/** Wrong codes one IP may type at /link per window. */
+export const LINK_TRIES = 10;
+export const LINK_WINDOW_MS = 10 * 60_000;
 
 /** What a provider says about the person who signed in. */
 export interface Identity {
@@ -151,15 +154,58 @@ export interface NewHandoff {
   expiresAt: number;
 }
 
+/** A new handoff whose code no open handoff has: the unique index refuses a repeat, and it draws again. */
 export async function createHandoff(db: D1Database, now: number): Promise<NewHandoff> {
-  const h = { id: randomToken(16), secret: randomToken(), code: shortCode(), expiresAt: now + HANDOFF_MS };
+  for (let attempt = 0; ; attempt++) {
+    const h = { id: randomToken(16), secret: randomToken(), code: shortCode(), expiresAt: now + HANDOFF_MS };
+    try {
+      await db.batch([
+        db.prepare("DELETE FROM handoffs WHERE expires_at <= ?").bind(now),
+        db
+          .prepare("INSERT INTO handoffs (id, secret_hash, code, expires_at) VALUES (?, ?, ?, ?)")
+          .bind(h.id, await sha256(h.secret), h.code, h.expiresAt),
+      ]);
+      return h;
+    } catch (e) {
+      if (attempt >= 4 || !/UNIQUE/i.test(String(e))) throw e;
+    }
+  }
+}
+
+/** What a person typed as a code, as stored: any case, spaces and dashes ignored. */
+export const normalizeCode = (typed: string) => typed.replace(/[\s-]+/g, "").toUpperCase();
+
+/** The open handoff no one has signed in to yet with this code, or null. */
+export async function handoffByCode(db: D1Database, typed: string, now: number): Promise<string | null> {
+  const code = normalizeCode(typed);
+  if (!code) return null;
+  const row = await db
+    .prepare("SELECT id FROM handoffs WHERE code = ? AND expires_at > ? AND user_id IS NULL")
+    .bind(code, now)
+    .first<{ id: string }>();
+  return row?.id ?? null;
+}
+
+/** Whether this IP has typed LINK_TRIES wrong codes in its current window. */
+export async function linkBlocked(db: D1Database, ip: string, now: number): Promise<boolean> {
+  const row = await db
+    .prepare("SELECT failures FROM link_attempts WHERE ip = ? AND window_start > ?")
+    .bind(ip, now - LINK_WINDOW_MS)
+    .first<{ failures: number }>();
+  return !!row && row.failures >= LINK_TRIES;
+}
+
+/** Counts a wrong code against the IP; a window that has run out starts again. */
+export async function recordLinkFailure(db: D1Database, ip: string, now: number): Promise<void> {
+  const since = now - LINK_WINDOW_MS;
   await db.batch([
-    db.prepare("DELETE FROM handoffs WHERE expires_at <= ?").bind(now),
+    db.prepare("DELETE FROM link_attempts WHERE window_start <= ?").bind(since),
     db
-      .prepare("INSERT INTO handoffs (id, secret_hash, code, expires_at) VALUES (?, ?, ?, ?)")
-      .bind(h.id, await sha256(h.secret), h.code, h.expiresAt),
+      .prepare(
+        "INSERT INTO link_attempts (ip, window_start, failures) VALUES (?, ?, 1) ON CONFLICT (ip) DO UPDATE SET failures = failures + 1",
+      )
+      .bind(ip, now),
   ]);
-  return h;
 }
 
 interface HandoffRow {

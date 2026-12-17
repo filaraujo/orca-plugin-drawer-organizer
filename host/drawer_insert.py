@@ -2,10 +2,8 @@
 
 Adds a 'Drawer Organizer' top-bar tab that loads the web app (all of the UI and
 geometry) from APP_URL, and keeps the app's designs and settings in the
-plugin's storage folder, and opens the app's own sign-in links in the system
-browser (Orca's tab keeps links inside itself). That is all Python does:
-exports are zip downloads and "Open design file…" is a file input, both in the
-page.
+plugin's storage folder. That is all Python does: exports are zip downloads
+and "Open design file…" is a file input, both in the page.
 
 APP_URL is the hosted app unless the DRAWER_INSERT_APP_URL environment variable
 names another (a local server while developing: `npm run serve`).
@@ -30,8 +28,6 @@ import os
 import re
 import time
 import uuid
-import webbrowser
-from urllib.parse import urlsplit
 
 import orca
 
@@ -301,15 +297,6 @@ def _migrate_once():
         print(f"Drawer Organizer: couldn't copy designs from the {OLD_STORAGE_KEY} storage: {exc}")
 
 
-def open_url(url):
-    """Open one of the app's own pages in the system browser: same scheme and host as APP_URL only."""
-    app = urlsplit(APP_URL)
-    target = urlsplit(url) if isinstance(url, str) else None
-    if not target or (target.scheme, target.netloc) != (app.scheme, app.netloc) or target.username or target.password:
-        raise ValueError("openUrl only opens the app's own pages")
-    webbrowser.open(url)
-
-
 def handle(msg):
     """One request from the app -> its result. Raises on a bad request."""
     _migrate_once()
@@ -329,9 +316,6 @@ def handle(msg):
         return get_defaults()
     if kind == "setDefaults":
         set_defaults(msg.get("defaults"))
-        return None
-    if kind == "openUrl":
-        open_url(msg.get("url"))
         return None
     raise ValueError(f"Unknown request: {kind}")
 
