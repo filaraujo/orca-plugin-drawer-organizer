@@ -71,6 +71,12 @@ function safeReturn(s: string | null | undefined): string {
 const errorPage = (message: string, status = 400) =>
   page("Sign-in didn't work", `<p>${escapeHtml(message)}</p><p><a href="/">Back to Drawer Organizer</a></p>`, status);
 
+/** The signed-in user behind a request's session cookie, or null. Only `/api/me` sends the renewed cookie. */
+export async function sessionUser(request: Request, db: D1Database, now: number): Promise<string | null> {
+  const token = cookies(request).get(sessionCookieName(new URL(request.url)));
+  return token ? ((await readSession(db, token, now))?.userId ?? null) : null;
+}
+
 /**
  * The account routes: `/auth/*`, `/api/me` and `/privacy`. Returns null for any other path,
  * which the Worker serves from the app's static assets.

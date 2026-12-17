@@ -1,11 +1,13 @@
 import wasmBytes from "manifold-3d/manifold.wasm";
 import { DEFAULTS, initGeometry, loadDefaults, openDesign, serializeDesign, type Design, type UserDefaults } from "../core/index.js";
-import { call, hasHost } from "./bridge.js";
+import { accountClient } from "./account.js";
+import { call, hasHost, hostCall, onDesignsChanged } from "./bridge.js";
 import { h } from "./dom.js";
 import { createEditor } from "./editor.js";
 import { EDITOR_HELP } from "./guidelinks.js";
 import { createHome, type SavedDesign } from "./home.js";
 import { href, parseUrl, type Route } from "./route.js";
+import { createSync } from "./sync.js";
 import { drawerParams, track } from "./track.js";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -199,6 +201,25 @@ async function main() {
   }
   showHome();
   home.go(start.route);
+
+  // Design sync (#322) needs the Worker on this origin; the account UI (#323) drives sign-in and sign-out.
+  if (host && canRoute) {
+    const sync = createSync({ host: hostCall, storage: localStorage });
+    onDesignsChanged(() => sync.changed());
+    sync.on((e) => {
+      if (e.type !== "designs-changed") return;
+      void listDesigns().then(() => {
+        if (!homeEl.hidden) home.show(designs);
+      });
+    });
+    window.addEventListener("online", () => void sync.sync());
+    accountClient()
+      .me()
+      .then(
+        (account) => account && sync.start(account.id),
+        () => sync.start(), // offline: resume as the account last signed in here, if any
+      );
+  }
 
   window.addEventListener("popstate", async () => {
     const { route } = here();

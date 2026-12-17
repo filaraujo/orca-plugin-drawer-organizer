@@ -1,0 +1,26 @@
+# Design sync
+
+Status: accepted, records the code at 0.39.0. Issues: #320, #322.
+
+## Context
+
+A signed-in user's designs should follow them between machines (#320). Designs live in a **host**: the browser's `localStorage` or the OrcaSlicer plugin's folder, through Python that only touches local files (0013). Accounts and sessions are on the Worker in D1 (0028).
+
+## Decision
+
+- **Sync runs in the web app** (`src/app/sync.ts`), against whichever host is installed, through the same `listDesigns`, `readDesign`, `writeDesign` and `deleteDesign` messages the app sends. The Python bridge is unchanged and the bridge version stays 1.
+- **D1 holds each account's designs** (`migrations/0002_designs.sql`, `src/worker/designs.ts`): one row per design with the index fields (name, `rev`, `modified`, deleted) and the JSON. `GET /api/designs` is the index, tombstones included; `GET|PUT|DELETE /api/designs/<id>` the design. Ids are made by the client (a UUID), unrelated to host ids.
+- **Limits on the server.** 20 live designs and 256 KB of UTF-8 JSON each. A new design past 20 gets 403 `limit`, a bigger one 413. The client never blocks a save: the design stays local, **Not synced**. Each pass uploads designs with no copy, most recently changed first, until the account is full, so a freed slot goes to the most recently changed Not synced design, and first sign-in uploads the 20 most recent.
+- **Revisions, not clocks, detect conflicts.** Every write bumps `rev`; a `PUT` names the `rev` it was based on and gets 409 otherwise. A design changed on both sides keeps both: the copy with the later `modified` keeps the name (and the server id); the other becomes a new local design named "… (conflict)" that uploads like any unsynced design.
+- **Dirty means `modified` moved.** The engine stores, per local design, its server id, the `rev` and the host's `modified` at the last sync (`localStorage`, per account). A design whose `modified` differs has edits to push; a linked design missing locally was deleted. So saves only need a nudge: `call` in `bridge.ts` tells `onDesignsChanged` listeners after a write or delete, and the engine pushes a second later. The engine's own writes go through `hostCall`, which doesn't.
+- **Deletes are tombstones.** `DELETE` clears the JSON and keeps the row, so other machines delete their copy; a tombstoned id refuses writes (410). A design edited here and deleted elsewhere keeps the edits as a new design. There is no restore.
+- **When.** A pass pulls (deletes, downloads, conflicts) then pushes. It runs when the app opens with a session, after each save (debounced), and when the browser comes back online. Status is `synced`, `syncing`, `offline` (no network or a 5xx) or `signed-out` (no session, or a 401).
+- **Sign-out** runs a pass, ends the session, then deletes every design whose last sync matches it. Designs never synced, or with edits that couldn't be pushed, stay, Not synced; the latter keep their link, so the next sign-in to the same account pushes them instead of duplicating. If the server can't be reached, sign-out still happens on the machine, and the next open ends the session before syncing.
+- **API for the UI** (#323): `createSync(...)` gives `status`, `start(id?, "open" | "sign-in")`, `sync()`, `changed()`, `notSynced()`, `isNotSynced(id)`, `signOut()` and `on(listener)` with `status`, `synced`, `conflict`, `not-synced` and `designs-changed` events. An offline open resumes as the account last signed in on that machine.
+
+## Consequences
+
+- Sync state is in the page's `localStorage`, beside the host's data. If it's lost, the next pass downloads the account's designs again and uploads the local ones, which can duplicate designs; nothing is lost.
+- A pull can replace a design open in the editor; the editor isn't told yet (#323).
+- Conflict naming trusts each machine's clock only to pick which copy keeps the name.
+- Defaults for new designs are never sent.

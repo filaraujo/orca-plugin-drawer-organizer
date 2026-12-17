@@ -87,3 +87,15 @@ _Avoid_: template (code-only name)
 **Bridge**: the request channel between the app and its host; inside OrcaSlicer it carries the version handshake (`hello`) and storage requests only, and both ends must share a bridge version.
 
 **Plugin key**: the name OrcaSlicer files a plugin and its storage under; stays `drawer_insert` so saved designs carry over.
+
+### Accounts
+
+**Sync**: copying a signed-in user's designs between their machines through their account (`src/app/sync.ts`). Defaults for new designs never sync.
+
+**Synced design**: a design with a copy in the account. Sign-out removes synced designs from the machine; they come back on the next sign-in.
+
+**Not synced**: a design on this machine with no copy in the account: over the 20-design limit, over 256 KB, or kept by sign-out because it was never synced or its edits couldn't be pushed.
+
+**Conflict copy**: the older of two copies of a design that changed on two machines before syncing, kept as "… (conflict)"; the newer keeps the name.
+
+**Tombstone**: the server's record that a design was deleted, so every machine deletes it too; a tombstoned design can't be restored.
