@@ -1,4 +1,5 @@
 import { BRIDGE_VERSION, PLUGIN_REQUESTS, pluginOutdated } from "./orca.js";
+import { FILE_NAME_CHARS } from "../app/exportfiles.js";
 import { zip } from "./zip.js";
 
 export interface KeyValueStore {
@@ -24,9 +25,9 @@ export const KEYS = {
 };
 
 export const DOWNLOADS = "Downloads";
-const MAX_DESIGN_CHARS = 1024 * 1024;
+export const MAX_DESIGN_BYTES = 1024 * 1024;
 export const STORAGE_FULL = "Browser storage is full. Delete some designs and try again.";
-const SAFE_NAME = /^[\p{L}\p{N}_\-. ]+$/u;
+const SAFE_NAME = new RegExp(`^[${FILE_NAME_CHARS}]+$`, "u");
 
 function nameOf(text: string): string {
   try {
@@ -36,8 +37,8 @@ function nameOf(text: string): string {
   }
 }
 
-function checkDesignText(text: unknown): string {
-  if (typeof text !== "string" || text.length > MAX_DESIGN_CHARS) throw new Error("Design must be JSON text under 1 MB");
+export function checkDesignText(text: unknown): string {
+  if (typeof text !== "string" || new TextEncoder().encode(text).length > MAX_DESIGN_BYTES) throw new Error("Design must be JSON text under 1 MB");
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -136,7 +137,7 @@ export function createWebHost(io: WebHostIo) {
       case "openDesignFile": {
         const text = await io.pickFile();
         if (text === null) return { cancelled: true };
-        if (text.length > MAX_DESIGN_CHARS) throw new Error("That file is too large to be a design");
+        if (text.length > MAX_DESIGN_BYTES) throw new Error("That file is too large to be a design");
         return { cancelled: false, path: "", text };
       }
       case "export": {

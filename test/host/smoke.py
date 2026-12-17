@@ -201,4 +201,24 @@ pp.on_message({"type": "listDesigns", "id": 54})
 assert ss[-1]["ok"] and ss[-1]["result"] == [], ss[-1]
 with open(os.path.join(store, mm.MIGRATION_MARKER), encoding="utf-8") as fh:
     assert json.load(fh)["found"] is False
+
+
+def sized(target, fill):
+    """A design of exactly target UTF-8 bytes, filled with fill as far as it goes."""
+    room = target - len('{"n":""}')
+    width = len(fill.encode("utf-8"))
+    return '{"n":"' + fill * (room // width) + "x" * (room % width) + '"}'
+
+
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "design-text.json"), encoding="utf-8") as fh:
+    design_text = json.load(fh)["vectors"]
+for v in design_text:
+    text = v["text"] if "text" in v else sized(m.MAX_DESIGN_BYTES + (v["size"] == "limit+1"), v["fill"])
+    try:
+        m._check_design_text(text)
+        ok = True
+    except ValueError as exc:
+        assert str(exc).startswith("Design must be"), (v["name"], exc)
+        ok = False
+    assert ok == v["ok"], v["name"]
 print("host smoke ok")

@@ -103,10 +103,18 @@ def _design_path(design_id):
     return os.path.join(designs_folder(), design_id + ".json")
 
 
+def _refuse_constant(name):
+    raise ValueError(name)
+
+
 def _check_design_text(text):
-    if not isinstance(text, str) or len(text.encode("utf-8")) > MAX_DESIGN_BYTES:
+    if not isinstance(text, str) or len(text.encode("utf-8", "replace")) > MAX_DESIGN_BYTES:
         raise ValueError("Design must be JSON text under 5 MB")
-    if not isinstance(json.loads(text), dict):
+    try:
+        value = json.loads(text, parse_constant=_refuse_constant)
+    except ValueError:
+        value = None
+    if not isinstance(value, dict):
         raise ValueError("Design must be a JSON object")
 
 

@@ -4,6 +4,7 @@ import {
   computeLayout,
   freeFloor,
   freeParts,
+  freeWallIds,
   isFree,
   maxLayoutId,
   type Axis,
@@ -79,7 +80,7 @@ function stored(root: FreeRoot, region: Rect, hint?: { root: LayoutNode; laid: C
   const n = root.children.length;
   const used = new Set(walls.filter((w) => w.entry).map((w) => w.id));
   const laidIds = hint ? hint.laid.dividers.map((v) => (v.id.startsWith("d") ? Number(v.id.slice(1)) || 0 : 0)) : [];
-  let next = Math.max(maxLayoutId(root, "d"), hint ? maxLayoutId(hint.root, "d") : 0, ...laidIds);
+  const next = freeWallIds(Math.max(maxLayoutId(root, "d"), hint ? maxLayoutId(hint.root, "d") : 0, ...laidIds));
   const cellOf = (k: number) => (k < n ? cellIds(root.children[k])[0] : gaps[k - n].id);
   const entries = walls.map(({ id, contact: c, entry }): FreeWall => {
     const cells: [string, string] = [cellOf(c.lo), cellOf(c.hi)];
@@ -89,8 +90,8 @@ function stored(root: FreeRoot, region: Rect, hint?: { root: LayoutNode; laid: C
       const [a, b] = x.axis === "x" ? [x.y, x.y + x.d] : [x.x, x.x + x.w];
       return Math.min(b, c.to) - Math.max(a, c.from) > EPS;
     });
-    if (!v || !hint) return { id: `d${++next}`, cells };
-    const wallId = used.has(v.id) ? `d${++next}` : v.id;
+    if (!v || !hint) return { id: next(), cells };
+    const wallId = used.has(v.id) ? next() : v.id;
     used.add(wallId);
     return { id: wallId, cells, ...settingsFrom(hint.root, v, c.lo < n && c.hi < n) };
   });
