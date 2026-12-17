@@ -104,6 +104,36 @@ describe("linking accounts by verified email", () => {
   });
 });
 
+describe("profile picture", () => {
+  const picture = async (b: { fetch(p: string): Promise<Response> }) =>
+    ((await (await b.fetch("/api/me")).json()) as { account: { picture: string | null } }).account.picture;
+
+  it("keeps the picture of the provider last signed in with, for google and github", async () => {
+    const h = harness();
+    const a = h.browser();
+    await h.signIn(a, person("google", "ada@example.com", { picture: "https://lh3.googleusercontent.com/a/ada" }));
+    expect(await picture(a)).toBe("https://lh3.googleusercontent.com/a/ada");
+
+    await h.signIn(h.browser(), person("github", "ada@example.com", { picture: "https://avatars.githubusercontent.com/u/1" }));
+    expect(await picture(a)).toBe("https://avatars.githubusercontent.com/u/1");
+
+    await h.signIn(h.browser(), person("google", "ada@example.com", { picture: "https://lh3.googleusercontent.com/a/new" }));
+    expect(await picture(a)).toBe("https://lh3.googleusercontent.com/a/new");
+
+    await h.signIn(h.browser(), person("google", "ada@example.com", { picture: null }));
+    expect(await picture(a)).toBeNull();
+  });
+
+  it("stores nothing that isn't an https address", async () => {
+    const h = harness();
+    for (const bad of ["http://lh3.googleusercontent.com/a", "javascript:alert(1)", "data:image/png;base64,AA", "not a url"]) {
+      const b = h.browser();
+      await h.signIn(b, person("google", "ada@example.com", { picture: bad }));
+      expect(await picture(b)).toBeNull();
+    }
+  });
+});
+
 describe("sessions", () => {
   it("last 90 days and renew on use", async () => {
     const h = harness();
@@ -290,7 +320,7 @@ describe("routes", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toContain("text/html");
     const html = await res.text();
-    for (const words of ["email address and name", "id each provider uses", "designs", "Cloudflare", "not shared", "short name for the device", "when it was created and last used"]) {
+    for (const words of ["email address and name", "your profile picture's address", "id each provider uses", "designs", "Cloudflare", "not shared", "short name for the device", "when it was created and last used"]) {
       expect(html).toContain(words);
     }
   });

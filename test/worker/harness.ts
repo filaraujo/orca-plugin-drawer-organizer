@@ -83,5 +83,6 @@ export const person = (provider: Provider, email: string, more: Partial<Identity
   email,
   emailVerified: true,
   name: "Ada",
+  picture: null,
   ...more,
 });

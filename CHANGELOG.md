@@ -8,6 +8,12 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 - accounts that sign in and sync your designs across machines (#320)
 
+## 0.37.1
+
+### Bug Fixes
+
+- **settings:** header buttons no longer take the editor tray's style, so labels fit
+
 ## 0.37.0
 
 ### Features

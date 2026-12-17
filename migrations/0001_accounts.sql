@@ -6,6 +6,8 @@ CREATE TABLE users (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL,
   name TEXT,
+  -- The https address of the picture the provider last signed in with gave.
+  picture_url TEXT,
   created_at INTEGER NOT NULL
 );
 

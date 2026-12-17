@@ -101,11 +101,12 @@ export function privacyPage(): Response {
 <p>Signing in with Google or GitHub creates an account. For it we store:</p>
 <ul>
   <li>your email address and name, as the provider gives them;</li>
+  <li>your profile picture's address, as the provider you last signed in with gives it, to show it on your account button. The picture itself stays with the provider;</li>
   <li>the id each provider uses for your account there, to recognise you the next time;</li>
   <li>the designs you save while signed in, so they reach your other computers;</li>
   <li>a session for each browser or OrcaSlicer you sign in on, so you stay signed in for 90 days after you last used the app. Your browser keeps it as one cookie. With each session we store a short name for the device, such as "Chrome on Windows" or "OrcaSlicer on macOS", and when it was created and last used, so you can tell your sign-ins apart.</li>
 </ul>
-<p>We don't get your password, and we ask the provider for nothing more than your email address and name.</p>
+<p>We don't get your password, and we ask the provider for nothing more than your email address, name and profile picture.</p>
 <p>When a sign-in code typed at /link is wrong, we keep your IP address for 10 minutes, to stop codes being guessed.</p>
 <h2>Where</h2>
 <p>Your account and designs are stored with Cloudflare, which runs this site (Cloudflare Workers and Cloudflare D1).</p>
