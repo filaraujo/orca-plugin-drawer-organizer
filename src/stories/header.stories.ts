@@ -1,0 +1,145 @@
+import type { Meta, StoryObj } from "@storybook/html-vite";
+import { expect, userEvent, waitFor } from "storybook/test";
+import type { Account } from "../app/account.js";
+import type { AccountState } from "../app/accountstate.js";
+import { accountHeader } from "../app/accountui.js";
+import { h } from "../app/dom.js";
+import type { SyncStatus } from "../app/sync.js";
+import { SAM, clearBody, deps, fakeAccount } from "./account.js";
+
+/** Home's header account slot (#323): "Sign in", or the avatar with its status dot, tooltip and menu. */
+export default {
+  title: "Home/Header",
+  tags: ["play"],
+  beforeEach: () => clearBody,
+} satisfies Meta;
+
+/** The slot at the right of a header bar, as Home places it. */
+function slot(state: AccountState, signOut?: () => Promise<void>): HTMLElement {
+  return h("div", { style: "display:flex; justify-content:flex-end; padding:16px 24px; border-bottom:1px solid var(--line)" }, accountHeader(deps(state, signOut && { signOut })));
+}
+const signedIn = (status: SyncStatus, account: Account = SAM) => () => slot(fakeAccount({ status, account }).state);
+const avatar = (root: HTMLElement) => root.querySelector<HTMLButtonElement>("button.av")!;
+
+export const SignedOut: StoryObj = {
+  name: "Signed out",
+  render: () => slot(fakeAccount({ account: null }).state),
+  async play({ canvasElement }) {
+    await expect(canvasElement.querySelector("button.signin")?.textContent).toBe("Sign in");
+  },
+};
+
+export const Synced: StoryObj = {
+  name: "Signed in · synced",
+  render: signedIn("synced"),
+  async play({ canvasElement }) {
+    await expect(avatar(canvasElement).querySelector(".av-dot.synced")).not.toBeNull();
+  },
+};
+
+export const Syncing: StoryObj = {
+  name: "Signed in · syncing",
+  render: signedIn("syncing"),
+  async play({ canvasElement }) {
+    await expect(avatar(canvasElement).querySelector(".av-dot.syncing")).not.toBeNull();
+  },
+};
+
+export const Offline: StoryObj = {
+  name: "Signed in · offline",
+  render: signedIn("offline"),
+  async play({ canvasElement }) {
+    await expect(avatar(canvasElement).querySelector(".av-dot.offline")).not.toBeNull();
+  },
+};
+
+export const Tooltip: StoryObj = {
+  name: "Avatar tooltip",
+  render: signedIn("synced"),
+  async play({ canvasElement }) {
+    await userEvent.hover(avatar(canvasElement));
+    await expect(document.querySelector(".tip")?.textContent).toBe("Synced · just now");
+  },
+};
+
+export const TooltipOffline: StoryObj = {
+  name: "Avatar tooltip · offline",
+  render: signedIn("offline"),
+  async play({ canvasElement }) {
+    await userEvent.hover(avatar(canvasElement));
+    await expect(document.querySelector(".tip")?.textContent).toBe("Offline · changes sync when you’re back");
+  },
+};
+
+export const Menu: StoryObj = {
+  name: "Avatar menu open",
+  render: signedIn("synced"),
+  async play({ canvasElement }) {
+    await userEvent.click(avatar(canvasElement));
+    const menu = await waitFor(() => document.querySelector<HTMLElement>(".acct-menu")!);
+    await expect(menu.querySelector(".acct-status")?.textContent).toBe("Synced just now");
+    await expect(menu.querySelector(".mi")?.textContent).toBe("Sign out");
+  },
+};
+
+export const MenuSigningOut: StoryObj = {
+  name: "Avatar menu · signing out",
+  render: () => slot(fakeAccount().state, () => new Promise(() => {})),
+  async play({ canvasElement }) {
+    await userEvent.click(avatar(canvasElement));
+    const out = await waitFor(() => document.querySelector<HTMLButtonElement>(".acct-menu .mi")!);
+    await userEvent.click(out);
+    await waitFor(() => expect(document.querySelector(".acct-menu .mi")?.textContent).toBe("Signing out…"));
+  },
+};
+
+/** A picture that loads: a 1×1 SVG. */
+const LOADS = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" fill="#c33"/></svg>')}`;
+/** A picture that fails: not an image. */
+const FAILS = "data:image/png;base64,AAAA";
+
+export const Picture: StoryObj = {
+  name: "Profile picture",
+  render: signedIn("synced", { ...SAM, picture: LOADS }),
+  async play({ canvasElement }) {
+    const b = avatar(canvasElement);
+    const img = b.querySelector("img")!;
+    await expect(img.getAttribute("alt")).toBe("");
+    await expect(img.getAttribute("referrerpolicy")).toBe("no-referrer");
+    await expect(b.getAttribute("aria-label"), "the button keeps its name").toBe("Account: Sam Rivera");
+    await waitFor(() => expect(img.hidden, "shown once it loads").toBe(false));
+    await expect(b.lastElementChild?.classList.contains("av-dot"), "the status dot stays on top").toBe(true);
+
+    await userEvent.click(b);
+    const menuImg = await waitFor(() => document.querySelector<HTMLImageElement>(".acct-who .av img")!);
+    await waitFor(() => expect(menuImg.hidden, "the menu's avatar shows it too").toBe(false));
+  },
+};
+
+export const PictureFails: StoryObj = {
+  name: "Profile picture fails",
+  render: signedIn("synced", { ...SAM, picture: FAILS }),
+  async play({ canvasElement }) {
+    const b = avatar(canvasElement);
+    await waitFor(() => expect(b.querySelector("img"), "a picture that fails goes").toBeNull());
+    await expect(b.textContent).toBe("SR");
+  },
+};
+
+export const NoPicture: StoryObj = {
+  name: "No picture",
+  render: signedIn("synced"),
+  async play({ canvasElement }) {
+    const b = avatar(canvasElement);
+    await expect(b.querySelector("img")).toBeNull();
+    await expect(b.textContent).toBe("SR");
+  },
+};
+
+export const EmailOnly: StoryObj = {
+  name: "No name, email initial",
+  render: signedIn("synced", { ...SAM, name: null }),
+  async play({ canvasElement }) {
+    await expect(avatar(canvasElement).textContent).toBe("S");
+  },
+};
