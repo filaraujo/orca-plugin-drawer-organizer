@@ -4,12 +4,10 @@ import { DEFAULTS } from "../src/core/index.js";
 
 describe("estimateTiles", () => {
   it("counts a grid of usable-bed tiles over the insert", () => {
-    // Insert 448 × 497, usable bed 246 × 246: 2 × 3.
     expect(estimateTiles({ w: 450, d: 500 }, { w: 256, d: 256 }, DEFAULTS)).toBe(6);
   });
 
   it("allows the tiles to be turned 90° when that needs fewer", () => {
-    // Insert 400 × 280, usable 290 × 210: 2 × 2 flat, 2 × 1 turned.
     expect(estimateTiles({ w: 402, d: 283 }, { w: 300, d: 220 }, DEFAULTS)).toBe(2);
   });
 

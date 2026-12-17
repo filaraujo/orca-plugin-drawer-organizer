@@ -1,5 +1,3 @@
-// `npm run profile [-- --runs N] [-- --phases [setting]]`: ms per template × setting,
-// and with --phases where each template's time goes under one setting ("all" unless named).
 import { TEMPLATES } from "../../src/app/templates.js";
 import { generate, initGeometry, loadDesign, type Phase } from "../../src/core/index.js";
 import { SETTINGS, profileMatrix } from "./matrix.js";
@@ -8,7 +6,6 @@ const args = process.argv.slice(2);
 const runsAt = args.indexOf("--runs");
 const runs = runsAt >= 0 ? Number(args[runsAt + 1]) : 1;
 if (!(runs >= 1)) throw new Error("--runs takes a count of 1 or more");
-// Checked before the matrix runs, so a mistyped name fails at once.
 const phasesAt = args.indexOf("--phases");
 const named = args[phasesAt + 1];
 const phasesName = phasesAt < 0 ? null : named && !named.startsWith("--") ? named : "all";
@@ -23,7 +20,6 @@ const table = (head: string[], rows: string[][]) => {
 const ms = (v: number) => v.toFixed(0);
 
 await initGeometry();
-// The first call pays for warm-up; keep it out of the table.
 generate(loadDesign(TEMPLATES[0].text));
 
 const m = profileMatrix({ runs });

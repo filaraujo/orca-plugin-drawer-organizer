@@ -1,30 +1,19 @@
-// Examples (#237), the ladder's last rung: each example shipped on Home, built
-// from its empty drawer one move at a time as a person would (a tap, the bar's
-// Split, the inspector's Split or finger notch), then its file opened, which must
-// change nothing: the drawer built is the example.
 import { loadDesign, setNotch, type Axis, type Design, type LayoutNode } from "../core/index.js";
 import { splitBy } from "../app/planactions.js";
 import type { SplitSpec } from "../app/split.js";
 import { TEMPLATES } from "../app/templates.js";
 import { edit, must, type Expect, type Scenario, type Step } from "./scenario.js";
 
-/** Example `name`'s file, as shipped. */
 function fileOf(name: string): string {
   const t = TEMPLATES.find((x) => x.name === name);
   if (!t) throw new Error(`no example ${name}`);
   return t.text;
 }
 
-/** An example as Home opens it: a fresh copy of its design. */
 export const example = (name: string): Design => loadDesign(fileOf(name));
 
 const one: LayoutNode = { kind: "cell", id: "c1" };
 
-/**
- * One move on the plan, a step each: tap a compartment, a wall or a seam's line, the bar's Split into columns or
- * rows (`bar`, in two), the inspector's Split (`split`, by parts, mm or ratio) or its finger notch
- * (`notch`, centre) on the wall selected. examples.stories.ts makes each on the live plan.
- */
 export type Move =
   | { label: string; cell: string }
   | { label: string; wall: string }
@@ -33,16 +22,12 @@ export type Move =
   | { label: string; split: Axis; spec: SplitSpec }
   | { label: string; notch: true };
 
-/** The bar's button for a split in two across `axis`. */
 export const barLabel = (axis: Axis) => (axis === "x" ? "Split into columns" : "Split into rows");
 
-/** Each scenario's moves, by id, for its story's play. */
 const MOVES = new Map<string, Move[]>();
 
-/** Scenario `id`'s moves: its steps but the first (the empty drawer) and the last (the file opened). */
 export const movesOf = (id: string): Move[] => must(`moves of ${id}`, MOVES.get(id));
 
-/** Design `d` after `move`, `id` the compartment or wall selected. */
 function moved(d: Design, id: string, move: Move): Design {
   if ("bar" in move) return edit(d, must(move.label, splitBy(d, id, move.bar, { mode: "equal", n: 2 }).next()));
   if ("split" in move) return edit(d, must(move.label, splitBy(d, id, move.split, move.spec).next()));
@@ -50,12 +35,6 @@ function moved(d: Design, id: string, move: Move): Design {
   return d;
 }
 
-/**
- * Example `name`'s scenario: its empty drawer, wider or deeper than the bed, so floor seams cut it
- * (`empty`), then each of `moves`, then the example's file opened (`expect`). A step on the way
- * warns only of the floor seams a drawer bigger than the bed needs, however many: what it checks
- * is where its compartments are, and what a tap selects.
- */
 function building(id: string, name: string, check: string[], empty: Expect, moves: Move[], expect: Expect): Scenario {
   MOVES.set(id, moves);
   const design = example(name);
@@ -83,7 +62,6 @@ function building(id: string, name: string, check: string[], empty: Expect, move
   };
 }
 
-/** An empty drawer on the 256 mm bed: floor seams both ways, four tiles, a warning each way. */
 const fourTiles: Expect = { pieces: 1, tiles: ["A.1", "A.2", "A.3", "A.4"], warnings: 2, dashedSeams: 3 };
 
 const cell = (label: string, id: string): Move => ({ label, cell: id });
@@ -108,7 +86,6 @@ export const examples: Scenario[] = [
       bar("Front into 2 columns", "x"),
       wall("Select back wall 1", "d2"),
       notch("Finger notch on back wall 1"),
-      // The tile plan cuts the back row here: a seam, two pieces.
       seam("Select the seam between the back pieces", "d3"),
       notch("Finger notch on the seam"),
       wall("Select back wall 3", "d4"),

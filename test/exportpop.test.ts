@@ -51,13 +51,11 @@ describe("picking tiles", () => {
     const all = allOrNone(four, new Set(["r1c1"]));
     expect(all.label).toBe("All");
     expect(exportSummary({ tiles: four, picked: all.next, map: false, json: false }).title).toBe("Export all tiles");
-    // All picked one by one also reads None.
     expect(allOrNone(four, new Set(four)).label).toBe("None");
   });
 });
 
 describe("miniPlan: the drawer with each tile as its own piece", () => {
-  // Drawer 400 × 200 on a 256 bed: a seam splits it into two tiles side by side.
   const wide = (): Design => plainDesign("t", { w: 400, d: 200, h: 30 }, { w: 256, d: 256 });
 
   it("one piece per tile, in tile order, 4 px apart, about 260 px wide", () => {
@@ -66,7 +64,6 @@ describe("miniPlan: the drawer with each tile as its own piece", () => {
     const m = miniPlan(d, r);
     expect(m.tiles.map((t) => t.id)).toEqual(r.tiles.map((t) => t.id));
     const [a, b] = [...m.tiles].sort((p, q) => p.x - q.x);
-    // Outlines straddle the piece edge.
     expect(b.x - (a.x + a.w) - MINI_PLAN.stroke).toBeCloseTo(4, 1);
     expect(m.w).toBeLessThanOrEqual(MINI_PLAN.w);
     expect(m.w).toBeGreaterThan(250);
@@ -99,11 +96,9 @@ describe("miniPlan: the drawer with each tile as its own piece", () => {
     const [t] = m.tiles;
     expect(t.lines).toHaveLength(1);
     const [l] = t.lines;
-    // A front-to-back line about the middle of the piece, wall to wall.
     expect(l.x1).toBe(l.x2);
     expect(l.x1 / t.w).toBeGreaterThan(0.4);
     expect(l.x1 / t.w).toBeLessThan(0.6);
-    // From wall to wall (walls are a few px thick at this scale).
     expect(Math.min(l.y1, l.y2)).toBeLessThan(4);
     expect(Math.max(l.y1, l.y2)).toBeGreaterThan(t.h - 4);
   });

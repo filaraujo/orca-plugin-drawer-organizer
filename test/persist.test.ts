@@ -111,9 +111,7 @@ describe("persistence", () => {
   it("keeps notch defaults in the user's defaults, falling back per field", () => {
     expect(loadDefaults({ defaultNotch: { width: 30, depthRatio: 0.4, shape: "u", lip: 0 } }).defaultNotch).toEqual({ width: 30, depthRatio: 0.4, shape: "u", lip: 0 });
     expect(loadDefaults({ defaultNotch: { width: -1, depthRatio: 1.5, shape: "v", lip: -2 } }).defaultNotch).toEqual({ width: 50, depthRatio: 0.2, shape: "u", lip: 10 });
-    // Settings kept before shapes existed: new designs still get the new default shape.
     expect(loadDefaults({ defaultNotch: { depthRatio: 0.3 } }).defaultNotch).toEqual({ width: 50, depthRatio: 0.3, shape: "u", lip: 10 });
-    // A lip too big for a narrow notch is dropped, or every new design would be invalid.
     expect(loadDefaults({ defaultNotch: { width: 5 } }).defaultNotch.lip).toBe(0);
   });
 
@@ -139,7 +137,6 @@ describe("persistence", () => {
     expect(() => loadDesign({ schemaVersion: "one" })).toThrow(/schemaVersion/);
     expect(() => loadDesign("[1,2]")).toThrow(/JSON object/);
     expect(() => loadDesign("{not json")).toThrow(SyntaxError);
-    // A v0 file with no migration registered fails clearly.
     expect(() => loadDesign({ name: "x" })).toThrow(/No migration from schemaVersion 0/);
   });
 
@@ -152,13 +149,11 @@ describe("persistence", () => {
 
   it("keeps a default printer bed: 256 × 256 built in, older settings still load, copied from a design", () => {
     expect(loadDefaults(undefined).bed).toEqual({ w: 256, d: 256 });
-    // Settings saved before the bed existed.
     expect(loadDefaults({ wall: 2 }).bed).toEqual({ w: 256, d: 256 });
     expect(loadDefaults({ bed: { w: 220, d: -1 } }).bed).toEqual({ w: 220, d: 256 });
     expect(loadDefaults({ bed: { w: "x", d: 180 } }).bed).toEqual({ w: 256, d: 180 });
     const d = newDesign("n", { w: 300, d: 200, h: 50 }, { w: 350, d: 320 });
     expect(defaultsOf(d).bed).toEqual({ w: 350, d: 320 });
-    // "Copy from a design…" loads the design itself as defaults.
     expect(loadDefaults(JSON.parse(serializeDesign(d))).bed).toEqual({ w: 350, d: 320 });
   });
 

@@ -1,26 +1,14 @@
-// Flat glyphs for the compact pickers (#140, design S3): a 24 × 17 drawing
-// before each segment's label, on a 64 × 44 grid. Top view for layout choices
-// (Split, Junction, Seam), side section for heights and finishes (Top edge,
-// Floor, Divider height). Compartments keep their colour, only what the option
-// changes is drawn in currentColor: the picker's CSS makes it --accent in the
-// picked segment and grey in the others.
 import { notchEdge, type NotchShape } from "../core/index.js";
 import { CELL_PALETTE } from "./cellcolors.js";
 import { s } from "./dom.js";
 
-/** Walls and dividers that stay the same in every option. */
 const INK = "#2A3038";
-/** A wall's body in a side section. */
 const BODY = "#C3CAD2";
-/** The two compartments either side of a divider, in their plan colours. */
 const [LEFT, RIGHT] = [CELL_PALETTE[1].tint, CELL_PALETTE[2].tint];
 
-/** What the option changes: --accent when picked, grey when not, from `.pseg button svg` in index.html. */
 const CHANGE = "currentColor";
-/** A compartment's fill: its colour when picked, white when not. */
 const fill = (color: string, on: boolean) => (on ? color : "#fff");
 
-/** Top view of one compartment split in three along `axis` ("x": columns, "y": rows). */
 function split(axis: "x" | "y", on: boolean): string {
   const pad = 4, w = 64 - 2 * pad, h = 44 - 2 * pad;
   let out = `<rect x="${pad}" y="${pad}" width="${w}" height="${h}" fill="${fill(LEFT, on)}" stroke="${INK}" stroke-width="3"/>`;
@@ -31,7 +19,6 @@ function split(axis: "x" | "y", on: boolean): string {
   return out;
 }
 
-/** Top view where a divider meets a wall; only the two inside corners carry the finish. */
 function junction(style: "none" | "chamfer" | "round", on: boolean): string {
   const r = 9;
   let out =
@@ -43,7 +30,6 @@ function junction(style: "none" | "chamfer" | "round", on: boolean): string {
   return out;
 }
 
-/** Side section through a wall; the rim profile carries the finish, the body stays grey. */
 function edge(style: "none" | "chamfer" | "round", on: boolean): string {
   const x0 = 22, x1 = 42, y0 = 8, k = 8;
   const top =
@@ -60,10 +46,6 @@ function edge(style: "none" | "chamfer" | "round", on: boolean): string {
   );
 }
 
-/**
- * Top view of the compartments either side of a divider; the divider shows the seam: A, dashed cut or solid.
- * Joined compartments share one colour (#123), so Joined draws both in the left one's.
- */
 function seam(mode: "auto" | "on" | "off", on: boolean): string {
   let out =
     `<rect x="4" y="6" width="26" height="32" fill="${fill(LEFT, on)}" stroke="${INK}" stroke-width="1.5"/>` +
@@ -77,10 +59,6 @@ function seam(mode: "auto" | "on" | "off", on: boolean): string {
   return out;
 }
 
-/**
- * Top view of a tile seam: each tile's wall either side of the gap, full or half thick, in accent;
- * the compartments either side, in their own colours, run up to them.
- */
 function seamWall(half: boolean, on: boolean): string {
   const t = half ? 3 : 6;
   const [l, r] = [31 - t, 33 + t];
@@ -92,20 +70,14 @@ function seamWall(half: boolean, on: boolean): string {
   );
 }
 
-/** Side section of a compartment; the scoop (or the plain floor) is the only accent. */
 const floor = (scoop: boolean, on: boolean) =>
   `<path d="M6 6V38H58V6" fill="none" stroke="${INK}" stroke-width="2.5"/>` +
   (scoop ? `<path d="M7 37V23Q7 37 21 37Z M57 37V23Q57 37 43 37Z" fill="${CHANGE}"/>` : `<path d="M7 37H57" stroke="${CHANGE}" stroke-width="2"/>`);
 
-/** Side section of a compartment with the divider, full height or lower, in accent. */
 const dividerHeight = (custom: boolean, on: boolean) =>
   `<path d="M6 6V38H58V6" fill="none" stroke="${INK}" stroke-width="2.5"/>` +
   `<rect x="29" y="${custom ? 20 : 6}" width="6" height="${custom ? 18 : 32}" fill="${CHANGE}"/>`;
 
-/**
- * Side section of a divider with its finger notch (#300): the wall grey, the notch's edge in
- * accent, drawn from the shape itself (40 wide, 28 deep, the cove and catenary with rounded lips).
- */
 function notch(shape: NotchShape): string {
   const top = 6;
   const pts = notchEdge(shape, 40, 28, shape === "u" ? 0 : 5).map(([u, d]) => `${+(32 + u).toFixed(1)} ${+(top + d).toFixed(1)}`);
@@ -139,10 +111,8 @@ const GLYPHS = {
 export type GlyphName = keyof typeof GLYPHS;
 export const GLYPH_NAMES = Object.keys(GLYPHS) as GlyphName[];
 
-/** A glyph's SVG markup on the 64 × 44 grid, picked (`on`) or not. */
 export const glyphMarkup = (name: GlyphName, on: boolean): string => GLYPHS[name](on);
 
-/** A glyph, 24 × 17, hidden from assistive tech (its segment's label names it). */
 export function glyph(name: GlyphName, on: boolean): SVGSVGElement {
   const svg = s("svg", { width: 24, height: 17, viewBox: "0 0 64 44", class: "gl", "aria-hidden": "true" });
   svg.innerHTML = glyphMarkup(name, on);

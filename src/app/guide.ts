@@ -1,30 +1,20 @@
-// Home's Guide tab: the page list (a picker in a small window), the page, and
-// previous/next. Links between pages are in-app routes; a link to another site is
-// text that copies its address, so nothing in the guide leaves the app.
 import { h, icon } from "./dom.js";
 import { GUIDE } from "./guidecontent.js";
 import { appTakesClick, type GuideSpot } from "./guidelinks.js";
 
 export interface GuideDeps {
-  /** Show a guide page, scrolled to a section (`""`: the top). */
   go(spot: GuideSpot): void;
-  /** The URL of a guide page, for links' href. */
   href(spot: GuideSpot): string;
   toast(text: string, kind?: "ok" | "err"): void;
-  /** Home's Designs tab. */
   designs(): void;
-  /** The design the guide was opened from, to go back to. */
   back(): { name: string; resume(): void } | null;
 }
 
-/** The page with this slug, if the guide has it. */
 export const guidePage = (slug: string) => GUIDE.find((p) => p.slug === slug);
 
-/** An in-app link to a guide page or section. */
 export function guideLink(deps: GuideDeps, spot: GuideSpot, cls: string, ...children: (Node | string)[]) {
   const a = h("a", { class: cls, href: deps.href(spot) }, ...children);
   const take = (e: MouseEvent) => {
-    // auxclick: the middle button, which never fires `click`; the right one opens the menu.
     if (e.button > 1 || !appTakesClick(e, deps.href(spot))) return;
     e.preventDefault();
     deps.go(spot);
@@ -34,13 +24,11 @@ export function guideLink(deps: GuideDeps, spot: GuideSpot, cls: string, ...chil
   return a;
 }
 
-/** Put text on the clipboard; false when the page may not. */
 async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
-    // Older webviews: copy from a selected, off-screen text box.
     const box = h("textarea", { value: text, readOnly: true, style: "position:fixed;left:-9999px;top:0" });
     document.body.append(box);
     box.select();
@@ -55,7 +43,6 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/** The Guide tab's content for one page, with `anchor`'s section marked in the list. */
 export function guideView(deps: GuideDeps, slug: string, anchor: string): HTMLElement {
   const page = guidePage(slug);
   const link = (spot: GuideSpot, cls: string, ...children: (Node | string)[]) => guideLink(deps, spot, cls, ...children);
@@ -163,18 +150,15 @@ export function guideView(deps: GuideDeps, slug: string, anchor: string): HTMLEl
   );
 }
 
-/** Mark the section at the top of the window in the side list (the last one scrolled to). */
 export function markSection(root: HTMLElement) {
   const heads = [...root.querySelectorAll<HTMLElement>(".prose h2[data-section]")];
   if (!heads.length) return;
   let at = "";
   for (const el of heads) if (el.getBoundingClientRect().top <= 80) at = el.dataset.section!;
-  // At the bottom, the last section is the one being read, even if it's short.
   if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) at = heads[heads.length - 1].dataset.section!;
   for (const a of root.querySelectorAll<HTMLAnchorElement>(".navlist .sub a")) a.classList.toggle("on", a.dataset.section === at);
 }
 
-/** Scroll the window to a section of the shown page, or to the top. */
 export function scrollToSection(root: HTMLElement, anchor: string) {
   const el = anchor ? root.querySelector(`.prose [data-section="${CSS.escape(anchor)}"]`) : null;
   if (el) el.scrollIntoView({ block: "start" });

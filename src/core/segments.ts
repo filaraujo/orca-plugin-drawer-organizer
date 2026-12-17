@@ -1,46 +1,29 @@
-// Wall segments (#146): a divider is cut into segments wherever a
-// perpendicular wall meets it, from either side. Each segment borders exactly
-// one compartment on each side, so it is named by that pair of compartments
-// (`low|high`: left|right for a divider of an "x" split, front|back for "y").
-// A seam's stretches (#259), Merge and the Size rows read them.
-//
-// Older versions could move a segment off its divider's line; opening such a
-// file straightens it (`sanitizeLayout`, #278).
 import type { Axis, ComputedLayout, Rect } from "./layout.js";
 
 const EPS = 1e-6;
 
-/** One segment of a divider, as laid out. Every divider has at least one. */
 export interface WallSegment {
   dividerId: string;
-  /** The divider's split axis: "x" dividers run front-back, "y" ones left-right. */
   axis: Axis;
-  /** The compartments either side: [low (left / front), high (right / back)]. */
   cells: [string, string];
-  /** Along the divider (y for an "x" divider, x for a "y" one), tile coordinates: where it starts and ends (the divider's ends for its end segments). */
   from: number;
   to: number;
-  /** The segment's wall: the divider's band over [from, to]. */
   rect: Rect;
 }
 
-/** The segments' key on their divider: `low|high`. */
 export const segmentKey = (cells: readonly [string, string]) => `${cells[0]}|${cells[1]}`;
 
-/** What computeLayout knows about each divider beyond its box: every compartment under its low and high neighbour in the tree. */
 export interface DividerSides {
   low: string[];
   high: string[];
 }
 
-/** Cut every divider of a laid-out tree into segments (`out.segments`), in divider order then along each one. */
 export function cutSegments(out: ComputedLayout, sides: Map<string, DividerSides>, t: number): void {
   const cellById = new Map(out.compartments.map((c) => [c.id, c]));
   out.segments = [];
   for (const box of out.dividers) {
     const side = sides.get(box.id);
     if (!side) continue;
-    // `a` across the divider (its split axis), `b` along it.
     const a = (r: Rect): [number, number] => (box.axis === "x" ? [r.x, r.x + r.w] : [r.y, r.y + r.d]);
     const b = (r: Rect): [number, number] => (box.axis === "x" ? [r.y, r.y + r.d] : [r.x, r.x + r.w]);
     const band = (b0: number, b1: number): Rect => (box.axis === "x" ? { x: at, y: b0, w: t, d: b1 - b0 } : { x: b0, y: at, w: b1 - b0, d: t });

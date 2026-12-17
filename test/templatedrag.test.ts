@@ -1,4 +1,3 @@
-// Every printed piece's walls dragged on the example templates: only the walls that touch move.
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
 import { generate, initGeometry, innerRegion, layoutOf, loadDesign, planPieces, type Design } from "../src/core/index.js";
@@ -20,7 +19,6 @@ describe("the cutlery tray (owner's case)", () => {
     const ps = printed(d);
     expect(ps.length).toBe(4);
     const region = innerRegion(d);
-    // B.1: the front piece on the right; D.1: the back piece on the right.
     const right = ps.filter((p) => p.rect.x + p.rect.w > region.x + region.w - 1e-6);
     const [B, D] = right.sort((a, b) => a.rect.y - b.rect.y);
     const gen = generate(d).layout.dividers;
@@ -50,7 +48,6 @@ describe("the cutlery tray (owner's case)", () => {
       expect(next).not.toBeNull();
       const [was, now] = [cells(d), cells({ ...d, layout: next })];
       for (const id of B.ids) expect(now.get(id)!.d - was.get(id)!.d).toBeCloseTo(delta, 6);
-      // Pushed, D.1's bottom goes up with it; pulled, D.1 (wider than B.1, over A.1 too) can't follow: a gap opens.
       for (const id of D.ids) expect(now.get(id)!.d - was.get(id)!.d).toBeCloseTo(delta > 0 ? -delta : 0, 6);
       for (const p of ps.filter((p) => p !== B && p !== D)) for (const id of p.ids) expect(sameRect(now.get(id)!, was.get(id)!)).toBe(true);
     }
@@ -163,7 +160,6 @@ describe("the 3 × 3 grid's middle piece, small drags (owner's case)", () => {
       let d = await grid();
       const E = middle(d);
       if (before) {
-        // The owner's state: E.1's top 1 mm above its neighbours'.
         d = drag(d, E.ids, "y", true, 1)!;
         expect(layoutOf(d).problems).toEqual([]);
       }
@@ -172,16 +168,12 @@ describe("the 3 × 3 grid's middle piece, small drags (owner's case)", () => {
           const n = drag(d, E.ids, "x", high, delta)!;
           expect(n, `${high} ${delta}`).not.toBeNull();
           const [was, now] = [cells(d), cells(n)];
-          // No gap under 5 mm opens anywhere (#215 review).
           for (const g of layoutOf(n).compartments.filter((c) => c.empty && c.d > d.wall)) expect(g.w, `${high} ${delta}`).toBeGreaterThanOrEqual(5 - 1e-6);
-          // Free, E.1 runs a sliver past its neighbours' tops into the pieces above: pushing those 3 mm
-          // outward would leave a 3 mm gap beside the piece above E.1, so the wall stays; 20 mm, it moves.
           const stays = !!before && delta === (high ? 3 : -3);
           if (stays) expect(n.layout, `${high} ${delta}`).toBe(d.layout);
           else for (const id of E.ids) expect(now.get(id)!.w - was.get(id)!.w, `${high} ${delta}`).toBeCloseTo(high ? delta : -delta, 4);
         }
       }
-      // A pull that leaves a sliver thinner than a wall (E.1's top 1 mm off its neighbours') still builds, closed.
       const { readStl } = await import("./stl-reader.js");
       for (const t of generate(drag(d, E.ids, "x", false, 3)!).tiles) expect(readStl(t.stl).closed).toBe(true);
     });

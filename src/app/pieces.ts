@@ -1,30 +1,20 @@
-// Exploded tiles: how far each tile slides apart, and the plan split along its
-// tile seams to match: which tile each part of a compartment or divider
-// belongs to, and how far that tile has slid.
 import type { Rect } from "../core/index.js";
 
 const EPS = 1e-6;
-/** Cut lines closer than this are one cut, mm. */
 const SAME_CUT = 0.5;
 
-/** How far apart exploded tiles slide, per axis, mm: the outer tiles move this far. */
 export const EXPLODE_MM = 45;
 
 export interface Piece extends Rect {
-  /** Its tile's shift, mm. */
   dx: number;
   dy: number;
 }
 
 export interface ExplodedTile {
   id: string;
-  /** The printed tile. */
   footprint: Rect;
-  /** Its share of the drawer: the footprint plus half the tile gap on each cut edge. */
   region: { x0: number; y0: number; x1: number; y1: number };
-  /** Which of its edges are the drawer's outside (not a cut). */
   outer: { left: boolean; right: boolean; front: boolean; back: boolean };
-  /** Its shift, mm. */
   dx: number;
   dy: number;
 }
@@ -32,14 +22,6 @@ export interface ExplodedTile {
 type Span = [number, number];
 const overlap = (a: Span, b: Span) => Math.min(a[1], b[1]) - Math.max(a[0], b[0]) > SAME_CUT;
 
-/**
- * Shifts along one axis for tiles spanning `spans` on it and `across` on the
- * other. Tiles side by side (overlapping across, directly or through others)
- * form a group; its cut lines split the axis into bands, and band i of n
- * slides (i − (n−1)/2) · 2·dist/(n−1): the outer bands move `dist` outward, a
- * middle band stays, and a tile over several bands takes their average.
- * Neighbours across a cut always part.
- */
 function axisShifts(spans: Span[], across: Span[], dist: number): number[] {
   const group = spans.map((_, i) => i);
   const root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i])));
@@ -58,10 +40,6 @@ function axisShifts(spans: Span[], across: Span[], dist: number): number[] {
   });
 }
 
-/**
- * Tiles slid `dist` mm apart (0: together). `gap` is the design's tile gap,
- * so the tiles' regions meet on the seam lines.
- */
 export function explodeLayout(footprints: (Rect & { id: string })[], size: { w: number; d: number }, gap: number, dist: number) {
   const base = footprints.map((f) => {
     const outer = { left: f.x < EPS, front: f.y < EPS, right: f.x + f.w > size.w - EPS, back: f.y + f.d > size.d - EPS };
@@ -78,7 +56,6 @@ export function explodeLayout(footprints: (Rect & { id: string })[], size: { w: 
   const dxs = axisShifts(xs, ys, dist);
   const dys = axisShifts(ys, xs, dist);
   const tiles: ExplodedTile[] = base.map((t, i) => ({ ...t, dx: dxs[i], dy: dys[i] }));
-  /** The plan shows the tiles apart (seam lines drop out). */
   const split = tiles.length > 1 && dist > 0.5;
   const inside = (t: ExplodedTile, x: number, y: number) => x >= t.region.x0 && x <= t.region.x1 && y >= t.region.y0 && y <= t.region.y1;
   const box = tiles.length ? tiles : [{ region: { x0: 0, y0: 0, x1: size.w, y1: size.d }, dx: 0, dy: 0 }];
@@ -86,7 +63,6 @@ export function explodeLayout(footprints: (Rect & { id: string })[], size: { w: 
   return {
     tiles,
     split,
-    /** The parts of a drawer rectangle, one per tile it crosses, each with its tile's shift. */
     pieces(r: Rect): Piece[] {
       if (!split) return [{ ...r, dx: 0, dy: 0 }];
       const out: Piece[] = [];
@@ -99,20 +75,17 @@ export function explodeLayout(footprints: (Rect & { id: string })[], size: { w: 
       }
       return out;
     },
-    /** Shift of the tile holding a drawer point (the nearest, if in no tile). */
     offsetAt(x: number, y: number): [number, number] {
       if (!split) return [0, 0];
       const distanceTo = (t: ExplodedTile) => Math.hypot(Math.max(t.region.x0 - x, 0, x - t.region.x1), Math.max(t.region.y0 - y, 0, y - t.region.y1));
       const t = tiles.find((t) => inside(t, x, y)) ?? tiles.reduce((a, b) => (distanceTo(b) < distanceTo(a) ? b : a));
       return [t.dx, t.dy];
     },
-    /** A point where the tiles are drawn apart → the drawer point under it; null between tiles. */
     unshift(x: number, y: number): { x: number; y: number } | null {
       if (!split) return { x, y };
       const t = tiles.find((t) => inside(t, x - t.dx, y - t.dy));
       return t ? { x: x - t.dx, y: y - t.dy } : null;
     },
-    /** The outer edges with the tiles apart, mm. */
     bounds: {
       x0: Math.min(...box.map((t) => t.region.x0 + t.dx)),
       y0: Math.min(...box.map((t) => t.region.y0 + t.dy)),

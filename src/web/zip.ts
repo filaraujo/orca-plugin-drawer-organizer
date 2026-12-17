@@ -1,6 +1,3 @@
-// A minimal zip writer for exports: files stored as they are (no compression),
-// UTF-8 names. Enough for every unzip tool; no dependency.
-
 export interface ZipEntry {
   name: string;
   data: Uint8Array;
@@ -22,7 +19,6 @@ export function crc32(bytes: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-/** MS-DOS time and date, as zip headers keep them (local time, 2 s steps). */
 function dosTime(d: Date): { time: number; date: number } {
   const year = Math.max(1980, d.getFullYear());
   return {
@@ -44,9 +40,9 @@ export function zip(entries: ZipEntry[], when = new Date()): Uint8Array {
     const local = new Uint8Array(30 + name.length);
     const lv = new DataView(local.buffer);
     lv.setUint32(0, 0x04034b50, true);
-    lv.setUint16(4, 20, true); // version needed
+    lv.setUint16(4, 20, true);
     lv.setUint16(6, UTF8, true);
-    lv.setUint16(8, 0, true); // stored
+    lv.setUint16(8, 0, true);
     lv.setUint16(10, time, true);
     lv.setUint16(12, date, true);
     lv.setUint32(14, crc, true);
@@ -58,7 +54,7 @@ export function zip(entries: ZipEntry[], when = new Date()): Uint8Array {
     const central = new Uint8Array(46 + name.length);
     const cv = new DataView(central.buffer);
     cv.setUint32(0, 0x02014b50, true);
-    cv.setUint16(4, 20, true); // version made by
+    cv.setUint16(4, 20, true);
     cv.setUint16(6, 20, true);
     cv.setUint16(8, UTF8, true);
     cv.setUint16(10, 0, true);

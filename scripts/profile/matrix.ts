@@ -1,19 +1,13 @@
-// Times generate() over templates × finish settings. Await initGeometry() first.
 import { TEMPLATES, type Template } from "../../src/app/templates.js";
 import { generate, loadDesign, type Design } from "../../src/core/index.js";
 
 const round = (size: number) => ({ style: "round" as const, size });
 
-/**
- * Finish settings, each applied on top of a template. "junctions" is the
- * template with only its junction finishes: what the editor draws mid-drag.
- */
 export const SETTINGS: { name: string; apply: (d: Design) => Design }[] = [
   { name: "none", apply: (d) => ({ ...d, junction: { ...d.junction, style: "none" }, scoop: 0, topEdge: { ...d.topEdge, style: "none" } }) },
   { name: "junctions", apply: (d) => ({ ...d, scoop: 0, topEdge: { ...d.topEdge, style: "none" } }) },
   { name: "scoop 2", apply: (d) => ({ ...d, scoop: 2, topEdge: { ...d.topEdge, style: "none" } }) },
   { name: "scoop 4", apply: (d) => ({ ...d, scoop: 4, topEdge: { ...d.topEdge, style: "none" } }) },
-  // What picking Floor › Scoop gives by default.
   { name: "scoop 8", apply: (d) => ({ ...d, scoop: 8, topEdge: { ...d.topEdge, style: "none" } }) },
   { name: "top 0.8", apply: (d) => ({ ...d, scoop: 0, topEdge: round(0.8) }) },
   { name: "all", apply: (d) => ({ ...d, scoop: 4, topEdge: round(0.8) }) },
@@ -22,7 +16,6 @@ export const SETTINGS: { name: string; apply: (d: Design) => Design }[] = [
 export interface Matrix {
   templates: string[];
   settings: string[];
-  /** ms[template][setting]: the best of `runs` generate() calls. */
   ms: number[][];
 }
 

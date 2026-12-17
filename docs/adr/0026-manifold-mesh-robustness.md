@@ -1,0 +1,23 @@
+# Manifold booleans that leave every tile closed
+
+Status: accepted, records the code at 0.37.0.
+
+## Context
+
+`generate()` (`src/core/index.ts`) builds tiles from manifold's booleans in WASM. Faces that lie on each other, faces a float apart, slivers and coplanar bottoms leave a tile open or with a sheet left on it, and manifold's WASM objects are not garbage collected.
+
+## Decision
+
+- **A 2^-20 mm grid** (`GRID`, `snap`, `onGrid`). The design's sizes are put on the grid before layout. Walls that meet are worked out along different paths (x + w of one, x of the next) and can land 1e-13 apart, so faces that should close never fuse and the mesh stays open; on the grid they are equal, a face worked out from a wall (a centre less half a wall) lands where the laid-out rects put it, and sums, differences and halves of grid values under 4 m stay exact. Fine enough to print, coarse enough to take up the drift of a layout worked out with a wall on it.
+- **Freed by hand.** Every intermediate solid is owned and deleted (`own`): WASM objects are not garbage collected.
+- **Past the top.** The tray's pocket and every notch cutter run 1 mm past the top, so the boolean leaves no sliver skin. A shaped notch cutter's ends start a hair deep, so none of it lies on the divider's top.
+- **Notches.** A notch end landing right on a joint where a wall stands against the divider is drawn `MIN_BAND` (0.01 mm) in: its end face would lie on that wall's face, and the corner finish there can leave the tile open. A U notch's round corners are turned half a segment so the round has an edge at its bottom, not a vertex: a vertex there sits exactly on any face through the notch's middle (a wall meeting the divider) and can leave the mesh open where a junction finish meets that face.
+- **Junction finishes.** A finish touches both faces exactly, its edge's ends set on them: overlapping them leaves slivers where tops meet. It finds the face it meets as `generate()` places the divider's wall pieces, so it meets it exactly; a face off by rounding leaves slivers. It starts inside the floor (from half the floor's thickness), so it joins it without a coplanar bottom. A finger notch in either face cuts the finish too, unless it only touches it (a notch starting where the finish ends): that cut leaves an edge the union can't close. A leg ending right on a joint of the face it runs along (a jog as long as the finish, with a divider running on in line from it) would leave its edge on the joint's, and the union can leave the tile open, so it stops short of it.
+- **Scoop.** Layers thinner than `MIN_BAND` are dropped, a sliver no printer shows that only breaks the mesh; the reach shrinks with height, so the layers kept are the lowest. The scoop's block reaches a quarter of a seam wall into the walls, so no face lies on theirs nor meets the one reaching in from a seam's gap, and starts inside the floor, so it joins it without a coplanar bottom. The lowest hollow runs down through the block and each overlaps the next by half a layer, so no faces coincide.
+- **Seams at gap 0.** At a tile gap under 2 × `MIN_BAND` the clips lie on the end face of a doubled seam wall that ends on a crossing seam's line, and a tile comes out with a sheet on it; there the doubled walls stop `MIN_BAND` short of the near tile's edge, and spans a cross seam split (one ending as the next begins) are joined first, since walls ending face to face on its line leave the same faces.
+- **Top edge.** Slices are taken `SLICE_OFF` (0.01 mm) off a face height, so they never fall on the face. The cut reaches `EDGE_OVERSHOOT` (0.05 mm) past the faces into open air and stops short of taller material, so no face of it lies on a tray face; taller material reaches a further `MIN_BAND`/10, because float noise (worst with a scoop, whose cove adds vertices to the walls) leaves slivers between slices that should match, and a sliver cut pinches the wall open. Where nothing ends at a height the cut is skipped: an empty block is an invalid solid, and subtracting it empties the whole tile. The cut is taken from each tile after its clip, so no clip runs through a finish, and the edges a float apart it leaves where its layers meet the tray are collapsed (`simplify` at `MIN_BAND`/100).
+
+## Consequences
+
+- A new boolean in `generate()` must keep to these rules (no face on a face, nothing thinner than `MIN_BAND`, everything owned), or tiles can come out open; the STL oracle and the closed-tile tests ([ADR 0024](0024-ci-tests-and-deploy.md)) catch it.
+- Sizes are built on the grid, not exactly as typed: the difference is under a millionth of a millimetre.

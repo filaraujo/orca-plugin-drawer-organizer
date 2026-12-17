@@ -1,6 +1,3 @@
-// Free pieces (#214) kept whole across edits: a seam keeps its height and notch, walls and gaps keep
-// their ids, tiles keep `r<row>c<col>` ids, an auto seam's pieces join again when they line up,
-// Fill, Grow, Join and Separate work on a free root, a drawer resize refits it, and files round-trip.
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   generate,
@@ -36,7 +33,6 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-/** Front: cA | cB parted by the seam d2; back: cC | cD by the seam d3; the seam d1 between the rows, 20 mm high with a notch. */
 function rows(): Design {
   const d = newDesign("o", { w: 300, d: 380, h: 40 }, { w: 256, d: 256 });
   d.layout = {
@@ -50,7 +46,6 @@ function rows(): Design {
   };
   return d;
 }
-/** A piece's wall dragged by `delta` mm, as its grip drags it. */
 const drag = (d: Design, ids: string[], axis: "x" | "y", high: boolean, delta: number): Design => {
   const p = printedPieceWall(d, generate(d).layout.dividers, ids, { axis, high })!;
   const next = dragPieceWall(d.layout, innerRegion(d), d.wall, p, p.line + delta);
@@ -59,7 +54,6 @@ const drag = (d: Design, ids: string[], axis: "x" | "y", high: boolean, delta: n
 };
 const cells = (d: Design) => new Map(layoutOf(d).compartments.map((c) => [c.id, c]));
 const walls = (d: Design) => layoutOf(d).dividers;
-/** The wall between two compartments. */
 const between = (d: Design, a: string, b: string) => {
   const laid = layoutOf(d);
   const s = laid.segments.find((x) => x.cells.includes(a) && x.cells.includes(b))!;
@@ -72,7 +66,6 @@ describe("a seam made free", () => {
     expect(isFree(d.layout)).toBe(true);
     const ac = between(d, "cA", "cC");
     const bd = between(d, "cB", "cD");
-    // One stretch keeps d1's id; every stretch keeps its height and notch.
     expect([ac.id, bd.id]).toContain("d1");
     for (const v of [ac, bd]) {
       expect(v.height).toBe(20);
@@ -80,7 +73,6 @@ describe("a seam made free", () => {
     }
     const g = generate({ ...d, bed: { w: 400, d: 400 } });
     for (const id of [ac.id, bd.id]) expect(g.layout.dividers.find((v) => v.id === id)!.effectiveHeight).toBe(20);
-    // The seams on the other axis keep theirs too.
     expect(between(d, "cA", "cB").id).toBe("d2");
     expect(between(d, "cC", "cD").id).toBe("d3");
   });
@@ -109,10 +101,8 @@ describe("a seam made free", () => {
     expect(between(d, "cA", "cB").notch).toEqual({});
     const g = generate(d);
     expect(g.layout.dividers.find((v) => v.id === id)!.effectiveNotch).not.toBeNull();
-    // Both walls back to back are cut, and the tiles stay closed.
     expect(g.tiles.every((t) => readStl(t.stl).closed)).toBe(true);
     expect(vol(d)).toBeLessThan(before - 100);
-    // Kept through a drag, and cleared again.
     d = drag(d, ["cB"], "y", true, 10);
     expect(between(d, "cA", "cB").notch).toEqual({});
     const ac = between(d, "cA", "cC").id;
@@ -127,11 +117,9 @@ describe("ids on a free root", () => {
     const d = drag(rows(), ["cA"], "y", true, 20);
     const ids = walls(d).map((v) => v.id).sort();
     const gap = layoutOf(d).compartments.find((c) => c.empty)!.id;
-    // A split inside a piece, settled as the editor settles every edit.
     const split = { ...d, layout: settleLayout(splitCell(d.layout, "cD", "x", [{ mm: 40 }]), innerRegion(d), d.wall)! };
     expect(walls(split).map((v) => v.id).filter((id) => ids.includes(id)).sort()).toEqual(ids);
     expect(layoutOf(split).compartments.find((c) => c.empty)!.id).toBe(gap);
-    // A drag that resizes the gap: still the same gap, the same walls.
     const dragged = drag(split, ["cB"], "y", true, 5);
     expect(layoutOf(dragged).compartments.find((c) => c.empty)!.id).toBe(gap);
     expect(walls(dragged).map((v) => v.id).filter((id) => ids.includes(id)).sort()).toEqual(ids);
@@ -148,7 +136,6 @@ describe("ids on a free root", () => {
 });
 
 describe("an auto seam's pieces (the tile plan's cut)", () => {
-  /** Two columns, each cut by the tile plan front | back (a 300 × 400 drawer on a 256 bed). */
   function columns(): Design {
     const d = newDesign("c", { w: 300, d: 400, h: 40 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
@@ -162,19 +149,16 @@ describe("an auto seam's pieces (the tile plan's cut)", () => {
     const d = columns();
     const cut = generate(d).layout.dividers.find((v) => v.id === "d2")!;
     expect(cut.seam && cut.seamMode).toBe("auto");
-    // c1's right wall moves on its own: its column is parted at d2, still an auto seam.
     const moved = drag(d, ["c1"], "x", true, -20);
     const free = moved.layout as Extract<Design["layout"], { kind: "split" }>;
     expect(isFree(free)).toBe(true);
     expect(free.walls!.find((w) => w.id === "d2")?.seam).toBe("auto");
     expect(between(moved, "c1", "c3").seamMode).toBe("auto");
-    // Back in line: the column is one piece again, d2 a divider of its tree.
     const back = drag(moved, ["c1"], "x", true, 20);
     const root = back.layout as typeof free;
     expect(root.walls!.some((w) => w.id === "d2")).toBe(false);
     const col = root.children.find((c) => c.kind === "split" && c.dividers.some((v) => v.id === "d2"));
     expect(col).toBeDefined();
-    // A bigger bed: the tile plan no longer cuts there, one tile for the column.
     const big = generate({ ...back, bed: { w: 500, d: 500 } });
     expect(big.layout.dividers.find((v) => v.id === "d2")!.seam).toBe(false);
   });
@@ -200,10 +184,8 @@ describe("Fill, Grow, Join and Separate on a free root", () => {
   });
 
   it("Grow stretches a piece beside the gap over it; none where it would run into another", () => {
-    // The pinwheel's middle: no one piece can take it without running into another.
     const p = free();
     expect(freeGrowOptions(p.layout, innerRegion(p), p.wall, gapOf(p).id)).toEqual([]);
-    // cB's right wall pulled off the drawer's wall: cB, or cD behind it, grows back over the gap.
     const d = drag(p, ["cB"], "x", true, -30);
     const g = gapOf(d);
     const options = freeGrowOptions(d.layout, innerRegion(d), d.wall, g.id);
@@ -211,23 +193,19 @@ describe("Fill, Grow, Join and Separate on a free root", () => {
     expect(o.side).toEqual({ axis: "x", high: true });
     const grown = { ...d, layout: growFreePiece(d.layout, innerRegion(d), d.wall, g.id, o)! };
     expect(layoutOf(grown).problems).toEqual([]);
-    // The gap it grew over is gone; the pinwheel's middle stays.
     expect(layoutOf(grown).compartments.some((c) => c.id === g.id)).toBe(false);
     expect(layoutOf(grown).compartments.filter((c) => c.empty).length).toBe(1);
     expect(cells(grown).get("cB")!.w).toBeCloseTo(cells(p).get("cB")!.w, 6);
   });
 
   it("Join makes two pieces that line up one, the seam a divider; refused where they don't", () => {
-    // cB's top pushed up with cA's: cC and cD stand side by side, the same depth.
     const d = drag(free(), ["cB"], "y", true, 20);
-    // cC and cD stand side by side, the same depth: joined, one piece.
     const cd = between(d, "cC", "cD").id;
     const joined = joinFreeWall(d.layout, innerRegion(d), d.wall, cd)!;
     expect(joined).not.toBeNull();
     const j = { ...d, layout: joined };
     expect(layoutOf(j).problems).toEqual([]);
     expect(walls(j).find((v) => v.id === cd)!.seamMode).toBe("auto");
-    // In the pinwheel, cA and cB don't: cA is deeper.
     const p = free();
     expect(joinFreeWall(p.layout, innerRegion(p), p.wall, between(p, "cA", "cB").id)).toBeNull();
   });
@@ -309,7 +287,6 @@ describe("a typed size (#214)", () => {
   });
   for (const [id, end] of [["cB", "min"], ["cA", "max"], ["cA", "min"]] as const) {
     it(`a Size row's range is in shown size: ${id}'s wall sent to its range's ${end} changes it by what sizedWallDelta says (#216)`, () => {
-      // No notch: the far ends leave d1 narrower than it.
       const d = rows();
       if (d.layout.kind === "split") delete d.layout.dividers[0].notch;
       const p = printedPieceWall(d, generate(d).layout.dividers, [id], { axis: "x", high: true })!;
@@ -317,14 +294,12 @@ describe("a typed size (#214)", () => {
       const to = p.range[end];
       const n = { ...d, layout: dragPieceWall(d.layout, innerRegion(d), d.wall, p, to)! };
       expect(w(n) - w(d)).toBeCloseTo(sizedWallDelta(d, p, to), 4);
-      // And typed back: the size that end shows moves the wall there.
       expect(sizedWallLine(d, p, sizedWallDelta(d, p, to))).toBeCloseTo(to, 6);
     });
   }
 });
 
 describe("the drawer resized in the Design tab (#215 review)", () => {
-  /** What the Design tab does: a structuredClone draft, its setter, then `refitDesign` as its flush applies it. */
   const designTab = (d: Design, set: (x: Design) => void) => {
     const draft = structuredClone(d);
     set(draft);
@@ -338,7 +313,6 @@ describe("the drawer resized in the Design tab (#215 review)", () => {
       expect(layoutOf(n).problems).toEqual([]);
       expect(() => validateDesign(n)).not.toThrow();
       const [was, now] = [cells(d), cells(n)];
-      // The far-wall pieces take the change; the gap is the pinwheel's, as it was.
       expect(now.get("cA")!.w).toBeCloseTo(was.get("cA")!.w, 6);
       expect(now.get("cB")!.w).toBeCloseTo(was.get("cB")!.w + by, 6);
       expect(now.get("cD")!.w).toBeCloseTo(was.get("cD")!.w + by, 6);
@@ -367,7 +341,6 @@ describe("the drawer resized in the Design tab (#215 review)", () => {
   it("the Wall emptied and typed again: refitted from the last whole wall, never lost (the saved boxes were null)", () => {
     const d = drag(rows(), ["cA"], "y", true, 20);
     const refit = createDesignRefit();
-    /** The Design tab's flush, as the editor runs it. */
     const typed = (cur: Design, set: (x: Design) => void) => {
       const draft = structuredClone(cur);
       set(draft);
@@ -377,7 +350,6 @@ describe("the drawer resized in the Design tab (#215 review)", () => {
     const same = typed(emptied, (x) => (x.wall = d.wall));
     expect(same.layout).toEqual(d.layout);
     expect(() => validateDesign(JSON.parse(serializeDesign(same)))).not.toThrow();
-    // Another wall: as if typed straight over the old one.
     const thin = typed(typed(same, (x) => (x.wall = NaN)), (x) => (x.wall = 2));
     expect(thin.layout).toEqual(designTab(d, (x) => (x.wall = 2)).layout);
     expect(layoutOf(thin).problems).toEqual([]);

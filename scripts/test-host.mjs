@@ -1,4 +1,3 @@
-// Runs the Python host smoke test with OrcaSlicer's bundled Python (or python on PATH).
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 

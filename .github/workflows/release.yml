@@ -1,10 +1,5 @@
 name: Release
 
-# Push a tag vX.Y.Z on main, matching package.json's version, to publish a
-# GitHub Release with the installable plugin file and that version's CHANGELOG
-# notes, then upload it to the Plugin Hub with publish-orcacloud.yml. A release
-# made with GITHUB_TOKEN does not fire that workflow's release: published
-# trigger, so the hub upload runs once, from here.
 on:
   push:
     tags: ["v*.*.*"]
@@ -58,8 +53,6 @@ jobs:
   hub:
     name: Plugin Hub
     needs: release
-    # id-token: write only here, for Orca Cloud's OIDC check; this job runs
-    # no npm, so the right never reaches a package script.
     permissions:
       contents: read
       id-token: write

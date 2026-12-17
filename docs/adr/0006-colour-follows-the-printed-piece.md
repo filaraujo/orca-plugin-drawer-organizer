@@ -12,9 +12,12 @@ Colour tells the user what prints together. Colouring by tile (before #117) or b
 - A notched compartment joins and colours by its floor parts, so it shares a colour with its neighbour across a moved segment, the wall they share ([ADR 0016](0016-wall-segments.md), #152).
 - A group starts at the palette slot of its lowest id's number and moves to the next slot no already-coloured neighbour holds, lower ids first, so colours stay put through splits and merges (C4). Neighbouring groups never share a colour (C5).
 - Compartment palette: 10 tint/solid pairs, no greys, none shared with the tile palette; past it, hues 137.5° apart (C1, C2).
+- **Palette spacing** (`CELL_PALETTE` in `src/app/cellcolors.ts`): clearly stronger than the tile palette (`src/app/tiles.ts`), so a tile never reads as a compartment (#112). Next to each other in the list (c1, c2…) the hues are far apart, and compartment N sits far from tile N (c1 green, tile 1 blue). Any two can be neighbours, so every pair, tints and solids, sits a minimum perceptual (OKLab) distance apart (#120).
 - One entry point, `pieceColoredCells`, colours the plan, 3D view, strip, Home thumbnails, export mini plan and guide pictures (C6).
 - Tile colours (8, cycling) appear only in the **assembly map** and as a dot by a tile id in the Selection tab (C7).
 - 3D: floors take their compartment's colour, side faces the colour of the compartment they look into, greyed; tops are ink (C8). A wall face above a lower divider is cut at the divider line (C9, #118). Selection tints teal (C10); a strip card with a problem is orange/red (C11).
+- **3D face ownership** (`src/app/modelface.ts`): wall and divider tops stay neutral because a divider's top belongs to the compartments on both sides; a floor or face no compartment claims is white. A wall face's compartment is probed 0.3 mm out from the face (`PROBE`), less than any wall, so the probe never lands past the next wall. A triangle belongs to the selected divider only if every corner lies within it, not just its centre: a wall face's long triangle can centre on a lowered divider.
+- **Guide renders** (`scripts/guide/main.ts`) colour as the 3D view does, a floor in its compartment's colour on every tile it spans (#100) and a wall face in the colour of the compartment it looks into (#111), the rest a neutral wall grey, but faces are not greyed as in the app's unlit view (`wallFace`): the renderer lights faces, and greying too turns walls muddy.
 
 ## Consequences
 

@@ -7,7 +7,6 @@ import { BRIDGE_TIMEOUT_MS, BRIDGE_VERSION, createPluginBridge, hasOrca, PLUGIN_
 const python = readFileSync(new URL("../host/drawer_insert.py", import.meta.url), "utf8");
 const pythonKinds = [...python.matchAll(/kind == "(\w+)"/g)].map((m) => m[1]);
 
-/** `quota`: total characters the store holds before it throws like a full localStorage. */
 function setup(picked: string | null = null, quota = Infinity, plugin?: WebHostIo["plugin"]) {
   const data = new Map<string, string>();
   const used = () => [...data.values()].reduce((n, v) => n + v.length, 0);
@@ -46,7 +45,6 @@ describe("web host", () => {
     await expect(host.handle({ type: "readDesign", designId: a.id })).rejects.toThrow("No such design");
   });
 
-  // Same rule as the Python host's _check_design_text.
   it("only saves designs that are JSON objects of a sane size", async () => {
     const { host, data } = setup();
     for (const text of ["not json", "[1,2]", "null", "3", undefined, `{"name":"${"x".repeat(1024 * 1024)}"}`]) {
@@ -88,7 +86,6 @@ describe("web host", () => {
     await expect(host.handle({ type: "export", name: "../a", files: [] })).rejects.toThrow("Unsafe");
   });
 
-  // #129: safeFileName keeps any Unicode letter or digit, so the host must too.
   it("exports a design whose name has non-ASCII letters and digits", async () => {
     const { host, downloads } = setup();
     for (const name of ["Gewürze", "Café ½ drawer", "収納 ٣"]) {
@@ -106,7 +103,6 @@ describe("web host", () => {
     expect(await setup(null).host.handle({ type: "openDesignFile" })).toEqual({ cancelled: true });
   });
 
-  // Run locally or on the hosted site, the page answers the storage requests itself.
   it("answers every request the Python shim does", async () => {
     expect(pythonKinds.length).toBeGreaterThan(5);
     const { host } = setup();
@@ -121,7 +117,6 @@ describe("web host", () => {
   });
 });
 
-/** A fake window.orca that answers like host/drawer_insert.py. */
 function fakeOrca(bridgeVersion: unknown = BRIDGE_VERSION) {
   const seen: Record<string, any>[] = [];
   const designs = new Map<string, string>([["old", JSON.stringify({ name: "From 0.3" })]]);
@@ -131,7 +126,6 @@ function fakeOrca(bridgeVersion: unknown = BRIDGE_VERSION) {
     postMessage(m: any) {
       seen.push(m);
       const answer = (result: unknown) => reply({ type: "reply", id: m.id, ok: true, result });
-      // Orca may hand replies over as JSON text.
       if (m.type === "hello") return queueMicrotask(() => reply(JSON.stringify({ type: "reply", id: m.id, ok: true, result: { bridgeVersion } })));
       if (m.type === "listDesigns") return queueMicrotask(() => answer([...designs.keys()].map((id) => ({ id, name: JSON.parse(designs.get(id)!).name, modified: 1 }))));
       if (m.type === "readDesign") return queueMicrotask(() => (designs.has(m.designId) ? answer({ id: m.designId, text: designs.get(m.designId) }) : reply({ type: "reply", id: m.id, ok: false, error: "FileNotFoundError" })));
@@ -153,7 +147,6 @@ describe("inside OrcaSlicer (the Python shim)", () => {
     const { orca, seen, designs } = fakeOrca();
     const { host, data } = setup(null, Infinity, createPluginBridge(orca));
     expect(await host.handle({ type: "hello" })).toEqual({ storage: "plugin" });
-    // Designs saved by the 0.3 plugin are still there.
     expect(await host.handle({ type: "listDesigns" })).toEqual([{ id: "old", name: "From 0.3", modified: 1 }]);
     expect(await host.handle({ type: "readDesign", designId: "old" })).toEqual({ id: "old", text: designs.get("old") });
     await expect(host.handle({ type: "readDesign", designId: "gone" })).rejects.toThrow("FileNotFoundError");
@@ -174,7 +167,6 @@ describe("inside OrcaSlicer (the Python shim)", () => {
     expect(seen).toEqual([]);
   });
 
-  // The hosted app updates on every deploy; the shim only with the plugin.
   it("says to update the plugin when its bridge doesn't match, and then stores nothing through it", async () => {
     for (const old of [null, BRIDGE_VERSION - 1, BRIDGE_VERSION + 1]) {
       const { orca, seen } = fakeOrca(old);
@@ -199,7 +191,6 @@ describe("inside OrcaSlicer (the Python shim)", () => {
       await vi.advanceTimersByTimeAsync(BRIDGE_TIMEOUT_MS);
       await failed;
       expect(PLUGIN_NO_ANSWER).toMatch(/Restart OrcaSlicer/);
-      // A late reply is ignored.
       replies[0]({ type: "reply", id: sent[0].id, ok: true, result: { bridgeVersion: BRIDGE_VERSION } });
       expect(vi.getTimerCount()).toBe(0);
     } finally {

@@ -1,42 +1,28 @@
-// A small software renderer for the guide's pictures: binary STL meshes →
-// flat-shaded PNG, seen from the front left and above, with a z-buffer,
-// crease outlines and supersampling. No GPU, no dependencies beyond node:zlib.
 import { deflateSync } from "node:zlib";
 
 type V3 = [number, number, number];
 
 export interface Part {
-  /** Binary STL bytes. */
   stl: Uint8Array;
-  /** Fill colour, #rrggbb. */
   color: string;
-  /** Per triangle, in the STL's order: overrides `color` (each floor in its compartment's colour). */
   colors?: string[];
-  /** Moves the mesh before drawing, mm. */
   offset?: V3;
-  /** Turns the mesh -90° about Z first (undoes a tile turned to fit the bed), with its unturned depth. */
   unrotate?: number;
 }
 
 export interface View {
   width: number;
   height: number;
-  /** Azimuth from the front, degrees (positive looks from the left). */
   azimuth?: number;
-  /** Elevation above the floor plane, degrees. */
   elevation?: number;
-  /** Empty border, px. */
   margin?: number;
-  /** Background colour, #rrggbb (white by default). */
   background?: string;
-  /** Rounds the picture's corners to this radius, px, with transparent corners (an RGBA PNG). */
   rounded?: number;
 }
 
 const SS = 3;
 const INK: V3 = [42, 48, 56];
 const WHITE: V3 = [255, 255, 255];
-/** Facets meeting at more than this are outlined; smaller steps are a curved surface. */
 const CREASE = Math.cos((28 * Math.PI) / 180);
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -68,11 +54,9 @@ function triangles(part: Part): V3[][] {
   return out;
 }
 
-/** Renders the parts to PNG bytes. */
 export function render(parts: Part[], view: View): Uint8Array {
   const az = ((view.azimuth ?? 30) * Math.PI) / 180;
   const el = ((view.elevation ?? 38) * Math.PI) / 180;
-  // Camera looks along f, from the front (−y) left (−x) and above.
   const f: V3 = unit([Math.sin(az) * Math.cos(el), Math.cos(az) * Math.cos(el), -Math.sin(el)]);
   const r = unit(cross(f, [0, 0, 1]));
   const u = cross(r, f);
@@ -101,7 +85,7 @@ export function render(parts: Part[], view: View): Uint8Array {
 
   tris.forEach(({ t, c }, id) => {
     const n = unit(cross(sub(t[1], t[0]), sub(t[2], t[0])));
-    if (dot(n, f) >= 0) return; // facing away
+    if (dot(n, f) >= 0) return;
     const lit = 0.62 + 0.38 * Math.max(0, dot(n, light));
     const rgb = c.map((v) => v * lit);
     const P = t.map((p) => [dot(p, r) * k + ox, -dot(p, u) * k + oy, dot(p, f)]);
@@ -128,10 +112,6 @@ export function render(parts: Part[], view: View): Uint8Array {
       }
   });
 
-  // Outlines from the mesh: silhouette edges (one face toward the camera, one
-  // away) and creases (faces meeting at a sharp angle), kept where not hidden.
-  // Scoops and edge finishes are built in print-layer steps: creases between
-  // two thin faces are drawn as shading only, not as lines.
   const edges = new Map<string, { a: V3; b: V3; n: V3[]; thin: boolean }>();
   const key = (p: V3) => `${p[0]},${p[1]},${p[2]}`;
   for (const { t } of tris) {
@@ -151,7 +131,7 @@ export function render(parts: Part[], view: View): Uint8Array {
     }
   }
   const ink = new Uint8Array(W * H);
-  const eps = 0.35 + 1.5 / k; // mm a line may sit behind the surface it lies on
+  const eps = 0.35 + 1.5 / k;
   const R = Math.max(1, Math.round(SS * 0.55));
   for (const { a, b, n, thin } of edges.values()) {
     const front = n.map((v) => dot(v, f) < 0);
@@ -191,7 +171,6 @@ export function render(parts: Part[], view: View): Uint8Array {
       for (let ch = 0; ch < 3; ch++) rgb[(y * w + x) * 3 + ch] = Math.round(acc[ch] / (SS * SS));
     }
   if (view.rounded === undefined) return png(w, h, rgb);
-  // Coverage of a rounded square, supersampled for a smooth edge.
   const RC = view.rounded;
   const rgba = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y++)
@@ -228,7 +207,6 @@ function chunk(type: string, data: Uint8Array) {
   out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
   return out;
 }
-/** 8-bit RGB (or RGBA) PNG. */
 export function png(w: number, h: number, pixels: Uint8Array, alpha = false): Uint8Array {
   const n = alpha ? 4 : 3;
   const raw = Buffer.alloc((w * n + 1) * h);

@@ -23,12 +23,10 @@ describe("npm run build", () => {
     expect(plugin.match(/^# version = "(.*)"$/m)?.[1]).toBe(pkg.version);
   });
 
-  // Releases are vX.Y.Z tags with no prereleases (AGENTS.md › Version): no -beta, no +build.
   it("uses a plain X.Y.Z version", () => {
     expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  // Orca shows these in the Plugins dialog.
   it("fills the plugin header's name, description and author", () => {
     const header = plugin.match(/^# \/\/\/ script\n([\s\S]*?)^# \/\/\/$/m)?.[1] ?? "";
     expect(header).toContain("# [tool.orcaslicer.plugin]");
@@ -37,7 +35,6 @@ describe("npm run build", () => {
     }
   });
 
-  // The shim loads the app from its URL; nothing of the app is bundled.
   it("is a small shim that loads the app from its URL", () => {
     expect(plugin.length).toBeLessThan(32 * 1024);
     expect(plugin).toContain(`BUILT_IN_APP_URL = ${JSON.stringify(DEFAULT_APP_URL)}`);
@@ -50,19 +47,14 @@ describe("npm run build", () => {
     plugin = buildPlugin();
   });
 
-  // An old shim with a new app must say so, not fail quietly.
   it("speaks the app's bridge version", () => {
     expect(plugin).toMatch(new RegExp(`^BRIDGE_VERSION = ${BRIDGE_VERSION}$`, "m"));
   });
 
-  // Orca accepts a plugin file only when its name ends with an OS/arch target (#77).
-  // The shim has no OS-specific code, so one file, target `any`, serves every OS.
   it("names the plugin file drawer-organizer_any.py", () => {
     expect(readdirSync(join(root, "dist/drawer-organizer"))).toEqual(["drawer-organizer_any.py"]);
   });
 
-  // Orca keys a local plugin's storage (saved designs, settings) by its file name.
-  // Renaming the repo, package or release file must not move it.
   it("keeps the plugin key drawer_insert, whatever the package is called", () => {
     const build = readFileSync(join(root, "scripts/build.mjs"), "utf8");
     expect(build).toContain('join(plugins, "drawer_insert")');
@@ -70,8 +62,6 @@ describe("npm run build", () => {
     expect(build).not.toContain("pkg.name");
   });
 
-  // A dialog install of either file next to install-plugin's copy means a
-  // refused duplicate key or a second tab, so --install removes both.
   it("install-plugin removes dialog-installed copies of the plugin", () => {
     const build = readFileSync(join(root, "scripts/build.mjs"), "utf8");
     expect(build).toContain('["drawer_insert.py", "drawer-organizer_any.py"]');
@@ -90,8 +80,6 @@ describe("npm run build:web", () => {
     expect(site).not.toContain("__APP_VERSION__");
   });
 
-  // One file: it works under any base path and from a local server. The only thing it
-  // fetches is the Google Tag Manager script, which loads async; the app never waits for it.
   it("is one self-contained page", () => {
     const external = [...site.matchAll(/<script[^>]+src="([^"]+)"|<link[^>]+href="([^"]+)"/g)].map((m) => m[1] ?? m[2]);
     expect(external).toEqual(["https://www.googletagmanager.com/gtm.js?id=GTM-TJ88VLWQ"]);

@@ -16,9 +16,6 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-// Drawer 200×150×50 with default clearance (1/1.5/2), wall 1.6, floor 1.2:
-// insert 198×147×48, inner region x 1.6..196.4 (194.8), y 1.6..145.4 (143.8),
-// dividers 1.6 thick standing on the floor: 46.8 tall above it.
 const base = (): Design => plainDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
 const roundedRect = (w: number, d: number, r: number) => w * d - (4 - Math.PI) * r * r;
 const TRAY = roundedRect(198, 147, 3) * 48 - roundedRect(194.8, 143.8, 1.4) * 46.8;
@@ -45,7 +42,6 @@ describe("layout: splitting compartments", () => {
   it("splits by ratio of the free space", () => {
     const d = base();
     d.layout = splitCell(d.layout, "c1", "x", [{ ratio: 0.25 }]);
-    // free = 194.8 - 1.6 = 193.2
     const widths = generate(d).layout.compartments.map((c) => round(c.w));
     expect(widths).toEqual([48.3, 144.9]);
   });
@@ -56,7 +52,6 @@ describe("layout: splitting compartments", () => {
     d.layout = splitCell(d.layout, "c2", "y", equalParts(3));
     const { tiles, layout } = generate(d);
 
-    // free depth = 143.8 - 2×1.6 = 140.6 → 46.8667 each
     const right = layout.compartments.filter((c) => round(c.x) === 103.2);
     expect(right.map((c) => [round(c.y), round(c.d)])).toEqual([
       [1.6, 46.867],
@@ -83,7 +78,6 @@ describe("layout: editing dividers", () => {
 
   it("a divider moves between its neighbours, or the walls of its split", () => {
     const d = base();
-    // 194.8 wide less two 1.6 dividers: 191.6 mm of free space.
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 50 }, { mm: 120 }]);
     d.layout = splitCell(d.layout, "c2", "y", equalParts(2));
     const { layout } = generate(d);
@@ -93,7 +87,6 @@ describe("layout: editing dividers", () => {
     };
     expect(range("d1")).toEqual([0, 120]);
     expect(range("d2")).toEqual([50, 191.6]);
-    // Alone in its split: wall to wall, 143.8 less its own 1.6.
     expect(range("d3")).toEqual([0, 142.2]);
     expect(range("d9")).toBeUndefined();
   });

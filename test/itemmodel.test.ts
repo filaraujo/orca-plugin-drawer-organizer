@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { cellsOf, isoView, itemModel } from "../src/app/itemModel.js";
 
-const C = Math.cos(Math.PI / 6); // 0.866: x and y run 30° below the horizontal
+const C = Math.cos(Math.PI / 6);
 
 describe("isoView", () => {
   it("fits a cube's drawing into the box, touching it on the tighter side", () => {
-    // 100 mm cube: drawing is 2·100·C wide and 2·100·0.5 + 100 tall at scale 1.
     const v = isoView({ w: 100, d: 100, h: 100 }, { w: 56, h: 38 });
-    expect(v.scale).toBeCloseTo(38 / 200, 6); // height binds (200 tall vs 173 wide)
+    expect(v.scale).toBeCloseTo(38 / 200, 6);
     expect(v.height).toBeCloseTo(38, 6);
     expect(v.width).toBeCloseTo(200 * C * (38 / 200), 6);
   });
@@ -19,13 +18,11 @@ describe("isoView", () => {
   });
 
   it("looks from the front right: front-left leftmost, back-right rightmost, front-right floor lowest", () => {
-    // Insert coordinates: y = 0 is the front.
     const v = isoView({ w: 200, d: 100, h: 50 }, { w: 1000, h: 1000 });
     expect(v.at(0, 0, 0)[0]).toBeCloseTo(0, 6);
     expect(v.at(200, 100, 0)[0]).toBeCloseTo(v.width, 6);
-    expect(v.at(0, 100, 50)[1]).toBeCloseTo(0, 6); // back-left top corner
+    expect(v.at(0, 100, 50)[1]).toBeCloseTo(0, 6);
     expect(v.at(200, 0, 0)[1]).toBeCloseTo(v.height, 6);
-    // the front-left floor corner sits the tile's width (at 30°) above the bottom
     expect(v.at(0, 0, 0)[1]).toBeCloseTo(v.height - 200 * 0.5 * v.scale, 6);
   });
 

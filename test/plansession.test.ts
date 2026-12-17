@@ -1,5 +1,3 @@
-// The plan session (#273): what the editor and the live plan stories share. A design's layout and
-// printed pieces are worked out once for everything a render asks of it.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as core from "../src/core/index.js";
 import * as tilebar from "../src/app/tilebar.js";
@@ -11,7 +9,6 @@ import type { Selection } from "../src/app/plan.js";
 import { wallDragStart } from "../src/app/walldrag.js";
 import { seamMode, splitEqual, tray } from "../src/scenarios/scenario.js";
 
-// Counted where the app's modules call them: through the core's and the strip's exports.
 vi.mock("../src/core/index.js", async (importOriginal) => {
   const m = await importOriginal<typeof import("../src/core/index.js")>();
   return { ...m, layoutOf: vi.fn(m.layoutOf) };
@@ -22,7 +19,6 @@ vi.mock("../src/app/tilebar.js", async (importOriginal) => {
 });
 
 beforeAll(() => initGeometry());
-// A frame waits for the next animation frame (none in Node): each test that drags runs them itself.
 const frames: (() => void)[] = [];
 beforeEach(() => {
   frames.length = 0;
@@ -31,13 +27,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-/** A design built as the editor builds it. */
 function build(d: Design): { d: Design; r: GenerateResult } {
   const p = d;
   return { d: p, r: named(p, generate(p)) };
 }
 
-/** Two pieces across seam d1 (Join applies), the right one split in two, over a bed it needs two tiles for. */
 const twoPieces = () => splitEqual(seamMode(splitEqual(tray(400, 180), "c1", "x", 2), "d1", "on"), "c2", "y", 2);
 
 const callsOn = (fn: unknown, d: Design) => (fn as ReturnType<typeof vi.fn>).mock.calls.filter((args) => args[0] === d).length;
@@ -49,7 +43,6 @@ describe("plan session: a design derived once (#273)", () => {
     const { d, r } = build(twoPieces());
     const session = createPlanSession({ design: () => d, frame: () => true, release() {} });
     const sel: Selection = { kind: "cell", id: "c2", piece: ["c2"] };
-    // What the editor asks of one design as it renders (apply, renderPlan, the strip, the panel, the bar's taps).
     for (let i = 0; i < 2; i++) {
       derived(d, r).cells;
       const taps = session.seamTaps(d, r);
@@ -148,14 +141,12 @@ describe("plan session: taps, actions and the drag loop (#273)", () => {
     expect(shown).toEqual([]);
     frames.shift()!();
     expect(shown.length).toBe(1);
-    // A ratio divider: 20 mm, snapped to 0.5 %.
     expect(laidOf(shown[0]).dividers[0].x - laidOf(d).dividers[0].x).toBeCloseTo(20, 0);
     session.to(20, true, false);
     expect(session.drag).toBeNull();
     expect(released.length).toBe(1);
     expect(released[0].delta).toBe(20);
     expect(released[0].next).toEqual(shown[0].layout);
-    // No drag: nothing moves.
     session.to(5, true, false);
     expect(released.length).toBe(1);
   });

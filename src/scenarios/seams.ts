@@ -1,4 +1,3 @@
-// Seams (#237), the ladder's third rung: a divider's seam mode, Separate and Join.
 import { example } from "./examples.js";
 import { join, mergeAcross, seamMode, separate, splitEqual, tap, tray, withTaps, type Scenario } from "./scenario.js";
 
@@ -10,9 +9,7 @@ const parted = separate(cols2, "d1");
 const spice = example("Spice rows");
 const cutlery = example("Cutlery tray");
 const spiceParted = separate(spice, "d5");
-/** The back two rows' stretch of the middle seam (#259): between C and D on Spice rows, D and E once B is separated. */
 export const backStretch = ["c4|c7", "c5|c8"];
-/** Spice rows with D separated: its back row its own piece, E. */
 const spiceD = separate(spice, "d7");
 
 export const seams: Scenario[] = [

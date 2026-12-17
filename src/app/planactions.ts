@@ -1,7 +1,3 @@
-// What a selection on the plan can do (#202), worked out from the design shown
-// and pure: the editor's action bar and panel, and the plan stories
-// (src/scenarios), run the same actions (#249). Each gives the layout after it;
-// the caller applies it as one edit, then selects what `then` says.
 import {
   addDividerAtSeam,
   fillFreeGap,
@@ -31,34 +27,20 @@ import { planSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { pieceOf, printedPieces } from "./tilebar.js";
 import { pieceColors } from "./cellcolors.js";
 
-/** Why an auto seam can't be made a seam: its piece wouldn't part in two rectangles. */
 const MAKE_SEAM_WHY = "It doesn't run across the whole piece, so it can't be a seam.";
 
-/**
- * An action on the selection as the plan offers it, before the caller wires it up: `next` is the
- * layout after it (null: it can't be built), `then` what is selected after it, given what the
- * new layout generated as; left out, the selection stays.
- */
 export interface PlanAction extends Omit<Action, "run"> {
   next(): LayoutNode | null;
   then?: (after: GenerateResult) => Selection;
 }
 
-/** A wall's icons turn with it: a left-to-right one's by 90°. */
 const turnOf = (axis: Axis) => (axis === "y" ? 90 : 0);
 
-/** The dividers in `after` that weren't in `before`. */
 const addedDividers = (before: GenerateResult, after: GenerateResult) => {
   const was = new Set(before.layout.dividers.map((v) => v.id));
   return after.layout.dividers.filter((v) => !was.has(v.id));
 };
 
-/**
- * Split compartment `id` across `axis` as `spec` says (the inspector's Split; the bar's Split into
- * columns / rows is two equal parts): the plan of its parts, and the layout after it, null when
- * it can't split. `raw`: the compartment as laid out, measured
- * (the inspector passes the one it shows). Select its new divider after it with `splitSelection`.
- */
 export function splitBy(
   d: Design,
   id: string,
@@ -72,10 +54,6 @@ export function splitBy(
 
 const dividerIds = (n: LayoutNode): string[] => (n.kind === "cell" ? [] : [...n.dividers.map((v) => v.id), ...n.children.flatMap(dividerIds)]);
 
-/**
- * Compartment `id` of a merged piece (#226) split as `after`: its new dividers Joined, as the
- * piece's own walls are (#253), so the piece stays one tile and gains no seam; else `after` as is.
- */
 function joinedInPiece(before: LayoutNode, id: string, after: LayoutNode): LayoutNode {
   if (!pieceKeys(before).has(id)) return after;
   const had = new Set(dividerIds(before));
@@ -84,14 +62,12 @@ function joinedInPiece(before: LayoutNode, id: string, after: LayoutNode): Layou
     .reduce((l, v) => setSeam(l, v, "off"), after);
 }
 
-/** After a split from the inspector, generated as `after` (`before` before it): its new divider selected, when it made just one. */
 export function splitSelection(before: GenerateResult | undefined, after: GenerateResult | undefined): Selection {
   const was = new Set(before?.layout.dividers.map((v) => v.id));
   const added = after?.layout.dividers.filter((v) => !was.has(v.id)) ?? [];
   return added.length === 1 ? { kind: "divider", id: added[0].id } : null;
 }
 
-/** Split compartment `id` in two equal parts across `axis`. */
 function splitTwo(d: Design, r: GenerateResult, id: string, axis: Axis): PlanAction {
   const { plan, next } = splitBy(d, id, axis, { mode: "equal", n: 2 });
   const why = !plan || plan.error ? "Too small to split in two." : null;
@@ -108,7 +84,6 @@ function splitTwo(d: Design, r: GenerateResult, id: string, axis: Axis): PlanAct
   };
 }
 
-/** Merge the compartments either side of the divider selected. */
 export function mergeAction(d: Design, v: GeneratedDivider): PlanAction {
   const next = mergeAt(d.layout, innerRegion(d), d.wall, v.id);
   const cells = layoutOf(d).segments.filter((x) => x.dividerId === v.id).flatMap((x) => x.cells);
@@ -126,18 +101,13 @@ export function mergeAction(d: Design, v: GeneratedDivider): PlanAction {
   };
 }
 
-/** Merge the two printed pieces either side of the seam selected into one (#219, #226), when they share a full edge: none otherwise. */
 export function seamMergeActions(d: Design, r: GenerateResult, v: GeneratedDivider): PlanAction[] {
   const next = seamMerge(d, r, v);
   if (!next) return [];
-  // The pieces print as one, every compartment as it was: nothing stays selected, as after Join.
   return [{ key: "merge", label: "Merge", icon: "merge", turn: turnOf(v.axis), next: () => next, then: () => null }];
 }
 
-/** Make the divider selected a seam: its piece becomes two. */
 export function separateAction(d: Design, r: GenerateResult, v: GeneratedDivider, label = "Separate"): PlanAction {
-  // Inside a piece the tile plan cuts (#206), its auto seams are made seams too.
-  // Only that piece changes (#227): a seam its neighbours part at stays where it is.
   const planSeams = (layout: LayoutNode) => planTileSeams({ ...d, layout });
   const next = separateLine(d.layout, innerRegion(d), d.wall, [v.id], tileSeams(r.layout.dividers), planSeams);
   return {
@@ -151,7 +121,6 @@ export function separateAction(d: Design, r: GenerateResult, v: GeneratedDivider
   };
 }
 
-/** Join the two pieces either side of the seam selected: one piece (#259). */
 export function joinAction(d: Design, r: GenerateResult, v: GeneratedDivider): PlanAction {
   const { next, byGap, apart } = seamJoinPieces(d, r, v);
   return {
@@ -161,18 +130,15 @@ export function joinAction(d: Design, r: GenerateResult, v: GeneratedDivider): P
     turn: turnOf(v.axis),
     why: next ? null : byGap ? "A gap is beside it. Fill it or grow a piece first." : apart ? "Joined, the tile plan would still cut these pieces apart." : "Edges don’t line up. Match them first.",
     next: () => next,
-    // The pieces print as one: nothing stays selected (#222).
     then: () => null,
   };
 }
 
-/** Join the two pieces either side of a seam's stretch selected (#259): one piece, the seam kept, as Merge keeps one it can't join. */
 export function stretchJoinAction(d: Design, r: GenerateResult, v: GeneratedDivider, stretch: readonly string[]): PlanAction {
   const next = seamMerge(d, r, v, undefined, stretch);
   return { key: "join", label: "Join", icon: "join", turn: turnOf(v.axis), why: next ? null : "Edges don’t line up. Match them first.", next: () => next, then: () => null };
 }
 
-/** A forced floor seam made a seam (#202): a divider on its line, set to Split; null where its piece doesn't allow that. */
 function forcedToSeam(d: Design, r: GenerateResult, index: number): { layout: LayoutNode; id: string } | null {
   const f = r.seams.filter((x) => x.kind === "forced")[index];
   if (!f) return null;
@@ -186,12 +152,10 @@ function forcedToSeam(d: Design, r: GenerateResult, index: number): { layout: La
   const added = addDividerAtSeam(d, c.id, f.axis, f.position);
   const id = layoutOf({ ...d, layout: added }).dividers.find((v) => !before.has(v.id))?.id;
   if (!id) return null;
-  // A seam or nothing: never a plain wall where the auto seam was.
   const layout = separateAt(added, innerRegion(d), d.wall, id);
   return layout ? { layout, id } : null;
 }
 
-/** An auto seam made a seam: a divider the tile plan cuts, or a forced floor seam (`v` null). */
 export function makeSeamAction(d: Design, r: GenerateResult, v: GeneratedDivider | null, selection: Selection): PlanAction {
   if (v) return { ...separateAction(d, r, v, "Make it a seam"), key: "mkseam" };
   const index = selection?.kind === "forced" ? Number(selection.id) : -1;
@@ -208,11 +172,9 @@ export function makeSeamAction(d: Design, r: GenerateResult, v: GeneratedDivider
   };
 }
 
-/** Fill a gap, or grow a piece beside it over all of it. */
 function gapActions(d: Design, r: GenerateResult, id: string): PlanAction[] {
   const region = innerRegion(d);
   const all = printedPieces(d, r);
-  // Free pieces (#214): the gap's box becomes a new piece; a piece beside it grows over it.
   const filled = fillFreeGap(d.layout, region, d.wall, id);
   const fill: PlanAction = {
     key: "fill",
@@ -238,10 +200,8 @@ function gapActions(d: Design, r: GenerateResult, id: string): PlanAction[] {
   return [fill, ...grows];
 }
 
-/** What `selection` can do on design `d`, generated as `r`: the action bar's buttons, in order. */
 export function planActions(d: Design, r: GenerateResult, selection: Selection): PlanAction[] {
   if (!selection) return [];
-  // Merge across a seam is on the seam alone (#222).
   if (selection.kind === "cell") return [splitTwo(d, r, selection.id, "x"), splitTwo(d, r, selection.id, "y")];
   if (selection.kind === "gap") return gapActions(d, r, selection.id);
   if (selection.kind === "forced") return [makeSeamAction(d, r, null, selection)];
@@ -251,6 +211,5 @@ export function planActions(d: Design, r: GenerateResult, selection: Selection):
   const merge = seamMergeActions(d, r, v);
   if (selection.stretch) return [stretchJoinAction(d, r, v, selection.stretch)];
   if (v.seamMode === "on") return [joinAction(d, r, v), ...merge];
-  // An auto seam is a seam all the same (#283): Join it, or make it one the plan always cuts. As the panel orders them.
   return [joinAction(d, r, v), ...merge, makeSeamAction(d, r, v, selection)];
 }

@@ -1,21 +1,12 @@
-// Older designs (#237, #278), the ladder's fifth rung: what v2 files hold that the
-// editor no longer makes (stepped walls, compartments merged into an L, crossing
-// links), opened in this one: simplified (`sanitizeLayout`), every wall straight,
-// every compartment a rectangle of its own, no link. The v2 files are written out
-// as they stored them: this version's types have none of those fields.
 import type { Design, LayoutNode } from "../core/index.js";
 import { opened, savedBy, splitEqual, tray, type Scenario, type Step } from "./scenario.js";
 
-// A left column of two rows beside a full-depth right column: c1 front left, c3 back left, c2 right; d1 the column wall.
 const leftRows = splitEqual(splitEqual(tray(240, 180), "c1", "x", 2), "c1", "y", 2);
-// 2 × 2: c1 front left, c3 front right, c2 back left, c4 back right; d1 the row wall, d2 and d3 the column walls.
 const grid = splitEqual(splitEqual(splitEqual(tray(240, 180), "c1", "y", 2), "c1", "x", 2), "c2", "x", 2);
 
-/** A layout as an older version stored it, fields this one no longer reads included. */
 const v2 = (json: unknown): LayoutNode => json as LayoutNode;
 const layout = (d: Design, l: LayoutNode): Design => ({ ...d, layout: l });
 
-// d1's stretch beside c1 moved 20 mm right (#146): a stepped wall, c2 notched.
 const stepped = layout(
   leftRows,
   v2({
@@ -26,7 +17,6 @@ const stepped = layout(
   }),
 );
 
-// The 2 × 2 with c1, c3 and c4 merged into one L (#182): the front row one cell (d2 gone), c4 merged into it.
 const merged = layout(
   grid,
   v2({
@@ -40,7 +30,6 @@ const merged = layout(
   }),
 );
 
-// The 2 × 2's column walls joined across the row wall (a crossing link, #181).
 const linked = layout(
   grid,
   v2({
@@ -54,7 +43,6 @@ const linked = layout(
   }),
 );
 
-/** The step that opens v2 file `d`: the file, and the design the editor shows. */
 const opening = (label: string, d: Design, expect: Step["expect"]): Step => ({ label, file: savedBy(d), design: opened(d), expect });
 
 export const older: Scenario[] = [

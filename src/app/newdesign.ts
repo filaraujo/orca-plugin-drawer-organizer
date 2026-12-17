@@ -1,9 +1,7 @@
-// The Home screen's new-design card: a quick tile estimate and field checks.
 import type { UserDefaults } from "../core/index.js";
 
 type Fit = Pick<UserDefaults, "clearance" | "bedMargin">;
 
-/** Tiles for the insert on a grid of usable-bed tiles, all turned the same way (either way); NaN with no usable bed. */
 export function estimateTiles(drawer: { w: number; d: number }, bed: { w: number; d: number }, fit: Fit): number {
   const w = drawer.w - 2 * fit.clearance.x;
   const d = drawer.d - 2 * fit.clearance.y;
@@ -20,17 +18,11 @@ export const MIN_SIDE = 40;
 export const MIN_HEIGHT = 10;
 export const MIN_BED = 50;
 
-/** A field's value; null when it's blank. */
 type Entry = number | null;
 
-/**
- * Fields below their minimum (or not a number) with one message per kind of
- * problem, and the blank fields: those block Create but aren't errors.
- */
 export function newDesignProblems(input: {
   drawer: { w: Entry; d: Entry; h: Entry };
   bed: { w: Entry; d: Entry };
-  /** Margin per bed side, mm; a bed it leaves no room on is a problem. */
   bedMargin?: number;
 }): { fields: NewDesignField[]; missing: NewDesignField[]; messages: string[] } {
   const entries: [NewDesignField, Entry, number][] = [
@@ -43,7 +35,6 @@ export function newDesignProblems(input: {
   const missing = entries.filter(([, v]) => v === null).map(([f]) => f);
   const below = entries.filter(([, v, min]) => v !== null && !(v >= min)).map(([f]) => f);
   const fields = [...below];
-  // A bed big enough on its own, but not once the margin is taken off.
   const m = input.bedMargin ?? 0;
   const noRoom: NewDesignField[] = [];
   if (input.bed.w !== null && !fields.includes("bedW") && !(input.bed.w - 2 * m > 0)) noRoom.push("bedW");

@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Drawer Organizer</title>
-<!-- Google Tag Manager: the gtm.js event starts the container's page view triggers. -->
 <script>
   window.dataLayer = window.dataLayer || [];
   window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
@@ -15,7 +14,6 @@
   * { box-sizing:border-box; }
   html, body { height:100%; }
   body { margin:0; font:14px Inter, system-ui, "Segoe UI", sans-serif; color:var(--ink); background:var(--ground); }
-  /* Explicit colours: Orca's webview overrides inherited button and input text colour. */
   button { font:inherit; color:var(--ink); }
   button:disabled { opacity:.45; cursor:not-allowed; }
   input { font:inherit; color:var(--ink); }
@@ -69,7 +67,6 @@
   .toast { padding:9px 14px; border-radius:9px; background:var(--ink); color:#fff; font-size:13px; box-shadow:var(--shadow); max-width:70vw; word-break:break-word; }
   .toast.err { background:#9A3412; }
 
-  /* ---- Home ---- */
   #home { min-height:100%; display:flex; flex-direction:column; }
   .home-head { display:flex; align-items:center; gap:28px; padding:0 28px; background:#fff; border-bottom:1px solid var(--line); }
   .home-head .app { font-size:16px; font-weight:700; }
@@ -105,7 +102,6 @@
   .create:disabled { justify-content:center; }
   .create:disabled .est { display:none; }
   .home-right { flex:999 1 560px; min-width:0; display:flex; flex-direction:column; gap:32px; }
-  /* Examples: a card each, its plan in a white framed box over its name and size. */
   .examples { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; }
   .ex-card { min-width:0; overflow:hidden; display:flex; flex-direction:column; align-items:stretch; padding:8px 8px 10px; background:#fff; border:1px solid var(--line); border-radius:14px; cursor:pointer; color:var(--ink); text-align:left; }
   .ex-card:hover { background:#F1F3F5; }
@@ -114,7 +110,6 @@
   .ex-name, .ex-size { padding:0 4px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   .ex-name { font-size:13px; font-weight:600; }
   .ex-size { padding-top:2px; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
-  /* Your designs: one card of two-line rows. */
   .btn.open { height:40px; border-radius:9px; border-color:transparent; background:#F1F3F5; }
   .btn.open:not(:disabled):hover { background:#EBEEF1; }
   .d-list { overflow:hidden; }
@@ -166,14 +161,12 @@
   .pseg button.on { background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.14); color:var(--accent-ink); }
   .pseg button.on svg { color:var(--accent); }
   .pseg button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-  /* compact picker (#140): a 30 px text segment, a 24 × 17 flat glyph before the label */
   .pseg.sm button { flex-direction:row; gap:6px; height:30px; padding:0 8px; background:transparent; }
   .pseg.sm button.on { background:#fff; }
   .pseg.sm button span { font-size:12px; }
   .pseg.sm button .gl { flex:none; }
   .settings .pseg.sm button { width:auto; padding:0 12px; }
 
-  /* ---- Guide (Home's third tab) ---- */
   .guide { display:flex; gap:28px; padding:28px; max-width:1180px; margin:0 auto; align-items:flex-start; }
   .guide-side { flex:none; width:240px; padding:10px; position:sticky; top:28px; }
   .guide-side > .h { padding:6px 10px 8px; }
@@ -240,9 +233,7 @@
   .pg .t { font-size:14px; font-weight:600; color:var(--accent-ink); }
   .pg.blank { visibility:hidden; }
 
-  /* ---- Editor ---- */
   #editor { height:100%; display:flex; flex-direction:column; }
-  /* Floating panels over the plan: back · name ▾ · save state (left), undo redo · Export (right). */
   .fpanel { position:absolute; top:12px; z-index:5; display:flex; align-items:center; gap:2px; height:48px; padding:4px; background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 2px 8px rgba(20,25,30,.08); cursor:default; }
   .fpanel.left { left:12px; max-width:calc(100% - 260px); }
   .fpanel.right { right:12px; }
@@ -262,7 +253,6 @@
   .saved { flex:none; display:inline-flex; align-items:center; padding:0 8px 0 2px; font-size:12px; color:var(--muted); white-space:nowrap; }
   .saved .tag { display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:6px; background:#FFF1EA; font-weight:600; color:var(--warn-ink); }
   .fexport { display:inline-flex; align-items:center; gap:8px; flex:none; height:40px; padding:0 16px; border:0; border-radius:7px; background:var(--accent); color:#fff; font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap; }
-  /* Under the right panel (12 + 48 + 6 px). */
   .popover { position:absolute; right:12px; top:66px; cursor:default; width:340px; padding:14px 16px 16px; display:flex; flex-direction:column; gap:14px; background:#fff; border:1px solid var(--line); border-radius:12px; box-shadow:0 4px 16px rgba(20,25,30,.10); z-index:20; box-sizing:border-box; }
   .xp-head { display:flex; align-items:center; justify-content:space-between; min-height:24px; }
   .xp-head .ib { color:var(--muted2); }
@@ -285,7 +275,6 @@
   .ed-body { flex:1; min-height:0; display:flex; }
   .ed-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:12px; padding:16px 22px; overflow:auto; }
   .plan-area { position:relative; flex:1 0 420px; min-height:min(420px, 60vh); background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
-  /* Layered view: plan layer below, 3D layer above, one camera; controls on top. */
   .lv { touch-action:none; user-select:none; cursor:grab; }
   .lv-plan { position:absolute; left:0; top:0; width:100%; height:100%; transform-origin:0 0; }
   .lv-plan svg { display:block; overflow:visible; }
@@ -342,19 +331,15 @@
   .plan .dv-hit.x { cursor:ew-resize; } .plan .dv-hit.y { cursor:ns-resize; }
   .plan .dv-hit:hover { stroke:rgba(11,122,112,.25); }
   .plan .dv-hit.seam-hit { cursor:default; } .plan .dv-hit.seam-hit:hover { stroke:transparent; }
-  /* A seam where Join or Merge applies (#224): a tap on its line selects it, a teal hover says so. */
   .plan .dv-hit.seam-hit.tap { cursor:pointer; outline:none; }
   .plan .dv-hit.seam-hit.tap:hover, .plan .dv-hit.seam-hit.tap:focus-visible { stroke:rgba(11,122,112,.25); }
   .plan .seam-anchor { outline:none; }
-  /* The selected compartment's movable edges (#180): drag one to move it, the one its Size row moves stronger. */
   .plan .crossing { cursor:pointer; outline:none; }
   .plan .crossing:hover .ring { stroke-width:2.6; }
   .plan .crossing:focus-visible .ring { stroke:var(--accent); stroke-width:2.6; }
-  /* The drawer's own walls: a click says where they're set (#180). */
   .plan .drawer-hit { fill:none; stroke:transparent; stroke-width:6; pointer-events:stroke; cursor:default; }
   .plan .ghost-size { font-size:13px; font-weight:600; fill:var(--accent); dominant-baseline:central; }
   .plan .ghost-size.bad { fill:var(--warn); }
-  /* Tiles bar: one square item per tile, then compartments and dividers with a problem. */
   .tilesbar { position:relative; flex:none; display:flex; flex-wrap:wrap; gap:8px; padding:8px; background:#fff; border:1px solid var(--line); border-radius:12px; }
   .titem { position:relative; flex:none; min-width:88px; height:88px; }
   .ti-main { width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:6px 4px; border:0; border-radius:7px; background:#F1F3F5; color:var(--ink); cursor:pointer; }
@@ -369,7 +354,6 @@
   .titem.problem .ti-size, .titem.problem .ti-label, .titem.problem .ti-value { color:var(--warn-ink); }
   .titem.on .ti-main { background:var(--accent-bg); box-shadow:inset 0 0 0 2px var(--accent); }
   .titem.problem.on .ti-main { background:#FFF1EA; box-shadow:inset 0 0 0 2px var(--warn); }
-  /* A compartment's card: no fill, its colour on the model (#117); hover in its strong colour, selected in accent with a ring. */
   .titem.cell .ti-main { background:transparent; box-shadow:inset 0 0 0 1px var(--line); }
   .titem.cell:hover .ti-main { background:transparent; box-shadow:inset 0 0 0 1.5px var(--solid); }
   .titem.cell.on .ti-main { background:transparent; box-shadow:inset 0 0 0 2px var(--accent), 0 0 0 2px #fff, 0 0 0 3.5px var(--accent); }
@@ -390,10 +374,8 @@
   .tpop-caret { position:absolute; bottom:-7px; width:12px; height:12px; background:#fff; border-right:1px solid var(--line); border-bottom:1px solid var(--line); transform:rotate(45deg); }
   .tpop.below .tpop-caret { bottom:auto; top:-7px; transform:rotate(225deg); }
   .inspector { flex:0 0 340px; overflow:auto; padding:16px 22px 22px; background:#fff; border-left:1px solid var(--line); display:flex; flex-direction:column; gap:16px; }
-  /* Inspector tabs: a filled 40 px segmented control. */
   .seg.tabs { height:40px; padding:3px; gap:3px; background:#F1F3F5; border-radius:8px; box-sizing:border-box; }
   .seg.tabs button { height:34px; border-radius:6px; }
-  /* Selection tab: header, then sections with grey headings and thin dividers; no label column. */
   .selp { display:flex; flex-direction:column; gap:12px; }
   .insp-head { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
   .insp-head .ey { margin:0; font-size:12px; font-weight:600; color:var(--muted); }
@@ -440,13 +422,11 @@
   .wpic .zone.on .fill { fill:var(--accent); fill-opacity:.9; }
   .wpic .zone.on .chev { stroke:#fff; }
   .wpic .zone:focus-visible .fill { stroke:var(--accent-ink); stroke-width:2.5; }
-  /* Shrunk beside a seam: dotted under the number, as the plan's label (inputs draw no text-decoration). */
   .dim input.shr { flex:none; max-width:100%; padding-bottom:1px; border-bottom:1.5px dotted currentColor; }
   .dim input.shr + .unit { margin-left:auto; }
   .dim .ro { flex:none; font-size:12px; color:#8A929C; font-variant-numeric:tabular-nums; }
   .spl { flex:1; height:40px; padding:0 12px; border:0; border-radius:9px; background:var(--accent); color:#fff; font-size:14px; font-weight:500; cursor:pointer; }
   .spl:disabled { opacity:.45; cursor:default; }
-  /* Dropdown: a filled box with a chevron; its menu opens under it. */
   .selw { position:relative; flex:1; min-width:0; }
   .dim.sel { width:100%; justify-content:space-between; border:0; font-size:14px; font-weight:500; color:var(--ink); cursor:pointer; }
   .dim.sel svg { flex:none; color:#6B7380; }
@@ -457,7 +437,6 @@
   .empty { display:flex; flex-direction:column; gap:10px; padding:28px 8px; align-items:center; color:#9AA1AA; }
   .empty span { font-size:15px; font-weight:600; color:var(--ink); }
   .empty span.mut { margin-top:-6px; font-size:13px; font-weight:400; color:#9AA1AA; }
-  /* Design tab: collapsible sections, one open at a time; a header shows its section's values. */
   .design-tab { display:flex; flex-direction:column; }
   .dsec { border-bottom:1px solid #E6E9ED; }
   .dsec-h { display:flex; align-items:center; gap:10px; width:100%; height:48px; padding:0; border:0; background:transparent; cursor:pointer; text-align:left; }
@@ -478,7 +457,6 @@
   .dsec-b .pseg { flex:1 1 100%; margin:6px 0; }
   .dsec-b .pseg button { flex:1; width:auto; min-width:0; }
   .dsec-b .errt { flex:1 1 100%; }
-  /* #202 · Action bar on the plan: an icon-only ring pill over the selection. */
   .abar { position:absolute; z-index:6; display:flex; align-items:center; padding:2px; background:#fff; border:2.5px solid #2F7A70; border-radius:28px; box-shadow:0 2px 8px rgba(20,25,30,.14); white-space:nowrap; }
   .abar[hidden] { display:none; }
   .abar .pb { position:relative; width:44px; height:44px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:22px; background:transparent; color:#2F7A70; cursor:pointer; }
@@ -492,7 +470,6 @@
   .abar .badge { position:absolute; right:5px; top:5px; width:11px; height:11px; border-radius:50%; border:2px solid #fff; }
   .abar .caret { position:absolute; bottom:-8px; width:13px; height:13px; background:#fff; border-right:2.5px solid #2F7A70; border-bottom:2.5px solid #2F7A70; transform:translateX(-50%) rotate(45deg); pointer-events:none; }
   .abar.below .caret { bottom:auto; top:-8px; transform:translateX(-50%) rotate(225deg); }
-  /* Panel actions: icon and name, white buttons in a grey tray; a disabled one faded, its reason under it. */
   .acts { display:flex; gap:3px; padding:3px; background:#F1F3F5; border-radius:9px; }
   .acts button { flex:1; min-height:44px; display:flex; align-items:center; justify-content:center; gap:6px; padding:0 6px; border:0; border-radius:7px; background:#fff; box-shadow:0 1px 3px rgba(20,25,30,.1); font-size:13px; font-weight:500; color:var(--ink2); cursor:pointer; white-space:nowrap; }
   .acts button:hover:not(:disabled) { color:var(--accent-ink); }
@@ -509,12 +486,10 @@
   .prow .m { margin-left:auto; color:var(--muted); font-variant-numeric:tabular-nums; }
   .ssec > .seg { margin:2px 0 6px; }
   .ssec > .seg button { height:40px; }
-  /* Gaps on the plan: hatched, nothing printed. */
   .plan .gap { cursor:pointer; }
   .plan .gap:hover { stroke:var(--accent); stroke-width:2; }
   .plan .gap-t { font-size:11px; font-weight:500; fill:#5B6470; text-anchor:middle; paint-order:stroke; stroke:#F4F5F7; stroke-width:4px; pointer-events:none; }
   .plan .drag-tag text { font-size:11.5px; font-weight:600; }
-  /* Phone (#202): the panel is a bottom sheet over the plan, shown only with a selection. */
   @media (max-width:759.98px) {
     .ed-body { position:relative; }
     .ed-main { padding:8px; }
@@ -522,7 +497,6 @@
     .inspector::before { content:""; display:block; width:40px; height:4px; margin:0 auto 6px; border-radius:2px; background:#D5DAE0; flex:none; }
     .has-sel .inspector { transform:none; }
   }
-  /* Touch and phone (#202): every panel control at least 44 px. */
   .acts { flex-wrap:wrap; }
   .acts button { min-width:44px; }
   @media (max-width:759.98px), (pointer:coarse) {

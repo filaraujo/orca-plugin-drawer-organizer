@@ -1,6 +1,3 @@
-// Small text formatting shared by the screens.
-
-/** "5 min ago", "2 h ago", "yesterday", "3 days ago", "last week", else a short date. */
 export function relativeTime(ms: number, now = Date.now()): string {
   const min = (now - ms) / 60_000;
   if (min < 1) return "just now";
@@ -17,5 +14,4 @@ export function relativeTime(ms: number, now = Date.now()): string {
   return new Date(ms).toLocaleDateString([], { day: "numeric", month: "short" });
 }
 
-/** mm for display: at most one decimal, no trailing zero. */
 export const mm = (v: number) => String(+v.toFixed(1));

@@ -32,7 +32,6 @@ import uuid
 import orca
 
 BUILT_IN_APP_URL = "__APP_URL__"
-# The same check the build applies to --app-url (scripts/build.mjs).
 _APP_URL = re.compile(r'^https?://[^\s"\\]+$')
 
 
@@ -48,14 +47,8 @@ def _app_url():
 
 APP_URL = _app_url()
 TAB_NAME = "Drawer Organizer"
-# The request/reply protocol the app speaks (BRIDGE_VERSION in src/web/orca.ts).
-# Bump both when a request is added or changes shape.
 BRIDGE_VERSION = 1
 
-
-# --------------------------------------------------------------------------- #
-# Settings: <storage>/settings.json (the defaults for new designs)
-# --------------------------------------------------------------------------- #
 
 def _settings_path():
     return os.path.join(str(orca.host.plugin.storage()), "settings.json")
@@ -87,18 +80,13 @@ def get_defaults():
 def set_defaults(defaults):
     if not isinstance(defaults, dict):
         raise ValueError("defaults must be an object")
-    settings = load_settings()  # keeps keys older versions wrote
+    settings = load_settings()
     settings["defaults"] = defaults
     save_settings(settings)
 
 
-# --------------------------------------------------------------------------- #
-# Saved designs: <storage>/designs/<id>.json
-# --------------------------------------------------------------------------- #
-
 _DESIGN_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 MAX_DESIGN_BYTES = 5 * 1024 * 1024
-# Caps on what the app can make Python write, so a misbehaving page can't fill the disk.
 MAX_DESIGNS = 1000
 MAX_TOTAL_DESIGN_BYTES = 200 * 1024 * 1024
 
@@ -173,7 +161,7 @@ def write_design(design_id, text):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(text)
-    os.replace(tmp, path)  # never leave a half-written design
+    os.replace(tmp, path)
     return design_id
 
 
@@ -183,21 +171,8 @@ def delete_design(design_id):
         os.remove(path)
 
 
-# --------------------------------------------------------------------------- #
-# One-time copy from the old storage. Up to 0.5.0 the plugin file was
-# drawer_insert.py, so Orca kept its storage under the key drawer_insert, in
-# <orca_plugins>/plugin_data/drawer_insert. A copy installed from file as
-# drawer-organizer_any.py gets plugin_data/drawer-organizer_any beside it; one
-# from the hub gets plugin_data/_subscribed/<user_id>/<uuid>. The first time
-# this storage is used while still empty, copy the old designs and settings
-# into it. The old storage is only read, never changed. An in-progress marker
-# lets an interrupted copy resume; a done marker keeps this from running again.
-# --------------------------------------------------------------------------- #
-
 OLD_STORAGE_KEY = "drawer_insert"
-SUBSCRIBED_DIR = "_subscribed"  # OrcaSlicer's PLUGIN_SUBSCRIBED_DIR
-# 0.5.1's marker was migrated-from-drawer_insert.json; a hub install wrote it
-# without finding the old storage, so this one has a new name and those retry.
+SUBSCRIBED_DIR = "_subscribed"
 MIGRATION_MARKER = "copied-from-drawer_insert.json"
 MIGRATION_IN_PROGRESS = "copying-from-drawer_insert.json"
 _migration_checked = False
@@ -229,10 +204,10 @@ def _copy_new(src, dst):
         with open(tmp, "xb") as out:
             out.write(data)
         try:
-            os.link(tmp, dst)  # fails if dst appeared meanwhile
+            os.link(tmp, dst)
         except FileExistsError:
             return False
-        except OSError:  # no hard links on this file system
+        except OSError:
             if os.path.exists(dst):
                 return False
             os.replace(tmp, dst)
@@ -279,7 +254,7 @@ def migrate_old_storage():
             total = 0
             for name in names[:MAX_DESIGNS]:
                 src, dst = os.path.join(old_designs, name), os.path.join(folder, name)
-                if os.path.exists(dst):  # copied by an earlier, interrupted run
+                if os.path.exists(dst):
                     total += os.path.getsize(dst)
                     continue
                 size = os.path.getsize(src)
@@ -336,12 +311,6 @@ def handle(msg):
         return None
     raise ValueError(f"Unknown request: {kind}")
 
-
-# --------------------------------------------------------------------------- #
-# The tab (Pages capability). Orca takes the page as an HTML string, so the tab
-# starts on a small inline page that moves to the app; Orca keeps window.orca on
-# the page it navigates to.
-# --------------------------------------------------------------------------- #
 
 PAGE = """<!doctype html>
 <html lang="en">
@@ -409,7 +378,7 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
             return
         try:
             reply = {"type": "reply", "id": msg.get("id"), "ok": True, "result": handle(msg)}
-        except Exception as exc:  # never let the tab die on a bug
+        except Exception as exc:
             reply = {"type": "reply", "id": msg.get("id"), "ok": False, "error": f"{type(exc).__name__}: {exc}"}
         self.post_message(reply)
 
@@ -417,6 +386,4 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
 @orca.plugin
 class DrawerInsertPlugin(orca.base):
     def register_capabilities(self):
-        # No permissions: designs and settings live in the plugin's own storage folder
-        # (the one-time copy only reads the old plugin_data/drawer_insert storage).
         orca.register_capability(DrawerInsertPage)

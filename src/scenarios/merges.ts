@@ -1,5 +1,3 @@
-// Merges (#237), the ladder's second rung: two compartments in a piece made one,
-// and two printed pieces across a seam made one piece (#226, #231, #233, #234, #254).
 import { example } from "./examples.js";
 import { splitBy } from "../app/planactions.js";
 import type { Axis, Design } from "../core/index.js";
@@ -7,34 +5,25 @@ import { edit, merge, mergeAcross, must, seamMode, separate, splitEqual, splitMm
 
 const cols3 = splitEqual(tray(240, 180), "c1", "x", 3);
 
-// A left column of two rows beside a full-depth right column: c1 front left, c3 back left, c2 right.
 const leftRows = splitEqual(splitEqual(tray(240, 180), "c1", "x", 2), "c1", "y", 2);
 
-// Two rows of one compartment each, parted by a seam: two printed pieces that fit the bed as one.
 const pair = separate(splitEqual(tray(240, 240), "c1", "y", 2), "d1");
 
-// The Keep design's scenario 2 (#234): three compartments in front, two behind, parted by a seam.
 const rows = splitEqual(tray(240, 240), "c1", "y", 2);
 const offset = separate(splitEqual(splitEqual(rows, "c1", "x", 3), "c2", "x", 2), "d1");
 
-// The Keep design's scenario 4 (#234): three rows of two, each row its own piece.
 const rows3 = splitEqual(tray(240, 240), "c1", "y", 3);
 const six = separate(separate(splitEqual(splitEqual(splitEqual(rows3, "c1", "x", 2), "c2", "x", 2), "c3", "x", 2), "d1"), "d2");
 const chainAB = mergeAcross(six, "d1");
 
-// #233: one row 200 | 40 | 40 | 200, too wide for the bed, the first wall Split, the plan cutting at the last.
 const row = seamMode(splitMm(tray(490, 126), "c1", "x", 200, 240, 280), "d1", "on");
 
 const spice = example("Spice rows");
 
-// Two pieces of two columns, each column set in mm, merged into one (#226): c1 c3 | c2 c4, d1 the
-// joined wall between c3 and c2, two splits of columns either side of it.
 const mergedColumns = mergeAcross(splitMm(splitMm(separate(splitMm(tray(240, 180), "c1", "x", 120), "d1"), "c1", "x", 40), "c2", "x", 40), "d1");
 
-/** The bar's Split into columns / rows on compartment `cell`, as the editor runs it: in a merged piece, its new wall Joined. */
 const splitTwo = (d: Design, cell: string, axis: Axis): Design => edit(d, must(`Split ${cell}`, splitBy(d, cell, axis, { mode: "equal", n: 2 }).next()));
 
-// The row merged across its first seam: A the left three (c1, c2, c3), too big for the bed; B the right compartment.
 const rowMerged = mergeAcross(row, "d1");
 const spiceMerged = mergeAcross(spice, "d3");
 

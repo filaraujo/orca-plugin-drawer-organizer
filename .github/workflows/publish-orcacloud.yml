@@ -1,12 +1,5 @@
 name: Publish to the Plugin Hub
 
-# Uploads a GitHub Release's plugin file to the OrcaSlicer Plugin Hub (Orca
-# Cloud). The Release workflow calls it after publishing the release on a tag
-# push. release: published is a manual fallback: publishing a release by hand
-# runs it; the Release workflow's own release (GITHUB_TOKEN) does not, so the
-# upload never runs twice. A 401 means the repo connected in Orca Cloud's
-# GitHub publishing is not exactly filaraujo/orca-plugin-drawer-organizer.
-# https://cloud.orcaslicer.com/wiki/#publish-from-github
 on:
   workflow_call:
     inputs:
@@ -17,8 +10,6 @@ on:
   release:
     types: [published]
 
-# OIDC token for Orca Cloud's trusted publishing; no secret is involved.
-# Nothing here installs packages, so the right never reaches npm.
 permissions:
   contents: read
   id-token: write
@@ -38,7 +29,6 @@ jobs:
             echo "::error::release tag $TAG is not vX.Y.Z"; exit 1
           fi
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir plugin --pattern '*.py'
-          # From the release, not the event: a workflow_call run sees the caller's push event.
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""' > notes.md
       - name: Publish
         env:
@@ -56,11 +46,9 @@ jobs:
             echo "::error::no OIDC token; does the job have id-token: write?"; exit 1
           fi
           echo "::add-mask::$oidc_token"
-          # 4,000 bytes, not characters; a character cut in half is dropped.
           python3 -c 'import sys; sys.stdout.write(open("notes.md", "rb").read()[:4000].decode("utf-8", "ignore"))' > changelog.txt
           metadata="$(jq -cn --arg version "$version" --rawfile notes changelog.txt \
             '{version: $version} + (if $notes == "" then {} else {changelog: $notes} end)')"
-          # --form-string: a ;type= or leading @ in the notes stays literal.
           args=(--form-string "metadata=$metadata")
           for file in plugin/*.py; do
             args+=(-F "files=@$file")
@@ -72,5 +60,4 @@ jobs:
             jq -c '.error // "no error field"' response.json >&2 || true
             exit 1
           fi
-          # The response holds check results meant only for the owner; the log is public.
           jq -c --arg status "$status" '{status: $status, version, level: .security.level}' response.json

@@ -1,13 +1,3 @@
-// The Pieces and gaps rung (#237, #260): one story per scenario, two plans, as the
-// Splits, Merges and Seams rungs' (story.ts). Actual is a live plan: it starts from
-// the scenario's first step and reacts as the editor does (a tap selects a
-// compartment, a wall or a gap; the selected compartment's printed piece's walls
-// are grips that push or pull the pieces they touch; a gap's bar has Fill and
-// Grow). The story's `play`, which Storybook runs as it opens and `npm run
-// test:stories` runs headless, drags and taps its way through the steps, checking
-// each, so Actual ends where Expected (the last step) is; Start over takes it back
-// to step 1 to try by hand. Storybook reads each story's name from the source, so
-// it is written out here.
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect } from "storybook/test";
 import { liveOf } from "./live.js";
@@ -18,14 +8,12 @@ export default { title: "Plan/4 Pieces and gaps", tags: ["play"] } satisfies Met
 
 const draw = (id: string) => drawActual(id, "tap a compartment and drag its piece's walls, or tap a gap");
 
-/** Compartment `id`'s inner box on the live plan, mm: x, y, width, depth. */
 function boxOf(root: HTMLElement, id: string): number[] {
   const c = liveOf(root).result.layout.compartments.find((x) => x.id === id);
   if (!c) throw new Error(`no compartment ${id}`);
   return [c.x, c.y, c.w, c.d];
 }
 
-/** Compartments `ids` haven't moved since `before` (their boxes then, by id). */
 async function stayed(root: HTMLElement, before: Map<string, number[]>, ids: string[]) {
   for (const id of ids) {
     const was = before.get(id)!;
@@ -59,7 +47,6 @@ export const Pinwheel: StoryObj = {
   render: draw("pinwheel"),
   play: play("pinwheel", async (root, [four, selected, pinwheel], reach) => {
     await reach(four);
-    // Front-left c1, back-left c2 above it; front-right c3, back-right c4.
     const before = boxes(root, ["c2", "c3", "c4"]);
     await reach(selected, () => tapCell(root, "c1"));
     await reach(
@@ -105,7 +92,6 @@ export const GapFill: StoryObj = {
     await reach(gapSelected, () => tapGap(root, gapIds(root)[0]));
     await reach(filled, async () => {
       await press(root, "Fill with new piece");
-      // The new piece is selected.
       await expect(liveOf(root).selection).toEqual({ kind: "cell", id: "c3" });
     });
   }),
@@ -119,7 +105,6 @@ export const GapGrow: StoryObj = {
     await reach(gapSelected, () => tapGap(root, gapIds(root)[0]));
     await reach(grown, async () => {
       await press(root, "Grow B");
-      // The piece grown is selected.
       await expect(liveOf(root).selection).toEqual({ kind: "cell", id: "c2" });
     });
   }),

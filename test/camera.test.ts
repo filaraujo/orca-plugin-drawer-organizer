@@ -7,12 +7,10 @@ const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCl
 describe("project", () => {
   it("at Top, x runs right and y (toward the back) runs up the screen, k px per mm", () => {
     close(project(cam(), [110, 70, 0]), [420, 260]);
-    // height doesn't show from straight above
     close(project(cam(), [110, 70, 50]), [420, 260]);
   });
 
   it("tilted, depth foreshortens by sin(pitch) and height shows by cos(pitch)", () => {
-    // sin 38° = 0.61566, cos 38° = 0.78801
     close(project(cam({ pitch: 38 }), [100, 60, 0]), [400, 300 - 10 * 0.61566 * 2]);
     close(project(cam({ pitch: 38 }), [100, 50, 10]), [400, 300 - 10 * 0.78801 * 2]);
   });
@@ -59,8 +57,6 @@ describe("plan layer", () => {
 });
 
 describe("gap handle", () => {
-  // pitch 60°: the plane z moves cos 60° = ½ px per mm per px/mm of zoom; the view
-  // centre sits midway between plan and model top, so the plan moves half of that.
   it("dragging down widens the gap so the handle stays under the pointer", () => {
     expect(gapFromDrag(0, 40, 2, 60)).toBe(80);
     expect(gapFromDrag(80, -20, 2, 60)).toBe(40);

@@ -7,13 +7,9 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-// Drawer 200×150×50 → insert 198×147×48, wall 1.6, floor 1.2. d1 (left|right) runs
-// 143.8 mm; d2 (front/back) sits in the right compartment, 93.2 mm long.
 const T = 1.6;
-/** A U notch w wide and h deep: a rectangle above a half disc of radius w/2. */
 const uArea = (w: number, h: number) => w * (h - w / 2) + (Math.PI * (w / 2) ** 2) / 2;
 
-/** A plain design whose notches are today's sharp U, the shape these tests measure. */
 function uDesign(drawer: Design["drawer"]): Design {
   const d = plainDesign("t", drawer, { w: 256, d: 256 });
   d.defaultNotch = { ...d.defaultNotch, shape: "u", lip: 0 };
@@ -36,7 +32,6 @@ describe("finger notches", () => {
     d.layout = setNotch(d.layout, "d2", {});
     const after = tiles(d);
     expect(after.every((s) => s.closed)).toBe(true);
-    // 48 mm divider: 24 mm deep, 25 wide.
     const removed = before - after.reduce((a, s) => a + s.volume, 0);
     expect(removed / (T * uArea(25, 24))).toBeCloseTo(1, 2);
   });
@@ -69,14 +64,13 @@ describe("finger notches", () => {
   it("rounds a notch shallower than half its width with corners of its depth", () => {
     const d = twoDividers();
     const before = volume(d);
-    d.layout = setNotch(d.layout, "d2", { depthRatio: 0.2 }); // 9.6 deep, 25 wide
+    d.layout = setNotch(d.layout, "d2", { depthRatio: 0.2 });
     const r = 9.6;
-    const area = 25 * r - (2 - Math.PI / 2) * r * r; // rectangle minus two rounded corners
+    const area = 25 * r - (2 - Math.PI / 2) * r * r;
     expect((before - volume(d)) / (T * area)).toBeCloseTo(1, 2);
   });
 
   it("cuts both walls of a doubled seam divider, and tiles stay manifold", () => {
-    // 400 wide: d1 at x = 192.4 carries the seam, as two 1.6 mm walls 38 mm tall.
     const d = uDesign({ w: 400, d: 200, h: 40 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
     expect(generate(d).seams.map((s) => s.dividerId)).toEqual(["d1"]);
@@ -89,7 +83,6 @@ describe("finger notches", () => {
   });
 
   it("leaves the outer walls and butting dividers alone", () => {
-    // Notch on d1 at the middle of its 143.8 mm run; d2 butts d1 at its middle too.
     const d = uDesign({ w: 200, d: 150, h: 50 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
     d.layout = splitCell(d.layout, "c2", "y", [{ ratio: 0.5 }]);
@@ -121,11 +114,10 @@ describe("finger notches", () => {
       expect.arrayContaining([expect.stringMatching(/defaultNotch.width/), expect.stringMatching(/defaultNotch.depthRatio/)]),
     );
     const e = twoDividers();
-    e.layout = setNotch(e.layout, "d2", { width: 100 }); // d2 is 93.2 long
+    e.layout = setNotch(e.layout, "d2", { width: 100 });
     expect(problems(e)).toEqual([expect.stringMatching(/d2 notch .*not narrower than the divider/)]);
     e.layout = setNotch(e.layout, "d2", { depthRatio: -0.5 });
     expect(problems(e)).toEqual([expect.stringMatching(/d2 notch depth/)]);
-    // 20 mm tall divider, 95% deep: the notch bottom (1 mm) is not above the 1.2 mm floor.
     e.layout = setDividerHeight(setNotch(e.layout, "d2", { depthRatio: 0.95 }), "d2", 20);
     expect(problems(e)).toEqual([expect.stringMatching(/d2 notch reaches the floor/)]);
   });

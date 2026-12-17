@@ -81,7 +81,7 @@ describe("3D mode", () => {
   it("the snap back takes the short way round", () => {
     const v = createViewState();
     v.orbitStart(0, 0);
-    v.orbitMove(-800, 0); // yaw +320°
+    v.orbitMove(-800, 0);
     v.orbitEnd(0);
     v.tick(190);
     expect(v.yaw).toBeGreaterThan(320);
@@ -98,7 +98,7 @@ describe("explode", () => {
     expect(v.exploded).toBe(true);
     v.tick(50);
     expect(v.explodeT).toBeGreaterThan(0);
-    expect(v.explodeT).toBeLessThan(0.2); // slow start
+    expect(v.explodeT).toBeLessThan(0.2);
     v.tick(125);
     expect(v.explodeT).toBeCloseTo(0.5);
     expect(v.tick(250)).toBe(false);
@@ -176,7 +176,7 @@ describe("gap", () => {
     v.gap = 120;
     v.toggleMode(500);
     v.tick(600);
-    expect(v.gap).toBeGreaterThan(0); // eases down with the camera
+    expect(v.gap).toBeGreaterThan(0);
     v.tick(900);
     expect(v.gap).toBe(0);
   });

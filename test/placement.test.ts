@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { edgeBand, edgeZone, inMiddle, placeGhost } from "../src/app/placement.js";
 
-// A compartment from x = 10 to 110, walls 1.6 mm.
 const cell = { x: 10, y: 0, w: 100, d: 80 };
 const T = 1.6;
 
@@ -40,7 +39,6 @@ describe("placeGhost", () => {
 });
 
 describe("edgeZone", () => {
-  // x 10..110, y 0..80 (front at y = 0): zones 12 mm deep.
   it("near the back or front wall: a front-to-back divider", () => {
     expect(edgeZone(cell, { x: 50, y: 75 })).toEqual({ axis: "x", side: "back" });
     expect(edgeZone(cell, { x: 50, y: 5 })).toEqual({ axis: "x", side: "front" });
@@ -62,7 +60,6 @@ describe("edgeZone", () => {
   });
 
   it("a small compartment's zones are 20% of the side", () => {
-    // 30 wide: left/right zones 6 mm; 40 deep: back/front zones 8 mm.
     const small = { x: 0, y: 0, w: 30, d: 40 };
     expect(edgeZone(small, { x: 15, y: 20 })).toBeNull();
     expect(edgeZone(small, { x: 7, y: 20 })).toBeNull();
@@ -83,7 +80,6 @@ describe("inMiddle", () => {
 
 describe("edgeBand (#180)", () => {
   const sideOf = { x: ["left", "right"], y: ["front", "back"] } as const;
-  /** Points spread over a band's inside. */
   const inside = (r: { x: number; y: number; w: number; d: number }) =>
     [0.02, 0.5, 0.98].flatMap((u) => [0.02, 0.5, 0.98].map((v) => ({ x: r.x + u * r.w, y: r.y + v * r.d })));
 

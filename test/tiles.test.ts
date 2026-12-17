@@ -7,7 +7,6 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-// Defaults: clearance 1 / 1.5 / 2, wall 1.6, floor 1.2, corner 3, bed margin 5, tile gap 0.2.
 const T = 1.6;
 const G = 0.2;
 const make = (drawer: Design["drawer"], bed: Design["bed"]) => plainDesign("t", drawer, bed);
@@ -23,7 +22,6 @@ describe("tiles: splitting to the bed", () => {
   });
 
   it("splits on a full-length divider into two tiles with a doubled wall and a gap", () => {
-    // Insert 398×197×38; usable bed 246. Divider d1 centred at x = 1.6 + 190 + 0.8 = 192.4.
     const d = make({ w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
     const { tiles, seams, warnings, layout } = generate(d);
@@ -40,19 +38,16 @@ describe("tiles: splitting to the bed", () => {
     expect(box(left)).toEqual([192.3, 197, 38]);
     expect(box(right)).toEqual([205.5, 197, 38]);
 
-    // Volume: tray without the divider, plus two full seam walls, minus the gap cut through floor and outer walls.
     const rr = (w: number, dd: number, r: number) => w * dd - (4 - Math.PI) * r * r;
     const shell = rr(398, 197, 3) * 38 - rr(394.8, 193.8, 1.4) * 36.8;
     const seamWalls = 2 * T * 193.8 * 36.8;
     const gapCut = G * (197 * 1.2 + 2 * T * 36.8);
     expect((left.volume + right.volume) / (shell + seamWalls - gapCut)).toBeCloseTo(1, 3);
 
-    // Compartments beside the seam shrink by (t + g) / 2 each.
     expect(layout.compartments.map((c) => round(c.w))).toEqual([189.1, 202.3]);
   });
 
   it("rotates a tile that only fits the bed turned 90°", () => {
-    // Insert 180×280; usable bed 290×190 → fits only rotated.
     const { tiles } = generate(make({ w: 182, d: 283, h: 30 }, { w: 300, d: 200 }));
     expect(tiles).toHaveLength(1);
     expect(tiles[0].rotated).toBe(true);
@@ -61,7 +56,6 @@ describe("tiles: splitting to the bed", () => {
   });
 
   it("uses the fewest tiles when there are many dividers to choose from", () => {
-    // Insert 598 wide; six equal columns; usable bed 246 → 3 tiles of two columns each.
     const d = make({ w: 600, d: 200, h: 30 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", equalParts(6));
     const { tiles, seams, warnings } = generate(d);
@@ -75,9 +69,6 @@ describe("tiles: splitting to the bed", () => {
   });
 
   it("only cuts on dividers that span the whole piece", () => {
-    // Front/back divider d1 at y = 97.4. The front half has a left|right divider d2 at
-    // x = 192.4, the back half its own (d3) at x = 1.6 + 240 + 0.8 = 242.4. Neither spans
-    // the whole insert, so d1 is cut first and each half is cut on its own divider.
     const d = make({ w: 400, d: 200, h: 30 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 95 }]);
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);

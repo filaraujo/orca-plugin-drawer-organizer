@@ -1,23 +1,10 @@
-// The Size section's wall picker (#134, layout M2, E1): a 140 × 100 picture of
-// the selected compartment beside the W and D boxes, split into four diagonal
-// zones, one per wall. A wall that can move has a zone with a chevron pointing
-// at it; the zone of the wall that moves is filled teal and that wall drawn teal.
-// Clicking a zone (or Space / Enter on it) picks its wall. A drawer wall is a
-// thick line with no zone. Beyond each divider is a strip, hatched on the side
-// that moves (that neighbour resizes).
 import { s } from "./dom.js";
 import { INK, TEAL } from "./modelface.js";
 
-/** The four sides: left, right, front, back (axis, then 0: low side, 1: high side). */
 export type WallKey = "x0" | "x1" | "y0" | "y1";
-/**
- * What bounds the compartment on a side: the drawer's wall, a divider that can't
- * move (no room, or it doesn't change this size), one that can, or the one that moves.
- */
 export type WallState = "drawer" | "fixed" | "free" | "moving";
 
 export interface WallPictureInput {
-  /** The compartment's colour (its light tint). */
   fill: string;
   walls: Record<WallKey, WallState>;
 }
@@ -33,14 +20,11 @@ type Pt = [number, number];
 
 export interface PictureShapes {
   box: typeof BOX;
-  /** The neighbours' strip beyond each divider. */
   bands: { key: WallKey; x: number; y: number; w: number; h: number; hatched: boolean }[];
-  /** A pickable zone per wall that can move: the triangle from that wall to the centre, and its chevron. */
   zones: { key: WallKey; points: Pt[]; chevron: string; on: boolean }[];
   walls: { key: WallKey; x1: number; y1: number; x2: number; y2: number; state: WallState }[];
 }
 
-/** The picture's shapes in px, front at the bottom. */
 export function pictureShapes(input: WallPictureInput): PictureShapes {
   const { x, y, w, h } = BOX;
   const tl: Pt = [x, y];
@@ -55,7 +39,6 @@ export function pictureShapes(input: WallPictureInput): PictureShapes {
     y1: [x, 0, w, N],
   };
   const ends: Record<WallKey, [Pt, Pt]> = { x0: [tl, bl], x1: [tr, br], y0: [bl, br], y1: [tl, tr] };
-  /** The way each wall lies from the centre, on screen (front is down). */
   const dir: Record<WallKey, Pt> = { x0: [-1, 0], x1: [1, 0], y0: [0, 1], y1: [0, -1] };
   return {
     box: BOX,
@@ -78,7 +61,6 @@ export function pictureShapes(input: WallPictureInput): PictureShapes {
   };
 }
 
-/** The picker; `onPick` gets a zone's wall when it is clicked, or picked with Space or Enter. */
 export function wallPicture(input: WallPictureInput, onPick: (key: WallKey) => void): SVGSVGElement {
   const m = pictureShapes(input);
   const svg = s("svg", {

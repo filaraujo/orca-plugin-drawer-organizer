@@ -8,7 +8,6 @@ const mesh = (verts: number[][], tris: number[][]) => ({
   triVerts: new Uint32Array(tris.flat()),
 });
 
-// Unit tetrahedron, outward faces.
 const TETRA = [
   [0, 0, 0],
   [1, 0, 0],
@@ -31,7 +30,6 @@ describe("encodeStl", () => {
   });
 
   it("drops slivers whose vertices float32 welds together, so the file stays closed", () => {
-    // Edge 0-1 split by vertex 4, a hair (below float32 resolution) off vertex 1.
     const verts = [...TETRA, [1 - 1e-9, 0, 0]];
     const tris = [
       [0, 2, 4],
@@ -50,7 +48,6 @@ describe("encodeStl", () => {
 
 describe("encodeStl: welding short edges (#159)", () => {
   it("collapses an edge shorter than 1e-4 mm, so no near-duplicate vertices are left", () => {
-    // Edge 0-1 split by vertex 4, 5e-5 off vertex 1: float32 keeps them apart.
     const verts = [...TETRA, [1 - 5e-5, 0, 0]];
     const tris = [
       [0, 2, 4],
@@ -67,7 +64,6 @@ describe("encodeStl: welding short edges (#159)", () => {
   });
 
   it("keeps the vertices apart when collapsing would open the mesh", () => {
-    // A flat tetrahedron 5e-5 tall: collapsing its short edges folds it onto itself.
     const flat = [
       [0, 0, 0],
       [1, 0, 0],

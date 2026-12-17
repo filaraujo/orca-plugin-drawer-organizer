@@ -1,14 +1,3 @@
-// Smoke test of the web build (dist/web/index.html, `npm run build:web`)
-// in headless Chrome, with no test dependencies: a copy of the page gets a script
-// that drives it (check Home's header shows the version, cancel Open, start from an example, check
-// the plan draws its seams as seams, never dashed (#209), that the plan, its legend, the Home thumbnails and the export mini plan colour compartments and
-// not tiles, the strip lists compartments, a column has a Size row, an action and a drag's release draw the plan once (#270), wait for autosave, preview a split by hovering
-// Columns and Rows, export, open the guide from the editor and come back) and writes
-// what happened into the page, read back over the DevTools protocol. It runs
-// twice: as on the web (browser storage), and as in OrcaSlicer, with a fake
-// window.orca answering like the Python shim (plugin storage). If it never
-// finishes, the error says which step the page was on.
-// CHROME=… picks the browser; otherwise the usual install paths are tried.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,10 +17,8 @@ const chrome = [
 ].find((p) => p && existsSync(p));
 if (!chrome) throw new Error("No Chrome found; set CHROME to its path");
 
-// Runs in the page after the app's bundle.
 function drive() {
   const out = { home: false, editor: false, saved: 0, downloads: [], errors: [], step: "" };
-  // Read back if the script never finishes, to say where it stopped.
   window.__smoke = out;
   const downloads = out.downloads;
   HTMLAnchorElement.prototype.click = function () {
@@ -43,12 +30,10 @@ function drive() {
     pre.textContent = JSON.stringify(out);
     document.body.append(pre);
   };
-  // How many times the plan drew during `fn` (#270): each draw replaces the svg's children once.
   const planDraws = (fn) => {
     const seen = new MutationObserver(() => {});
     seen.observe(document.querySelector("svg.plan"), { childList: true });
     fn();
-    // A draw also moves its kept layers, a removal each: count the records that add.
     const n = seen.takeRecords().filter((r) => r.addedNodes.length > 0).length;
     seen.disconnect();
     return n;
@@ -58,7 +43,6 @@ function drive() {
       const t0 = Date.now();
       out.step = `${Math.round(performance.now())} ms: ${test}`;
       const tick = () => {
-        // A test that throws fails the step; thrown in a timer it would leave the script hanging.
         try {
           if (test()) return resolve();
         } catch (e) {
@@ -69,15 +53,11 @@ function drive() {
       };
       tick();
     });
-  // What a drawing paints at a screen point: its filled shapes there, from the top (shapes
-  // painted later are on top) down to the first opaque one, blended (a selection's wash over
-  // its compartment), as "rgb(r, g, b)"; with the topmost shape. Transparent hit areas and pattern fills skipped.
   const painted = (svg, x, y) => {
     const layers = [];
     for (const e of [...svg.querySelectorAll("path, rect, circle, ellipse, polygon")].reverse()) {
       const cs = getComputedStyle(e);
       if (cs.fill === "none" || cs.fill === "transparent" || cs.display === "none" || cs.visibility === "hidden") continue;
-      // The Size row's marks (#134) are not colours: the hatching on compartments it resizes, the band along the wall that moves.
       if (cs.fill.startsWith("url(") || e.classList.contains("moving-band")) continue;
       const [r, g, b, a = 1] = cs.fill.match(/[\d.]+/g).map(Number);
       const alpha = a * +cs.fillOpacity * +cs.opacity;
@@ -90,8 +70,6 @@ function drive() {
     const rgb = layers.reduceRight((under, l) => l.rgb.map((v, i) => v * l.alpha + under[i] * (1 - l.alpha)), [255, 255, 255]);
     return { fill: `rgb(${rgb.map((v) => Math.round(v)).join(", ")})`, e: layers[0].e };
   };
-  // The colours a drawing's ground is painted in: sampled every `step` px over `areas`, keeping
-  // only shapes at least `min` px each way (no walls, dividers, notches or ids).
   const groundColors = (svg, areas, min = 20, step = 6) => {
     const seen = new Set();
     for (const a of areas) {
@@ -107,14 +85,9 @@ function drive() {
     }
     return [...seen];
   };
-  // Compartments as a drawing paints them, from their parts (one per tile spanned, `attr` = the
-  // compartment's id): per compartment the colours painted over its parts, how many parts, and the
-  // pairs of compartments facing each other across one divider or seam (parts within `near` px),
-  // each with whether the facing parts lie on one tile (joined by a shared wall, #123).
   const compartments = (svg, parts, attr, near, min, tiles) => {
     const by = new Map();
     for (const e of parts) by.set(e.getAttribute(attr), [...(by.get(e.getAttribute(attr)) ?? []), e]);
-    // The tiles a compartment's parts overlap (more than 4 px each way).
     const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4;
     const spans = (els) => [...tiles].filter((t) => els.some((e) => overlap(e.getBoundingClientRect(), t.getBoundingClientRect()))).length;
     const onTiles = (e) => [...tiles].filter((t) => overlap(e.getBoundingClientRect(), t.getBoundingClientRect()));
@@ -143,19 +116,13 @@ function drive() {
     await until(() => document.querySelector(".ex-card"));
     out.home = true;
     out.version = document.querySelector(".home-head .ver")?.textContent;
-    // Home thumbnails: each compartment one colour on every tile it spans, neighbours apart (#100, #105).
     out.thumbs = [...document.querySelectorAll(".ex-card svg")].map((svg) => compartments(svg, svg.querySelectorAll("[data-cell]"), "data-cell", 8, 2, svg.querySelectorAll("[data-tile]")));
-    // Open, then the picker closes with no file and no `cancel` event (older Safari):
-    // the input is in the page, and the window getting focus back ends the pick.
     document.querySelector(".btn.open").click();
     out.openInput = !!document.querySelector('input[type="file"]');
     await new Promise((r) => setTimeout(r, 50));
     window.dispatchEvent(new Event("focus"));
     await until(() => !document.querySelector('input[type="file"]'), 5000);
     out.openCancelled = true;
-    // A drawer bigger than the bed, from New design: one compartment over four tiles, in one colour
-    // on all of them. Split into columns, and selected: two compartments over two tiles each, each
-    // one colour (the selected one's wash on both its tiles), the two apart (#100).
     const typeIn = (label, v) => {
       const i = document.querySelector(`.card.new input[aria-label="${label}"]`);
       i.value = v;
@@ -178,16 +145,12 @@ function drive() {
     document.querySelector('svg.plan rect.cmp[data-cell="c1"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await until(() => document.querySelector("svg.plan rect.cmp.selected"));
     out.bigTwo = planCells();
-    // Its Size section (#134): a W row only (front and back are the drawer's walls), the picture's right
-    // wall teal; on the plan a teal band along that wall inside the column, the other column hatched.
     out.size = {
       rows: [...document.querySelectorAll(".selp .dim input")].map((i) => i.getAttribute("aria-label")).filter((l) => l === "Width" || l === "Depth"),
       picture: [...document.querySelectorAll(".selp svg.wpic line.moving")].map((l) => l.getAttribute("data-wall")).join(),
       moving: document.querySelectorAll("svg.plan .moving").length,
       hatched: document.querySelectorAll("svg.plan .resized").length,
     };
-    // The action bar over the selected column (#202): an icon-only ring pill; Split into rows
-    // adds a divider across it. Then undo it and pick c1 again.
     {
       await until(() => document.querySelector(".abar:not([hidden]) .pb"));
       out.bar = [...document.querySelectorAll(".abar .pb")].map((b) => b.getAttribute("aria-label"));
@@ -202,8 +165,6 @@ function drive() {
         await until(() => document.querySelector('svg.plan rect.cmp.selected[data-cell="c1"]'));
       };
       await pickC1();
-      // c1 selected shows no seam buttons (#224). The seam between the columns: a tap on its line selects
-      // it, its pill offering Merge (the columns share a full edge). Then pick c1 again.
       out.seamBtns = document.querySelectorAll("svg.plan .seam-btn").length;
       const seamLine = () => document.querySelector("svg.plan .seam-hit.tap");
       out.seamTap = seamLine()?.getAttribute("aria-label");
@@ -216,14 +177,11 @@ function drive() {
       await until(() => document.querySelector('.abar:not([hidden]) .pb[aria-label="Merge"]'), 5000).catch(() => {});
       out.seamBar = [...document.querySelectorAll(".abar:not([hidden]) .pb")].map((b) => b.getAttribute("aria-label"));
       out.seamSelected = document.querySelector(".selp")?.textContent?.includes("seam") ?? false;
-      // From the keyboard, the focus stays on the seam it selects.
       await pickC1();
       seamLine()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       await until(() => document.querySelector('.abar:not([hidden]) .pb[aria-label="Merge"]'), 5000).catch(() => {});
       out.seamKeyFocus = document.activeElement?.classList.contains("seam-anchor") ?? false;
       await pickC1();
-      // c1's grip on the seam (#224): a tap on it selects the seam, Merge offered; a drag of it still
-      // moves the wall (#214), the seam not selected. Then undo the drag and pick c1 again.
       {
         const seamX = () => {
           const r = seamLine().getBoundingClientRect();
@@ -242,7 +200,6 @@ function drive() {
           if (dx) svg.dispatchEvent(new PointerEvent("pointermove", { ...at, clientX: at.clientX + dx }));
           const draws = planDraws(() => svg.dispatchEvent(new PointerEvent("pointerup", { ...at, clientX: at.clientX + dx })));
           if (dx) out.releaseDraws = draws;
-          // The press captured the pointer: the browser's click follows on the plan itself.
           svg.dispatchEvent(new MouseEvent("click", { ...at, clientX: at.clientX + dx }));
         };
         const bar = () => [...document.querySelectorAll(".abar:not([hidden]) .pb")].map((b) => b.getAttribute("aria-label"));
@@ -260,32 +217,23 @@ function drive() {
         await pickC1();
       }
     }
-    // The strip: one card per compartment, named by grid position, never one per tile; both
-    // columns are deeper than the bed (red). The one selected on the plan is on, its popover
-    // open; a click on the other card shows that one's, and selects nothing (#117, #202).
     const strip = () => [...document.querySelectorAll(".tilesbar .titem")].map((e) => `${e.querySelector(".ti-id")?.textContent}${e.classList.contains("problem") ? "!" : ""}${e.classList.contains("on") ? "*" : ""}`);
     out.strip = [strip().join(" "), document.querySelector(".tpop b")?.textContent];
     document.querySelectorAll(".tilesbar .titem .ti-main")[1].click();
     await until(() => document.querySelector(".tpop b")?.textContent === "B");
     out.strip.push(strip().join(" "), document.querySelector(".tpop b")?.textContent, document.querySelectorAll(".tpop .btn.fix").length);
-    // Back Home once it has saved (Home's cards stay in the page while the editor is open).
     document.querySelector('[aria-label="Designs"]').click();
     await until(() => document.getElementById("editor").hidden);
     document.querySelector(".ex-card").click();
     await until(() => !document.getElementById("editor").hidden);
     out.editor = true;
-    // One colour per compartment: the example's tiles are labelled, not tinted (#100).
     await until(() => document.querySelectorAll(".plan .tile-id").length > 1);
     out.planTiles = document.querySelectorAll(".plan .tile-id").length;
     out.tileTints = document.querySelectorAll(".plan .tint").length;
-    // The cutlery tray's seams, C.1 | D.1 among them, lie between two compartments: drawn as
-    // seams, never dashed (only a floor seam is), and never dragged (#214): no tooltip, no drag cursor; a
-    // pointer only on one a tap selects (#224).
     out.tileIds = [...document.querySelectorAll(".plan .tile-id")].map((e) => e.textContent).sort();
     const seamHits = [...document.querySelectorAll("svg.plan .dv-hit[data-seam]")];
     out.seamHits = seamHits.length;
     out.liveSeams = seamHits.filter((h) => h.querySelector("title") || !h.classList.contains("seam-hit") || getComputedStyle(h).cursor !== (h.classList.contains("tap") ? "pointer" : "default")).length;
-    // A dashed line along a seam's line, overlapping it: a seam drawn dashed.
     const along = (l, h) => {
       const n = (e, a) => Number(e.getAttribute(a));
       const vertical = n(h, "x1") === n(h, "x2");
@@ -296,29 +244,21 @@ function drive() {
       return (n(l, "x1") === n(l, "x2")) === vertical && Math.abs(n(l, c) - n(h, c)) < 2 && a < hb - 1 && b > ha + 1;
     };
     out.dashedSeams = [...document.querySelectorAll("svg.plan line[stroke-dasharray]")].filter((l) => seamHits.some((h) => along(l, h))).length;
-    // What the plan paints over each compartment, whatever draws it: one colour on every tile it
-    // spans, not white, and a different one from each neighbour (#100).
     const plan = document.querySelector("svg.plan");
     out.plan = compartments(plan, plan.querySelectorAll("rect.cmp"), "data-cell", 16, 20, plan.querySelectorAll("[data-drawer]"));
-    // The legend's tile seam lies between two compartments: two colours.
     document.querySelector(".lv-legend").click();
     await until(() => document.querySelector('.lg-row[data-mark="seam"]'));
     out.legendFills = [...new Set([...document.querySelectorAll('.lg-row[data-mark="seam"] rect:not(.k)')].map((e) => getComputedStyle(e).fill))];
     document.querySelector(".lv-legend").click();
-    // Each strip card is a printed piece, fewer than the compartments (#125). It's read-only
-    // (#202): a tap shows its facts and selects nothing on the plan.
     out.pieces = [];
     for (const b of document.querySelectorAll(".tilesbar .titem.cell .ti-main")) {
       b.click();
       out.pieces.push([b.querySelector(".ti-id")?.textContent, document.querySelector(".tpop b")?.textContent, document.querySelectorAll("svg.plan rect.cmp.selected").length]);
     }
     out.cellIds = [...new Set([...document.querySelectorAll("svg.plan rect.cmp")].map((e) => e.getAttribute("data-cell")))].sort();
-    // Both designs saved: the new drawer and the example.
     await until(() => index().length > 1);
     out.saved = index().length;
     out.inBrowser = browserIndex().length;
-    // Select the largest compartment; with the mouse in the inspector, hovering Columns
-    // or Rows previews that split on the plan, whichever is picked (#101).
     const cells = [...document.querySelectorAll("rect.cmp")];
     const area = (e) => e.width.baseVal.value * e.height.baseVal.value;
     cells.reduce((a, b) => (area(b) > area(a) ? b : a)).dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -344,8 +284,6 @@ function drive() {
     await until(() => document.querySelector(".fexport"));
     document.querySelector(".fexport").click();
     await until(() => document.querySelector(".xp-go:not(:disabled)"));
-    // The export mini plan: each compartment one colour on every tile it spans, neighbours apart (#100).
-    // The open popover's (a design opened earlier may have left its own, hidden).
     const xp = [...document.querySelectorAll(".xp-plan")].find((e) => e.getClientRects().length);
     out.miniTiles = xp?.querySelectorAll(".xp-tile").length;
     out.mini = xp && compartments(xp, xp.querySelectorAll(".xp-tile [data-cell]"), "data-cell", 12, 20, xp.querySelectorAll(".xp-tile"));
@@ -353,18 +291,15 @@ function drive() {
     await until(() => downloads.length > 0);
     await until(() => document.querySelector(".toast.ok"));
     out.toasts = [...document.querySelectorAll(".toast")].map((t) => t.textContent);
-    // The editor's ? opens the guide, whose pages link to each other and back to the design.
     document.querySelector('.fpanel [aria-label="User guide"]').click();
     await until(() => document.querySelector(".prose h1"));
     const title = () => document.querySelector(".prose h1").textContent;
     out.guide = [title()];
-    // A dispatched click: HTMLAnchorElement's click() is stubbed above to catch downloads.
     document.querySelector(".pg.next").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     out.guide.push(title());
     document.querySelector(".guide-back").click();
     await until(() => !document.getElementById("editor").hidden);
     out.guideBack = true;
-    // What the page told Google Tag Manager (#311), less GTM's own start event.
     out.events = window.dataLayer.filter((e) => e.event && !e.event.startsWith("gtm."));
     out.gtmLoaded = "google_tag_manager" in window;
   })()
@@ -375,8 +310,6 @@ function drive() {
     });
 }
 
-// As OrcaSlicer would: window.orca before the app's scripts, answered like
-// host/drawer_insert.py (JSON text replies included), designs kept in memory.
 function fakePlugin() {
   const designs = new Map();
   const seen = [];
@@ -419,12 +352,6 @@ function fakePlugin() {
 }
 
 const WHITE = "rgb(255, 255, 255)";
-/**
- * What's wrong with compartments as a drawing painted them (#100): each must be one colour,
- * not white, on every tile it spans, share its colour with neighbours joined to it by a shared
- * wall on one tile and differ from neighbours across a seam (#123); there must be some
- * neighbours, and `spanning` compartments over more than one tile.
- */
 function colourProblems(where, d, spanning = 0, count = 2) {
   if (!d) return [`${where}: not checked`];
   const cells = Object.entries(d.cells);
@@ -476,10 +403,8 @@ for (const mode of ["web", "plugin"]) {
     mode === "plugin" && r.inBrowser && "the design was saved in the browser, not the plugin",
     r.guide?.join() !== "Your first insert,Settings" && `the guide showed ${JSON.stringify(r.guide)}`,
     !r.guideBack && "the guide's Back did not return to the design",
-    // A printed piece's sides on the drawer's wall move too (#214), so a Depth row shows beside the Width one.
     !(r.size?.rows.includes("Width") && r.size.picture.split(",").includes("x1") && r.size.moving > 0 && r.size.hatched > 0) &&
       `the selected column's Size showed ${JSON.stringify(r.size)}, expected a Width row, the picture's right wall teal, the wall teal on the plan and the other column hatched (#134)`,
-    // Merge is on the seam alone (#222, #224).
     r.bar?.join() !== "Split into columns,Split into rows" && `the action bar over a compartment showed ${JSON.stringify(r.bar)}, expected Split into columns and rows (#202, #222)`,
     r.seamBtns !== 0 && `the selected column showed ${r.seamBtns} seam buttons, expected none (#224)`,
     !/^Select seam \S+ \| \S+$/.test(r.seamTap ?? "") && `the seam between the columns had the tap name ${JSON.stringify(r.seamTap)}, expected "Select seam A | B" (#224)`,
@@ -491,7 +416,6 @@ for (const mode of ["web", "plugin"]) {
     r.barSplitDraws !== 1 && `Split into rows on the action bar drew the plan ${r.barSplitDraws} times, expected once (#270)`,
     r.releaseDraws !== 1 && `releasing a wall drag drew the plan ${r.releaseDraws} times, expected once (#270)`,
     !(r.downloads.length === 1 && r.downloads[0].endsWith(".zip")) && `expected one zip download, got ${JSON.stringify(r.downloads)}`,
-    // New design, example, export, two guide pages; each says where the app runs (#311).
     (r.events?.map((e) => e.event).join() !== "design_create,design_create,export,guide_open,guide_open" ||
       r.events.some((e) => e.host !== (mode === "plugin" ? "orca" : "web") || e.app_version !== version)) &&
       `the page pushed the analytics events ${JSON.stringify(r.events)}, expected two design_create, export and two guide_open from ${mode}`,
@@ -502,10 +426,6 @@ for (const mode of ["web", "plugin"]) {
   console.log(`${mode} smoke test passed: saved, downloaded ${r.downloads.join(", ")}`);
 }
 
-// Chrome opens on a blank page and loads the smoke page only once DevTools is
-// attached: on a fresh CI runner the first launch reads Chrome from a cold disk
-// and takes from seconds to most of a minute, which must not eat into the page's
-// own step timeouts or the wait for its result.
 async function run(html) {
   const dir = mkdtempSync(join(tmpdir(), "drawer-smoke-"));
   const file = join(dir, "smoke.html");
@@ -519,7 +439,6 @@ async function run(html) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const t0 = Date.now();
   try {
-    // Chrome writes its DevTools port here once it listens.
     let port;
     while (!port && !exited && Date.now() - t0 < 120000) {
       try {
@@ -540,10 +459,7 @@ async function run(html) {
       replies.get(m.id)?.(m);
     };
     ws.onclose = () => [...replies.values()].forEach((r) => r({ error: { message: "DevTools connection closed" } }));
-    // The page's last step, read on every poll, so a hang can say where it stopped.
     let step = "";
-    // A page whose main thread is stuck never answers Runtime.evaluate: each call
-    // gets 10 s, then the run fails naming the call and the last step seen.
     const send = (method, params) =>
       new Promise((resolve, reject) => {
         const n = ++id;
@@ -554,7 +470,6 @@ async function run(html) {
         replies.set(n, (m) => (clearTimeout(timer), replies.delete(n), resolve(m)));
         ws.send(JSON.stringify({ id: n, method, params }));
       });
-    // The value, or why there is none (the page crashed, or threw).
     let problem = "";
     const evaluate = async (expression) => {
       const m = await send("Runtime.evaluate", { expression, returnByValue: true });
@@ -564,7 +479,6 @@ async function run(html) {
     const started = Date.now();
     console.log(`Chrome ready in ${started - t0} ms`);
     try {
-      // Google Tag Manager stays unloaded: a test run is no visit (the dataLayer still fills).
       await send("Network.enable", {});
       await send("Network.setBlockedURLs", { urls: ["*googletagmanager.com*", "*google-analytics.com*"] });
       await send("Page.navigate", { url: pathToFileURL(file).href });

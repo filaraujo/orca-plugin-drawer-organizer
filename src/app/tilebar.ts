@@ -1,10 +1,3 @@
-// The bottom strip's items: one card per printed piece (#125), compartments joined
-// by a shared wall on one tile together (the grouping colours use, #123), lettered
-// A, B, C… by grid position (#122), never one per tile (#117) or per
-// compartment; then one per divider with a
-// problem; an invalid design gets one per problem. Each problem carries its short
-// message (all the strip's wording lives here) and, when there is one, its fix as
-// the layout it leads to. Core warnings carry no text of their own (#131).
 import { addDividerAtSeam, insertSize, layoutOf, pieceKeys, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
 import { joinedGroups, pieceColors, type CellColor } from "./cellcolors.js";
 import { sizeTexts } from "./floorshape.js";
@@ -13,34 +6,25 @@ import { compartmentModelColors, problemModelColors, type ModelSpec } from "./it
 
 export interface BarProblem {
   message: string;
-  /** The layout after the fix. */
   fix?: () => LayoutNode;
-  /** What the fix did, for its toast: "Divider added at 197.4 mm". */
   done?: string;
 }
 
-/** A size in mm; `big` = the number that's too large for the bed. */
 export interface Dim {
   text: string;
   big: boolean;
 }
 
 interface Base {
-  /** Unique among the items. */
   key: string;
   problems: BarProblem[];
-  /** Its little 3D model; none for a setting. */
   model?: ModelSpec;
 }
 
-/** A printed piece's card: its read-only facts for the popover. */
 export interface PieceFacts {
-  /** Its letter, by grid position among the pieces: A, B… */
   name: string;
   color: CellColor;
-  /** The tray height, mm. */
   height: number;
-  /** Its compartments' ids, lowest first; `id` is the first. */
   ids: string[];
 }
 
@@ -52,7 +36,6 @@ export type BarItem =
 const dim = (v: number | string, big = false): Dim => ({ text: typeof v === "string" ? v : mm(v), big });
 const usableBed = (d: Design) => ({ w: d.bed.w - 2 * d.bedMargin, d: d.bed.d - 2 * d.bedMargin });
 
-/** A tile no seam brings onto the bed; fixed by restoring the auto seam on its seam-off dividers. */
 function tileTooLarge(design: Design, result: GenerateResult, t: Tile): BarProblem {
   const bed = usableBed(design);
   const f = t.footprint;
@@ -72,7 +55,6 @@ function tileTooLarge(design: Design, result: GenerateResult, t: Tile): BarProbl
   return { message, fix: () => off.reduce((layout, v) => setSeam(layout, v.id, "auto"), design.layout) };
 }
 
-/** A compartment larger than the bed: its floor is cut; fixed by a divider at the (first) cut. */
 function oversizeCompartment(design: Design, c: Rect, w: Extract<Warning, { kind: "oversizeCompartment" }>): BarProblem {
   const start = w.axis === "x" ? c.x : c.y;
   const at = w.forcedSeamPositions.map((p) => mm(p - start)).join(", ");
@@ -83,17 +65,14 @@ function oversizeCompartment(design: Design, c: Rect, w: Extract<Warning, { kind
   };
 }
 
-/** A divider set to seam on that doesn't cross a whole tile; fixed by its auto seam. */
 const seamNotPossible = (design: Design, dividerId: string): BarProblem => ({
   message: "Can't carry a seam: it doesn't cross a whole tile",
   fix: () => setSeam(design.layout, dividerId, "auto"),
 });
 
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-/** "cornerRadius" or "topEdge.size" as a label: "Corner radius", "Top edge size". */
 const humanize = (key: string) => cap(key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/\./g, " ").toLowerCase());
 
-/** A design problem as an item: the setting (or divider) and value it starts with, then the rest. */
 function setting(problem: string, k: number): BarItem {
   const m = problem.match(/^(?:divider (\S+)|([\w.]+):?)(?: (-?[\d.]+ mm))? (.+)$/);
   const label = m ? (m[1] ?? humanize(m[2])) : "Design";
@@ -105,7 +84,6 @@ const EPS = 0.01;
 const overlaps = (a: Rect, b: Rect) =>
   Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > EPS && Math.min(a.y + a.d, b.y + b.d) - Math.max(a.y, b.y) > EPS;
 
-/** A piece's letter by its index: A…Z, then AA, AB… */
 export const pieceLetter = (i: number): string => (i < 26 ? "" : pieceLetter(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
 
 const idNum = (id: string) => Number(/(\d+)$/.exec(id)?.[1] ?? Infinity);
@@ -116,17 +94,8 @@ const bbox = (rs: readonly Rect[]): Rect => {
 };
 
 const isLetter = (v: unknown): v is string => typeof v === "string" && /^[A-Z]+$/.test(v);
-/** Letters in order: A…Z, then AA, AB… */
 const byLetter = (a: string, b: string) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
 
-/**
- * The letters of printed pieces `groups` (compartment ids; the laid-out compartments `laid` place
- * them), in `groups` order. A piece keeps a letter its compartments were given (`stored`, a design's
- * `letters`, #230): merged, the first of theirs; when two pieces hold the same one (a piece separated),
- * the first in grid order keeps it. A piece without one takes the first letter no piece holds, in grid
- * order: row = rank of its front edge among the pieces' (front first), then column = rank of its left
- * edge in that row (#122). With nothing stored that is A, B, C… in grid order.
- */
 export function pieceNames(groups: readonly (readonly string[])[], laid: readonly (Rect & { id: string })[], stored?: Design["letters"]): string[] {
   const byId = new Map(laid.map((c) => [c.id, c]));
   const raws = groups.map((ids) => bbox(ids.map((id) => byId.get(id)!)));
@@ -156,42 +125,27 @@ export function pieceNames(groups: readonly (readonly string[])[], laid: readonl
   return names;
 }
 
-/** Each compartment's piece letter, lowest id first: what a design keeps as `letters` (#230). */
 export function letterMap(pieces: readonly { ids: readonly string[]; name: string }[]): Record<string, string> {
   const pairs = pieces.flatMap((p) => p.ids.map((id) => [id, p.name] as const));
   return Object.fromEntries(pairs.sort(([a], [b]) => idNum(a) - idNum(b) || a.localeCompare(b)));
 }
 
-/** Whether two designs' `letters` give every compartment the same letter. */
 export function sameLetters(a: Design["letters"], b: Design["letters"]): boolean {
   const ka = Object.keys(a ?? {});
   return ka.length === Object.keys(b ?? {}).length && ka.every((k) => a![k] === b?.[k]);
 }
 
-/** A printed piece: its compartments (lowest id first), its name and its extent. */
 export interface Piece {
-  /** Its lowest compartment id. */
   id: string;
   ids: string[];
-  /** Its letter: A, B… (`pieceNames`), kept while it changes (#230). */
   name: string;
-  /** Its compartments' extent as laid out (before seams). */
   raw: Rect;
-  /** Its compartments' extent after seams. */
   rect: Rect;
-  /** Its floor after seams: every compartment's rectangle. */
   floor: Rect[];
-  /** Its width and depth as the strip shows them. */
   size: [string, string];
 }
 
-/**
- * The design's printed pieces (#125): compartments joined by a shared wall on one
- * tile, as `joinedGroups` (#123) finds them, lettered by `pieceNames` (#122, #230) and in
- * letter order.
- */
 export function printedPieces(design: Design, result: GenerateResult, laid = layoutOf(design)): Piece[] {
-  // Gaps (#202) are no piece: nothing is printed there.
   const raw = laid.compartments.filter((c) => !c.empty);
   const rawById = new Map(raw.map((c) => [c.id, c]));
   const cut = new Map(result.layout.compartments.map((c) => [c.id, c]));
@@ -210,12 +164,6 @@ export function printedPieces(design: Design, result: GenerateResult, laid = lay
     .sort((a, b) => byLetter(a.name, b.name));
 }
 
-/**
- * Each tile's name (by its grid id): the letter of the printed piece on it and its
- * number among that piece's tiles, in tile order: A.1, A.2, B.1… (#122). A tile holds
- * one piece; a piece spans several tiles across floor seams, and across the seams a merge
- * kept (#226). A tile on no compartment (none expected) is X.1, X.2…, still a safe file name.
- */
 export function tileNames(design: Design, result: GenerateResult, pieces = printedPieces(design, result)): Map<string, string> {
   const cells = result.layout.compartments;
   const count = new Map<string, number>();
@@ -230,7 +178,6 @@ export function tileNames(design: Design, result: GenerateResult, pieces = print
   );
 }
 
-/** The result with its tiles (and the warnings naming them) under their names (`tileNames`); `pieces`: its printed pieces, when the caller has them. */
 export function withTileNames(design: Design, result: GenerateResult, pieces?: Piece[]): GenerateResult {
   const names = tileNames(design, result, pieces);
   const name = (id: string) => names.get(id) ?? id;
@@ -241,26 +188,19 @@ export function withTileNames(design: Design, result: GenerateResult, pieces?: P
   };
 }
 
-/** The piece holding a compartment. */
 export const pieceOf = (pieces: readonly Piece[], id: string) => pieces.find((p) => p.ids.includes(id));
 
-/**
- * The strip item a click on a compartment in the plan opens (#218): its piece's card when that
- * piece has a problem; a valid piece opens nothing.
- */
 export function planPick(items: readonly BarItem[], id: string): string | null {
   const item = items.find((i) => i.kind === "piece" && i.ids.includes(id));
   return item && item.problems.length > 0 ? item.key : null;
 }
 
-/** Whether a divider runs inside a rect (not along its edge). */
 const inside = (v: Rect, r: Rect) => {
   const cx = v.x + v.w / 2;
   const cy = v.y + v.d / 2;
   return cx > r.x + EPS && cx < r.x + r.w - EPS && cy > r.y + EPS && cy < r.y + r.d - EPS;
 };
 
-/** The strip's items. `known`: the result's printed pieces and colours, when the caller has them (plansession.ts). */
 export function barItems(design: Design, result: GenerateResult | undefined, problems: string[], known?: { pieces: Piece[]; colors: Map<string, CellColor> }): BarItem[] {
   if (!result) return problems.map(setting);
   const h = insertSize(design).h;
@@ -291,7 +231,6 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
       const item = c && itemOf(c.id);
       if (item) item.problems.push(oversizeCompartment(design, c, w));
     } else if (w.kind === "tileTooLarge") {
-      // No tile cards: each piece on the tile carries it, once.
       const t = result.tiles.find((x) => x.id === w.tileId);
       if (!t) continue;
       const p = tileTooLarge(design, result, t);
@@ -299,14 +238,13 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
       for (const item of on) item?.problems.push(p);
     } else if (w.kind === "seamNotPossible") {
       const v = result.layout.dividers.find((x) => x.id === w.dividerId);
-      // One card per divider, with its Fix.
       const key = `divider:${w.dividerId}`;
       if (!v || dividers.has(key)) continue;
       const length = v.axis === "x" ? v.d : v.w;
       dividers.set(key, { kind: "divider", key, id: v.id, dims: [dim(length)], problems: [seamNotPossible(design, v.id)],
         model: { kind: "plate", length, h: v.effectiveHeight, colors: problemModelColors } });
     } else {
-      const unhandled: never = w; // a new warning kind needs an item here
+      const unhandled: never = w;
       void unhandled;
     }
   }
@@ -314,7 +252,6 @@ export function barItems(design: Design, result: GenerateResult | undefined, pro
   for (const p of pieces) {
     const item = items.get(p.id)!;
     const bad = item.problems.length > 0;
-    // The piece with its outer walls, its inner walls in piece-local mm.
     const o = { x: p.rect.x - wall, y: p.rect.y - wall };
     const inner = result.layout.dividers
       .filter((v) => inside(v, p.rect))

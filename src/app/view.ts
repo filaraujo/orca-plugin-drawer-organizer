@@ -1,10 +1,3 @@
-// The Editor's one view: the plan (lower layer) and the 3D model (upper
-// layer) seen through one orthographic camera. Plan mode edits at Top, and a
-// drag on the margin peeks (snapping back on release); 3D mode orbits freely
-// and is read-only, with the plan layer `gap` mm below the model. Controls on
-// the plan's corner: the Plan/3D tab and the explode chip; in 3D a gap handle
-// on its front edge. Bottom-right: reset (when zoomed) and the legend. The
-// wheel and a trackpad pinch zoom about the pointer.
 import { GAP_MAX, GAP_STEP, clampGap, gapFromDrag, labelOpacity, planMatrix, planOrigin, project, unproject, viewCentreZ, type Camera, type Vec3 } from "./camera.js";
 import { capture, h, icon, s } from "./dom.js";
 import { mm } from "./format.js";
@@ -19,41 +12,25 @@ import { onFloor } from "./floorshape.js";
 import { clampZoom, snapZoom, wheelZoom } from "./zoom.js";
 
 export interface ViewModel {
-  /** The insert, mm. */
   size: { w: number; d: number; h: number };
   tileGap: number;
-  /** Floor and scoop, as the tiles were built. */
   shape: PreviewShape;
   tiles: PreviewTile[];
-  /** The compartments as laid out, with their colours: each floor takes its compartment's. */
   cells: ColoredCell[];
 }
 
-/** Compartments marked on the model's floors (#117): the selected one (with its name) and the one hovered in the strip. */
 export interface CellHighlight {
   selected: { rect: Rect; name: string } | null;
-  /** `rect` on the floors; `raw` (its compartments' faces on the dividers) on the plan's walls. */
   hover: { rect: Rect; raw: Rect } | null;
 }
 
-/** The view zooms out at least this much while the tiles are apart (more if they would not fit). */
 const EXPLODE_ZOOM_OUT = 0.15;
-/** The tab sits this far out from the plan's back-right corner, px (diagonally, outward in the plan's plane). */
 const TAB_OUT = 37;
-/** The explode chip sits this far right of the tab, px. */
 const CHIP_RIGHT = 40;
-/** The corner controls' radius, px (`.lv-ctl`: 32 px circles). */
 const CTL_R = 16;
-/** The editor's floating panels end this far down the view, px (12 + 48). */
 const PANELS_BOTTOM = 60;
-/**
- * Room around the drawer at fit, px: strips left and front, tab and explode
- * chip at the back-right. At Top the tab's top is TAB_OUT/√2 + CTL_R above
- * the back edge; it clears the panels by 8 px.
- */
 const PAD = { l: 52, r: 100, t: PANELS_BOTTOM + Math.ceil(TAB_OUT / Math.SQRT2) + CTL_R + 8, b: 52 };
 
-/** Controls and overlays (the editor's panels are `lv-over`): a press on one never orbits, peeks or edits. */
 const OVER = ".lv-ctl, .lv-pop, .lv-over";
 
 const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.d === b.d;
@@ -61,7 +38,6 @@ const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w
 const footprints = (m: ViewModel) => m.tiles.map((t) => ({ id: t.id, ...t.footprint }));
 
 export interface ViewEvents extends PlanEvents {
-  /** A click on a compartment's floor in 3D (null: on none). */
   pickCell(id: string | null): void;
 }
 
@@ -91,7 +67,6 @@ export function createView(host: HTMLElement, events: ViewEvents) {
 
   const multi = () => !!model && model.tiles.length > 1;
 
-  /** The tiles apart by the current animation step; one object per step (the plan redraws on a new one). */
   function explodedNow(): Exploded {
     const m = model!;
     const dist = multi() ? EXPLODE_MM * state.explodeT : 0;
@@ -101,7 +76,6 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     return exploded.layout;
   }
 
-  /** The outer edges with the tiles fully apart. */
   let apartCache: { model: ViewModel; bounds: Exploded["bounds"] } | null = null;
   function apartBounds() {
     const m = model!;
@@ -111,7 +85,6 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     return apartCache.bounds;
   }
 
-  /** Lay out both layers and the controls for the current state. `redraw` false: the plan is rendered next (setModel). */
   function update(redraw = true) {
     const W = host.clientWidth;
     const H = host.clientHeight;
@@ -131,24 +104,20 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     const ex = explodedNow();
     const nowEditable = state.editable();
 
-    // Plan layer: drawn flat in plan px, then laid on z = −gap.
     const { ox, oy } = planOrigin(cam);
     plan.setFrame({ width: W, height: H, k, ox, oy, exploded: ex, editable: nowEditable, labelOpacity: labelOpacity(state.pitch) }, redraw);
     const m = planMatrix(cam, -gap);
     const identity = Math.abs(m[0] - 1) + Math.abs(m[1]) + Math.abs(m[2]) + Math.abs(m[3] - 1) + Math.abs(m[4]) + Math.abs(m[5]) < 1e-6;
     planLayer.style.transform = identity ? "" : `matrix(${m.join(",")})`;
 
-    // 3D layer: fades in with tilt.
     const opacity = state.opacity3d();
     modelLayer.style.opacity = String(opacity);
     preview.setOffsets(new Map(ex.tiles.map((t) => [t.id, [t.dx, t.dy]])));
     preview.setCamera(cam, W, H);
     if (opacity > 0) preview.render();
 
-    // Controls follow the outer tiles: tab and chip at the back-right corner of the plan layer.
     const b = ex.bounds;
     const P = (p: Vec3) => project(cam!, p);
-    // Outward along the plan's own diagonal, so it stays outside the corner at every angle.
     const corner = P([b.x1, b.y1, -gap]);
     const diag = P([b.x1 + 1, b.y1 + 1, -gap]);
     const len = Math.hypot(diag[0] - corner[0], diag[1] - corner[1]) || 1;
@@ -165,7 +134,6 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     tab.setAttribute("aria-label", tabLabel);
     tab.title = tabLabel;
 
-    // 3D only: the gap handle on the front-edge midpoint, a dashed line up to the model, and the height strip.
     handle.hidden = !is3d;
     const marksOut: SVGElement[] = [];
     if (is3d) {
@@ -184,7 +152,6 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     resetBtn.hidden = zoom === 1;
   }
 
-  /** The highlighted compartments, outlined on their floors (on every tile they span) in 3D only, the selected one's name over it. */
   function highlightMarks(ex: Exploded, nameOpacity: number): SVGElement[] {
     const z = model!.shape.floor;
     const out: SVGElement[] = [];
@@ -200,8 +167,6 @@ export function createView(host: HTMLElement, events: ViewEvents) {
       }
     };
     const { selected, hover } = highlight;
-    // Both fade in with the model, the selected one's name too: the plan outlines them on their walls
-    // and labels its compartments itself (#139).
     if (hover && nameOpacity && !(selected && sameRect(hover.rect, selected.rect))) {
       const from = out.length;
       outline(hover.rect, "hi-hover");
@@ -222,20 +187,16 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     return out;
   }
 
-  /** "<H> mm" strip standing beside the model's front-right corner (following its tile), in the front plane, out to the right. */
   function heightStrip(ex: Exploded, height: number): SVGElement {
     const { w } = model!.size;
     const [dx, dy] = ex.offsetAt(w - 1e-3, 1e-3);
     const k = cam!.k;
     const corner = [w + dx, dy];
-    /** Screen point `out` px right of the corner, at height z. */
     const p = (out: number, z: number) => project(cam!, [corner[0] + out / k, corner[1], z]);
     const quad = [p(STRIP_GAP, 0), p(STRIP_GAP, height), p(STRIP_GAP + STRIP_PX, height), p(STRIP_GAP + STRIP_PX, 0)];
     const g = s("g", {});
     g.append(s("polygon", { points: quad.map((q) => q.join(",")).join(" "), class: "strip" }));
-    // Text lies in the strip: reading along Z, never upside down.
     const o = p(STRIP_GAP + STRIP_PX / 2, height / 2);
-    /** Screen px per px of a world direction from the strip's middle (foreshortening). */
     const along = (a: Vec3) => {
       const q = project(cam!, [corner[0] + a[0], corner[1] + a[1], height / 2 + a[2]]);
       const c = project(cam!, [corner[0], corner[1], height / 2]);
@@ -253,8 +214,6 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     return g;
   }
 
-  // ---- animation ------------------------------------------------------------ //
-
   let raf = 0;
   function loop(now: number) {
     raf = 0;
@@ -266,10 +225,7 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     if (!raf) raf = requestAnimationFrame(loop);
   };
 
-  // ---- pointer: orbit on the margin (anywhere in 3D), gap handle ---------- //
-
   let orbiting: number | null = null;
-  /** The press that may end in a click on a floor in 3D: false once it orbits. */
   let clickable = false;
   host.addEventListener("pointerdown", (e) => {
     clickable = false;
@@ -285,7 +241,6 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     if (orbiting !== e.pointerId) return;
     if (!state.orbitMove(e.clientX, e.clientY)) return;
     clickable = false;
-    // Captured, the click that ends the drag lands on the view, not on the plan.
     if (!host.hasPointerCapture(e.pointerId)) capture(host, e.pointerId);
     update();
   });
@@ -296,7 +251,6 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     kick();
   };
   host.addEventListener("pointerup", endOrbit);
-  // In 3D a click (no orbit) on a floor picks its compartment.
   host.addEventListener("click", (e) => {
     if (!clickable || !model || !cam) return;
     clickable = false;
@@ -326,7 +280,6 @@ export function createView(host: HTMLElement, events: ViewEvents) {
   handle.addEventListener("pointerup", endGap);
   handle.addEventListener("pointercancel", endGap);
   handle.addEventListener("keydown", (e) => {
-    // A slider: up and right widen the gap.
     const step = e.key === "ArrowUp" || e.key === "ArrowRight" ? GAP_STEP : e.key === "ArrowDown" || e.key === "ArrowLeft" ? -GAP_STEP : 0;
     if (!step) return;
     e.preventDefault();
@@ -343,14 +296,9 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     kick();
   });
 
-  // ---- zoom ------------------------------------------------------------------ //
-
-  // A trackpad pinch as WebKit sends it (Orca's macOS view): gesture events, `scale` relative to the pinch's start.
-  /** The zoom when the pinch began; null: no pinch. */
   let pinch0: number | null = null;
   type Gesture = Event & { scale: number; clientX: number; clientY: number };
 
-  /** Zoom to `next` about a client point: what is under it stays under it. */
   function zoomAbout(next: number, clientX: number, clientY: number) {
     if (!cam || next === zoom) return;
     const r = host.getBoundingClientRect();
@@ -360,18 +308,16 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     pan = { x: px - (px - cam.screen[0]) * f - (cam.screen[0] - pan.x), y: py - (py - cam.screen[1]) * f - (cam.screen[1] - pan.y) };
     const prev = zoom;
     zoom = next;
-    // Close enough to fit: back to it exactly (the reset button goes); a WebKit pinch when it ends.
     if (pinch0 === null && snapZoom(prev, zoom) === 1) resetZoom();
     update();
   }
 
-  // The wheel, and a trackpad pinch as Chromium sends it (`ctrlKey`, which also stops the page zooming).
   host.addEventListener(
     "wheel",
     (e) => {
       if (!cam || (e.target as Element).closest(".lv-over")) return;
       e.preventDefault();
-      if (e.ctrlKey && pinch0 !== null) return; // the gesture events have it
+      if (e.ctrlKey && pinch0 !== null) return;
       zoomAbout(wheelZoom(zoom, e.deltaY, e.ctrlKey), e.clientX, e.clientY);
     },
     { passive: false },
@@ -381,7 +327,6 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     e.preventDefault();
     pinch0 = zoom;
   });
-  // On the window: a redraw replaces the element the pinch began on, and its events no longer reach the host.
   window.addEventListener("gesturechange", (e) => {
     if (pinch0 === null) return;
     e.preventDefault();
@@ -408,29 +353,21 @@ export function createView(host: HTMLElement, events: ViewEvents) {
 
   return {
     plan,
-    /**
-     * Show a generated design in both layers; the caller renders the plan next (its new frame isn't
-     * drawn with the old input). `meshes` false: its tiles come without meshes (a plan-only frame
-     * mid-drag, #271), so the hidden 3D layer keeps its last ones until the next.
-     */
     setModel(next: ViewModel, meshes = true) {
       model = next;
       exploded = null;
       if (meshes) preview.update(next.tiles, next.shape, next.cells);
       update(false);
     },
-    /** The plan's selection, shown on the model too. */
     setSelection(next: PreviewSelection) {
       if (preview.setSelection(next)) update();
     },
-    /** Mark compartments on the floors and the plan: the selected one, the one hovered in the strip. */
     setHighlight(next: CellHighlight) {
       highlight = next;
       const { selected, hover } = next;
       plan.setHover(hover && !(selected && sameRect(hover.rect, selected.rect)) ? hover.raw : null);
       update();
     },
-    /** Nothing to show (a design that doesn't generate). */
     clearModel() {
       model = null;
       cam = null;
@@ -442,9 +379,7 @@ export function createView(host: HTMLElement, events: ViewEvents) {
       tab.hidden = chip.hidden = handle.hidden = resetBtn.hidden = true;
       preview.render();
     },
-    /** Edits are allowed: Plan mode, at rest at Top. */
     editable: () => state.editable(),
-    /** Back to fit. */
     resetZoom() {
       resetZoom();
       update();

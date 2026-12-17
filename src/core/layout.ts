@@ -1,57 +1,26 @@
-// Compartment layout: a tree of nested splits inside the tray's inner region.
-//
-// A split divides its compartment along one axis into children separated by
-// dividers. Divider positions are measured in *free space*: the compartment's
-// length minus the dividers' own thickness. So {mm: 100} on the first divider
-// means "the compartment before it is 100 mm wide inside", and ratios i/N give
-// exactly equal compartments that stay equal when the drawer is resized.
-//
-// A divider is cut into wall segments wherever a perpendicular wall meets it
-// (segments.ts).
 import { cutSegments, type DividerSides, type WallSegment } from "./segments.js";
 
 export type Axis = "x" | "y";
-/** "x": dividers run front-back and positions go left→right. "y": the reverse. */
-/**
- * `plusMm` adds a fixed length to a ratio: u = ratio × free + plusMm. Only a
- * crossing flip writes it, when it regroups ratio dividers into a split whose
- * free space no longer scales the same way (crossings.ts).
- */
 export type Position = { mm: number } | { ratio: number; plusMm?: number };
-/** Seam override per divider: "auto" lets the splitter decide, "on" forces a seam, "off" forbids one. */
 export type SeamMode = "auto" | "on" | "off";
 export const SEAM_MODES: readonly SeamMode[] = ["auto", "on", "off"];
 
-/**
- * A finger notch's profile seen from the side: `u` straight sides into a round bottom,
- * `cove` a flat floor with sides leaning out (depth·(1 − t³)), `catenary` a hanging chain.
- */
 export type NotchShape = "u" | "cove" | "catenary";
 export const NOTCH_SHAPES: readonly NotchShape[] = ["u", "cove", "catenary"];
 
-/** A finger notch's size and shape. */
 export interface NotchSize {
-  /** mm, across the notch's mouth at the wall top (before the lips are rounded). */
   width: number;
-  /** Fraction of the divider's height, measured down from its top (0..1). */
   depthRatio: number;
   shape: NotchShape;
-  /** Radius rounding the two corners where the notch meets the wall top, mm; 0 leaves them sharp. */
   lip: number;
 }
 
-/** Per-divider notch: absent fields use the design's defaultNotch. */
 export type NotchOverride = Partial<NotchSize>;
 
-/**
- * A finger notch on one stretch of a seam (#306): the wall between two pieces, named by its wall segments'
- * keys (`low|high` compartment ids), so it holds as dividers are cut, flipped or freed. Centred on the stretch.
- */
 export interface StretchNotch extends NotchOverride {
   on: string[];
 }
 
-/** A notch as built: width, depth and lip in mm. */
 export interface EffectiveNotch {
   width: number;
   depth: number;
@@ -62,15 +31,7 @@ export interface EffectiveNotch {
 export interface Cell {
   kind: "cell";
   id: string;
-  /**
-   * Printed as one piece with every compartment whose cell names the same key (#226), across the
-   * tile seams parting them: one colour, one strip card, one letter. Merge across a seam writes it.
-   */
   piece?: string;
-  /**
-   * A gap (#202): empty space, not printed. The pieces round it keep their own
-   * walls, so every divider beside it is a tile seam, and nothing is built in it.
-   */
   empty?: true;
 }
 
@@ -78,9 +39,6 @@ export interface Split {
   kind: "split";
   axis: Axis;
   children: LayoutNode[];
-  /** dividers[k] sits between children[k] and children[k+1]. */
-  /** `height`: override from the tray bottom, mm; absent uses the design default. */
-  /** `notch`: present = finger notch on; its fields override the design's defaultNotch. */
   dividers: {
     id: string;
     at: Position;
@@ -88,22 +46,11 @@ export interface Split {
     height?: number;
     notch?: NotchOverride;
   }[];
-  /**
-   * Free pieces (schema v3), on the root only: the children are pieces placed by these boxes
-   * (one each), not along `axis`, and `dividers` is empty. The walls between pieces, and the
-   * gaps where no piece stands, follow from the boxes (free.ts).
-   */
   free?: FreeBox[];
-  /** On a free root: the walls between its pieces and beside its gaps, their ids and settings. */
   walls?: FreeWall[];
-  /** On a free root: its gaps' ids, each named by the box it had when last stored. */
   gaps?: FreeGap[];
 }
 
-/**
- * A piece's box on a free root: the lines round it, each a wall's centre, or the drawer's
- * inner face where it stands against the drawer's wall. Tile coordinates, mm.
- */
 export interface FreeBox {
   x0: number;
   y0: number;
@@ -111,34 +58,24 @@ export interface FreeBox {
   y1: number;
 }
 
-/**
- * A wall of a free root where two pieces meet, or a piece and a gap (#214): its id and settings.
- * Named by what is either side of it: a compartment of each piece, or a gap's id. Two
- * rectangles meet along one stretch at most, so the pair names one wall. An entry naming a
- * pair that no longer meets is ignored.
- */
 export interface FreeWall {
   id: string;
   cells: [string, string];
-  /** "auto": the tile plan's cut between two printed pieces of what was one piece (never set to Split). */
   seam?: "auto";
   height?: number;
   notch?: NotchOverride;
 }
 
-/** A gap of a free root, by the box it had when stored: a gap laid out takes the id of the stored one it overlaps most. */
 export interface FreeGap extends FreeBox {
   id: string;
 }
 
 export type FreeRoot = Split & { free: FreeBox[] };
 
-/** A free root (schema v3): pieces placed by boxes. */
 export const isFree = (n: LayoutNode | undefined): n is FreeRoot => n?.kind === "split" && Array.isArray(n.free);
 
 const near6 = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
-/** A box's floor: inside its walls, or out to the drawer's inner face. */
 export function freeFloor(b: FreeBox, region: Rect, t: number): Rect {
   const x0 = near6(b.x0, region.x) ? b.x0 : b.x0 + t / 2;
   const y0 = near6(b.y0, region.y) ? b.y0 : b.y0 + t / 2;
@@ -147,10 +84,6 @@ export function freeFloor(b: FreeBox, region: Rect, t: number): Rect {
   return { x: x0, y: y0, w: x1 - x0, d: y1 - y0 };
 }
 
-/**
- * The drawer's space no box covers, as boxes: cut on the grid of every box's lines, row by
- * row, runs joined across rows where they line up.
- */
 export function freeGaps(region: Rect, boxes: readonly FreeBox[]): FreeBox[] {
   const R = { x0: region.x, y0: region.y, x1: region.x + region.w, y1: region.y + region.d };
   const uniq = (vs: number[]) => [...new Set(vs.map((v) => Math.round(v * 1e6) / 1e6))].sort((a, b) => a - b);
@@ -190,18 +123,15 @@ export function freeGaps(region: Rect, boxes: readonly FreeBox[]): FreeBox[] {
   return out;
 }
 
-/** Where two things of a free root meet: `lo` and `hi` index its pieces, then its gaps. */
 export interface FreeContact {
   lo: number;
   hi: number;
   axis: Axis;
-  /** The line they meet on (a wall's centre), and their stretch along it. */
   line: number;
   from: number;
   to: number;
 }
 
-/** A free root's wall as laid out: where it stands, its id, and its stored entry if it has one. */
 export interface NamedFreeWall {
   id: string;
   contact: FreeContact;
@@ -211,12 +141,6 @@ export interface NamedFreeWall {
 const overlapArea = (a: FreeBox, b: FreeBox) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
 const idNumber = (id: string, prefix: string) => (id.startsWith(prefix) ? Number(id.slice(prefix.length)) || 0 : 0);
 
-/**
- * A free root's gaps and walls, named: each gap takes the id of the stored gap it overlaps most
- * (`g<n>` past the highest otherwise), each wall the id and settings of the stored entry naming
- * its pair (`d<n>` past the highest divider id otherwise). Contacts in order: by pair, x then y.
- * Remembered per root (#272): an edit lays out, joins and settles one root many times over.
- */
 export function freeParts(root: FreeRoot, region: Rect): { gaps: FreeGap[]; walls: NamedFreeWall[] } {
   const key = `${region.x},${region.y},${region.w},${region.d}`;
   let m = partsMemo.get(root);
@@ -245,8 +169,6 @@ function partsOf(root: FreeRoot, region: Rect): { gaps: FreeGap[]; walls: NamedF
   const things = [...boxes.map((b, k) => ({ b, cells: cellIds(root.children[k]) })), ...gaps.map((b) => ({ b, cells: [b.id] }))];
   const R = { x0: region.x, y0: region.y, x1: region.x + region.w, y1: region.y + region.d };
   const contacts: FreeContact[] = [];
-  // Only a thing whose low face is on another's high face, beside it along that face, can touch
-  // it (#272: every pair was tried): those found by their low faces, sorted.
   const byLow = (axis: Axis) => {
     const at = things.map((x) => (axis === "x" ? x.b.x0 : x.b.y0));
     return { at, order: things.map((_, k) => k).filter((k) => Number.isFinite(at[k])).sort((p, q) => at[p] - at[q]) };
@@ -284,11 +206,9 @@ function partsOf(root: FreeRoot, region: Rect): { gaps: FreeGap[]; walls: NamedF
     }
   }
   const entries = Array.isArray(root.walls) ? root.walls : [];
-  // The thing each compartment or gap is (#272: a lookup per wall entry per contact was linear).
   const owners = new Map<unknown, number>();
   things.forEach((x, k) => x.cells.forEach((c) => owners.has(c) || owners.set(c, k)));
   const owner = (cell: unknown) => owners.get(cell) ?? -1;
-  // The stored entries by the pair of things they name, in order: a wall takes the first one not taken.
   const pair = (a: number, b: number) => (a < b ? `${a}|${b}` : `${b}|${a}`);
   const named = new Map<string, FreeWall[]>();
   for (const e of entries) {
@@ -300,7 +220,6 @@ function partsOf(root: FreeRoot, region: Rect): { gaps: FreeGap[]; walls: NamedF
     named.get(key)!.push(e);
   }
   const taken = new Set<FreeWall>();
-  // Unstored walls are named as `stored` in free.ts names them: `d<n>` past the highest divider id, in order.
   let nextWall = maxLayoutId(root, "d");
   const walls = contacts.map((c): NamedFreeWall => {
     const entry = named.get(pair(c.lo, c.hi))?.find((e) => !taken.has(e));
@@ -310,10 +229,6 @@ function partsOf(root: FreeRoot, region: Rect): { gaps: FreeGap[]; walls: NamedF
   return { gaps, walls };
 }
 
-/**
- * The highest number on an id with this prefix: compartments (`c`), or dividers (`d`) and,
- * on a free root, its walls.
- */
 export function maxLayoutId(root: LayoutNode, prefix: "c" | "d"): number {
   let max = 0;
   const see = (id: unknown) => {
@@ -341,39 +256,31 @@ export interface Rect {
   d: number;
 }
 
-/** A compartment as built: a rectangle. */
 export interface Compartment extends Rect {
   id: string;
-  /** A gap (#202): empty space, nothing built in it. */
   empty?: true;
 }
 
 export interface DividerBox extends Rect {
   id: string;
   axis: Axis;
-  /** Position in its split's free space, mm, and that free space's length. */
   u: number;
   free: number;
   seamMode: SeamMode;
-  /** A wall between two pieces of a free root (#214): it always parts them, whatever its seam mode. */
   apart?: true;
-  /** This divider's own height override, if any (mm, from the tray bottom). */
   height?: number;
-  /** Finger notch override; present = notch on. */
   notch?: NotchOverride;
 }
 
 export interface ComputedLayout {
   compartments: Compartment[];
   dividers: DividerBox[];
-  /** Every divider's segments, in divider order then along each one (empty when the tree has problems). */
   segments: WallSegment[];
   problems: string[];
 }
 
 export const rootCell = (): Cell => ({ kind: "cell", id: "c1" });
 
-/** Lay the tree out inside `region` with dividers of thickness `t`. */
 export function computeLayout(root: LayoutNode, region: Rect, t: number): ComputedLayout {
   const out: ComputedLayout = { compartments: [], dividers: [], segments: [], problems: [] };
   const sides = new Map<string, DividerSides>();
@@ -384,11 +291,6 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
     else seen.add(id);
   };
 
-  /**
-   * A free root (schema v3): each piece laid out in its box; then the gaps where no piece stands,
-   * and a wall (a seam) along every stretch where two boxes, or a box and a gap, meet, named and
-   * set as its stored entry says (`freeParts`).
-   */
   const walkFree = (node: FreeRoot) => {
     const n = node.children?.length ?? 0;
     if (n < 1 || node.free.length !== n || node.dividers?.length) {
@@ -432,7 +334,6 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
     for (const g of gaps) {
       const f = freeFloor(g, region, t);
       claim(g.id, "gap");
-      // Thinner than the walls round it: the walls fill it, no floor shows.
       if (f.w > 1e-6 && f.d > 1e-6) out.compartments.push({ id: g.id, ...f, empty: true });
     }
     const things = [...node.children.map(cellIds), ...gaps.map((g) => [g.id])];
@@ -441,7 +342,6 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
       { x: R.y1, y: R.x1 },
     ];
     for (const { id, contact: c, entry } of walls) {
-      // Out over the walls it meets at either end, so the corners are closed; not into the drawer's wall.
       const s0 = near6(c.from, e0[c.axis]) ? c.from : c.from - t / 2;
       const s1 = near6(c.to, e1[c.axis]) ? c.to : c.to + t / 2;
       claim(id, "wall");
@@ -527,7 +427,6 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
   if (isFree(root)) walkFree(root);
   else walk(root, region);
   if (!out.problems.length) cutSegments(out, sides, t);
-  // Beside a gap (#202) every divider is a tile seam: the pieces round it keep their own walls.
   const empty = new Set(out.compartments.filter((c) => c.empty).map((c) => c.id));
   if (empty.size) {
     const beside = new Set(out.segments.filter((s) => s.cells.some((c) => empty.has(c))).map((s) => s.dividerId));
@@ -536,15 +435,10 @@ export function computeLayout(root: LayoutNode, region: Rect, t: number): Comput
   return out;
 }
 
-/** Every compartment id in a subtree. */
 function cellIds(node: LayoutNode): string[] {
   if (node?.kind === "cell") return [node.id];
   return node?.kind === "split" && Array.isArray(node.children) ? node.children.flatMap(cellIds) : [];
 }
-
-// --------------------------------------------------------------------------- //
-// Editing: pure functions returning a new tree.
-// --------------------------------------------------------------------------- //
 
 const maxId = maxLayoutId;
 
@@ -555,12 +449,10 @@ function map(node: LayoutNode, fn: (n: LayoutNode) => LayoutNode | undefined): L
   return { ...node, children: node.children.map((c) => map(c, fn)) };
 }
 
-/** Ratios that cut a compartment into n equal parts. */
 export function equalParts(n: number): Position[] {
   return Array.from({ length: Math.max(0, n - 1) }, (_, i) => ({ ratio: (i + 1) / n }));
 }
 
-/** Split compartment `cellId`; the first part keeps its id, and every part its printed-piece key (#226). */
 export function splitCell(root: LayoutNode, cellId: string, axis: Axis, positions: Position[]): LayoutNode {
   let c = maxId(root, "c");
   let d = maxId(root, "d");
@@ -578,7 +470,6 @@ export function splitCell(root: LayoutNode, cellId: string, axis: Axis, position
   return split;
 }
 
-/** Every divider of the tree through `fn` (its split's axis given). */
 export function mapDividers(root: LayoutNode, fn: (div: Split["dividers"][number], axis: Axis) => Split["dividers"][number]): LayoutNode {
   if (root.kind !== "split") return root;
   return { ...root, dividers: root.dividers.map((d) => fn(d, root.axis)), children: root.children.map((c) => mapDividers(c, fn)) };
@@ -591,7 +482,6 @@ export function moveDivider(root: LayoutNode, dividerId: string, at: Position): 
   });
 }
 
-/** Set a divider's seam override; "auto" drops it from the JSON. */
 export function setSeam(root: LayoutNode, dividerId: string, mode: SeamMode): LayoutNode {
   return map(root, (node) => {
     if (node.kind !== "split" || !node.dividers.some((d) => d.id === dividerId)) return undefined;
@@ -604,10 +494,6 @@ export function setSeam(root: LayoutNode, dividerId: string, mode: SeamMode): La
   });
 }
 
-/**
- * Set or drop (undefined) one setting of a divider, or of a free root's wall between pieces (#306):
- * a seam on a free layout is a stored wall of the root, not a divider of the tree.
- */
 function setWallSetting<K extends "height" | "notch">(root: LayoutNode, dividerId: string, key: K, value: Split["dividers"][number][K] & FreeWall[K]): LayoutNode {
   const put = <T extends { id: string; height?: number; notch?: NotchOverride }>(d: T): T => {
     if (d.id !== dividerId) return d;
@@ -622,69 +508,49 @@ function setWallSetting<K extends "height" | "notch">(root: LayoutNode, dividerI
   });
 }
 
-/** Set a divider's height override; undefined goes back to the design default. */
 export function setDividerHeight(root: LayoutNode, dividerId: string, height: number | undefined): LayoutNode {
   return setWallSetting(root, dividerId, "height", height);
 }
 
-/** Turn a divider's finger notch on (with optional overrides) or off (undefined). */
 export function setNotch(root: LayoutNode, dividerId: string, notch: NotchOverride | undefined): LayoutNode {
   return setWallSetting(root, dividerId, "notch", notch);
 }
 
-/**
- * Remove a divider: its two neighbours become one empty compartment (any
- * splits inside them are dropped), keeping a merged piece's key (#226). A split
- * left with one child collapses. No other wall moves: `t` is the divider
- * thickness the dropped divider gives back.
- */
 export function removeDivider(root: LayoutNode, dividerId: string, t = 0): LayoutNode {
   const firstCell = (n: LayoutNode): string => (n.kind === "cell" ? n.id : firstCell(n.children[0]));
   return map(root, (node) => {
     if (node.kind !== "split") return undefined;
     const k = node.dividers.findIndex((d) => d.id === dividerId);
     if (k < 0) return undefined;
-    // The merged compartment keeps the id of the first compartment on the left.
     const sides = [...cellsOf(node.children[k]), ...cellsOf(node.children[k + 1])];
     const piece = sides.map((c) => c.piece).find((x) => x !== undefined);
     const merged: Cell = { kind: "cell", id: firstCell(node.children[k]), ...(piece !== undefined && { piece }) };
     const children = [...node.children.slice(0, k), merged, ...node.children.slice(k + 2)];
-    // The dropped divider gives its thickness back to the free space (#241): every kept one
-    // is measured again so that it stays where it stood.
     const dividers = node.dividers.flatMap((div, i) => (i === k ? [] : [{ ...div, at: shifted(div.at, i > k ? t : 0, t) }]));
     return children.length === 1 ? children[0] : { ...node, children, dividers };
   });
 }
 
-/**
- * A position `by` mm further along its free space, in a split whose free space
- * grew by `grew` mm: where it stood, at any drawer size. A ratio keeps its
- * ratio and makes up the difference in `plusMm`.
- */
 function shifted(at: Position, by: number, grew: number): Position {
   if ("mm" in at) return { mm: at.mm + by };
   const plusMm = (at.plusMm ?? 0) + by - at.ratio * grew;
   return Math.abs(plusMm) < 1e-9 ? { ratio: at.ratio } : { ratio: at.ratio, plusMm };
 }
 
-/** Every cell of the tree, in order. */
 function cellsOf(node: LayoutNode): Cell[] {
   if (node?.kind === "cell") return [node];
   return node?.kind === "split" && Array.isArray(node.children) ? node.children.flatMap(cellsOf) : [];
 }
 
-/** Each compartment's printed-piece key (#226), by its id: cells naming one key print as one piece. */
 export function pieceKeys(root: LayoutNode): Map<string, string> {
   const out = new Map<string, string>();
   for (const c of cellsOf(root)) if (typeof c.piece === "string" && c.piece) out.set(c.id, c.piece);
   return out;
 }
 
-/** The lowest of compartment ids by number (`c2` before `c10`): the key a merged piece is named by (#226). */
 export const lowestId = (ids: readonly string[]): string =>
   [...ids].sort((x, y) => Number(/(\d+)$/.exec(x)?.[1] ?? Infinity) - Number(/(\d+)$/.exec(y)?.[1] ?? Infinity) || x.localeCompare(y))[0];
 
-/** The layout with compartments `ids` printed as one piece (#226): each cell names `key`; none, their key dropped. */
 export function setPieceKey(root: LayoutNode, ids: readonly string[], key: string | undefined): LayoutNode {
   const all = new Set(ids);
   return map(root, (node) => {
@@ -694,11 +560,6 @@ export function setPieceKey(root: LayoutNode, ids: readonly string[], key: strin
   });
 }
 
-/**
- * A merged piece (#226) a seam on divider `dividerId` cuts through parted there: its compartments
- * either side of the divider's line each one piece again (their own key; a lone one none). The same
- * layout where the divider borders no merged piece.
- */
 export function splitPieceKeys(root: LayoutNode, region: Rect, t: number, dividerId: string): LayoutNode {
   const keys = pieceKeys(root);
   if (!keys.size) return root;
@@ -722,10 +583,6 @@ export function splitPieceKeys(root: LayoutNode, region: Rect, t: number, divide
   return out;
 }
 
-/**
- * The dividers a divider's ends meet (null for an outer wall), for each axis:
- * the nearest ancestor dividers bounding its compartment.
- */
 function boundsOf(root: LayoutNode, dividerId: string) {
   type Bounds = Record<Axis, [string | null, string | null]>;
   let found: { axis: Axis; bounds: Bounds } | undefined;
@@ -735,7 +592,6 @@ function boundsOf(root: LayoutNode, dividerId: string) {
       found = { axis: node.axis, bounds: b };
       return;
     }
-    // Free pieces: the walls round a piece aren't dividers of the tree.
     if (isFree(node)) return node.children.forEach((child) => visit(child, b));
     node.children.forEach((child, k) => {
       const lo = k > 0 ? node.dividers[k - 1].id : b[node.axis][0];
@@ -747,10 +603,6 @@ function boundsOf(root: LayoutNode, dividerId: string) {
   return found;
 }
 
-/**
- * Seam "on" for a divider and for every divider it needs to carry a seam:
- * the ones its ends meet, and theirs in turn (each tile is a rectangle).
- */
 export function enableSeam(root: LayoutNode, dividerId: string): LayoutNode {
   let out = root;
   const todo = [dividerId];
@@ -768,7 +620,6 @@ export function enableSeam(root: LayoutNode, dividerId: string): LayoutNode {
   return out;
 }
 
-/** A divider can be removed (merged) when both its sides are single compartments. */
 export function canRemoveDivider(root: LayoutNode, dividerId: string): boolean {
   let ok = false;
   const visit = (node: LayoutNode) => {
@@ -781,11 +632,6 @@ export function canRemoveDivider(root: LayoutNode, dividerId: string): boolean {
   return ok;
 }
 
-/**
- * Where a divider can move to (exclusive), in the free-space mm of its split:
- * between its neighbours' positions, or 0 and the free length at either end.
- * `boxes` is the laid-out dividers of `root`.
- */
 export function dividerRange(root: LayoutNode, boxes: DividerBox[], dividerId: string): { min: number; max: number } | undefined {
   let ids: string[] | undefined;
   const visit = (node: LayoutNode) => {
@@ -801,7 +647,6 @@ export function dividerRange(root: LayoutNode, boxes: DividerBox[], dividerId: s
   return { min: box(ids[k - 1])?.u ?? 0, max: box(ids[k + 1])?.u ?? self.free };
 }
 
-/** Where a divider sits now, in the free-space mm of its split (for editing). */
 export function dividerInfo(root: LayoutNode, dividerId: string): { axis: Axis; at: Position } | undefined {
   let found: { axis: Axis; at: Position } | undefined;
   const visit = (node: LayoutNode) => {
@@ -814,11 +659,6 @@ export function dividerInfo(root: LayoutNode, dividerId: string): { axis: Axis; 
   return found;
 }
 
-/**
- * The walls of a compartment on each axis: the divider on its low side (left /
- * front) and on its high side (right / back), null for the drawer's wall. The
- * nearest ancestor split along that axis decides.
- */
 export function cellWalls(root: LayoutNode, cellId: string): Record<Axis, [string | null, string | null]> | undefined {
   type Walls = Record<Axis, [string | null, string | null]>;
   let found: Walls | undefined;
@@ -828,7 +668,6 @@ export function cellWalls(root: LayoutNode, cellId: string): Record<Axis, [strin
       if (node.id === cellId) found = b;
       return;
     }
-    // Free pieces: the walls round a piece aren't dividers of the tree.
     if (isFree(node)) return node.children.forEach((child) => visit(child, b));
     node.children.forEach((child, k) => {
       const lo = k > 0 ? node.dividers[k - 1].id : b[node.axis][0];
@@ -840,13 +679,6 @@ export function cellWalls(root: LayoutNode, cellId: string): Record<Axis, [strin
   return found;
 }
 
-/**
- * How much each compartment's width (`w`) and depth (`d`) change per mm the
- * divider moves in its split's free space (positive: it grows as the divider
- * moves right / back). Compartments it leaves alone get 0. Ratio dividers
- * further down scale with the part they sit in; mm ones stay put.
- * On a free root (#214) only the piece holding the divider changes.
- */
 export function dividerSlopes(root: LayoutNode, dividerId: string): Map<string, { w: number; d: number }> {
   const out = new Map<string, { w: number; d: number }>();
   const walk = (node: LayoutNode, dw: number, dd: number) => {
@@ -854,7 +686,6 @@ export function dividerSlopes(root: LayoutNode, dividerId: string): Map<string, 
       out.set(node.id, { w: dw, d: dd });
       return;
     }
-    // Free pieces (#214) stand in boxes of their own: a divider inside one leaves the others alone.
     if (isFree(node)) return node.children.forEach((child) => walk(child, 0, 0));
     const dLen = node.axis === "x" ? dw : dd;
     const du = node.dividers.map((div) => {

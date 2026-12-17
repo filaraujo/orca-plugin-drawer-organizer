@@ -6,7 +6,6 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-// Area of a W×D rectangle whose corners are rounded with radius r.
 const roundedRect = (w: number, d: number, r: number) => w * d - (4 - Math.PI) * r * r;
 
 function design(overrides: Partial<Design> = {}): Design {
@@ -53,7 +52,6 @@ describe("generate: single tray", () => {
     expect(stl.bbox.min).toEqual([0, 0, 0]);
     expect(stl.bbox.max.map((v) => +v.toFixed(3))).toEqual([198, 147, 48]);
 
-    // Outer shell 198×147×48 r3, minus pocket 194.8×143.8 r1.4 from the 1.2 mm floor up.
     const expected = roundedRect(198, 147, 3) * 48 - roundedRect(194.8, 143.8, 1.4) * 46.8;
     expect(stl.volume / expected).toBeCloseTo(1, 3);
   });
@@ -66,12 +64,10 @@ describe("generate: single tray", () => {
   it("uses sharp corners when the corner radius is 0", () => {
     const stl = readStl(generate(design({ cornerRadius: 0 })).tiles[0].stl);
     const expected = 198 * 147 * 48 - 194.8 * 143.8 * 46.8;
-    // Exact geometry; only float32 STL rounding remains.
     expect(stl.volume / expected).toBeCloseTo(1, 5);
   });
 });
 
-/** Every vertex of an STL, as [x, y, z]. */
 function vertices(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return Array.from({ length: view.getUint32(80, true) * 3 }, (_, i) => {
@@ -82,12 +78,10 @@ function vertices(bytes: Uint8Array) {
 
 describe("generate: dividers in a rounded corner", () => {
   it("stay inside the tray's rounded outline", () => {
-    // Insert 198 × 147, corners r = 10; the divider stands 2.6 to 4.2 from the left wall.
     const r = 10;
     const d = design({ cornerRadius: r, layout: splitCell({ kind: "cell", id: "c1" }, "c1", "x", [{ mm: 1 }]) });
     const [tile] = generate(d).tiles;
     expect(readStl(tile.stl).closed).toBe(true);
-    // In a corner square, a vertex must lie within r of that corner's centre.
     const centre = (v: number, len: number) => (v < r ? r : v > len - r ? len - r : null);
     const outside = vertices(tile.stl).filter(([x, y]) => {
       const [cx, cy] = [centre(x, 198), centre(y, 147)];

@@ -1,8 +1,3 @@
-// What a scenario step must be (#238, #249), as one list of checks: the vitest
-// pass over every step (test/scenarios.test.ts) and the Splits and Merges
-// stories' play functions (play.ts) run the same ones. Each check names what it looks at and
-// gives what the step has and what it should have, compared deeply. Dev only:
-// tile closure comes from the tests' STL oracle (test/tile-check.ts).
 import type { Design, GenerateResult } from "../core/index.js";
 import { pieceColors } from "../app/cellcolors.js";
 import { labelHalf } from "../app/labelspot.js";
@@ -18,10 +13,8 @@ export interface Check {
   want: unknown;
 }
 
-/** About the plan stories' scale, px per mm. */
 const STORY_K = 1.2;
 
-/** Compartments whose size label, placed by the plan's own `sizeLabelAt`, a dashed floor seam runs through (#244). */
 function labelsOnSeams(design: Design, r: GenerateResult): string[] {
   const input = planInput(design, r, null);
   const seams = input.forcedSeams;
@@ -37,11 +30,6 @@ function labelsOnSeams(design: Design, r: GenerateResult): string[] {
   });
 }
 
-/**
- * A step's checks, for design `design` generated as `r`: the warnings and gaps it expects (none
- * unless `want` says), every tile closed, no size label on a floor seam, and what `want` says of
- * its printed pieces, tile names, dashed seams and colours.
- */
 export function stepChecks(design: Design, r: GenerateResult, want: Expect = {}): Check[] {
   const checks: Check[] = [
     want.warnings === "oversize"

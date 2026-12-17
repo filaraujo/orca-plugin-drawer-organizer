@@ -1,15 +1,10 @@
-// The plan's legend: which marks the plan draws for the open design, and the
-// button by the reset button that lists them in a popover.
 import type { Rect } from "../core/index.js";
 import { h, icon, s } from "./dom.js";
 import { CELL_PALETTE } from "./cellcolors.js";
 
-/** A kind of mark on the plan, in legend order. */
 export type MarkKind = "seam" | "forced" | "notch" | "height" | "shrunk";
 
-/** What the plan draws: enough of its input to tell which marks show. */
 export interface MarkInput {
-  /** Tiles labelled on the plan (none for a single tile that fits). */
   tiles: unknown[];
   forcedSeams: unknown[];
   dividers: { notches?: readonly unknown[]; height?: number }[];
@@ -17,10 +12,8 @@ export interface MarkInput {
   raw: Map<string, Rect>;
 }
 
-/** A compartment smaller than laid out: a seam's walls took some of it (its label is underlined). */
 export const isShrunk = (c: Rect, raw: Rect | undefined) => !!raw && (Math.abs(raw.w - c.w) > 1e-6 || Math.abs(raw.d - c.d) > 1e-6);
 
-/** The marks the plan shows, in legend order. */
 export function planMarks(input: MarkInput): MarkKind[] {
   const shows: Record<MarkKind, boolean> = {
     seam: input.tiles.length > 1,
@@ -32,7 +25,6 @@ export function planMarks(input: MarkInput): MarkKind[] {
   return (Object.keys(shows) as MarkKind[]).filter((k) => shows[k]);
 }
 
-/** Each mark's name in the popover. */
 const NAMES: Record<MarkKind, string> = {
   seam: "Tile seam",
   forced: "Floor seam",
@@ -42,20 +34,16 @@ const NAMES: Record<MarkKind, string> = {
 };
 
 
-/** The seam swatches' two tiles: compartment colours, as the plan has them on either side. */
 export const SWATCH_COLORS: Partial<Record<MarkKind, [string, string]>> = {
   seam: [CELL_PALETTE[0].tint, CELL_PALETTE[1].tint],
   forced: [CELL_PALETTE[0].tint, CELL_PALETTE[0].tint],
 };
 
-/** A 26 × 16 swatch drawn like the plan; `k` parts take the ink (teal on a hovered row). */
 function swatch(kind: MarkKind): Element {
   if (kind === "height") return h("i", { class: "lg-sw lg-h" }, h("span", {}, "H"), h("b", {}, "40"));
   if (kind === "shrunk") return h("i", { class: "lg-sw lg-shrunk" }, "72");
   const svg = s("svg", { class: "lg-sw", width: 26, height: 16, viewBox: "0 0 26 16", "aria-hidden": "true" });
   const rect = (x: number, y: number, w: number, hh: number, fill: string | null) => s("rect", { x, y, width: w, height: hh, ...(fill ? { fill } : { class: "k" }) });
-  // Coloured as the plan draws compartments (#100): a tile seam runs along a divider, between two
-  // compartments in two colours; a floor seam cuts through one compartment, one colour on both tiles.
   const [a, b] = SWATCH_COLORS[kind] ?? ["#fff", "#fff"];
   const tiles = [rect(0, 0, 11.5, 16, a), rect(14.5, 0, 11.5, 16, b)];
   if (kind === "seam") svg.append(...tiles, rect(8.5, 0, 3, 16, null), rect(14.5, 0, 3, 16, null));
@@ -64,11 +52,6 @@ function swatch(kind: MarkKind): Element {
   return svg;
 }
 
-/**
- * The legend button (bottom-right of the plan area) and its popover. It lists
- * the marks given to `setMarks`; hovering a row asks for that kind to be
- * highlighted on the plan. No marks: no button.
- */
 export function createLegend(host: HTMLElement, highlight: (kind: MarkKind | null) => void) {
   const button = h("button", { type: "button", class: "lv-ctl lv-legend", "aria-label": "Legend", title: "Legend", "aria-pressed": "false", "aria-expanded": "false", hidden: true }, icon("legend", 18, 2.2));
   const pop = h("div", { class: "lv-pop", role: "dialog", "aria-label": "Legend", hidden: true });
@@ -76,7 +59,6 @@ export function createLegend(host: HTMLElement, highlight: (kind: MarkKind | nul
   let marks: MarkKind[] = [];
   let isOpen = false;
 
-  /** One row per mark: hovering it highlights that kind. */
   const rows = () =>
     marks.map((kind) => {
       const row = h("div", { class: "lg-row", "data-mark": kind }, swatch(kind), h("span", {}, NAMES[kind]));
@@ -112,7 +94,6 @@ export function createLegend(host: HTMLElement, highlight: (kind: MarkKind | nul
   button.addEventListener("click", () => setOpen(!isOpen));
 
   return {
-    /** The marks the plan drew; the button and rows follow them. */
     setMarks(next: MarkKind[]) {
       if (next.join() === marks.join()) return;
       marks = next;

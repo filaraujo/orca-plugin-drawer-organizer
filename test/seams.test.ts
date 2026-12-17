@@ -16,8 +16,6 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-// Defaults: clearance 1 / 1.5 / 2, wall 1.6, floor 1.2, corner 3, bed margin 5, tile gap 0.2.
-// A 256 × 256 bed leaves a 246 × 246 usable bed.
 const T = 1.6;
 const G = 0.2;
 const USABLE = 246;
@@ -76,7 +74,6 @@ describe("seams: manual overrides", () => {
   });
 
   it("never cuts a divider set to off, and picks other dividers instead", () => {
-    // Six equal columns, 598 wide: auto cuts d2 and d4 (three tiles of two columns).
     const d = make({ w: 600, d: 200, h: 30 });
     d.layout = splitCell(d.layout, "c1", "x", equalParts(6));
     expect(generate(d).seams.map((s) => s.dividerId)).toEqual(["d2", "d4"]);
@@ -91,7 +88,6 @@ describe("seams: manual overrides", () => {
   });
 
   it("cuts the dividers an on-seam needs to run across a whole tile", () => {
-    // d2 only runs across the front half; to carry a seam, d1 must be cut too.
     const d = make({ w: 200, d: 150, h: 40 });
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 70 }]);
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 90 }]);
@@ -118,7 +114,6 @@ describe("seams: manual overrides", () => {
   });
 
   it("flags a tile too large when its only divider is off, and still exports it", () => {
-    // Two compartments that each fit the bed, but the 398 mm tray doesn't.
     const d = make({ w: 400, d: 200, h: 30 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
     d.layout = setSeam(d.layout, "d1", "off");
@@ -132,7 +127,6 @@ describe("seams: manual overrides", () => {
 
 describe("seams: oversized compartments", () => {
   it("forces a floor seam through a compartment larger than the bed", () => {
-    // Insert 398 × 197 × 28, one compartment: split into two equal halves at x = 199.
     const { tiles, seams, warnings, layout } = generate(make({ w: 400, d: 200, h: 30 }));
 
     expect(warnings).toEqual([
@@ -148,23 +142,19 @@ describe("seams: oversized compartments", () => {
     expect(box(left)).toEqual([198.9, 197, 28]);
     expect(box(right)).toEqual([198.9, 197, 28]);
 
-    // No wall is added at a forced seam: the tray minus the gap cut through floor and outer walls.
     const rr = (w: number, dd: number, r: number) => w * dd - (4 - Math.PI) * r * r;
     const tray = rr(398, 197, 3) * 28 - rr(394.8, 193.8, 1.4) * 26.8;
     const gapCut = G * (197 * 1.2 + 2 * T * 26.8);
     expect((left.volume + right.volume) / (tray - gapCut)).toBeCloseTo(1, 3);
-    // The compartment keeps its size; the seam runs through its floor.
     expect(layout.compartments.map((c) => round(c.w))).toEqual([394.8]);
   });
 
   it("splits a compartment into the fewest equal parts that fit", () => {
-    // 698 wide → three parts of 232.67, seams at 232.67 and 465.33.
     const { tiles, seams, warnings } = generate(make({ w: 700, d: 200, h: 30 }));
     expect(seams.map((s) => [s.kind, round(s.position)])).toEqual([
       ["forced", 232.67],
       ["forced", 465.33],
     ]);
-    // One warning for the compartment, listing both lines.
     expect(warnings).toHaveLength(1);
     const w = warnings[0];
     expect(w.kind === "oversizeCompartment" && w.forcedSeamPositions.map(round)).toEqual([232.67, 465.33]);
@@ -173,8 +163,6 @@ describe("seams: oversized compartments", () => {
   });
 
   it("forces the seam only in the half that needs it, beside divider seams", () => {
-    // d1 front/back at y = 97.4 (seam on), d2 left|right in the front half at x = 192.4.
-    // The front half splits on d2; only the back compartment (394.8 wide) needs a forced seam.
     const d = make({ w: 400, d: 200, h: 30 });
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 95 }]);
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
@@ -191,8 +179,6 @@ describe("seams: oversized compartments", () => {
   });
 
   it("places a forced seam a bed length from the piece edge when equal parts don't fit", () => {
-    // d1 at x = 102.4 is off, so the piece runs from x = 0 while the compartment starts
-    // at 104: equal parts of the compartment alone would leave a 300 mm left tile.
     const d = make({ w: 700, d: 200, h: 30 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
     d.layout = setSeam(d.layout, "d1", "off");
@@ -203,7 +189,6 @@ describe("seams: oversized compartments", () => {
   });
 
   it("one floor cut through two oversized compartments warns for each (#117)", () => {
-    // Insert 396 × 394 split front/back: one forced line x ≈ 198 runs through both floors.
     const d = make({ w: 398, d: 397, h: 30 });
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 194.6 }]);
     const { seams, warnings } = generate(d);
@@ -213,8 +198,6 @@ describe("seams: oversized compartments", () => {
   });
 
   it("moves a forced seam off a divider it would land on", () => {
-    // Back compartment 394.8 wide; its equal-parts line x = 199 lands on d2 (front half, off,
-    // centred at x = 1.6 + 195.2 + 0.8 = 197.6), so the line moves just past d2.
     const d = make({ w: 400, d: 200, h: 30 });
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 95 }]);
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 195.2 }]);
@@ -233,7 +216,6 @@ describe("seams: oversized compartments", () => {
     d.layout = splitCell(d.layout, "c3", "x", [{ mm: 330 }, { mm: 510 }, { mm: 720 }]);
     const { tiles } = generate(d);
     expectPrintable(tiles);
-    // Within a row, column numbers follow x; rows follow y.
     const rows = new Map<number, typeof tiles>();
     for (const t of tiles) rows.set(t.row, [...(rows.get(t.row) ?? []), t]);
     for (const row of rows.values()) {
@@ -246,23 +228,17 @@ describe("seams: oversized compartments", () => {
   });
 
   it("doubles a divider's walls only where a seam runs along it", () => {
-    // Insert 498 × 397, d1 (full depth) at x = 192.4: c1 190 and c2 303.2 wide, both 393.8
-    // deep, so a forced front/back seam crosses d1 and d1 is cut in two segments.
     const d = make({ w: 500, d: 400, h: 30 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
     const { tiles, seams, layout } = generate(d);
     expectPrintable(tiles);
     expect(seams.filter((s) => s.dividerId === "d1").length).toBeGreaterThanOrEqual(2);
-    // Each compartment beside d1 shrinks by (t + g) / 2 once, not once per segment.
     expect(layout.compartments.map((c) => round(c.w))).toEqual([189.1, 302.3]);
   });
 
   it("still finds a forced seam when the first lines it tries all land on dividers", () => {
-    // Front half: off dividers centred at x = 152, 199 and 246 (the equal-parts line and the
-    // bed-length lines from both ends). The back compartment must still be split.
     const d = make({ w: 400, d: 200, h: 30 });
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 95 }]);
-    // Free-space mm: centre = 1.6 + mm + k·1.6 + 0.8 → mm = 149.6, 195, 240.4.
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 149.6 }, { mm: 195 }, { mm: 240.4 }]);
     for (const id of ["d1", "d2", "d3", "d4"]) d.layout = setSeam(d.layout, id, "off");
     const { tiles, seams, warnings } = generate(d);
@@ -274,8 +250,6 @@ describe("seams: oversized compartments", () => {
   });
 
   it("doesn't warn that an on-seam is impossible when it is cut where a forced seam allows", () => {
-    // d1 front/back at y = 301.1 (off); d2 left|right in the front half (on). The front
-    // compartments are 300 deep, so a forced seam crosses d2 and d2 is cut in one piece.
     const d = make({ w: 200, d: 600, h: 30 });
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 298.5 }]);
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 90 }]);
@@ -291,7 +265,7 @@ describe("seams: oversized compartments", () => {
     const t0 = performance.now();
     const { tiles, warnings } = generate(make({ w: 1000, d: 1000, h: 30 }));
     expect(performance.now() - t0).toBeLessThan(1000);
-    expect(tiles).toHaveLength(25); // 998 × 997 on a 246 bed: 5 × 5
+    expect(tiles).toHaveLength(25);
     expect(warnings.map((w) => w.kind === "oversizeCompartment" && w.axis).sort()).toEqual(["x", "y"]);
     expectPrintable(tiles);
   });

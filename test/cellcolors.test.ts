@@ -4,13 +4,11 @@ import { CELL_PALETTE, areNeighbours, cellAt, compartmentColors, slotColor } fro
 import { tileColors } from "../src/app/tiles.js";
 import { plainDesign } from "./fixtures.js";
 
-// Compartments (fully enclosed spaces) get colours; tiles never do (#100, #105).
 const design = (): Design => plainDesign("t", { w: 300, d: 200, h: 30 }, { w: 256, d: 256 });
 const colors = (d: Design) => compartmentColors(layoutOf(d).compartments, d.wall);
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const dist = (a: string, b: string) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
-/** OKLab distance: how far apart two colours look (#120). */
 const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const oklab = (hex: string) => {
   const [r, g, b] = rgb(hex).map(lin);

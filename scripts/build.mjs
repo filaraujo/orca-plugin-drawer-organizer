@@ -1,13 +1,3 @@
-// Write the plugin: the Python shim (host/drawer_insert.py) with the app's URL
-// and package.json's version filled in → dist/drawer-organizer/drawer-organizer_any.py.
-// Orca only takes plugin files whose name ends with an OS/arch target; the shim
-// has no OS-specific code, so its target is `any`: one file for every OS.
-// The app itself is the web build (`npm run build:web`), served from APP_URL.
-//   --app-url <url>   load the app from another URL (also the APP_URL env var),
-//                     e.g. a local server: `npm run serve`, then
-//                     `npm run build -- --app-url http://127.0.0.1:8765/`
-//   --install         also copy it into OrcaSlicer's plugin folder (Windows).
-// At run time the DRAWER_INSERT_APP_URL environment variable overrides the URL.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,11 +27,6 @@ if (process.argv.includes("--install")) {
   const appData = process.env.APPDATA;
   if (!appData) throw new Error("APPDATA not set");
   const plugins = join(appData, "OrcaSlicer", "orca_plugins");
-  // Orca keys a local plugin by its file name, so the installed copy keeps the
-  // old name: its key, and so its storage (saved designs), stays drawer_insert.
-  // Orca's "install from file" puts a plugin under <file>.py/. A dialog copy of
-  // drawer_insert.py has the same key, and Orca refuses both ("duplicate plugin
-  // key"); one of drawer-organizer_any.py has its own key and adds a second tab.
   for (const name of ["drawer_insert.py", "drawer-organizer_any.py"]) {
     const dialogCopy = join(plugins, name);
     if (existsSync(dialogCopy)) {

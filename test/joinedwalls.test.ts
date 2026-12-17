@@ -1,4 +1,3 @@
-// Merged pieces' inner walls that don't line up meet the joined wall as T-joints; merges chain (#234).
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, innerRegion, layoutOf, mergePieces, newDesign, planTileSeams, type Design } from "../src/core/index.js";
 import { printedPieces } from "../src/app/tilebar.js";
@@ -14,7 +13,6 @@ const merge = (d: Design, wall: string) =>
 const piecesOf = (d: Design) => printedPieces(d, generate(d)).map((p) => p.ids.join(","));
 
 describe("joined walls (#234)", () => {
-  /** Left piece cL0 | cL1 split at x 40, right piece cR0 | cR1 split at x 70, the seam d0 between them. */
   const offset = (): Design => {
     const d = newDesign("m", { w: 120, d: 2 * 80 + 1.6 + 2 * 1.6 + 3, h: 40 }, { w: 256, d: 256 });
     d.wall = 1.6;
@@ -44,7 +42,6 @@ describe("joined walls (#234)", () => {
     expect(printedPieces(m, r).map((p) => [...p.ids].sort())).toEqual([["cL0", "cL1", "cR0", "cR1"]]);
   });
 
-  /** Three pieces front to back: cA, cB, cC, seams d0 and d1. */
   const stack = (): Design => {
     const d = newDesign("m", { w: 120, d: 3 * 50 + 2 * 1.6 + 2 * 1.6 + 3, h: 40 }, { w: 256, d: 256 });
     d.wall = 1.6;

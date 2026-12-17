@@ -1,16 +1,11 @@
-// Pieces and gaps (#237), the ladder's fourth rung: a printed piece's own walls
-// dragged (#214), the layout turning free, and the gaps that opens.
 import { fill, gaps, grow, push, separate, splitEqual, splitMm, tap, tray, withTaps, type Scenario } from "./scenario.js";
 
-// Two columns, each its own piece.
 const pair = separate(splitEqual(tray(240, 180), "c1", "x", 2), "d1");
 
-// The owner's case: front c1 | c3 parted at 119, back c2 | c4 at 206, every wall a seam.
 const rows = splitMm(tray(300, 380), "c1", "y", 185);
 const four = separate(separate(separate(splitMm(splitMm(rows, "c1", "x", 119), "c2", "x", 206), "d1"), "d2"), "d3");
 const pinwheel = push(four, "c1", "back", 30);
 
-// A gap behind the right piece: its back wall pulled in.
 const opened = push(pair, "c2", "back", -40);
 const gap = gaps(opened)[0];
 

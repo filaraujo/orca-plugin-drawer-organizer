@@ -1,6 +1,3 @@
-// App start-up and navigation: Home first, the Editor for one design.
-// Talks to the host (bridge.ts) for saved designs and defaults, and keeps the
-// URL (route.ts): Home, or a guide page.
 import wasmBytes from "manifold-3d/manifold.wasm";
 import { DEFAULTS, initGeometry, loadDefaults, openDesign, serializeDesign, type Design, type UserDefaults } from "../core/index.js";
 import { call, hasHost } from "./bridge.js";
@@ -21,11 +18,9 @@ function toast(text: string, kind: "ok" | "err" = "ok") {
   setTimeout(() => el.remove(), kind === "err" ? 8000 : 4000);
 }
 
-/** The URL follows the app only when served over http(s); a file:// page (the preview) keeps its own. */
 const canRoute = /^https?:$/.test(location.protocol);
 const here = () => parseUrl(location.pathname, location.hash);
 const start = here();
-// `/help…` and a trailing slash: the guide's own URL.
 if (canRoute && start.redirect) history.replaceState(null, "", href(start.base, start.route));
 const routeHref = (r: Route) => (canRoute ? href(start.base, r) : "#");
 function navigate(r: Route) {
@@ -62,7 +57,6 @@ async function main() {
     return opened(text);
   }
 
-  /** A design file's text opened; an older version's layout it simplified (#278) said. */
   function opened(text: string): Design {
     const { design, simplified } = openDesign(text);
     if (simplified) toast("This design was saved by an older version: stepped walls, merges and crossing cuts were removed. Check its layout.", "err");
@@ -82,7 +76,6 @@ async function main() {
     editor.open(d, id);
   }
 
-  /** Back to the design left for the guide, as it was (it saved on the way out). */
   function resumeEditor() {
     homeEl.hidden = true;
     editorEl.hidden = false;
@@ -107,7 +100,6 @@ async function main() {
       if (res.cancelled) return;
       const d = opened(res.text);
       if (!editorEl.hidden) await editor.flush();
-      // A file from elsewhere becomes a new saved design.
       track("design_open", { source: "file", ...drawerParams(d) });
       showEditor(d, null);
     } catch (e) {
@@ -202,14 +194,12 @@ async function main() {
       defaults = loadDefaults(await call("getDefaults"));
       await listDesigns();
     } catch (e) {
-      // A plugin that doesn't match the app says so in its own words.
       toast((e as Error).message, "err");
     }
   }
   showHome();
   home.go(start.route);
 
-  // Back, forward, or a #section typed in the address bar.
   window.addEventListener("popstate", async () => {
     const { route } = here();
     if (!editorEl.hidden) {

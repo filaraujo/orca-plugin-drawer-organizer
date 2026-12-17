@@ -1,6 +1,3 @@
-// Home: the first screen. New design, examples, saved designs, Settings
-// (the defaults for new designs) and the Guide. It draws and reports; main.ts
-// talks to the host and keeps the URL.
 import { DEFAULTS, loadDefaults, loadDesign, newDesign, type Design, type UserDefaults } from "../core/index.js";
 import { h, icon, dimField, menuItem, popMenu, dots, type Child } from "./dom.js";
 import { mm, relativeTime } from "./format.js";
@@ -18,11 +15,9 @@ import { APP_VERSION } from "./version.js";
 export interface SavedDesign {
   id: string;
   name: string;
-  /** Last change, ms since epoch. */
   modified: number;
 }
 
-/** A way back to the editor, shown in the Guide. */
 export interface BackTo {
   name: string;
   resume(): void;
@@ -32,7 +27,6 @@ export interface HomeDeps {
   host: boolean;
   defaults(): UserDefaults;
   setDefaults(d: UserDefaults): void;
-  /** Open a new, unsaved design in the editor. */
   create(d: Design): void;
   open(id: string): void;
   openFile(): void;
@@ -40,36 +34,28 @@ export interface HomeDeps {
   rename(id: string, name: string): void;
   duplicate(id: string): void;
   remove(id: string): void;
-  /** The user moved to another tab or guide page: put it in the URL. */
   navigate(route: Route): void;
-  /** A route's URL, for links' href. */
   href(route: Route): string;
   toast(text: string, kind?: "ok" | "err"): void;
 }
 
 export function createHome(root: HTMLElement, deps: HomeDeps) {
   let view: "designs" | "settings" | "guide" = "designs";
-  /** The guide page and section last shown. */
   let guideAt: GuideSpot = { page: "index", anchor: "" };
-  /** The design the guide was opened from, until the user moves to Designs or Settings. */
   let backTo: BackTo | null = null;
   let designs: SavedDesign[] = [];
-  /** Per saved design; `s` null when it can't be read. */
   const summaries = new Map<string, { modified: number; s: DesignSummary | null }>();
   let renaming: string | null = null;
-  /** The next defaults change came from a Settings field: leave the view as it is. */
   let quiet = false;
 
   const tabBtn = (v: typeof view, label: string) =>
     h("button", { type: "button", class: `tab${view === v ? " on" : ""}`, "aria-current": String(view === v), onClick: () => go(v, v === "guide" ? { page: guideAt.page, anchor: "" } : undefined, true) }, label);
 
-  /** Show a tab (and a guide page), scrolled to its top or the page's section. */
   function go(v: typeof view, spot?: GuideSpot, push = false) {
     const fromPage = view === "guide" ? guideAt.page : null;
     view = v;
     if (view !== "guide") backTo = null;
     if (spot) guideAt = spot;
-    // A page typed in the URL that the guide doesn't have is user text: "unknown".
     if (view === "guide" && guideAt.page !== fromPage) track("guide_open", { page: guidePage(guideAt.page) ? guideAt.page : "unknown" });
     render();
     if (view === "guide") {
@@ -83,22 +69,17 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     href: (spot: GuideSpot) => deps.href({ view: "guide", ...spot }),
     toast: deps.toast,
     designs: () => go("designs", undefined, true),
-    /** The way back to the design the guide was opened from, used once. */
     back: (): BackTo | null => {
       const b = backTo;
       return b && { name: b.name, resume: () => ((backTo = null), b.resume()) };
     },
   };
-  // The side list follows the section being read.
   window.addEventListener("scroll", () => view === "guide" && !root.hidden && markSection(body), { passive: true });
   const nav = h("nav");
   const body = h("div", { class: "home-body" });
   root.append(h("header", { class: "home-head" }, h("span", { class: "app" }, "Drawer Organizer"), nav, h("span", { class: "ver" }, `v${APP_VERSION}`)), body);
 
-  // ---- new design card ---------------------------------------------------------- //
-
   const form = { name: "", w: "", d: "", h: "", bw: "", bd: "" };
-  /** The bed boxes follow Settings until the user types in them. */
   let bedTyped = false;
 
   function newCard() {
@@ -107,7 +88,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       form.bw = String(bed.w);
       form.bd = String(bed.d);
     }
-    /** Blank → null; a comma works as the decimal point; anything else not a finite number → NaN (a bad value). */
     const num = (v: string) => {
       if (v.trim() === "") return null;
       const n = Number(v.trim().replace(",", "."));
@@ -124,7 +104,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       const bed = { w: num(form.bw), d: num(form.bd) };
       return { drawer, bed, p: newDesignProblems({ drawer, bed, bedMargin: deps.defaults().bedMargin }) };
     };
-    /** Drawer and bed, when every field holds a good value. */
     const valid = () => {
       const { drawer, bed, p } = check();
       if (p.fields.length || p.missing.length) return null;
@@ -142,7 +121,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       const v = valid();
       create.disabled = !v;
       if (!v) return void (estimate.textContent = "");
-      // Valid means the margin leaves room on the bed, so the estimate is a number.
       const n = estimateTiles(v.drawer, v.bed, deps.defaults());
       estimate.textContent = `≈ ${n} tile${n === 1 ? "" : "s"}`;
     };
@@ -190,8 +168,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     return card;
   }
 
-  // ---- examples ---------------------------------------------------------------------- //
-
   const size = (x: Design["drawer"]) => `${mm(x.w)} × ${mm(x.d)} × ${mm(x.h)}`;
 
   let exampleSummaries: DesignSummary[] | undefined;
@@ -225,8 +201,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     );
   }
 
-  // ---- your designs ---------------------------------------------------------------- //
-
   const rows = new Map<string, HTMLElement>();
 
   function designRow(d: SavedDesign) {
@@ -243,7 +217,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     const more = h("button", { type: "button", class: "ib ghost d-more", "aria-label": `More actions for ${d.name}` }, dots());
     let armed = false;
     more.addEventListener("click", () => {
-      armed = false; // a Delete click from an earlier, closed menu never counts
+      armed = false;
       popMenu(more, (close, refresh) => [
         menuItem("Rename", () => {
           close();
@@ -260,7 +234,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
             } else {
               armed = true;
               refresh();
-              // Disarm after a few seconds without the second click.
               window.setTimeout(() => {
                 if (!armed) return;
                 armed = false;
@@ -297,7 +270,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     const sub =
       known && !s ? h("div", { class: "d-sub bad" }, "Can't read this file") : h("div", { class: `d-sub${status?.bad ? " failed" : ""}` }, status?.sub ?? "");
     const row = h("div", { class: "d-row" }, thumb, h("div", { class: "d-text" }, name, sub), h("span", { class: "d-date" }, relativeTime(d.modified)), more);
-    // A click anywhere on the row opens it (the thumbnail is its keyboard stop); not the ⋯ menu, not while renaming.
     const editing = renaming === d.id;
     row.addEventListener("click", (e) => {
       if (!editing && !(e.target as Element).closest(".d-more")) deps.open(d.id);
@@ -313,7 +285,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     designsList.replaceChildren(...(designs.length ? designs.map(designRow) : [h("div", { class: "nodesigns" }, "No designs yet")]));
   }
 
-  /** Read and summarize saved designs in the background, one at a time. */
   let summarizing = false;
   async function summarizeAll() {
     if (summarizing) return;
@@ -338,31 +309,24 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     }
   }
 
-  // ---- settings ------------------------------------------------------------------------ //
-
-  /** The scoop size Floor fillet → Scoop brings back after None. */
   const lastScoop = { mm: 8 };
 
   function settings() {
     const d = deps.defaults();
     if (d.scoop > 0) lastScoop.mm = d.scoop;
-    /** Save a change; only `redraw` rebuilds the view (a field edit keeps focus where it is). */
     const save = (change: (x: UserDefaults) => void, redraw = false) => {
       const next = structuredClone(deps.defaults());
       change(next);
       quiet = !redraw;
-      // Blank or not a number: loadDefaults puts the default back.
       deps.setDefaults(loadDefaults(next));
     };
     const p = properties({ values: d, type: save, pick: (change) => save(change, true), live: false, prefixAll: false, lastScoop });
-    /** A labelled row; rows holding a picker get extra padding. */
     const row = (label: string, controls: Child[]) => {
       const pk = controls.some((c) => c instanceof HTMLElement && c.classList.contains("pseg"));
       return h("div", { class: pk ? "r pk" : "r" }, h("span", {}, label), h("div", { class: "c" }, controls));
     };
     const section = (title: string, ...rows: HTMLElement[]) =>
       h("div", { class: "sec" }, h("div", { class: "sec-h" }, h("span", { class: "st" }, title), sectionHelp(title)), rows);
-    /** The ? after a section's title: that section of the guide's Settings page. */
     function sectionHelp(title: string) {
       const a = guideLink(guideDeps, SETTINGS_SECTIONS[title], "gq", icon("help", 14));
       a.setAttribute("aria-label", `${title} in the guide`);
@@ -380,7 +344,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
               const design = await deps.read(x.id);
               deps.setDefaults(loadDefaults(design));
             } catch {
-              // the host reports read errors
             }
           }),
         ),
@@ -407,8 +370,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       h("p", { class: "muted ver" }, `v${APP_VERSION} · `, guideLink(guideDeps, { page: "index", anchor: "" }, "ilink", "User guide")),
     );
   }
-
-  // ---- screen -------------------------------------------------------------------------- //
 
   function render() {
     nav.replaceChildren(tabBtn("designs", "Designs"), tabBtn("settings", "Settings"), tabBtn("guide", "Guide"));
@@ -447,24 +408,20 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   }
 
   return {
-    /** Show Home with this list of saved designs (newest first). */
     show(list: SavedDesign[]) {
       designs = list;
       for (const id of summaries.keys()) if (!list.some((d) => d.id === id)) summaries.delete(id);
       render();
       void summarizeAll();
     },
-    /** Show a route's tab or guide page, as from the URL (the URL stays as it is). Home's own route keeps the tab unless it is the Guide. */
     go(route: Route) {
       if (route.view === "guide") go("guide", { page: route.page, anchor: route.anchor });
       else go(view === "guide" ? "designs" : view);
     },
-    /** Show a guide page and put it in the URL; `back` offers a way back to the design it was opened from. */
     openGuide(spot: GuideSpot, back?: BackTo) {
       backTo = back ?? null;
       go("guide", spot, true);
     },
-    /** Settings changed elsewhere (saved, reset): redraw if showing them. */
     defaultsChanged() {
       if (view === "settings" && !quiet) render();
       quiet = false;

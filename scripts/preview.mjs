@@ -1,9 +1,3 @@
-// Open the web app in a browser as if OrcaSlicer's plugin shim loaded it: a
-// fake window.orca answers the storage requests like host/drawer_insert.py, with
-// a few saved designs (one with problems, one unreadable) kept in memory, so
-// Home's list, rename, duplicate and delete work without OrcaSlicer. A reload
-// starts over. Exports download a zip, as in the plugin.
-// Writes dist/preview.html; run `npm run preview` (builds first; `-- --no-open` only writes it).
 import { execFile } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -16,13 +10,11 @@ const named = (t, name, change = () => {}) => (change(t), { ...t, name });
 const now = Date.now();
 const seed = [
   ["a", named(template("cutlery-tray"), "Kitchen cutlery"), 5 * 60e3],
-  // A bed too small for its tiles: shows the problems badge.
   ["b", named(template("junk-drawer"), "Workshop bench drawer, left side with a very long name that goes on", (t) => (t.bed = { w: 120, d: 120 })), 26 * 3600e3],
   ["c", { name: "Broken file" }, 9 * 86400e3, "not json"],
   ["d", named(template("spice-rows"), "Spices"), 40 * 86400e3],
 ].map(([id, design, age, text]) => ({ id, name: design.name, modified: now - age, text: text ?? JSON.stringify(design) }));
 
-// Runs in the page, before the app's bundle.
 function fakeHost(store) {
   let reply;
   let next = 1;

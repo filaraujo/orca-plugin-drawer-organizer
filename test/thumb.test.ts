@@ -9,12 +9,9 @@ beforeAll(async () => {
 });
 
 const count = (svg: string, attr: string) => svg.split(` ${attr}`).length - 1;
-/** Each compartment part a thumbnail draws: its compartment, the tile it's on and its fill. */
 const cellFills = (svg: string) => [...svg.matchAll(/<rect data-cell="([^"]+)" data-on="(\d+)"[^>]* fill="([^"]+)"/g)].map((m) => ({ id: m[1], on: m[2], fill: m[3] }));
 
-// Drawer 400 × 200 on a 256 bed: a forced seam splits the insert into two tiles.
 const wide = (): Design => plainDesign("t", { w: 400, d: 200, h: 30 }, { w: 256, d: 256 });
-// Drawer 200 × 150: one tile.
 const small = (): Design => plainDesign("t", { w: 200, d: 150, h: 30 }, { w: 256, d: 256 });
 
 describe("summarize: plan-view thumbnail", () => {
@@ -27,7 +24,6 @@ describe("summarize: plan-view thumbnail", () => {
   });
 
   it("one compartment across tiles: one colour on every tile, no tint per tile (#100, #105)", () => {
-    // 400 × 400 on a 256 bed: four tiles, one compartment.
     const d = plainDesign("t", { w: 400, d: 400, h: 30 }, { w: 256, d: 256 });
     const parts = cellFills(summarize(d, ROW_THUMB).thumb);
     expect(new Set(parts.map((p) => p.on))).toEqual(new Set(["0", "1", "2", "3"]));
@@ -35,7 +31,6 @@ describe("summarize: plan-view thumbnail", () => {
   });
 
   it("neighbouring compartments differ; each keeps its colour on every tile it spans", () => {
-    // Two columns on a 400 × 400 drawer: each column spans a front and a back tile.
     const d = plainDesign("t", { w: 400, d: 400, h: 30 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 200 }]);
     const parts = cellFills(summarize(d, ROW_THUMB).thumb);
@@ -55,7 +50,6 @@ describe("summarize: plan-view thumbnail", () => {
     const rects = [...s.thumb.matchAll(/<rect data-tile="" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/g)].map((m) => [+m[1], +m[1] + +m[2]]);
     expect(rects).toHaveLength(2);
     const [a, b] = rects.sort((p, q) => p[0] - q[0]);
-    // Outlines straddle the rect edge.
     expect(b[0] - a[1] - ROW_THUMB.stroke).toBeCloseTo(ROW_THUMB.gap, 1);
   });
 

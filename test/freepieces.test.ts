@@ -1,4 +1,3 @@
-// Free pieces (schema v3), pieces placed by boxes, walls and gaps following from them.
 import { beforeAll, describe, expect, it } from "vitest";
 import { initGeometry, innerRegion, layoutOf, planPieces, type Design } from "../src/core/index.js";
 import { testDesign } from "./fixtures.js";
@@ -7,7 +6,6 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-/** A pinwheel round a gap: A front-left, B front-right, C back-left over A, D back-right over B. */
 export function pinwheel(): Design {
   const d = testDesign("p", { w: 300, d: 380, h: 40 }, { w: 256, d: 256 });
   const r = innerRegion(d);
@@ -42,7 +40,6 @@ describe("free pieces", () => {
     expect(gaps.length).toBe(1);
     expect(gaps[0].w).toBeCloseTo(86 - d.wall, 6);
     expect(gaps[0].d).toBeCloseTo(20 - d.wall, 6);
-    // Each piece its own: every wall between them is a seam.
     expect(planPieces(laid).length).toBe(4);
     expect(laid.dividers.every((v) => v.seamMode === "on")).toBe(true);
     expect(laid.segments.length).toBeGreaterThan(0);
@@ -58,7 +55,6 @@ describe("free pieces built", () => {
     expect(r.layout.compartments.filter((c) => !c.empty).length).toBe(4);
     expect(r.tiles.length).toBe(4);
     for (const t of r.tiles) expect(t.fits).toBe(true);
-    // Closed meshes, each standing on its piece's floor, no tile over the gap.
     const { readStl } = await import("./stl-reader.js");
     const { tileProblems } = await import("./tile-check.js");
     expect(tileProblems(d)).toEqual([]);
@@ -73,7 +69,6 @@ describe("free pieces built", () => {
 });
 
 describe("pushing A.1 up (owner's case)", () => {
-  /** Front: A.1 | B.1 parted at 119 mm; back: C.1 | D.1 parted at 206 mm; every wall between them a seam. */
   function rows(): Design {
     const d = testDesign("o", { w: 300, d: 380, h: 40 }, { w: 256, d: 256 });
     d.layout = {
@@ -109,10 +104,8 @@ describe("pushing A.1 up (owner's case)", () => {
     }
     const gaps = [...now.values()].filter((c) => c.empty);
     expect(gaps.length).toBe(1);
-    // It builds: four tiles, closed.
     const { tileProblems } = await import("./tile-check.js");
     expect(tileProblems({ ...n, bed: { w: 400, d: 400 } })).toEqual([]);
-    // The range reaches on until C.1 would get under 5 mm.
     expect(got.range.max).toBeGreaterThan(got.line + 100);
   });
 });
@@ -125,7 +118,6 @@ describe("free pieces edited and saved", () => {
     let laid = layoutOf(d);
     expect(laid.problems).toEqual([]);
     expect(laid.compartments.filter((c) => !c.empty).length).toBe(5);
-    // The divider inside C.1 is a plain one: C.1 is still one piece.
     expect(planPieces(laid).length).toBe(4);
     const filled = fillFreeGap(d.layout, innerRegion(d), d.wall, "g1")!.layout;
     expect(filled).not.toBeNull();

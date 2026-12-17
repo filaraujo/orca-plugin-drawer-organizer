@@ -1,4 +1,3 @@
-// A compartment's size label clear of floor seams through it (#244).
 import { describe, expect, it } from "vitest";
 import { labelHalf, labelSpot } from "../src/app/labelspot.js";
 import { sizeLabelAt } from "../src/app/plan.js";
@@ -45,8 +44,6 @@ describe("labelSpot", () => {
 });
 
 describe("labelSpot at a small plan scale", () => {
-  // A narrow plan (#244 review): at 0.3 px/mm a 116 × 176 label is about 112 mm wide, too wide
-  // to clear a seam through the middle of a 116 mm compartment, so it stays in the middle.
   it("keeps the middle when the label is too wide to clear the seam", () => {
     const part = { x: 0, y: 0, w: 116, d: 176 };
     const seams = [{ axis: "x" as const, position: 58, span: [0, 176] as [number, number] }];

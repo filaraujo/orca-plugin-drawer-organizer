@@ -1,4 +1,3 @@
-// What a press on the plan lands on (#274): hitAt, the plan's pointer handler's own.
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, innerRegion, layoutOf, planPieces, type Design } from "../src/core/index.js";
 import { hitAt, type Selection } from "../src/app/plan.js";
@@ -12,7 +11,6 @@ import { enable, separate, splitEqual, tray } from "../src/scenarios/scenario.js
 
 beforeAll(() => initGeometry());
 
-/** The plan's input for `d`, as the editor gives it: its seam taps, and the selected compartment's piece's grips (left, right, front, back). */
 function input(d: Design, selection: Selection = null) {
   const r = withTileNames(d, generate(d));
   const all = printedPieces(d, r);
@@ -36,7 +34,6 @@ describe("hitAt (#274)", () => {
     const p = input(splitEqual(tray(240, 180), "c1", "x", 2));
     const d1 = divider(p, "d1");
     expect(hitAt(p, { x: d1.x + d1.w / 2, y: 90 })).toEqual({ kind: "divider", id: "d1" });
-    // Within its hit zone, beside the line.
     expect(hitAt(p, { x: d1.x + d1.w / 2 + 3, y: 90 })).toEqual({ kind: "divider", id: "d1" });
   });
 
@@ -51,10 +48,8 @@ describe("hitAt (#274)", () => {
     const right = p.pieceWalls![1];
     expect(right).toMatchObject({ axis: "x" });
     expect(hitAt(p, { x: right.line, y: 90 })).toEqual({ kind: "pieceWall", index: 1, seam: { kind: "divider", id: "d1" } });
-    // Its left wall is the drawer's: a grip, nothing to select.
     const left = p.pieceWalls![0];
     expect(hitAt(p, { x: left.line, y: 90 })).toEqual({ kind: "pieceWall", index: 0, seam: null });
-    // Nothing selected, no grips: the seam's line, a tap there selecting it.
     const bare = input(d);
     const d1 = divider(bare, "d1");
     expect(hitAt(bare, { x: d1.x + d1.w / 2, y: 90 })).toEqual({ kind: "seam", id: "d1", select: { kind: "divider", id: "d1" } });
@@ -70,7 +65,6 @@ describe("hitAt (#274)", () => {
     const c = vertical ? d1.x + d1.w / 2 : d1.y + d1.d / 2;
     const at = (along: number) => (vertical ? { x: c, y: along } : { x: along, y: c });
     expect(hitAt(p, at((a + b) / 2))).toEqual({ kind: "seam", id: "d1", select: { kind: "divider", id: "d1", stretch } });
-    // Elsewhere on the seam's line: taken, but a tap selects nothing (#214).
     const [lo, hi] = vertical ? [d1.y, d1.y + d1.d] : [d1.x, d1.x + d1.w];
     const off = a - lo > hi - b ? (lo + a) / 2 : (b + hi) / 2;
     expect(hitAt(p, at(off))).toEqual({ kind: "seam", id: "d1", select: null });

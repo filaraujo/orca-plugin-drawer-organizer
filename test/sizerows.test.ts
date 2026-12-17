@@ -10,7 +10,6 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-/** The wall picker's four walls for compartment `id`, as the Size section draws them. */
 function picker(design: Design, id: string, pick?: 0 | 1) {
   const d = design;
   const r = named(d, generate(d));
@@ -36,7 +35,6 @@ describe("the Size section's walls on the drawer's (#134, #214)", () => {
   });
 });
 
-// Two pieces of two columns, each set in mm, merged into one (#226): c1 c3 | c2 c4, d1 between two splits of columns.
 const mergedColumns = mergeAcross(splitMm(splitMm(separate(splitMm(tray(240, 180), "c1", "x", 120), "d1"), "c1", "x", 40), "c2", "x", 40), "d1");
 const widths = (d: Design) => Object.fromEntries(layoutOf(d).compartments.map((c) => [c.id, Math.round(c.w * 1000) / 1000]));
 

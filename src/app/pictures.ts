@@ -1,32 +1,19 @@
-// Small pictures (drawn on a 48 × 36 grid) beside Settings rows and boxes. The
-// tile is drawn through the 3D view's camera, front wall toward the viewer (see
-// TRAY_CAM); wall and divider close-ups are isometric details. Pickers use the
-// flat glyphs in glyphs.ts instead (#140).
 import { project, type Vec3 } from "./camera.js";
 import { s } from "./dom.js";
 
 const P = (points: string, fill: string, stroke = "currentColor", width = 1) =>
   `<polygon points="${points}" fill="${fill}" stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round"/>`;
 const L = (points: string) => `<polyline points="${points}" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>`;
-/** A shading facet: filled and stroked in its own colour, no outline. */
 const F = (points: string, fill: string) => P(points, fill, fill, 0.6);
 
-/** A rim seen from above: outer outline less inner outline, `d` as an evenodd path. */
 const rim = (d: string) => `<path d="${d}" fill="#F3F5F8" fill-rule="evenodd" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>`;
 
-/**
- * An open tile drawn in plan mm (x left to right, y front to back, z up) through
- * the 3D view's camera turned a little off the front: the front wall faces the
- * viewer and runs nearly level, and the front-to-back divider stands steep.
- */
 const TRAY_CAM = { yaw: -20, pitch: 38, k: 1, centre: [0, 0, 0] as Vec3, screen: [0, 0] as [number, number] };
 const TW = 36, TD = 24, TT = 2;
-/** A tile's walls stand tall, so a lowered divider shows. */
 const TILE_H = 12;
 
 type Face = { pts: Vec3[]; fill: string; part?: string; width?: number; rim?: Vec3[] };
 
-/** An open tile with one front-to-back divider `dh` mm tall, its faces far to near. */
 function tileFaces(dh: number, h = TILE_H): Face[] {
   const [a, b, f, k] = [TT, TW - TT, TT, TD - TT];
   const mx = TW / 2;
@@ -41,7 +28,6 @@ function tileFaces(dh: number, h = TILE_H): Face[] {
   ];
 }
 
-/** Faces drawn far to near, fitted to 48 × 36. */
 function drawFaces(faces: Face[]): string {
   const all = faces.flatMap((f) => f.pts).map((p) => project(TRAY_CAM, p));
   const [x0, x1] = [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0]))];
@@ -61,7 +47,6 @@ function drawFaces(faces: Face[]): string {
 }
 
 const PICTURES = {
-  /** Rounded wall corner. */
   corner:
     P("46.0,19.2 32.8,26.8 32.8,16.6 46.0,9.0", "#cbcdd0", "currentColor", 0.8) +
     F("32.8,26.8 30.9,27.7 30.9,17.5 32.8,16.6", "#cbcdd0") +
@@ -78,16 +63,13 @@ const PICTURES = {
       "#F3F5F8",
     ) +
     L("2.0,19.2 15.2,26.8 17.1,27.7 19.2,28.3 21.6,28.8 24.0,28.9 26.4,28.8 28.8,28.3 30.9,27.7 32.8,26.8 46.0,19.2"),
-  /** Lower, custom-height divider. */
   dividerCustom: drawFaces(tileFaces(TILE_H * 0.55)),
 };
 
 export type PictureName = keyof typeof PICTURES;
 
-/** A picture's SVG markup, on the 48 × 36 grid. */
 export const pictureMarkup = (name: PictureName): string => PICTURES[name];
 
-/** A picture, 48 × 36 unless sized, hidden from assistive tech (its row or segment names it). */
 export function picture(name: PictureName, width = 48, height = 36): SVGSVGElement {
   const svg = s("svg", { width, height, viewBox: "0 0 48 36", "aria-hidden": "true" });
   svg.innerHTML = pictureMarkup(name);

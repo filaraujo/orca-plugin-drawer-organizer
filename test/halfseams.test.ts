@@ -1,5 +1,3 @@
-// Seam walls › Half: each tile's wall at a tile seam is half a wall thick, so the two
-// back to back are one wall thick (plus the tile gap), as a plain divider is.
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
 import { sizedWallDelta } from "../src/app/dragstart.js";
@@ -27,7 +25,6 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-// Insert 198 × 147 × 38 (clearance 1 / 1.5 / 2), wall 1.6, floor 1.2, gap 0.2; d1 a Split seam at x = 92.4.
 const seamed = (seamWall: Design["seamWall"]): Design => {
   const d = testDesign("t", { w: 200, d: 150, h: 40 }, { w: 256, d: 256 });
   d.seamWall = seamWall;
@@ -63,7 +60,6 @@ describe("seam walls: half", () => {
       const d = seamed(mode);
       expect(seamWallThickness(d)).toBeCloseTo(t, 9);
       expect(seamShare(d)).toBeCloseTo(share, 9);
-      // c1 runs from 1.6 to 91.6 as laid out, c2 from 93.2 to 196.4.
       const [c1, c2] = generate(d).layout.compartments;
       expect(c1.w).toBeCloseTo(90 - share, 6);
       expect(c2.x).toBeCloseTo(93.2 + share, 6);
@@ -74,13 +70,9 @@ describe("seam walls: half", () => {
     const d = seamed("half");
     const { tiles, layout } = generate(d);
     const [c1, c2] = layout.compartments;
-    // Wall face to wall face across the seam: one wall and the tile gap.
     expect(c2.x - (c1.x + c1.w)).toBeCloseTo(1.6 + 0.2, 6);
-    // The tiles are the same size as with full walls: only the walls along the seam are thinner.
     const full = generate(seamed("full")).tiles;
     expect(tiles.map((t) => t.footprint)).toEqual(full.map((t) => t.footprint));
-    // Each tile loses half a wall along the seam, standing from the floor to the divider's
-    // top (33 = 38 − drop 5) over the tray's inner depth (147 − 2 × 1.6).
     const lost = 0.8 * (33 - 1.2) * (147 - 2 * 1.6);
     tiles.forEach((t, i) => {
       const [h, f] = [readStl(t.stl), readStl(full[i].stl)];
@@ -96,7 +88,6 @@ describe("seam walls: half", () => {
     expect(() => validateDesign(d)).toThrow(/topEdge.size 0.6 mm is more than half the seam wall \(0.8 mm\)/);
     expect(() => validateDesign({ ...d, seamWall: "full" })).not.toThrow();
     expect(() => validateDesign({ ...d, topEdge: { style: "round", size: 0.4 } })).not.toThrow();
-    // A Flat top edge keeps its size for later: picking Half doesn't fail on it.
     expect(() => validateDesign({ ...d, topEdge: { style: "none", size: 0.6 } })).not.toThrow();
   });
 
@@ -110,9 +101,7 @@ describe("seam walls: half", () => {
 
   it("a typed size moves a piece's wall off a seam by the seam's share", () => {
     const d = seamed("half");
-    // c1's right wall on the seam, moved 10 mm further right: its shown size grows by 10.
     expect(sizedWallDelta(d, { side: { axis: "x", high: true }, line: 92.4 }, 102.4)).toBeCloseTo(10, 6);
-    // Moved onto the drawer's wall, it no longer loses the seam's share.
     expect(sizedWallDelta(d, { side: { axis: "x", high: true }, line: 92.4 }, 196.4)).toBeCloseTo(104 + 0.1, 6);
   });
 

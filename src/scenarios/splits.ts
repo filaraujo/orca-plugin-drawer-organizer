@@ -1,5 +1,3 @@
-// Splits (#236), the ladder's first rung: a drawer that fits the bed, one
-// printed piece, split the ways the editor's Split does.
 import { splitEqual, splitMm, tap, tray, withTaps, type Scenario } from "./scenario.js";
 
 const empty = tray(240, 180);

@@ -1,18 +1,9 @@
-// What the plan draws for a design (#236): the design-only part of the plan's
-// input, pure, so the editor and the plan stories (src/scenarios) draw the same.
-// The editor adds its own marks (split preview, Size rows, piece wall grips,
-// seam taps) through `extras`.
 import { insertSize, layoutOf, type Design, type GenerateResult, type Rect } from "../core/index.js";
 import { pieceColors } from "./cellcolors.js";
 import type { PlanInput, Selection } from "./plan.js";
 
-/** The editor-only parts of a plan's input: none by default. */
 export type PlanExtras = Partial<Pick<PlanInput, "preview" | "resize" | "pieceWalls" | "seamTaps">>;
 
-/**
- * The plan's input for design `d`, generated as `r`, with `selection` (a piece selection's compartments as they are now).
- * `laid` and `colors`: `d`'s layout and piece colours, when the caller has them already (plansession.ts, once per design).
- */
 export function planInput(d: Design, r: GenerateResult, selection: Selection, extras: PlanExtras = {}, laid = layoutOf(d), colors = pieceColors(d, r)): PlanInput {
   const raw = new Map<string, Rect>(laid.compartments.filter((c) => !c.empty).map((c) => [c.id, c]));
   const showTiles = r.tiles.length > 1 || r.tiles.some((t) => !t.fits);
