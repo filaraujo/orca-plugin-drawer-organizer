@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { generate, initGeometry, innerRegion, layoutOf, liftBeside, mergeAt, type Design } from "../src/core/index.js";
 import { computeLayout } from "../src/core/layout.js";
 import { printedPieceWall } from "../src/app/dragstart.js";
@@ -6,9 +6,7 @@ import { named } from "../src/app/plansession.js";
 import { sizeRowsOf, typedSize, wallStates } from "../src/app/sizerows.js";
 import { mergeAcross, push, separate, splitEqual, splitMm, tray } from "../src/scenarios/scenario.js";
 
-beforeAll(async () => {
-  await initGeometry();
-});
+await initGeometry();
 
 function picker(design: Design, id: string, pick?: 0 | 1) {
   const d = design;

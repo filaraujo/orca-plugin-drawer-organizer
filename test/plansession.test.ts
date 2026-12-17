@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as core from "../src/core/index.js";
 import * as tilebar from "../src/app/tilebar.js";
 import { generate, initGeometry, type Design, type GenerateResult } from "../src/core/index.js";
@@ -18,7 +18,7 @@ vi.mock("../src/app/tilebar.js", async (importOriginal) => {
   return { ...m, printedPieces: vi.fn(m.printedPieces) };
 });
 
-beforeAll(() => initGeometry());
+await initGeometry();
 const frames: (() => void)[] = [];
 beforeEach(() => {
   frames.length = 0;

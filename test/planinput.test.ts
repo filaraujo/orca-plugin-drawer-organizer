@@ -1,11 +1,11 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { generate, initGeometry } from "../src/core/index.js";
 import { planInput } from "../src/app/planinput.js";
 import { withTileNames } from "../src/app/tilebar.js";
 import { scenarios } from "../src/scenarios/index.js";
 import { splitEqual, tray } from "../src/scenarios/scenario.js";
 
-beforeAll(() => initGeometry());
+await initGeometry();
 
 describe("planInput (#236)", () => {
   it("draws the design alone: the editor's own marks are off unless given", () => {
@@ -34,6 +34,6 @@ describe("planInput (#236)", () => {
 
 describe("scenarios", () => {
   it("have unique ids", () => {
-    expect(new Set(scenarios.map((s) => s.id)).size).toBe(scenarios.length);
+    expect(new Set(scenarios().map((s) => s.id)).size).toBe(scenarios().length);
   });
 });

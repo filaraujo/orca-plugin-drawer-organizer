@@ -10,10 +10,12 @@ import { splits } from "./splits.js";
 
 export type { Expect, Rung, Scenario, Step } from "./scenario.js";
 
-export const scenarios: readonly Scenario[] = [...splits, ...merges, ...seams, ...pieces, ...older, ...hard, ...examples, ...size];
+let built: readonly Scenario[] | undefined;
+
+export const scenarios = (): readonly Scenario[] => (built ??= [...splits(), ...merges(), ...seams(), ...pieces(), ...older(), ...hard(), ...examples(), ...size()]);
 
 export function scenario(id: string): Scenario {
-  const s = scenarios.find((x) => x.id === id);
+  const s = scenarios().find((x) => x.id === id);
   if (!s) throw new Error(`no scenario ${id}`);
   return s;
 }

@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { generate, initGeometry, layoutOf } from "../src/core/index.js";
 import { tappableSeams } from "../src/app/seamjoin.js";
 import { planActions } from "../src/app/planactions.js";
@@ -6,7 +6,7 @@ import { printedPieces } from "../src/app/tilebar.js";
 import { example } from "../src/scenarios/examples.js";
 import { enable, separate, splitEqual, tray } from "../src/scenarios/scenario.js";
 
-beforeAll(() => initGeometry());
+await initGeometry();
 
 describe("seam stretches (#259)", () => {
   const d = separate(example("Spice rows"), "d5");
