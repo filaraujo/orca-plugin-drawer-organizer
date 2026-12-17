@@ -1,0 +1,48 @@
+-- Accounts (#321): users, the provider identities linked to them, sessions,
+-- and the one-time handoffs that carry a sign-in from the system browser
+-- back to Orca's tab. Times are milliseconds since the epoch.
+
+CREATE TABLE users (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  name TEXT,
+  created_at INTEGER NOT NULL
+);
+
+-- One row per provider account. A sign-in with a new identity joins the user
+-- that already has an identity with the same verified email.
+CREATE TABLE identities (
+  provider TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  email TEXT NOT NULL,
+  email_verified INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (provider, subject)
+);
+CREATE INDEX identities_user ON identities(user_id);
+CREATE INDEX identities_verified_email ON identities(email) WHERE email_verified = 1;
+
+-- The cookie holds the token; only its SHA-256 is stored.
+CREATE TABLE sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL,
+  renewed_at INTEGER NOT NULL
+);
+CREATE INDEX sessions_user ON sessions(user_id);
+CREATE INDEX sessions_expiry ON sessions(expires_at);
+
+-- id travels in the system browser's URL; the tab polls with the secret,
+-- which never leaves it. confirm_hash ties the confirmation to the browser
+-- that signed in.
+CREATE TABLE handoffs (
+  id TEXT PRIMARY KEY,
+  secret_hash TEXT NOT NULL,
+  code TEXT NOT NULL,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  confirm_hash TEXT,
+  confirmed INTEGER NOT NULL DEFAULT 0,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX handoffs_expiry ON handoffs(expires_at);

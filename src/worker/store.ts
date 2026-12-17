@@ -1,0 +1,225 @@
+export interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+  run(): Promise<unknown>;
+}
+
+export interface D1Database {
+  prepare(sql: string): D1PreparedStatement;
+  batch(statements: D1PreparedStatement[]): Promise<unknown[]>;
+}
+
+export const PROVIDERS = ["google", "github", "microsoft"] as const;
+export type Provider = (typeof PROVIDERS)[number];
+
+export const isProvider = (s: string): s is Provider => (PROVIDERS as readonly string[]).includes(s);
+
+const DAY = 86_400_000;
+export const SESSION_MS = 90 * DAY;
+export const RENEW_AFTER_MS = DAY;
+export const HANDOFF_MS = 10 * 60_000;
+
+/** What a provider says about the person who signed in. */
+export interface Identity {
+  provider: Provider;
+  subject: string;
+  email: string;
+  emailVerified: boolean;
+  name: string | null;
+}
+
+export interface Account {
+  id: string;
+  email: string;
+  name: string | null;
+  providers: Provider[];
+}
+
+export function randomToken(bytes = 32): string {
+  const b = crypto.getRandomValues(new Uint8Array(bytes));
+  return btoa(String.fromCharCode(...b)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+export async function sha256(s: string): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+const CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+function shortCode(): string {
+  const b = crypto.getRandomValues(new Uint8Array(6));
+  return [...b].map((x) => CODE_LETTERS[x % CODE_LETTERS.length]).join("");
+}
+
+/** The user this identity signs in as: its own, else the one with the same verified email, else a new one. */
+export async function resolveUser(db: D1Database, who: Identity, now: number): Promise<string> {
+  const email = who.email.trim().toLowerCase();
+  const known = await db
+    .prepare("SELECT user_id FROM identities WHERE provider = ? AND subject = ?")
+    .bind(who.provider, who.subject)
+    .first<{ user_id: string }>();
+  if (known) {
+    await db
+      .prepare("UPDATE identities SET email = ?, email_verified = ? WHERE provider = ? AND subject = ?")
+      .bind(email, who.emailVerified ? 1 : 0, who.provider, who.subject)
+      .run();
+    return known.user_id;
+  }
+  const linked = who.emailVerified
+    ? await db
+        .prepare("SELECT user_id FROM identities WHERE email = ? AND email_verified = 1 LIMIT 1")
+        .bind(email)
+        .first<{ user_id: string }>()
+    : null;
+  const userId = linked?.user_id ?? crypto.randomUUID();
+  const addIdentity = db
+    .prepare(
+      "INSERT INTO identities (provider, subject, user_id, email, email_verified, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(who.provider, who.subject, userId, email, who.emailVerified ? 1 : 0, now);
+  if (linked) {
+    await db.batch([
+      addIdentity,
+      db.prepare("UPDATE users SET name = COALESCE(name, ?) WHERE id = ?").bind(who.name, userId),
+    ]);
+  } else {
+    await db.batch([
+      db.prepare("INSERT INTO users (id, email, name, created_at) VALUES (?, ?, ?, ?)").bind(userId, email, who.name, now),
+      addIdentity,
+    ]);
+  }
+  return userId;
+}
+
+export async function getAccount(db: D1Database, userId: string): Promise<Account | null> {
+  const user = await db
+    .prepare("SELECT id, email, name FROM users WHERE id = ?")
+    .bind(userId)
+    .first<{ id: string; email: string; name: string | null }>();
+  if (!user) return null;
+  const { results } = await db
+    .prepare("SELECT DISTINCT provider FROM identities WHERE user_id = ? ORDER BY provider")
+    .bind(userId)
+    .all<{ provider: Provider }>();
+  return { ...user, providers: results.map((r) => r.provider) };
+}
+
+export async function createSession(db: D1Database, userId: string, now: number): Promise<string> {
+  const token = randomToken();
+  await db.batch([
+    db.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now),
+    db
+      .prepare("INSERT INTO sessions (token_hash, user_id, expires_at, renewed_at) VALUES (?, ?, ?, ?)")
+      .bind(await sha256(token), userId, now + SESSION_MS, now),
+  ]);
+  return token;
+}
+
+/** The session's user, renewing it to a full 90 days at most once a day. */
+export async function readSession(
+  db: D1Database,
+  token: string,
+  now: number,
+): Promise<{ userId: string; renewed: boolean } | null> {
+  const hash = await sha256(token);
+  const row = await db
+    .prepare("SELECT user_id, expires_at, renewed_at FROM sessions WHERE token_hash = ?")
+    .bind(hash)
+    .first<{ user_id: string; expires_at: number; renewed_at: number }>();
+  if (!row) return null;
+  if (row.expires_at <= now) {
+    await db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(hash).run();
+    return null;
+  }
+  if (now - row.renewed_at < RENEW_AFTER_MS) return { userId: row.user_id, renewed: false };
+  await db
+    .prepare("UPDATE sessions SET expires_at = ?, renewed_at = ? WHERE token_hash = ?")
+    .bind(now + SESSION_MS, now, hash)
+    .run();
+  return { userId: row.user_id, renewed: true };
+}
+
+export async function deleteSession(db: D1Database, token: string): Promise<void> {
+  await db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256(token)).run();
+}
+
+export interface NewHandoff {
+  id: string;
+  secret: string;
+  code: string;
+  expiresAt: number;
+}
+
+export async function createHandoff(db: D1Database, now: number): Promise<NewHandoff> {
+  const h = { id: randomToken(16), secret: randomToken(), code: shortCode(), expiresAt: now + HANDOFF_MS };
+  await db.batch([
+    db.prepare("DELETE FROM handoffs WHERE expires_at <= ?").bind(now),
+    db
+      .prepare("INSERT INTO handoffs (id, secret_hash, code, expires_at) VALUES (?, ?, ?, ?)")
+      .bind(h.id, await sha256(h.secret), h.code, h.expiresAt),
+  ]);
+  return h;
+}
+
+interface HandoffRow {
+  id: string;
+  secret_hash: string;
+  code: string;
+  user_id: string | null;
+  confirm_hash: string | null;
+  confirmed: number;
+  expires_at: number;
+}
+
+async function liveHandoff(db: D1Database, id: string, now: number): Promise<HandoffRow | null> {
+  const row = await db.prepare("SELECT * FROM handoffs WHERE id = ?").bind(id).first<HandoffRow>();
+  return row && row.expires_at > now ? row : null;
+}
+
+/** An open handoff no one has signed in to yet. */
+export async function handoffIsOpen(db: D1Database, id: string, now: number): Promise<boolean> {
+  const row = await liveHandoff(db, id, now);
+  return !!row && row.user_id === null;
+}
+
+/** Binds the signed-in user to the handoff; returns the code to confirm and the browser's confirm token. */
+export async function bindHandoff(
+  db: D1Database,
+  id: string,
+  userId: string,
+  now: number,
+): Promise<{ code: string; confirmToken: string } | null> {
+  const row = await liveHandoff(db, id, now);
+  if (!row || row.user_id !== null) return null;
+  const confirmToken = randomToken();
+  const bound = await db
+    .prepare("UPDATE handoffs SET user_id = ?, confirm_hash = ? WHERE id = ? AND user_id IS NULL RETURNING code")
+    .bind(userId, await sha256(confirmToken), id)
+    .first<{ code: string }>();
+  return bound ? { code: bound.code, confirmToken } : null;
+}
+
+export async function confirmHandoff(db: D1Database, id: string, confirmToken: string, now: number): Promise<boolean> {
+  const row = await liveHandoff(db, id, now);
+  if (!row || row.confirm_hash === null || row.confirm_hash !== (await sha256(confirmToken))) return false;
+  await db.prepare("UPDATE handoffs SET confirmed = 1 WHERE id = ?").bind(id).run();
+  return true;
+}
+
+/** "pending" until confirmed in the browser; then the user, once: the handoff is gone after. */
+export async function claimHandoff(
+  db: D1Database,
+  id: string,
+  secret: string,
+  now: number,
+): Promise<{ status: "pending" } | { status: "gone" } | { status: "ready"; userId: string }> {
+  const row = await liveHandoff(db, id, now);
+  if (!row || row.secret_hash !== (await sha256(secret))) return { status: "gone" };
+  if (!row.confirmed || row.user_id === null) return { status: "pending" };
+  const claimed = await db
+    .prepare("DELETE FROM handoffs WHERE id = ? AND confirmed = 1 RETURNING user_id")
+    .bind(id)
+    .first<{ user_id: string }>();
+  return claimed ? { status: "ready", userId: claimed.user_id } : { status: "gone" };
+}

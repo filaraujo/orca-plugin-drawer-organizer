@@ -28,6 +28,20 @@ const html = readFileSync(join(root, "src/app/index.html"), "utf8");
 const page = html.replace("/*BUNDLE*/", () => js);
 if (page === html) throw new Error("index.html is missing the /*BUNDLE*/ marker");
 
+const worker = await build({
+  entryPoints: [join(root, "src/worker/index.ts")],
+  bundle: true,
+  write: false,
+  format: "esm",
+  platform: "browser",
+  target: "es2022",
+  conditions: ["worker", "browser"],
+  logLevel: "warning",
+});
+const workerDir = join(root, "dist", "worker");
+mkdirSync(workerDir, { recursive: true });
+writeFileSync(join(workerDir, "index.js"), worker.outputFiles[0].text);
+
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, "index.html"), page);
 console.log(`built ${join(outDir, "index.html")} v${version} (${(page.length / 1024).toFixed(0)} KiB)`);

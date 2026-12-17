@@ -85,4 +85,14 @@ describe("npm run build:web", () => {
     expect(external).toEqual(["https://www.googletagmanager.com/gtm.js?id=GTM-TJ88VLWQ"]);
     expect(site).not.toContain("/*BUNDLE*/");
   });
+
+  it("builds the Worker that wrangler.jsonc deploys, with its routes", async () => {
+    const worker = join(root, "dist/worker/index.js");
+    expect(readFileSync(join(root, "wrangler.jsonc"), "utf8")).toContain('"main": "./dist/worker/index.js"');
+    const { default: entry } = await import(worker);
+    const env = { DB: null, ASSETS: { fetch: async () => new Response("app") } };
+    const privacy = await entry.fetch(new Request("https://drawers.exactfit.design/privacy"), env);
+    expect(privacy.status).toBe(200);
+    expect(await (await entry.fetch(new Request("https://drawers.exactfit.design/guide"), env)).text()).toBe("app");
+  });
 });

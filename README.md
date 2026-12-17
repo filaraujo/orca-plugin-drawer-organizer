@@ -69,6 +69,7 @@ One app runs in three modes: on the hosted site, locally from a checkout, and in
 - **`src/core`**: a pure generator, `generate(design) → { tiles, seams, warnings }`, running on [manifold-3d](https://github.com/elalish/manifold) (WASM). It has no DOM or host dependencies, and it's what the tests cover: `generate()`, design load/save (`loadDesign`, `loadDefaults`), the editor's undo history (`createHistory`), and the app's pure helpers (tile estimate, divider placement, split planning, export file names, example templates, the view's shared camera, its Plan/3D state and exploded tiles, the Design tab's section summaries and field errors).
 - **`src/app`**: the UI (HTML/TS): Home (new design, examples from `src/templates`, saved designs, Settings, Guide) and the Editor (plan, inspector, tiles, export). Its URLs (`route.ts`) are Home and the guide's pages, `/guide/<page>#<section>`; `/help` goes there too. It runs the core in the browser and asks its host (`bridge.ts`) for saved designs and settings.
 - **`src/web`**: the app's entry and its host, in the page. Exports are one zip download (`zip.ts`), *Open design file…* is a file input. Designs and settings live in `localStorage`, unless OrcaSlicer put `window.orca` on the page: then they go to the plugin's Python (`orca.ts`). `hello` checks the plugin's `bridgeVersion` first; on a mismatch the app says to update the plugin and stores nothing through it.
+- **`src/worker`**: the Worker in front of the app. It answers the account routes and serves every other path from the app's page: SSO sign-in with Google, GitHub or Microsoft (`/auth/<provider>/start`), the Orca handoff (`/auth/handoff`), `/api/me`, sign-out (`/auth/signout`) and `/privacy`. Accounts and sessions live in Cloudflare D1 (`migrations/`). The app calls it through `src/app/account.ts`. See [ADR 0028](docs/adr/0028-accounts-and-sign-in.md).
 - **`host/drawer_insert.py`**: the plugin, a one-file Python shim. It adds the top-bar **Drawer Organizer** tab (Pages capability) on a small inline page that moves to the app's URL once it answers, and answers only `hello` and the design and settings requests, in the plugin's storage folder. No dialogs, no file writes outside its storage.
 - **`scripts/build-web.mjs`**: bundles the app, the WASM and the user guide into one HTML page, `dist/web/index.html` (stamping `package.json`'s version into it). `scripts/guide-pages.mjs` turns `docs/guide` into the guide's HTML: pictures inline, links between pages as app routes, and links to other sites as text that copies the address, so no link leaves the app. That's what the site serves and what `npm run serve` serves locally.
 - **`scripts/build.mjs`**: fills the app's URL (`scripts/app-url.mjs`) and the version into the shim and writes `dist/drawer-organizer/drawer-organizer_any.py`. Orca takes a plugin file only when its name ends with an OS/arch target; the shim has no OS-specific code, so its target is `_any`, one file for every OS.
@@ -98,6 +99,16 @@ npm run test:stories # the Splits and Merges stories' play functions, headless i
 ```
 
 The profiler's `--phases` table splits each template's time under one setting (`all` unless named, e.g. `-- --phases "scoop 8"`) into the stages of `generate()` (the same breakdown `generate(design, { onPhase })` gives). `profile.test.ts` holds a loose time budget that fails on a large slowdown; it runs only under `PERF=1` (CI runs it in a step of its own).
+
+### Accounts locally
+
+```sh
+npm run build:web
+npx wrangler d1 migrations apply drawer-organizer --local
+npx wrangler dev        # the app and the Worker at http://localhost:8787/
+```
+
+Sign-in needs a provider's app and its secrets: put them in `.dev.vars` (`GOOGLE_CLIENT_ID=…`; never committed), with the redirect URI `http://localhost:8787/auth/<provider>/callback` registered at the provider. The Worker reads `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET`; in production they are set with `npx wrangler secret put <NAME>`. A provider without both is off.
 
 ### Run in OrcaSlicer against a local app (Windows)
 

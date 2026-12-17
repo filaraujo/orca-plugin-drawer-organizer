@@ -30,7 +30,9 @@ jobs:
           name: web
           path: |
             wrangler.jsonc
+            migrations
             dist/web
+            dist/worker
           if-no-files-found: error
 
   deploy:
@@ -54,6 +56,14 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: web
+      - if: steps.secrets.outputs.ready == 'true'
+        name: Migrate the accounts database
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.171.0"
+          command: d1 migrations apply drawer-organizer --remote
       - if: steps.secrets.outputs.ready == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
