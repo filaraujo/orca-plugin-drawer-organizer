@@ -6,7 +6,6 @@ import {
   growFreePiece,
   innerRegion,
   layoutOf,
-  loadDesign,
   mergeAt,
   mergePieces,
   newDesign,
@@ -14,7 +13,6 @@ import {
   planPieces,
   planTileSeams,
   separateLine,
-  serializeDesign,
   setSeam,
   settleLayout,
   splitCell,
@@ -173,8 +171,6 @@ export function grow(d: Design, id: string, cell: string): Design {
   return edit(d, must(`Grow ${cell} over ${id}`, growFreePiece(d.layout, region, d.wall, id, o)));
 }
 
-export const savedBy = (d: Design, schemaVersion = 2): string => serializeDesign({ ...d, schemaVersion } as Design);
+export type LegacyDesign = Omit<Design, "layout" | "schemaVersion"> & { layout: unknown };
 
-export function opened(d: Design, schemaVersion = 2): Design {
-  return loadDesign(savedBy(d, schemaVersion));
-}
+export const savedBy = (d: LegacyDesign, schemaVersion = 2): string => JSON.stringify({ ...d, schemaVersion }, null, 2) + "\n";
