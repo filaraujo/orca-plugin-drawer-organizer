@@ -6,7 +6,7 @@ Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conve
 
 ### Bug Fixes
 
-- **settings:** junction size wraps under its picker instead of running past the card
+- **settings:** labels sit on the first line of their controls, which now wrap
 
 ## 0.38.0
 
