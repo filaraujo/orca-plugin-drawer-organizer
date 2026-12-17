@@ -1,6 +1,6 @@
 # Design sync
 
-Status: accepted, records the code at 0.39.0. Issues: #320, #322.
+Status: accepted, records the code at 0.40.0. Issues: #320, #322, #323.
 
 ## Context
 
@@ -16,11 +16,12 @@ A signed-in user's designs should follow them between machines (#320). Designs l
 - **Deletes are tombstones.** `DELETE` clears the JSON and keeps the row, so other machines delete their copy; a tombstoned id refuses writes (410). A design edited here and deleted elsewhere keeps the edits as a new design. There is no restore.
 - **When.** A pass pulls (deletes, downloads, conflicts) then pushes. It runs when the app opens with a session, after each save (debounced), and when the browser comes back online. Status is `synced`, `syncing`, `offline` (no network or a 5xx) or `signed-out` (no session, or a 401).
 - **Sign-out** runs a pass, ends the session, then deletes every design whose last sync matches it. Designs never synced, or with edits that couldn't be pushed, stay, Not synced; the latter keep their link, so the next sign-in to the same account pushes them instead of duplicating. If the server can't be reached, sign-out still happens on the machine, and the next open ends the session before syncing.
-- **API for the UI** (#323): `createSync(...)` gives `status`, `start(id?, "open" | "sign-in")`, `sync()`, `changed()`, `notSynced()`, `isNotSynced(id)`, `signOut()` and `on(listener)` with `status`, `synced`, `conflict`, `not-synced` and `designs-changed` events. An offline open resumes as the account last signed in on that machine.
+- **API for the UI** (#323): `createSync(...)` gives `status`, `count` (designs in the account), `start(id?, "open" | "sign-in")`, `sync()`, `changed()`, `notSynced()`, `isNotSynced(id)`, `isTooLarge(id)`, `signOut()` and `on(listener)` with `status`, `synced`, `conflict`, `not-synced`, `designs-changed`, `replaced` (a pull overwrote this local design) and `uploading` (`done` of `total`) events. An offline open resumes as the account last signed in on that machine.
+- **The open design** (#323). `beforePass` runs before each pass pulls; the app saves the Editor's unsaved edits there, so a design edited here and elsewhere takes the conflict path and keeps both copies. On `replaced` for the open design the Editor reloads it (`src/app/followpulls.ts`), so its next save starts from the pulled version.
 
 ## Consequences
 
 - Sync state is in the page's `localStorage`, beside the host's data. If it's lost, the next pass downloads the account's designs again and uploads the local ones, which can duplicate designs; nothing is lost.
-- A pull can replace a design open in the editor; the editor isn't told yet (#323).
+- An Editor save that lands after a pass's `beforePass` and before that pass overwrites the same design isn't covered: one of the two versions is lost. The window is one pass's network round trips.
 - Conflict naming trusts each machine's clock only to pick which copy keeps the name.
 - Defaults for new designs are never sent.

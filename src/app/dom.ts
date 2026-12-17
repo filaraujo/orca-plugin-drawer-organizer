@@ -244,7 +244,7 @@ export function popMenu(
   anchor: HTMLElement,
   items: (close: () => void, refresh: () => void) => HTMLElement[],
   cls = "menu",
-  at: { align?: "left" | "right"; gap?: number } = {},
+  at: { align?: "left" | "right"; gap?: number; width?: number } = {},
 ) {
   const box = h("div", { class: cls, role: "menu" });
   const close = () => {
@@ -266,7 +266,7 @@ export function popMenu(
   refresh();
   const r = anchor.getBoundingClientRect();
   box.style.top = `${r.bottom + (at.gap ?? 4)}px`;
-  box.style.left = `${Math.max(8, at.align === "left" ? r.left : r.right - 190)}px`;
+  box.style.left = `${Math.max(8, at.align === "left" ? r.left : r.right - (at.width ?? 190))}px`;
   document.body.append(box);
   anchor.setAttribute("aria-expanded", "true");
   document.addEventListener("pointerdown", outside, true);

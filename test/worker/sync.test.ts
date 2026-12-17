@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { followPulls } from "../../src/app/followpulls.js";
 import { createSync, type SyncEvent } from "../../src/app/sync.js";
 import { createWebHost } from "../../src/web/host.js";
 import { harness, person } from "./harness.js";
@@ -42,7 +43,7 @@ function world() {
   let t = 1_000;
   const now = () => (t += 10);
 
-  async function machine({ orca = false, signIn = true } = {}) {
+  async function machine({ orca = false, signIn = true, beforePass }: { orca?: boolean; signIn?: boolean; beforePass?: () => Promise<void> } = {}) {
     const data = new Map<string, string>();
     const store = {
       getItem: (k: string) => data.get(k) ?? null,
@@ -58,7 +59,7 @@ function world() {
       return browser.fetch(String(input), init);
     }) as typeof globalThis.fetch;
     const sent: string[] = [];
-    const sync = createSync({ host: (type, payload) => (sent.push(type), call(type, payload)), fetch, storage: store, debounceMs: 0 });
+    const sync = createSync({ host: (type, payload) => (sent.push(type), call(type, payload)), fetch, storage: store, debounceMs: 0, beforePass });
     const events: SyncEvent[] = [];
     sync.on((e) => events.push(e));
 
@@ -339,6 +340,53 @@ describe("design sync", () => {
     expect(await a.open()).toBe(false);
   });
 
+  it("tells the app which local designs a pull replaced", async () => {
+    const w = world();
+    const a = await w.machine();
+    const aid = await a.save("Kitchen");
+    await a.sync.sync();
+    const b = await w.machine();
+    const bid = await b.idOf("Kitchen");
+
+    await a.save("Kitchen", aid, "deeper");
+    await a.sync.sync();
+    await b.sync.sync();
+    expect(b.events).toContainEqual({ type: "replaced", id: bid });
+  });
+
+  it("saves the editor's unsaved edits before pulling, so a design edited on both machines keeps both copies", async () => {
+    const w = world();
+    const a = await w.machine();
+    const aid = await a.save("Kitchen");
+    await a.sync.sync();
+    let unsaved: (() => Promise<unknown>) | null = null;
+    const b = await w.machine({ beforePass: async () => void (await unsaved?.(), (unsaved = null)) });
+    const bid = await b.idOf("Kitchen");
+
+    await a.save("Kitchen", aid, "from a");
+    await a.sync.sync();
+    unsaved = () => b.save("Kitchen", bid, "unsaved in b");
+    await b.sync.sync();
+
+    expect(await b.names()).toEqual(["Kitchen", "Kitchen (conflict)"]);
+    expect(await b.read(bid)).toMatchObject({ note: "unsaved in b" });
+    expect(await b.read(await b.idOf("Kitchen (conflict)"))).toMatchObject({ note: "from a" });
+    expect(b.events).not.toContainEqual({ type: "replaced", id: bid });
+  });
+
+  it("reports the first sign-in's upload as it goes, and how many designs the account holds", async () => {
+    const w = world();
+    const a = await w.machine({ signIn: false });
+    for (let i = 0; i < 22; i++) await a.save(`D${i}`);
+    await a.signIn();
+
+    const up = a.events.filter((e) => e.type === "uploading");
+    expect(up[0]).toEqual({ type: "uploading", done: 0, total: 20 });
+    expect(up.at(-1)).toEqual({ type: "uploading", done: 20, total: 20 });
+    expect(up).toHaveLength(21);
+    expect(a.sync.count).toBe(20);
+  });
+
   it("leaves defaults for new designs on the machine", async () => {
     const w = world();
     const a = await w.machine({ signIn: false });
@@ -347,5 +395,84 @@ describe("design sync", () => {
     await a.sync.signOut();
     expect(a.sent.length).toBeGreaterThan(0);
     expect(a.sent.filter((t) => !["listDesigns", "readDesign", "writeDesign", "deleteDesign"].includes(t))).toEqual([]);
+  });
+});
+
+/** The Editor as `followPulls` sees it: one open design, edits that autosave later, and a reload. */
+function openIn(m: { save(name: string, id: string | null, note?: string): Promise<string>; read(id: string): Promise<{ name: string; note: string }> }, id: string) {
+  let unsaved: string | null = null;
+  const e = {
+    shown: null as { name: string; note: string } | null,
+    reloads: 0,
+    currentId: () => id,
+    edit: (note: string) => void (unsaved = note),
+    async flush() {
+      if (unsaved === null || !e.shown) return;
+      await m.save(e.shown.name, id, unsaved);
+      e.shown = { ...e.shown, note: unsaved };
+      unsaved = null;
+    },
+    async reload(at: string) {
+      unsaved = null;
+      e.shown = await m.read(at);
+      e.reloads++;
+    },
+  };
+  return e;
+}
+
+describe("the design open in the Editor (#323)", () => {
+  async function twoMachines() {
+    const w = world();
+    const a = await w.machine();
+    const aid = await a.save("Kitchen");
+    await a.sync.sync();
+    let follow: ReturnType<typeof followPulls> | undefined;
+    const b = await w.machine({ beforePass: () => follow?.beforePass() ?? Promise.resolve() });
+    const bid = await b.idOf("Kitchen");
+    const editor = openIn(b, bid);
+    editor.shown = await b.read(bid);
+    follow = followPulls(editor);
+    b.sync.on(follow.event);
+    return { a, aid, b, bid, editor, follow };
+  }
+
+  it("reloads when a pull replaces it, so its next save can't overwrite the pulled version", async () => {
+    const { a, aid, b, editor, follow } = await twoMachines();
+    await a.save("Kitchen", aid, "deeper");
+    await a.sync.sync();
+    await b.sync.sync();
+    await follow.idle();
+
+    expect(editor.shown).toMatchObject({ note: "deeper" });
+    await editor.flush();
+    await b.sync.sync();
+    await a.sync.sync();
+    expect(await a.read(aid)).toMatchObject({ note: "deeper" });
+  });
+
+  it("keeps both copies when it has unsaved edits as a pull comes in", async () => {
+    const { a, aid, b, bid, editor, follow } = await twoMachines();
+    await a.save("Kitchen", aid, "from a");
+    await a.sync.sync();
+    editor.edit("unsaved in b");
+    await b.sync.sync();
+    await follow.idle();
+
+    expect(editor.reloads).toBe(0);
+    expect(editor.shown).toMatchObject({ note: "unsaved in b" });
+    expect(await b.read(bid)).toMatchObject({ note: "unsaved in b" });
+    expect(await b.read(await b.idOf("Kitchen (conflict)"))).toMatchObject({ note: "from a" });
+  });
+
+  it("leaves it alone when a pull replaces another design", async () => {
+    const { a, b, editor } = await twoMachines();
+    const other = await a.save("Desk");
+    await a.sync.sync();
+    await b.sync.sync();
+    await a.save("Desk", other, "wider");
+    await a.sync.sync();
+    await b.sync.sync();
+    expect(editor.reloads).toBe(0);
   });
 });

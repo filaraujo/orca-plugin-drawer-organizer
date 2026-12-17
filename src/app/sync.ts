@@ -26,7 +26,14 @@ export type SyncEvent =
   /** The set of "Not synced" designs changed. */
   | { type: "not-synced"; ids: string[] }
   /** Sync added, changed or removed local designs; lists should reload. */
-  | { type: "designs-changed" };
+  | { type: "designs-changed" }
+  /** A pull overwrote this local design with the account's copy; an editor showing it should reload it. */
+  | { type: "replaced"; id: string }
+  /** Designs with no copy in the account are uploading: `done` of the `total` that fit. */
+  | { type: "uploading"; done: number; total: number };
+
+/** The most designs an account holds (the Worker refuses more). */
+export const ACCOUNT_LIMIT = 20;
 
 export type HostCall = (type: string, payload?: Record<string, unknown>) => Promise<unknown>;
 
@@ -38,6 +45,8 @@ export interface SyncDeps {
   storage: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
   /** Wait after `changed()` before pushing, so a burst of saves is one push. */
   debounceMs?: number;
+  /** Runs before each pass pulls: the app saves the editor's unsaved edits, so a pull sees them as local edits. */
+  beforePass?: () => Promise<void>;
 }
 
 interface LocalDesign {
@@ -95,6 +104,7 @@ export function createSync(deps: SyncDeps) {
   let state: State = { links: {} };
   let notSynced = new Set<string>(readJson<string[]>(KEPT_KEY) ?? []);
   let tooLarge = new Set<string>();
+  let count = 0;
   const listeners = new Set<(e: SyncEvent) => void>();
 
   let running: Promise<void> = Promise.resolve();
@@ -155,6 +165,7 @@ export function createSync(deps: SyncDeps) {
     const wrote = new Set<string>();
     const links = state.links;
     const dirty = (l: Link, d: LocalDesign | undefined) => !!d && d.modified !== l.modified;
+    await deps.beforePass?.();
 
     let local = new Map((await listLocal()).map((d) => [d.id, d]));
     const remote = await index();
@@ -206,6 +217,7 @@ export function createSync(deps: SyncDeps) {
         await writeLocal(localId, got.text);
         Object.assign(link, { rev: got.rev, modified: NaN });
         wrote.add(localId);
+        emit({ type: "replaced", id: localId });
       }
       changedLocally = true;
     }
@@ -239,6 +251,10 @@ export function createSync(deps: SyncDeps) {
     // 4. Upload designs with no copy on the server, most recently changed first, while there's room.
     const linked = new Set(Object.keys(links));
     const unlinked = [...local.values()].filter((d) => !linked.has(d.id)).sort((a, b) => b.modified - a.modified);
+    let live = [...remoteById.values()].filter((r) => !r.deleted).length;
+    const total = Math.max(0, Math.min(unlinked.length, ACCOUNT_LIMIT - live));
+    let done = 0;
+    if (total) emit({ type: "uploading", done, total });
     let full = false;
     for (const d of unlinked) {
       if (full) break;
@@ -246,13 +262,17 @@ export function createSync(deps: SyncDeps) {
       const res = await upload(id, await readLocal(d.id), 0, d.modified);
       if (res.ok) {
         links[d.id] = { syncId: id, rev: ((await res.json()) as { rev: number }).rev, modified: d.modified };
+        live++;
         emit({ type: "synced", id: d.id });
       } else if (res.status === 403) {
         full = true;
+        continue;
       } else if (res.status === 413) {
         large.add(d.id);
       }
+      if (done < total) emit({ type: "uploading", done: ++done, total });
     }
+    count = live;
 
     save();
     tooLarge = large;
@@ -289,6 +309,7 @@ export function createSync(deps: SyncDeps) {
       await writeLocal(localId, got.text);
       Object.assign(link, { rev: got.rev, modified: NaN });
       wrote.add(localId);
+      emit({ type: "replaced", id: localId });
     }
     emit({ type: "conflict", id: localId, copyId });
   }
@@ -318,6 +339,16 @@ export function createSync(deps: SyncDeps) {
   return {
     get status(): SyncStatus {
       return status;
+    },
+
+    /** Designs in the account after the last pass; at `ACCOUNT_LIMIT` a new design stays Not synced. */
+    get count(): number {
+      return count;
+    },
+
+    /** Not synced because it's over 256 KB, rather than for want of room. */
+    isTooLarge(id: string): boolean {
+      return tooLarge.has(id);
     },
 
     /**
@@ -410,6 +441,7 @@ export function createSync(deps: SyncDeps) {
       if (uid) storage.setItem(STATE_KEY(uid), JSON.stringify({ links }));
       state = { links: {} };
       tooLarge = new Set();
+      count = 0;
       storage.setItem(KEPT_KEY, JSON.stringify(kept));
       setNotSynced(new Set(kept));
       setStatus("signed-out");
