@@ -1,0 +1,95 @@
+import type { Meta, StoryObj } from "@storybook/html-vite";
+import { expect, userEvent, waitFor } from "storybook/test";
+import { clearBody } from "./account.js";
+import { clearOffstage, editorPart, offstageEditor, tapCompartment, tapLine } from "./editor.js";
+import { example } from "./home.js";
+
+/** The editor's inspector: the Selection tab for what's tapped on the plan, the Design tab's sections. */
+export default {
+  title: "Editor/Inspector",
+  tags: ["play"],
+  beforeEach: () => () => {
+    clearOffstage();
+    clearBody();
+  },
+} satisfies Meta;
+
+const inspector = () => editorPart(offstageEditor(example("Cutlery tray")), "aside.inspector", "340px", true);
+const head = (root: HTMLElement) => root.querySelector(".insp-panel")?.textContent ?? "";
+const tab = (root: HTMLElement, label: string) => [...root.querySelectorAll<HTMLButtonElement>(".seg.tabs button")].find((b) => b.textContent === label)!;
+const section = (root: HTMLElement, key: string) => root.querySelector<HTMLElement>(`.dsec[data-sec="${key}"]`)!;
+
+export const Drawer: StoryObj = {
+  name: "Selection · nothing tapped, the pieces",
+  render: inspector,
+  async play({ canvasElement }) {
+    await waitFor(() => expect(head(canvasElement)).toContain("Tap a compartment, a wall, a seam or a gap."));
+    await expect(canvasElement.querySelectorAll(".prow").length).toBeGreaterThan(0);
+  },
+};
+
+export const Compartment: StoryObj = {
+  name: "Selection · compartment",
+  render: inspector,
+  async play({ canvasElement }) {
+    await tapCompartment(canvasElement);
+    await waitFor(() => expect(head(canvasElement)).toContain("Compartment"));
+    await expect(head(canvasElement)).toContain("Split");
+  },
+};
+
+export const Wall: StoryObj = {
+  name: "Selection · wall",
+  render: inspector,
+  async play({ canvasElement }) {
+    await tapLine(canvasElement);
+    await waitFor(() => expect(head(canvasElement)).not.toContain("Tap a compartment"));
+  },
+};
+
+export const Seam: StoryObj = {
+  name: "Selection · seam",
+  render: inspector,
+  async play({ canvasElement }) {
+    await tapLine(canvasElement, true);
+    await waitFor(() => expect(head(canvasElement)).toContain("Seam"));
+  },
+};
+
+export const DesignTab: StoryObj = {
+  name: "Design · sections closed",
+  render: inspector,
+  async play({ canvasElement }) {
+    await userEvent.click(tab(canvasElement, "Design"));
+    await waitFor(() => expect([...canvasElement.querySelectorAll(".dsec-h .name")].map((n) => n.textContent)).toEqual(["Drawer", "Printer bed", "Clearance", "Walls", "Dividers", "Finish"]));
+  },
+};
+
+/** The Design tab with the `key` section open. */
+const open = (key: string): StoryObj["play"] =>
+  async function play({ canvasElement }) {
+    await userEvent.click(tab(canvasElement, "Design"));
+    const sec = await waitFor(() => section(canvasElement, key));
+    await userEvent.click(sec.querySelector<HTMLElement>(".dsec-h")!);
+    await waitFor(() => expect(section(canvasElement, key).classList.contains("open")).toBe(true));
+  };
+
+export const DrawerOpen: StoryObj = { name: "Design · Drawer open", render: inspector, play: open("drawer") };
+export const BedOpen: StoryObj = { name: "Design · Printer bed open", render: inspector, play: open("bed") };
+export const ClearanceOpen: StoryObj = { name: "Design · Clearance open", render: inspector, play: open("clearance") };
+export const WallsOpen: StoryObj = { name: "Design · Walls open", render: inspector, play: open("walls") };
+export const DividersOpen: StoryObj = { name: "Design · Dividers open", render: inspector, play: open("dividers") };
+export const FinishOpen: StoryObj = { name: "Design · Finish open", render: inspector, play: open("finish") };
+
+export const FieldError: StoryObj = {
+  name: "Design · field error",
+  render: inspector,
+  async play(ctx) {
+    await open("bed")!(ctx as never);
+    const margin = section(ctx.canvasElement, "bed").querySelector<HTMLInputElement>('input[aria-label="Bed margin"]')!;
+    await userEvent.clear(margin);
+    await userEvent.type(margin, "200");
+    await userEvent.tab();
+    await waitFor(() => expect(section(ctx.canvasElement, "bed").querySelector(".errt:not([hidden])")?.textContent).toBe("Leaves no usable bed"), { timeout: 3000 });
+  },
+};

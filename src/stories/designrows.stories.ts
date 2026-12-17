@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
 import { clearBody, fakeAccount, type Held } from "./account.js";
-import { example, mountHome, part, rowsDrawn, saved, type Saved } from "./home.js";
+import { bedTooSmall, example, mountHome, part, rowsDrawn, saved, type Saved } from "./home.js";
 
 /** Home's "Your designs": a row per saved design, with its plan, size, tiles, warnings and sync marks. */
 export default {
@@ -12,12 +12,6 @@ export default {
 
 const LIST = ".home-right > section:last-child > div:last-child";
 
-/** A bed smaller than the cutlery tray's compartments: tiles need forced seams, and the row warns. */
-function warns() {
-  const d = example("Cutlery tray");
-  d.bed = { w: 120, d: 120 };
-  return d;
-}
 
 /** The list of `designs`; `held` marks some Not synced, for a signed-in account unless `signedOut`. */
 function list(designs: Saved[], held?: Record<string, Held>, signedOut = false) {
@@ -42,7 +36,7 @@ export const Rows: StoryObj = {
 
 export const Warnings: StoryObj = {
   name: "Warnings badge",
-  render: list([saved("Sink drawer", warns())]),
+  render: list([saved("Sink drawer", bedTooSmall())]),
   async play({ canvasElement }) {
     await rowsDrawn(canvasElement);
     await expect(row(canvasElement).querySelector(".d-badge")?.textContent).toMatch(/^\d+$/);
