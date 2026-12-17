@@ -1,11 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { createWebHost, DOWNLOADS, KEYS, STORAGE_FULL, type WebHostIo } from "../src/web/host.js";
+import { checkDesignText, createWebHost, DOWNLOADS, KEYS, MAX_DESIGN_BYTES, STORAGE_FULL, type WebHostIo } from "../src/web/host.js";
 import { safeFileName } from "../src/app/exportfiles.js";
 import { BRIDGE_TIMEOUT_MS, BRIDGE_VERSION, createPluginBridge, hasOrca, PLUGIN_NO_ANSWER, PLUGIN_REQUESTS } from "../src/web/orca.js";
 
 const python = readFileSync(new URL("../host/drawer_insert.py", import.meta.url), "utf8");
 const pythonKinds = [...python.matchAll(/kind == "(\w+)"/g)].map((m) => m[1]);
+const designText: { name: string; text?: unknown; size?: "limit" | "limit+1"; fill?: string; ok: boolean }[] = JSON.parse(
+  readFileSync(new URL("./host/design-text.json", import.meta.url), "utf8"),
+).vectors;
+
+function sized(target: number, fill: string): string {
+  const room = target - '{"n":""}'.length;
+  const width = new TextEncoder().encode(fill).length;
+  return `{"n":"${fill.repeat(Math.floor(room / width))}${"x".repeat(room % width)}"}`;
+}
 
 function setup(picked: string | null = null, quota = Infinity, plugin?: WebHostIo["plugin"]) {
   const data = new Map<string, string>();
@@ -45,9 +54,15 @@ describe("web host", () => {
     await expect(host.handle({ type: "readDesign", designId: a.id })).rejects.toThrow("No such design");
   });
 
-  it("only saves designs that are JSON objects of a sane size", async () => {
+  it.each(designText)("checks design text the way the plugin host does: $name", (v) => {
+    const text = "text" in v ? v.text : sized(MAX_DESIGN_BYTES + (v.size === "limit+1" ? 1 : 0), v.fill!);
+    if (v.ok) expect(checkDesignText(text)).toBe(text);
+    else expect(() => checkDesignText(text)).toThrow(/^Design must be/);
+  });
+
+  it("saves no design that fails the design-text check", async () => {
     const { host, data } = setup();
-    for (const text of ["not json", "[1,2]", "null", "3", undefined, `{"name":"${"x".repeat(1024 * 1024)}"}`]) {
+    for (const text of ["not json", "[1,2]", undefined, sized(MAX_DESIGN_BYTES + 1, "x")]) {
       await expect(host.handle({ type: "writeDesign", designId: null, text })).rejects.toThrow(/Design must be/);
     }
     expect(data.size).toBe(0);

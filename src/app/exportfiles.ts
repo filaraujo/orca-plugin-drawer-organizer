@@ -3,8 +3,11 @@ export interface ExportFile {
   data: Uint8Array;
 }
 
+export const FILE_NAME_CHARS = "\\p{L}\\p{N}_\\-. ";
+const UNSAFE_CHARS = new RegExp(`[^${FILE_NAME_CHARS}]`, "gu");
+
 export function safeFileName(name: string): string {
-  const cleaned = name.normalize("NFC").replace(/[^\p{L}\p{N}_\-. ]/gu, "_").replace(/^[ .]+|[ .]+$/g, "");
+  const cleaned = name.normalize("NFC").replace(UNSAFE_CHARS, "_").replace(/^[ .]+|[ .]+$/g, "");
   return cleaned || "drawer";
 }
 

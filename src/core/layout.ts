@@ -220,13 +220,18 @@ function partsOf(root: FreeRoot, region: Rect): { gaps: FreeGap[]; walls: NamedF
     named.get(key)!.push(e);
   }
   const taken = new Set<FreeWall>();
-  let nextWall = maxLayoutId(root, "d");
+  const nextWall = freeWallIds(maxLayoutId(root, "d"));
   const walls = contacts.map((c): NamedFreeWall => {
     const entry = named.get(pair(c.lo, c.hi))?.find((e) => !taken.has(e));
     if (entry) taken.add(entry);
-    return { id: entry?.id ?? `d${++nextWall}`, contact: c, ...(entry && { entry }) };
+    return { id: entry?.id ?? nextWall(), contact: c, ...(entry && { entry }) };
   });
   return { gaps, walls };
+}
+
+export function freeWallIds(after: number): () => string {
+  let n = after;
+  return () => `d${++n}`;
 }
 
 export function maxLayoutId(root: LayoutNode, prefix: "c" | "d"): number {

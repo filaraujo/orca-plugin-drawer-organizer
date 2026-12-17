@@ -1,0 +1,22 @@
+{
+  "about": "Design-text rules both hosts apply on save: src/web/host.ts checkDesignText and host/drawer_insert.py _check_design_text. Each host has its own byte limit; 'size' builds a design of exactly limit or limit + 1 UTF-8 bytes from the fill character.",
+  "vectors": [
+    { "name": "an object", "text": "{\"name\":\"A\"}", "ok": true },
+    { "name": "an empty object with whitespace", "text": " {}\n", "ok": true },
+    { "name": "not json", "text": "not json", "ok": false },
+    { "name": "an array", "text": "[1,2]", "ok": false },
+    { "name": "null", "text": "null", "ok": false },
+    { "name": "a number", "text": "3", "ok": false },
+    { "name": "a json string", "text": "\"{}\"", "ok": false },
+    { "name": "empty text", "text": "", "ok": false },
+    { "name": "NaN inside", "text": "{\"a\":NaN}", "ok": false },
+    { "name": "Infinity inside", "text": "{\"a\":Infinity}", "ok": false },
+    { "name": "a trailing comma", "text": "{\"a\":1,}", "ok": false },
+    { "name": "not text", "text": null, "ok": false },
+    { "name": "not text, an object", "text": { "name": "A" }, "ok": false },
+    { "name": "at the limit", "size": "limit", "fill": "x", "ok": true },
+    { "name": "one byte over", "size": "limit+1", "fill": "x", "ok": false },
+    { "name": "at the limit in two-byte letters", "size": "limit", "fill": "é", "ok": true },
+    { "name": "one byte over in two-byte letters", "size": "limit+1", "fill": "é", "ok": false }
+  ]
+}
