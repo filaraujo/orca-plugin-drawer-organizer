@@ -56,7 +56,7 @@ describe("/link: entering Orca's code in a browser", () => {
     const res = await enter(harness().browser(), "ZZZZZZ");
     expect(res.status).toBe(404);
     const html = await res.text();
-    expect(html).toContain("didn’t match");
+    expect(html).toContain("Wrong or expired code");
     expect(providerLinks(html)).toEqual([]);
     expect(html).toContain('value="ZZZZZZ"');
   });
