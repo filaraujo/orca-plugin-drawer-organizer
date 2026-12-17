@@ -78,7 +78,7 @@ export function merges(): Scenario[] {
     {
       id: "merge-across-seam",
       rung: "merges",
-      title: "Merge two pieces across a seam",
+      title: "Join two pieces across a seam",
       check: [
         "Before: two pieces, two colours, the seam drawn as two walls with the tile gap between",
         "After: one piece, one colour, the seam now one joined wall",
@@ -87,15 +87,15 @@ export function merges(): Scenario[] {
       steps: withTaps([
         { label: "Two rows, Separate on the divider", design: pair },
         tap("Select the seam", { kind: "divider", id: "d1" }),
-        { label: "Merge on the seam", design: mergeAcross(pair, "d1"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2"]] } },
+        { label: "Join on the seam", design: mergeAcross(pair, "d1"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2"]] } },
       ]),
     },
     {
       id: "merge-across-seam-too-big",
       rung: "merges",
-      title: "Merge across a seam, too big for the bed",
+      title: "Join across a seam, too big for the bed",
       check: [
-        "Spice rows: C merges onto A in front of it, one colour for all four left compartments",
+        "Spice rows: C joins onto A in front of it, one colour for all four left compartments",
         "The seam between them becomes a joined wall even at 480 mm deep (#254), A's and C's joins stay joins (#253)",
         "A is one tile, too big for the bed, outlined as a warning",
         "D keeps its letter, C goes unused (#230); the right column keeps its pieces and colours",
@@ -104,7 +104,7 @@ export function merges(): Scenario[] {
       steps: withTaps([
         { label: "Spice rows", design: spice },
         tap("Select the seam between A and C", { kind: "divider", id: "d3" }),
-        { label: "Merge on the seam between A and C", design: mergeAcross(spice, "d3"), expect: {
+        { label: "Join on the seam between A and C", design: mergeAcross(spice, "d3"), expect: {
         pieces: 3,
         tiles: ["A.1", "B.1", "D.1"],
         warnings: 1,
@@ -125,13 +125,13 @@ export function merges(): Scenario[] {
       steps: withTaps([
         { label: "Three in front, two behind, Separate between", design: offset },
         tap("Select the seam", { kind: "divider", id: "d1" }),
-        { label: "Merge on the seam", design: mergeAcross(offset, "d1"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3", "c4", "c5"]] } },
+        { label: "Join on the seam", design: mergeAcross(offset, "d1"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3", "c4", "c5"]] } },
       ]),
     },
     {
       id: "merge-chain",
       rung: "merges",
-      title: "Chained merges",
+      title: "Chained joins",
       check: [
         "Three rows of two, each its own piece: three colours",
         "Front and middle merged: two pieces, the back one keeps C (#230)",
@@ -140,18 +140,18 @@ export function merges(): Scenario[] {
       steps: withTaps([
         { label: "Three rows, each a piece", design: six },
         tap("Select the front seam", { kind: "divider", id: "d1" }),
-        { label: "Merge front and middle", design: chainAB },
+        { label: "Join front and middle", design: chainAB },
         tap("Select the back seam", { kind: "divider", id: "d2" }),
-        { label: "Merge with the back row", design: mergeAcross(chainAB, "d2"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3", "c4", "c5", "c6"]] } },
+        { label: "Join with the back row", design: mergeAcross(chainAB, "d2"), expect: { pieces: 1, tiles: ["A.1"], sameColour: [["c1", "c2", "c3", "c4", "c5", "c6"]] } },
       ]),
     },
     {
       id: "merge-keeps-neighbour-seams",
       rung: "merges",
-      title: "A merge that must not move a neighbour's seams",
+      title: "A join that must not move a neighbour's seams",
       check: [
         "One row 200 | 40 | 40 | 200, too wide for the bed: the first wall Split, the plan cutting at the last; three pieces",
-        "Merged across the first seam: the left three one piece, one colour, the seam now a joined wall",
+        "Joined across the first seam: the left three one piece, one colour, the seam now a joined wall",
         "B's join stays a join (#253): A is one tile, too big for the bed, outlined as a warning",
         "The right compartment stays its own piece C: the seam at its wall stays where it was",
         "Every compartment keeps its size",
@@ -160,7 +160,7 @@ export function merges(): Scenario[] {
         { label: "One row, the first wall Split", design: row },
         tap("Select the first seam", { kind: "divider", id: "d1" }),
         {
-          label: "Merge on the first seam",
+          label: "Join on the first seam",
           design: mergeAcross(row, "d1"),
           expect: { pieces: 2, tiles: ["A.1", "C.1"], sameColour: [["c1", "c2", "c3"]], distinctColour: [["c3", "c4"]], warnings: 1 },
         },

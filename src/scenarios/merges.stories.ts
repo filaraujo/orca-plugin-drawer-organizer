@@ -6,10 +6,10 @@ import { drawActual, play } from "./story.js";
 
 export default { title: "Plan/2 Merges", tags: ["play"] } satisfies Meta;
 
-const draw = (id: string) => drawActual(id, "tap a wall or a seam, then Merge");
+const draw = (id: string) => drawActual(id, "tap a wall, then Merge; or a seam, then Join");
 
-async function mergeSeam(root: HTMLElement) {
-  await press(root, "Merge");
+async function joinSeam(root: HTMLElement) {
+  await press(root, "Join");
   await expect(liveOf(root).selection).toBeNull();
 }
 
@@ -66,22 +66,22 @@ export const MergeRefusedL: StoryObj = {
 };
 
 export const MergeAcrossSeam: StoryObj = {
-  name: "Merge two pieces across a seam",
+  name: "Join two pieces across a seam",
   render: draw("merge-across-seam"),
   play: play("merge-across-seam", async (root, [start, selected, merged], reach) => {
     await reach(start);
     await reach(selected, () => tapSeam(root, "d1"));
-    await reach(merged, () => mergeSeam(root), () => sized(root, "y", ["c1", "c2"]));
+    await reach(merged, () => joinSeam(root), () => sized(root, "y", ["c1", "c2"]));
   }),
 };
 
 export const MergeAcrossSeamTooBig: StoryObj = {
-  name: "Merge across a seam, too big for the bed",
+  name: "Join across a seam, too big for the bed",
   render: draw("merge-across-seam-too-big"),
   play: play("merge-across-seam-too-big", async (root, [start, selected, merged], reach) => {
     await reach(start);
     await reach(selected, () => tapSeam(root, "d3"));
-    await reach(merged, () => mergeSeam(root));
+    await reach(merged, () => joinSeam(root));
   }),
 };
 
@@ -91,24 +91,24 @@ export const MergeTJoints: StoryObj = {
   play: play("merge-t-joints", async (root, [start, selected, merged], reach) => {
     await reach(start);
     await reach(selected, () => tapSeam(root, "d1"));
-    await reach(merged, () => mergeSeam(root));
+    await reach(merged, () => joinSeam(root));
   }),
 };
 
 export const MergeChain: StoryObj = {
-  name: "Chained merges",
+  name: "Chained joins",
   render: draw("merge-chain"),
   play: play("merge-chain", async (root, [start, frontSeam, front, backSeam, all], reach) => {
     await reach(start);
     await reach(frontSeam, () => tapSeam(root, "d1"));
-    await reach(front, () => mergeSeam(root));
+    await reach(front, () => joinSeam(root));
     await reach(backSeam, () => tapSeam(root, "d2"));
-    await reach(all, () => mergeSeam(root));
+    await reach(all, () => joinSeam(root));
   }),
 };
 
 export const MergeKeepsNeighbourSeams: StoryObj = {
-  name: "A merge that must not move a neighbour's seams",
+  name: "A join that must not move a neighbour's seams",
   render: draw("merge-keeps-neighbour-seams"),
   play: play("merge-keeps-neighbour-seams", async (root, [start, selected, merged], reach) => {
     const seamAt = () => liveOf(root).result.seams.find((s) => s.kind === "divider" && s.dividerId === "d3")?.position;
@@ -118,7 +118,7 @@ export const MergeKeepsNeighbourSeams: StoryObj = {
       await expect(before).toBeDefined();
     });
     await reach(selected, () => tapSeam(root, "d1"));
-    await reach(merged, () => mergeSeam(root), () => expect(seamAt()).toBe(before));
+    await reach(merged, () => joinSeam(root), () => expect(seamAt()).toBe(before));
   }),
 };
 

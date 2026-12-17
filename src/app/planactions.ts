@@ -101,10 +101,29 @@ export function mergeAction(d: Design, v: GeneratedDivider): PlanAction {
   };
 }
 
+/** Merge on a wall seam: join the two pieces, then make the two compartments either side one. Only for a seam with one compartment each side. */
 export function seamMergeActions(d: Design, r: GenerateResult, v: GeneratedDivider): PlanAction[] {
-  const next = seamMerge(d, r, v);
+  const segs = layoutOf(d).segments.filter((x) => x.dividerId === v.id);
+  if (segs.length !== 1) return [];
+  const [lo, hi] = segs[0].cells;
+  const joined = seamJoinPieces(d, r, v).next;
+  if (!joined) return [];
+  const wall = layoutOf({ ...d, layout: joined }).segments.find((x) => x.cells.includes(lo) && x.cells.includes(hi));
+  const next = wall ? mergeAt(joined, innerRegion(d), d.wall, wall.dividerId) : null;
   if (!next) return [];
-  return [{ key: "merge", label: "Merge", icon: "merge", turn: turnOf(v.axis), next: () => next, then: () => null }];
+  return [
+    {
+      key: "merge",
+      label: "Merge",
+      icon: "merge",
+      turn: turnOf(v.axis),
+      next: () => next,
+      then: (after) => {
+        const kept = [lo, hi].find((c) => after.layout.compartments.some((x) => x.id === c));
+        return kept ? { kind: "cell", id: kept } : null;
+      },
+    },
+  ];
 }
 
 export function separateAction(d: Design, r: GenerateResult, v: GeneratedDivider, label = "Separate"): PlanAction {
