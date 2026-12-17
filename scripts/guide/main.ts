@@ -1,8 +1,3 @@
-// `npm run guide-images`: draws the user guide's pictures into docs/guide/img
-// from the real generator, so they follow the code. Renders are PNG (from the
-// exported STLs), plans and diagrams are SVG. With `-- --check` it writes
-// nothing and fails if any picture differs from the one in docs/ (PNGs are
-// compared by their pixels, so a different zlib can't fail it).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { join } from "node:path";
@@ -30,7 +25,6 @@ const check = process.argv.includes("--check");
 const stale: string[] = [];
 if (!check) mkdirSync(out, { recursive: true });
 
-/** A PNG's pixel bytes: its IDAT chunks, joined and inflated. */
 function pixels(png: Uint8Array) {
   const b = Buffer.from(png);
   const idat: Buffer[] = [];
@@ -58,15 +52,8 @@ const write = (name: string, data: string | Uint8Array) => {
 };
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-/** Wall and divider tops, outer faces and cut faces in the renders: neutral, a top belongs to the compartments on both sides. */
 const WALL = "#DCE0E5";
 
-/**
- * Each triangle's colour: a floor in its compartment's colour (the same on every
- * tile it spans, #100), a wall face in the colour of the compartment it looks
- * into (#111), the rest WALL. Not greyed as the app's unlit view does
- * (wallFace): the renderer lights faces, and greying too turns walls muddy.
- */
 function triangleColors(stl: Uint8Array, tile: { rotated: boolean; footprint: Rect }, d: Design, cells: ColoredCell[]): { stl: Uint8Array; colors: string[] } {
   const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
   const n = view.getUint32(80, true);
@@ -75,7 +62,6 @@ function triangleColors(stl: Uint8Array, tile: { rotated: boolean; footprint: Re
   for (let i = 0; i < n; i++) {
     const at = 84 + i * 50;
     const v = [3, 4, 5, 6, 7, 8, 9, 10, 11].map((k) => view.getFloat32(at + k * 4, true));
-    // The facet's normal, from its corners (flat: one per corner).
     const [ax, ay, az, bx, by, bz, cx, cy, cz] = v;
     const [ux, uy, uz, wx, wy, wz] = [bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az];
     const nv = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx];
@@ -83,7 +69,6 @@ function triangleColors(stl: Uint8Array, tile: { rotated: boolean; footprint: Re
     for (let c = 0; c < 3; c++) normal.set(nv.map((x) => x / len), i * 9 + c * 3);
     position.set(v, i * 9);
   }
-  // Cut on the dividers' lines first, so a wall face above a lower divider splits between its compartments.
   ({ position, normal } = splitAtCells(position, normal, tile, cells));
   const kinds = faceKinds(position, normal, tile, { floor: d.floor, scoop: d.scoop });
   const owners = floorCells(position, kinds, tile, cells);
@@ -94,7 +79,6 @@ function triangleColors(stl: Uint8Array, tile: { rotated: boolean; footprint: Re
   return { stl: toStl(position), colors };
 }
 
-/** A non-indexed mesh (9 floats per triangle) as binary STL; the renderer finds normals from the corners. */
 function toStl(position: Float32Array): Uint8Array {
   const n = position.length / 9;
   const out = new Uint8Array(84 + n * 50);
@@ -104,7 +88,6 @@ function toStl(position: Float32Array): Uint8Array {
   return out;
 }
 
-/** The design's tiles in place, each compartment's floor and wall faces in its colour; `explode` pulls them apart on their seams, mm. */
 function model(d: Design, explode = 0, view: View = { width: 960, height: 560 }) {
   const r = generate(d);
   const cells = pieceColoredCells(d, r);
@@ -128,7 +111,6 @@ for (const t of TEMPLATES) {
   write(`plan-${slug(t.name)}.svg`, summarize(d, { w: 480, h: 320, gap: 6, stroke: 3, radius: 3 }).thumb);
 }
 
-// A small two-compartment tray, the base for every "what this setting does" picture.
 const BED = { w: 256, d: 256 };
 function demo(change: Partial<Design> = {}): Design {
   const d = newDesign("Demo", { w: 122, d: 82, h: 46 }, BED, { ...DEFAULTS, bed: BED });
@@ -152,8 +134,6 @@ write("edge-chamfer.png", model(demo({ wall: 3, topEdge: { style: "chamfer", siz
 write("edge-round.png", model(demo({ wall: 3, topEdge: { style: "round", size: 1.4 } }), 0, small));
 
 log("icon");
-// The Plugin Hub icon: a tray of five compartments, on a
-// rounded teal square that reads on light and dark backgrounds. 320 × 320.
 {
   const icon = newDesign("Icon", { w: 132, d: 96, h: 40 }, BED, { ...DEFAULTS, bed: BED });
   let layout = splitCell(icon.layout, "c1", "y", equalParts(2));
@@ -166,7 +146,6 @@ log("icon");
 }
 
 log("tiles");
-// A drawer bigger than the bed: split into tiles, shown pulled apart.
 const big = newDesign("Big drawer", { w: 420, d: 300, h: 50 }, BED, { ...DEFAULTS, bed: BED });
 const bigLayout = splitCell(splitCell(big.layout, "c1", "x", equalParts(3)), "c1", "y", equalParts(2));
 const bigDesign = { ...big, layout: bigLayout };

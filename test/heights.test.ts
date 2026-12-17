@@ -7,10 +7,6 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-// Drawer 200×150×50 → insert 198×147×48, inner 194.8×143.8, floor 1.2, wall 1.6.
-// d1 (left|right, full depth) at x = 101.6..103.2, 143.8 long. d2 (front/back) in the
-// right compartment c2 (93.2 wide), butting d1: 93.2 long. Dividers stand on the tray
-// bottom, so above the floor a divider of height h adds t · length · (h − floor).
 const T = 1.6;
 const FLOOR = 1.2;
 const OUTER = 48;
@@ -91,7 +87,6 @@ describe("divider heights", () => {
   });
 
   it("keeps seam walls at the divider's height and tiles manifold", () => {
-    // 400 wide: d1 at x = 192.4 carries the seam; both doubled walls are 15 mm tall.
     const d = testDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
     d.dividerDrop = 0;
     d.junction = { style: "none", size: 2 };
@@ -100,7 +95,6 @@ describe("divider heights", () => {
     d.layout = setDividerHeight(d.layout, "d1", 15);
     const low = generate(d).tiles.map((t) => readStl(t.stl));
     expect(low.every((s) => s.closed)).toBe(true);
-    // Two walls 193.8 long drop from 38 to 15 mm.
     const dropped = full.reduce((a, s) => a + s.volume, 0) - low.reduce((a, s) => a + s.volume, 0);
     expect(dropped / (2 * T * 193.8 * (38 - 15))).toBeCloseTo(1, 3);
   });

@@ -11,18 +11,15 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-// Defaults: clearance 1 / 1.5 / 2, wall 1.6, bed margin 5: a 256 × 256 bed leaves 246 × 246.
 const make = (drawer: Design["drawer"], bed = { w: 256, d: 256 }) => testDesign("t", drawer, bed);
 const text = (i: BarItem) => ("dims" in i ? i.dims.map((x) => (x.big ? `**${x.text}**` : x.text)).join(" × ") : "");
 const rows = (i: BarItem) => i.problems.map((p) => [p.message, !!p.fix]);
-/** The design after an item's first fix. */
 const fixed = (d: Design, i: BarItem) => ({ ...d, layout: i.problems[0].fix!() });
 
 type Card = Extract<BarItem, { kind: "piece" }>;
 const cards = (items: BarItem[]) => items.filter((i): i is Card => i.kind === "piece");
 
 describe("barItems: compartments (#117)", () => {
-  // The issue's drawer: 2 × 2 tiles, split front/back into two compartments.
   const twoByTwo = () => {
     const d = make({ w: 398, d: 397, h: 30 });
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 194.6 }]);
@@ -79,8 +76,6 @@ describe("barItems: compartments (#117)", () => {
   });
 
   it("names pieces as laid out: a seam's shrink doesn't split a column", () => {
-    // Rows, then each row split at the same x: d2 (front) carries a seam, d3 (back) doesn't,
-    // so only the front-right compartment shrinks beside its divider.
     const d = make({ w: 400, d: 200, h: 30 });
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 95 }]);
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
@@ -89,7 +84,6 @@ describe("barItems: compartments (#117)", () => {
     const r = generate(d);
     const xs = new Set(r.layout.compartments.map((c) => c.x.toFixed(1)));
     expect(xs.size).toBe(3);
-    // Front: two pieces either side of the seam; back: one piece, joined by d3.
     expect(cards(barItems(d, r, [])).map((c) => [c.name, c.ids])).toEqual([
       ["A", ["c1"]],
       ["B", ["c3"]],
@@ -106,7 +100,6 @@ describe("barItems: compartments (#117)", () => {
   });
 
   it("a deep compartment cut more than once lists every line", () => {
-    // Insert 198 × 697: the 693.8 mm deep compartment needs two floor cuts across y.
     const d = make({ w: 200, d: 700, h: 30 });
     const [c] = cards(barItems(d, generate(d), []));
     expect(rows(c)).toHaveLength(1);
@@ -119,7 +112,6 @@ describe("barItems: compartments (#117)", () => {
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 90 }]);
     d.layout = setSeam(setSeam(d.layout, "d1", "off"), "d2", "on");
     const items = barItems(d, generate(d), []);
-    // d1 off: the three compartments print as one piece.
     expect(items.map((i) => i.kind)).toEqual(["piece", "divider"]);
     const v = items[1];
     expect([v.kind === "divider" && v.id, text(v)]).toEqual(["d2", "70"]);
@@ -187,8 +179,6 @@ describe("barItems: one card per printed piece (#125)", () => {
     expect(cs.every((c) => c.model?.kind === "tray" && c.model.dividers.length === 0)).toBe(true);
   });
 
-  // The owner's layout on #125: insert 378 × 297, a front row of two 185.7 × 79.1 and
-  // a back row of five 211.3 deep, a seam between the back row's second and third.
   const owners = () => {
     const d = make({ w: 380, d: 300, h: 30 });
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 80 }]);
@@ -208,11 +198,9 @@ describe("barItems: one card per printed piece (#125)", () => {
       ["C", 2, "148.1 × 211.3"],
       ["D", 3, "223.3 × 211.3"],
     ]);
-    // One colour per piece, the plan's; the four pieces each their own.
     const colors = plan(d, r);
     for (const c of cs) for (const id of c.ids) expect(colors.get(id)).toBe(c.color);
     expect(new Set(cs.map((c) => c.color)).size).toBe(4);
-    // Each piece's model shows its inner walls: none, none, one, two.
     expect(cs.map((c) => (c.model?.kind === "tray" ? c.model.dividers.length : -1))).toEqual([0, 0, 1, 2]);
   });
 
@@ -268,7 +256,6 @@ describe("selecting a piece (#125)", () => {
     const sel = { kind: "cell" as const, id: piece.id, piece: piece.ids };
     const all = layoutOf(d).compartments.map((c) => c.id);
     expect(all.filter((id) => cellSelected(sel, id))).toEqual(["c5", "c6", "c7"]);
-    // A compartment picked on the plan selects just itself.
     expect(all.filter((id) => cellSelected({ kind: "cell", id: "c6" }, id))).toEqual(["c6"]);
   });
 });

@@ -1,5 +1,3 @@
-// Printed pieces keep their letters as pieces split, merge and move (#230): the editor
-// letters every design it shows (`lettered`), so an edit made from it keeps them.
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, innerRegion, loadDesign, mergePieces, planTileSeams, separateLine, serializeDesign, tileSeams, type Design } from "../src/core/index.js";
 import { lettered } from "../src/app/plansession.js";
@@ -11,9 +9,7 @@ beforeAll(async () => {
 });
 
 const spice = () => loadDesign(TEMPLATES.find((t) => t.name === "Spice rows")!.text);
-/** As the editor shows `d`: lettered. */
 const shown = (d: Design) => lettered(d, generate(d)).design;
-/** Each piece's compartments by its letter. */
 const letters = (d: Design) => Object.fromEntries(printedPieces(d, generate(d)).map((p) => [p.name, p.ids.join(",")]));
 const separate = (d: Design, ids: string[]) =>
   shown({ ...d, layout: separateLine(d.layout, innerRegion(d), d.wall, ids, tileSeams(generate(d).layout.dividers), (layout) => planTileSeams({ ...d, layout }))! });

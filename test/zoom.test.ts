@@ -13,7 +13,6 @@ describe("wheelZoom", () => {
   });
 
   it("a pinch (ctrl + wheel, a few px a frame) zooms faster than the wheel", () => {
-    // Fingers apart over ~10 frames of -5 px: about ×1.65, where a wheel would barely move.
     let zoom = 1;
     for (let i = 0; i < 10; i++) zoom = wheelZoom(zoom, -5, true);
     expect(zoom).toBeCloseTo(Math.exp(0.5), 5);

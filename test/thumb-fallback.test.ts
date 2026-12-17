@@ -1,4 +1,3 @@
-// No initGeometry here: generate() throws, as it does for a design that doesn't generate.
 import { describe, expect, it } from "vitest";
 import { newDesign, splitCell } from "../src/core/index.js";
 import { ROW_THUMB, summarize } from "../src/app/thumb.js";

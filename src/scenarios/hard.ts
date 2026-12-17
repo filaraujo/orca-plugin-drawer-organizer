@@ -1,14 +1,8 @@
-// Hard cases (#237), the ladder's sixth rung: a bed smaller than the drawer, so
-// floor seams cut through compartments, and their warnings on the plan; free pieces
-// through a Design-tab field left empty and typed again. Each starts
-// where a person would (an empty drawer, a design to edit) so its story's play
-// can tap its way to the last step.
 import { refitDesign, type Design } from "../core/index.js";
 import { push, separate, splitEqual, tap, tray, withTaps, type Scenario } from "./scenario.js";
 
 const small = tray(240, 180, 50, 150);
 
-// Two free pieces, a gap behind the right one; its wall 1 mm thicker, refitted as the Design tab does.
 const opened = push(separate(splitEqual(tray(240, 180), "c1", "x", 2), "d1"), "c2", "back", -40);
 export const THICK_WALL = opened.wall + 1;
 const thicker = refitDesign(opened, { ...structuredClone(opened), wall: THICK_WALL } satisfies Design);

@@ -6,8 +6,6 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-// Colour follows the printed piece (#123): a shared wall on one tile joins two
-// compartments into one colour; a seam divider (two walls back to back) keeps them apart.
 const make = (drawer: Design["drawer"]) => newDesign("t", drawer, { w: 256, d: 256 });
 const colorsOf = (d: Design) => {
   const r = generate(d);
@@ -42,7 +40,6 @@ describe("joined compartments share a colour (#123)", () => {
   });
 
   it("joined groups on tiles side by side: each group one colour, neighbouring groups differ", () => {
-    // Four columns, seam only on the middle divider: c1+c2 on one tile, c3+c4 on the other.
     const d = make({ w: 300, d: 200, h: 30 });
     d.layout = splitCell(d.layout, "c1", "x", equalParts(4));
     const mid = layoutOf(d).dividers.sort((a, b) => a.x - b.x)[1].id;

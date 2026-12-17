@@ -3,10 +3,8 @@ import { CELL_PALETTE } from "../src/app/cellcolors.js";
 import { readFileSync } from "node:fs";
 import { GLYPH_NAMES, glyphMarkup, type GlyphName } from "../src/app/glyphs.js";
 
-/** The accent lines of a Split glyph, as [x1, y1, x2, y2]. */
 const lines = (name: GlyphName) =>
   [...glyphMarkup(name, true).matchAll(/<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)" stroke="currentColor"/g)].map((m) => m.slice(1).map(Number));
-/** An SVG arc command in a path. */
 const ARC = /A\d+ \d+ 0 0 [01]/;
 const tints = [CELL_PALETTE[1].tint, CELL_PALETTE[2].tint];
 

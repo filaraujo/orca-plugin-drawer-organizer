@@ -1,7 +1,3 @@
-// Shared by scenarios*.test.ts, split so they run in parallel: every step of each scenario
-// generates, with the warnings and gaps it expects (none unless its `expect` says), every
-// tile is closed, no size label sits on a floor seam (#244), and a step with an `expect` has
-// the printed pieces, tile names and colours it says (src/scenarios/check.ts).
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry } from "../src/core/index.js";
 import { stepChecks } from "../src/scenarios/check.js";

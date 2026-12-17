@@ -1,25 +1,11 @@
-// Binary STL (little-endian): 80-byte header, uint32 count, 50 bytes per triangle.
-
 export interface MeshLike {
   numProp: number;
   vertProperties: Float32Array;
   triVerts: Uint32Array;
 }
 
-/**
- * Edges shorter than this are collapsed, mm. The kernel leaves vertex pairs a few µm
- * apart where coplanar faces meet (a wall's end buried in a seam's doubled wall, a
- * scoop face on a tile's clip plane, #159); a slicer welds them anyway.
- */
 const WELD = 1e-4;
 
-/**
- * A slicer knows a vertex only by its float32 position, so vertices the kernel keeps
- * apart but that round to the same float32 become one, and so do the two ends of an
- * edge shorter than WELD. A triangle with two corners welded is a sliver with no area:
- * it is left out, or its edges would be counted twice. If collapsing the short edges
- * would leave the mesh open, only float32-equal vertices are welded.
- */
 export function encodeStl(mesh: MeshLike): Uint8Array {
   const p = mesh.vertProperties;
   const n = mesh.numProp;
@@ -28,7 +14,6 @@ export function encodeStl(mesh: MeshLike): Uint8Array {
   const at = (v: number) => [p[v * n], p[v * n + 1], p[v * n + 2]];
   const keyOf = (v: number) => `${p[v * n]},${p[v * n + 1]},${p[v * n + 2]}`;
 
-  // Union-find over vertices: float32-equal positions first, then short edges.
   const root = Array.from({ length: count }, (_, i) => i);
   const find = (v: number): number => {
     while (root[v] !== v) v = root[v] = root[root[v]];
@@ -63,7 +48,6 @@ export function encodeStl(mesh: MeshLike): Uint8Array {
     }
     return kept;
   };
-  /** Every edge shared by exactly two triangles, in opposite directions, and no two triangles back to back. */
   const closed = (tris: number[][]) => {
     const faces = new Set(tris.map((t) => [...t].sort((a, b) => a - b).join(",")));
     if (faces.size !== tris.length) return false;

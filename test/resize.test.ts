@@ -22,9 +22,6 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-// Drawer 200×150: inner region 194.8 × 143.8, dividers 1.6. Columns c1 | c2 over c3 | c4:
-// d1 at 60 mm, d2 by ratio 0.7 (of 191.6: 134.12 mm), d3 splits the middle column at 60 mm.
-// c1 60 wide, the middle column 74.12, c4 57.48.
 const LAYOUT: LayoutNode = {
   kind: "split",
   axis: "x",
@@ -45,7 +42,6 @@ const design = (layout: LayoutNode = LAYOUT): Design => {
   return d;
 };
 
-/** The Size row of a compartment as the panel builds it: shown sizes from generate(). */
 function row(d: Design, id: string, axis: "x" | "y", prefer?: 0 | 1) {
   return sizeAxis(d.layout, layoutOf(d), generate(d).layout.compartments, id, axis, prefer);
 }
@@ -102,16 +98,13 @@ describe("sizeAxis: which wall moves", () => {
     expect(moving(row(design(), "c2", "x")).dividerId).toBe("d2");
     expect(moving(row(design(), "c2", "x", 0)).dividerId).toBe("d1");
     expect(moving(row(design(), "c2", "y")).dividerId).toBe("d3");
-    // c1's left is the drawer: the pick falls back to the right wall.
     expect(moving(row(design(), "c1", "x", 0)).dividerId).toBe("d1");
   });
 
   it("lists the other compartments the wall resizes (hatched in the plan)", () => {
-    // c2's right and left edges are only part of d2 and d1 (d3 meets them): the whole divider moves (#277).
     expect(moving(row(design(), "c2", "x")).resizes).toEqual(["c3", "c4"]);
     expect(moving(row(design(), "c2", "x", 0)).resizes).toEqual(["c1", "c3"]);
     expect(moving(row(design(), "c2", "y")).resizes).toEqual(["c3"]);
-    // c1's right edge is all of d1: the divider moves, resizing both beside it.
     expect(moving(row(design(), "c1", "x")).resizes).toEqual(["c2", "c3"]);
   });
 
@@ -121,19 +114,16 @@ describe("sizeAxis: which wall moves", () => {
     const d = design();
     d.layout = resizeTo(d.layout, row(d, "c2", "x")!, 80)!;
     expect(widthOf(d, "c2")).toBeCloseTo(80);
-    // c3, below it across d3, moves with it and c4 gives up the room: d2 stays straight.
     expect(widthOf(d, "c3")).toBeCloseTo(80);
     expect(widthOf(d, "c4")).toBeCloseTo(51.6);
     expect(JSON.stringify(d.layout)).not.toContain('"segments"');
   });
 
   it("takes the whole divider's range: every part it moves stays 5 mm or more (L7, L8)", () => {
-    // c2's left wall d1 resizes c1 (60) and c2 / c3 (74.12): 5 to 74.12 + 55, the same for both.
     const w = moving(row(design(), "c2", "x", 0));
     expect(w.dividerId).toBe("d1");
     expect(w.min).toBeCloseTo(5);
     expect(w.max).toBeCloseTo(129.12);
-    // c1 | (c2 over c3 | c4), c4 10 mm wide: d1 moving right squeezes c4, so c2 shrinks by 5 mm at most.
     const squeezed = design({
       kind: "split",
       axis: "x",
@@ -159,7 +149,6 @@ describe("sizeAxis: which wall moves", () => {
   });
 
   it("keeps every part it resizes at 5 mm or more (L7, L8)", () => {
-    // d2 between c2/c3 (≥ 5) and c4 (57.48 → ≥ 5): 5 to 74.12 + 52.48.
     const w = moving(row(design(), "c2", "x"));
     expect(w.min).toBeCloseTo(5);
     expect(w.max).toBeCloseTo(126.6);
@@ -167,11 +156,9 @@ describe("sizeAxis: which wall moves", () => {
   });
 
   it("blocks a wall with no room, and one whose move doesn't change this size", () => {
-    // c4 split at 20 mm: its left wall d2 moves the column, but c4 stays 20 mm inside it.
     const r = row(design(splitCell(LAYOUT, "c4", "x", [{ mm: 20 }])), "c4", "x")!;
     expect(r.walls[0]).toEqual({ stop: "fixed" });
     expect(moving(r).dividerId).toBe("d4");
-    // c1 and c2 both 5 mm wide: d1 has no room either way.
     const tight = design({
       kind: "split",
       axis: "x",
@@ -190,7 +177,6 @@ describe("sizeAxis: which wall moves", () => {
     expect(c2.walls[0]).toEqual({ stop: "room" });
     expect(canMove(c2.walls[1])).toBe(true);
     expect(c2.side).toBe(1);
-    // Picking the blocked side falls back to the one that moves.
     expect(row(tight, "c2", "x", 0)!.side).toBe(1);
   });
 });
@@ -215,7 +201,6 @@ describe("resizeTo", () => {
 
   it("fixes a ratio divider in mm, and leaves other ratio dividers alone", () => {
     const d = design();
-    // c4's left edge is all of d2, placed by ratio.
     d.layout = resizeTo(d.layout, row(d, "c4", "x", 0)!, 51.6)!;
     const root = d.layout as Extract<LayoutNode, { kind: "split" }>;
     expect(root.dividers[1].at).toEqual({ mm: 140 });
@@ -236,9 +221,7 @@ describe("resizeTo", () => {
     const d = design();
     d.layout = enableSeam(d.layout, "d1");
     const r = row(d, "c1", "x")!;
-    // Shrunk by (wall + gap) / 2 = 0.9 beside the seam (T11).
     expect(r.size).toBeCloseTo(59.1);
-    // c2 and c3 are shrunk 0.9 beside the seam too: they stop at 5 mm as shown.
     expect(moving(r).max).toBeCloseTo(59.1 + 69.12 - 0.9);
     d.layout = resizeTo(d.layout, r, 50)!;
     expect(widthOf(d, "c1")).toBeCloseTo(50);
@@ -255,7 +238,6 @@ describe("resizeTo", () => {
 });
 
 describe("resizeSettled: the typed size as built, seams re-planned (#134 review)", () => {
-  /** Builds as the editor does: the compartments as shown, or null. */
   const build = (d: Design) => (layout: LayoutNode) => {
     try {
       return generate({ ...d, layout }).layout.compartments;
@@ -272,13 +254,11 @@ describe("resizeSettled: the typed size as built, seams re-planned (#134 review)
   });
 
   it("lands on the typed size when an auto seam moves with the wall", () => {
-    // 400 × 150 on a 256 bed, four columns, every divider auto: typing 150 into c2 re-plans the seams.
     const d = plainDesign("t", { w: 400, d: 150, h: 50 }, { w: 256, d: 256 });
     d.layout = columns(100, 200, 300);
     const r = row(d, "c2", "x")!;
     expect(moving(r).dividerId).toBe("d2");
     const seamsBefore = generate(d).layout.dividers.filter((v) => v.seam).map((v) => v.id);
-    // The one-shot estimate keeps the old shrink, and misses once the seams move.
     const naive = resizeTo(d.layout, r, 150)!;
     const seamsAfter = generate({ ...d, layout: naive }).layout.dividers.filter((v) => v.seam).map((v) => v.id);
     expect(seamsAfter).not.toEqual(seamsBefore);
@@ -288,7 +268,6 @@ describe("resizeSettled: the typed size as built, seams re-planned (#134 review)
   });
 
   it("keeps a neighbour beside a seam at 5 mm or more as shown", () => {
-    // 200 × 150, d1 at 60 with a seam, d2 at 100: c3's left wall d2 squeezes c2, shrunk 0.9 beside the seam.
     const d = design(enableSeam(columns(60, 100), "d1"));
     const r = row(d, "c3", "x", 0)!;
     const w = moving(r);
@@ -308,7 +287,6 @@ describe("resizeSettled: the typed size as built, seams re-planned (#134 review)
     const d = design(enableSeam(columns(60, 100), "d1"));
     const r = row(d, "c3", "x", 0)!;
     const w = moving(r);
-    // Every width back 3e-5 mm short, as float32 geometry can: c2 lands at 4.99997.
     const f32 = (layout: LayoutNode) => build(d)(layout)?.map((c) => ({ ...c, w: c.w - 3e-5 })) ?? null;
     const out = resizeSettled(d.layout, r, "c3", w.max, f32);
     expect("layout" in out).toBe(true);
@@ -323,7 +301,6 @@ describe("resizeSettled: the typed size as built, seams re-planned (#134 review)
   it("refuses a size it can't hold when the seam plan keeps flipping between builds (#141)", () => {
     const d = design();
     const r = row(d, "c1", "x")!;
-    // Every rebuild flips the shrink beside a seam on c1: 2 mm, then 0, then 2 again…
     let n = 0;
     const flipping = (layout: LayoutNode) => {
       const cells = build(d)(layout)!;
@@ -332,7 +309,6 @@ describe("resizeSettled: the typed size as built, seams re-planned (#134 review)
       return cells.map((c) => (c.id === "c1" ? { ...c, w: c.w - shrink } : c));
     };
     expect(resizeSettled(d.layout, r, "c1", 70, flipping)).toEqual({ error: "That size can't be held: the seams keep moving." });
-    // A steady plan lands on the typed size.
     const out = resizeSettled(d.layout, r, "c1", 70, build(d));
     expect("layout" in out).toBe(true);
     if ("layout" in out) expect(shownW(d, out.layout, "c1")).toBeCloseTo(70, 2);
@@ -342,22 +318,18 @@ describe("resizeSettled: the typed size as built, seams re-planned (#134 review)
     const d = design();
     const r = row(d, "c1", "x")!;
     expect(moving(r).resizes).not.toContain("c4");
-    // c4 is 5.5 mm deep as shown; the seam the move re-plans shrinks it by 0.9 mm (T11).
     const reseam = (layout: LayoutNode) => {
       const cells = build(d)(layout)!;
       const shrink = layout === d.layout ? 0 : 0.9;
       return cells.map((c) => (c.id === "c4" ? { ...c, d: 5.5 - shrink } : c));
     };
     expect(resizeSettled(d.layout, r, "c1", 70, reseam)).toEqual({ error: "That size moves a seam and leaves another part under 5 mm." });
-    // A part already under 5 mm before the move doesn't block it.
     const already = (layout: LayoutNode) => build(d)(layout)!.map((c) => (c.id === "c4" ? { ...c, d: 4 } : c));
     expect("layout" in resizeSettled(d.layout, r, "c1", 70, already)).toBe(true);
   });
 });
 
-// Designs the editor makes: an older file's merged compartment (#199) can still step a wall, until #266 and #278 take those out on load.
 describe("no Size row edit stores a segment offset on a design the editor makes (#277)", () => {
-  /** Every Size row of `d` as the editor builds it, typed at both ends of its range and in between. */
   function everyEdit(d: Design): LayoutNode[] {
     const raw = layoutOf(d);
     const g = generate(d);
@@ -390,7 +362,6 @@ describe("no Size row edit stores a segment offset on a design the editor makes 
     expect(moving(r).dividerId).toBe("d1");
     const out = resizeTo(d.layout, r, r.size + 20)!;
     expect(JSON.stringify(out)).not.toContain('"segments"');
-    // The whole of d1 moves: c1 gives up the 20 mm, c3 grows with c2.
     expect(widthOf({ ...d, layout: out }, "c1")).toBeCloseTo(40);
     expect(widthOf({ ...d, layout: out }, "c3")).toBeCloseTo(r.size + 20);
     for (const l of everyEdit(d)) expect(JSON.stringify(l)).not.toContain('"segments"');
@@ -408,7 +379,6 @@ describe("no Size row edit stores a segment offset on a design the editor makes 
 });
 
 describe("a divider inside a free piece (#214)", () => {
-  // cA | cL cR, the two on the right one piece across the joined d2; the root free, as after a piece wall's drag.
   function joined(): Design {
     const d = newDesign("j", { w: 300, d: 200, h: 40 }, { w: 256, d: 256 });
     const tree: LayoutNode = {

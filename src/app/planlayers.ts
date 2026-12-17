@@ -1,8 +1,3 @@
-// The plan's layers (#274): what plan.ts draws, one builder per layer, each
-// reading one context (the input, the tiles apart, mm → px) and handing back
-// its elements. plan.ts stacks them and owns the state and the pointer; no
-// builder listens to anything: a hit line says what it is in its data
-// attributes (`data-div`, `data-piece-wall`, `data-stretch`, `data-forced`).
 import { notchSpan, type Compartment, type GeneratedDivider, type Rect, type WallSegment } from "../core/index.js";
 import { s } from "./dom.js";
 import { mm } from "./format.js";
@@ -16,17 +11,10 @@ import { SEAM_GAP_PX, forcedTicks, outerWallLines, roundRect, tilePiece, wallOut
 import { across, dividerEnds, dividerLine, stretchSpan } from "./planhit.js";
 import type { PlanFrame, PlanInput, Selection } from "./plan.js";
 
-/** The compartments a selection holds: a piece's, or the one. */
 export const selectedCells = (sel: Selection): readonly string[] => (sel?.kind === "cell" ? (sel.piece ?? [sel.id]) : []);
 
-/** Whether a compartment is selected: itself, or in the selected piece. */
 export const cellSelected = (sel: Selection, id: string) => selectedCells(sel).includes(id);
 
-/**
- * A compartment's size label (#244): its text, the floor part it labels (the largest) and its centre
- * there, mm, at `k` px per mm, clear of the dashed floor seams through it. The plan draws it here; the
- * scenario check (test/scenarios.test.ts) places it the same way.
- */
 export function sizeLabelAt(
   c: Compartment,
   input: Pick<PlanInput, "forcedSeams">,
@@ -39,25 +27,15 @@ export function sizeLabelAt(
 }
 
 const ORANGE = "#C2410C";
-/** Dividers and walls, px. */
 export const DIV_PX = 3;
-/** Tile ids: end and baseline this far in from the tile's right and front edges, px (the 3D model's ids match). */
 export const TILE_ID_INSET = DIV_PX + 8;
-/** Finger notch section of a divider; on a selected divider. */
 const NOTCH = "#C3C9D0";
 const NOTCH_SEL = "#9CCFC9";
-/** Ruler strips (plan front and left edges; the model's height in 3D): gap from the edge and thickness, px. */
 export const STRIP_GAP = 10;
 export const STRIP_PX = 22;
-/** Ring around a highlighted finger notch: gap from the notch, px. */
 const RING_GAP = 3;
-/** Its stroke width, px. */
 const RING_PX = 2;
 
-/**
- * A gap's area on the plan (#202): its floor out to the seams' lines round it,
- * and to the drawer's edge where it meets the drawer's wall.
- */
 export function gapBox(g: Rect, size: { w: number; d: number }, wall: number): Rect {
   const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   const x0 = near(g.x, wall) ? 0 : g.x - wall / 2;
@@ -67,20 +45,16 @@ export function gapBox(g: Rect, size: { w: number; d: number }, wall: number): R
   return { x: x0, y: y0, w: x1 - x0, d: y1 - y0 };
 }
 
-/** No highlight copies yet, for every kind. */
 export const noMarks = (): Record<MarkKind, SVGElement[]> => ({ seam: [], forced: [], notch: [], height: [], shrunk: [] });
 
 type Line = { x1: number; y1: number; x2: number; y2: number };
 
-/** What every layer reads: the input, the tiles (apart or not), mm → plan px, and the legend's highlight copies it fills. */
 export type PlanCtx = ReturnType<typeof planContext>;
 
-/** The context of one draw. `hitPx`, `seamHitPx`: a wall's and a tappable seam's hit zones, px. */
 export function planContext(input: PlanInput, frame: PlanFrame, hitPx: number, seamHitPx: number) {
   const { k, exploded: ex } = frame;
   const X = (x: number) => frame.ox + x * k;
   const Y = (y: number) => frame.oy - y * k;
-  /** A line's parts, one per tile it crosses, each with its tile's shift. */
   const lineParts = (vertical: boolean, at: number, a: number, b: number) =>
     ex
       .pieces(vertical ? { x: at - 0.01, y: a, w: 0.02, d: b - a } : { x: a, y: at - 0.01, w: b - a, d: 0.02 })
@@ -90,29 +64,23 @@ export function planContext(input: PlanInput, frame: PlanFrame, hitPx: number, s
   const radius = Math.min(input.cornerRadius * k, 10);
   const whole = { id: "", region: { x0: 0, y0: 0, x1: input.size.w, y1: input.size.d }, outer: { left: true, right: true, front: true, back: true }, dx: 0, dy: 0 };
   const seams = input.forcedSeams;
-  // Every tile its own piece, assembled or apart: pulled in by half the seam gap on each cut edge.
   const tiles = (ex.tiles.length ? ex.tiles : [whole]).map((t) => ({ t, ...tilePiece(t, seams, X, Y, { radius, stroke: DIV_PX }) }));
   return { input, ex, k, X, Y, lineParts, lineAt, radius, tiles, hitPx, seamHitPx, hi: noMarks() };
 }
 
-/** A compartment's floor, cut per tile. */
 const floorPieces = (ctx: PlanCtx, c: Rect) => ctx.ex.pieces(c);
 const box = (b: Box) => ({ x: b.l, y: b.t, width: Math.max(b.r - b.l, 0), height: Math.max(b.b - b.t, 0) });
 const rectOf = (ctx: PlanCtx, p: Rect & { dx: number; dy: number }) => ({ x: ctx.X(p.x + p.dx), y: ctx.Y(p.y + p.d + p.dy), width: p.w * ctx.k, height: p.d * ctx.k });
 
-/** Where a wall segment stands across its divider, mm. */
 export const segmentLine = (seg: WallSegment) => (seg.axis === "x" ? seg.rect.x + seg.rect.w / 2 : seg.rect.y + seg.rect.d / 2);
 
-/** A drawer rectangle's outlines on the walls round it, one per tile. */
 export const wallOutlinesOf = (ctx: PlanCtx) => {
   const walls = ctx.input.dividers.filter((v) => !v.seam);
   return (rect: Rect) => wallOutlines(rect, ctx.tiles.map((p) => p.t), walls, ctx.X, ctx.Y, { radius: ctx.radius, stroke: DIV_PX });
 };
 
-/** Ground: each tile's share of the drawer (the gap is drawn over it). */
 export function groundLayer(ctx: PlanCtx): SVGElement[] {
   const { X, Y, k, radius: r } = ctx;
-  /** Corner radii of a tile: rounded only at the insert's own corners. */
   const radii = ({ outer: o }: Pick<ExplodedTile, "outer">) => [o.left && o.back, o.right && o.back, o.right && o.front, o.left && o.front].map((round) => (round ? r : 0));
   return ctx.tiles.map(({ t }) => {
     const g = t.region;
@@ -120,10 +88,6 @@ export function groundLayer(ctx: PlanCtx): SVGElement[] {
   });
 }
 
-/**
- * Compartments in their colours, each one colour across the tiles it spans, so tiles don't read as
- * compartments (#100); then those a Size row also resizes, hatched teal (#134). The gap and the walls go over them.
- */
 export function floorsLayer(ctx: PlanCtx): SVGElement[] {
   const { input } = ctx;
   const out: SVGElement[] = [];
@@ -143,7 +107,6 @@ export function floorsLayer(ctx: PlanCtx): SVGElement[] {
   return out;
 }
 
-/** Gaps (#202): nothing printed, hatched grey, out to the seams' lines and the drawer's edge. `defs` goes under the compartments' hit areas, `areas` over them. */
 export function gapsLayer(ctx: PlanCtx): { defs: SVGElement[]; areas: SVGElement[] } {
   const { input, X, Y, k } = ctx;
   if (!input.gaps?.length) return { defs: [], areas: [] };
@@ -162,7 +125,6 @@ export function gapsLayer(ctx: PlanCtx): { defs: SVGElement[]; areas: SVGElement
   return { defs: [s("defs", {}, hatch)], areas };
 }
 
-/** Tile ids, and the boxes they take (px) for the height tags to keep off (#242); `outlines` (a tile too large) go on top of the walls. */
 export function tileIdsLayer(ctx: PlanCtx): { ids: SVGElement[]; outlines: SVGElement[]; boxes: Box[] } {
   const ids: SVGElement[] = [];
   const outlines: SVGElement[] = [];
@@ -178,7 +140,6 @@ export function tileIdsLayer(ctx: PlanCtx): { ids: SVGElement[]; outlines: SVGEl
   return { ids, outlines, boxes };
 }
 
-/** Compartments' hit areas (they run on under the gap: it blocks nothing). */
 export function cellHitsLayer(ctx: PlanCtx): SVGElement[] {
   const { input } = ctx;
   return [...input.raw].flatMap(([id, c]) => {
@@ -187,7 +148,6 @@ export function cellHitsLayer(ctx: PlanCtx): SVGElement[] {
   });
 }
 
-/** The inspector's split preview: dashed divider centrelines across a compartment. */
 export function previewLines(ctx: PlanCtx): SVGElement[] {
   if (!ctx.input.preview) return [];
   const { cell: c, axis, centres } = ctx.input.preview;
@@ -199,7 +159,6 @@ export function previewLines(ctx: PlanCtx): SVGElement[] {
 
 export type SizeLabel = { c: Compartment; sel: boolean; text: string; cx: number; cy: number; fits: boolean };
 
-/** Compartment sizes, placed before the walls so their height tags keep off them (#242). */
 export function sizeLabels(ctx: PlanCtx): SizeLabel[] {
   const { input, k } = ctx;
   return input.compartments.map((c) => {
@@ -211,13 +170,11 @@ export function sizeLabels(ctx: PlanCtx): SizeLabel[] {
   });
 }
 
-/** What a height tag keeps off, px (#242): the size labels shown (text and underline) and the tile ids; the tags add themselves as they're placed. */
 export const tagRoom = (labels: readonly SizeLabel[], tileIds: readonly Box[]): Box[] => [
   ...labels.filter((q) => q.fits || q.sel).map(({ text, cx, cy }) => ({ l: cx - (text.length * 6.6) / 2, r: cx + (text.length * 6.6) / 2, t: cy - 7, b: cy + 10 })),
   ...tileIds,
 ];
 
-/** The compartment size labels; a shrunk one's underlined, with its size before the seam wall. */
 export function labelsLayer(ctx: PlanCtx, labels: readonly SizeLabel[]): SVGElement[] {
   const els: SVGElement[] = [];
   for (const { c, sel, text, cx, cy, fits } of labels) {
@@ -237,7 +194,6 @@ export function labelsLayer(ctx: PlanCtx, labels: readonly SizeLabel[]): SVGElem
   return els;
 }
 
-/** A divider as the layers below draw it: where it stands, what of it is selected, its lines. */
 type DividerGeom = ReturnType<typeof dividerGeom>;
 
 function dividerGeom(ctx: PlanCtx, v: GeneratedDivider) {
@@ -253,22 +209,14 @@ function dividerGeom(ctx: PlanCtx, v: GeneratedDivider) {
   return { v, picked, sel, vertical, c, a, b, withLine, spans, parts };
 }
 
-/** From a seam's centreline to the centre of the wall on `side` of it (−1: left / front), px. */
 const wallPx = (vertical: boolean, side: -1 | 1) => (vertical ? side : -side) * (SEAM_GAP_PX / 2 + DIV_PX / 2);
 const nudge = <L extends Line>(l: L, vertical: boolean, px: number): L => (vertical ? { ...l, x1: l.x1 + px, x2: l.x2 + px } : { ...l, y1: l.y1 + px, y2: l.y2 + px });
 
-/** A divider's own lines; a seam divider has none (the gap and both tiles' walls show it). */
 function dividerWalls(g: DividerGeom): SVGElement[] {
   const { v, sel } = g;
   return v.seam ? [] : g.parts.map(({ l }) => s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
 }
 
-/**
- * A divider's hit lines. A press on a wall's selects the whole wall, every time (#180), and a drag that
- * follows moves all of it. A seam's line never drags (#214): a tap there selects the seam where Join or
- * Merge applies (#224), all of it or (`data-stretch`, over it) the stretch tapped (#259), and does nothing
- * elsewhere. On the seam's line it says which seam it is (#209): an auto seam looks like any other.
- */
 function dividerHits(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
   const { v, vertical, c } = g;
   const out: SVGElement[] = [];
@@ -287,7 +235,6 @@ function dividerHits(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
   const onSeam = v.seam ? g.parts : [];
   for (const line of onSeam) {
     out.push(seamHit(line.l, whole && { label: whole.label }));
-    // Its stretches a tap selects (#259), over the line, each where it lies.
     for (const tap of taps?.filter((x) => x.stretch) ?? []) {
       const span = stretchSpan(ctx.input.segments, v.id, tap.stretch!);
       if (!span) continue;
@@ -299,10 +246,6 @@ function dividerHits(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
   return out;
 }
 
-/**
- * A divider's teal marks: moved by the selected compartment's Size row (#134); the wall selected, or both
- * walls of a seam (#202), or of its stretch (#259), and the seam's pill anchor over its midpoint (#222).
- */
 function dividerSelection(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
   const { input } = ctx;
   const { v, picked, sel, vertical, c, a, b } = g;
@@ -313,9 +256,7 @@ function dividerSelection(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
   if (!sel) return out;
   const stretchKeys = picked?.id === v.id && v.seam ? picked.stretch : undefined;
   const stretch = stretchKeys && stretchSpan(input.segments, v.id, stretchKeys);
-  // A stretch no longer on the seam: nothing of it to mark.
   if (stretchKeys && !stretch) return out;
-  /** A seam divider's parts on one side of the seam (of `sp`: all of it), each on its tile's wall there. */
   const wallParts = (side: -1 | 1, sp: readonly [number, number][] = g.spans) =>
     sp
       .flatMap(([p, q]) => ctx.ex.pieces(vertical ? { x: side < 0 ? c - 0.01 : c, y: p, w: 0.01, d: q - p } : { x: p, y: side < 0 ? c - 0.01 : c, w: q - p, d: 0.01 }))
@@ -328,19 +269,16 @@ function dividerSelection(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
   if (v.seam) {
     const m = stretch ? (stretch[0] + stretch[1]) / 2 : (a + b) / 2;
     const [dx, dy] = ctx.ex.offsetAt(vertical ? c : m, vertical ? m : c);
-    // Focusable, so a seam picked from the keyboard keeps the focus (#222).
     out.push(s("rect", { x: ctx.X((vertical ? c : m) + dx), y: ctx.Y((vertical ? m : c) + dy), width: 0.01, height: 0.01, fill: "none", class: "nohit sel-anchor seam-anchor", tabindex: "-1", "data-seam": v.id }));
   }
   return out;
 }
 
-/** Where a divider's height goes: the wall's middle. */
 const marksOf = (g: DividerGeom) => {
   const { v, a, b } = g;
   return [{ at: notchCentre(v), from: a, to: b, height: v.height === undefined ? undefined : v.effectiveHeight }];
 };
 
-/** Plan px of a point `along` divider `g`, on its line, through the tile holding it. */
 function alongPx(ctx: PlanCtx, g: DividerGeom, along: number, side = 0) {
   const { vertical } = g;
   const cc = g.c;
@@ -349,10 +287,8 @@ function alongPx(ctx: PlanCtx, g: DividerGeom, along: number, side = 0) {
   return vertical ? { x: ctx.X(cc + dx), y: ctx.Y(along + dy) } : { x: ctx.X(along + dx), y: ctx.Y(cc + dy) };
 }
 
-/** A divider's finger notches: the notch section of the wall, light grey; a seam divider's on both tiles' walls. */
 function dividerNotches(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
   const out: SVGElement[] = [];
-  // Its own at its middle, and each on a stretch of it at that stretch's middle (#306).
   for (const mark of g.v.notches) {
     const n = notchSpan(mark.notch) * ctx.k;
     for (const side of g.v.seam ? ([-1, 1] as const) : ([0] as const)) {
@@ -367,10 +303,6 @@ function dividerNotches(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
   return out;
 }
 
-/**
- * A divider's bare "H40" heights: above a left-to-right divider, right of a front-to-back one; clear of the
- * line and the notch, slid along the wall off what `taken` holds (#242), which each tag joins.
- */
 function dividerHeights(ctx: PlanCtx, g: DividerGeom, taken: Box[]): SVGElement[] {
   const { vertical } = g;
   const out: SVGElement[] = [];
@@ -390,7 +322,6 @@ function dividerHeights(ctx: PlanCtx, g: DividerGeom, taken: Box[]): SVGElement[
   return out;
 }
 
-/** The dividers: their lines (`walls`, with the floors), teal marks and notches (`overlays`), height tags and hit lines. */
 export function dividersLayer(ctx: PlanCtx, taken: Box[]) {
   const walls: SVGElement[] = [];
   const overlays: SVGElement[] = [];
@@ -406,11 +337,6 @@ export function dividersLayer(ctx: PlanCtx, taken: Box[]) {
   return { walls, overlays, tags, hits };
 }
 
-/**
- * The selected compartment's printed piece's walls (#214), each a grip (`data-piece-wall`, its index);
- * dragged, it pushes or pulls the pieces it touches. Placed by the piece's own tile (`probe`, just inside
- * it), never across a seam's gap. The wall its Size row moves, teal along it (`overlays`).
- */
 export function pieceWallsLayer(ctx: PlanCtx): { overlays: SVGElement[]; hits: SVGElement[] } {
   const overlays: SVGElement[] = [];
   const hits: SVGElement[] = [];
@@ -429,10 +355,6 @@ export function pieceWallsLayer(ctx: PlanCtx): { overlays: SVGElement[]; hits: S
   return { overlays, hits };
 }
 
-/**
- * The seam gaps, white over everything below, then each tile's wall, the same weight as the dividers
- * (`under`). The drawer's walls answer a click (#180): only its outer sides, never a tile's wall along a seam.
- */
 export function seamsLayer(ctx: PlanCtx): { under: SVGElement[]; drawerHits: SVGElement[] } {
   const under: SVGElement[] = [];
   for (const p of ctx.tiles) {
@@ -446,11 +368,6 @@ export function seamsLayer(ctx: PlanCtx): { under: SVGElement[]; drawerHits: SVG
   return { under, drawerHits };
 }
 
-/**
- * Forced floor seams: open edges; assembled, a tick across the gap at each end (`ticks`). Inside one
- * compartment, so dashed along its line (the only dashed seam, #209); inert like any seam (#214), a hit
- * line (`data-forced`) only to take the press.
- */
 export function floorSeamsLayer(ctx: PlanCtx): { overlays: SVGElement[]; hits: SVGElement[]; ticks: SVGElement[] } {
   const { input, lineParts, lineAt } = ctx;
   const overlays: SVGElement[] = [];
@@ -477,10 +394,6 @@ export function floorSeamsLayer(ctx: PlanCtx): { overlays: SVGElement[]; hits: S
   return { overlays, hits, ticks };
 }
 
-/**
- * The selected compartment (or printed piece) teal over its walls, exactly on them (#139): the walls round
- * its box (`outlinesOf`).
- */
 export function selectionOutline(ctx: PlanCtx, outlinesOf: (rect: Rect) => string[]): SVGElement[] {
   const { input } = ctx;
   if (input.selection?.kind !== "cell") return [];
@@ -493,7 +406,6 @@ export function selectionOutline(ctx: PlanCtx, outlinesOf: (rect: Rect) => strin
   return outlinesOf(rect).map((d) => s("path", { d, fill: "none", stroke: TEAL, "stroke-width": DIV_PX, class: "nohit sel-outline sel-anchor" }));
 }
 
-/** A gap selected (#202): a dashed teal outline just inside it. */
 export function gapSelection(ctx: PlanCtx): SVGElement[] {
   const { input, X, Y, k } = ctx;
   const sel = input.selection;
@@ -517,7 +429,6 @@ export function gapSelection(ctx: PlanCtx): SVGElement[] {
   ];
 }
 
-/** Ruler strips along the front and left edges (following the outer tiles), FRONT and the sizes in them. */
 export function rulers(ctx: PlanCtx): SVGElement[] {
   const { w, d } = ctx.input.size;
   const b = ctx.ex.bounds;

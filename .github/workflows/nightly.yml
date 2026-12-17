@@ -1,8 +1,5 @@
 name: Nightly
 
-# The full test suite: every randomized sweep at its full size (FUZZ_FULL=1)
-# and the time budgets (PERF=1). A pull request's CI runs a sample of the
-# sweeps and the budgets alone; this catches what the sample misses.
 on:
   schedule:
     - cron: "17 6 * * *"

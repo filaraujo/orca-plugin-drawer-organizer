@@ -8,7 +8,6 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-// Each template's finish matrix is in its own templates-finishes-*.test.ts, so they run in parallel.
 describe("example templates", () => {
   it("are the five shipped examples", () => {
     expect(TEMPLATES.map((t) => t.name)).toEqual(["Cutlery tray", "Junk drawer", "Spice rows", "Bits and drivers", "Desk stationery"]);

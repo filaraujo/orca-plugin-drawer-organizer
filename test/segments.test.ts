@@ -3,10 +3,6 @@ import { loadDesign, serializeDesign, splitCell, validateDesign, type LayoutNode
 import { computeLayout } from "../src/core/layout.js";
 import { plainDesign } from "./fixtures.js";
 
-// A 400 × 300 inner region with 2 mm walls, laid out like the #146 prototype:
-// d1 runs left-right at y 150..152. In front of it c1 | c3 | c4 | c5 (walls d2
-// at x 108, d3 at 198, d4 at 286); behind it c2 | c6 (wall d5 at 198, in line
-// with d3).
 const REGION: Rect = { x: 0, y: 0, w: 400, d: 300 };
 const T = 2;
 function rows(): LayoutNode {
@@ -31,7 +27,6 @@ describe("wall segments: where a divider is cut", () => {
       ["c4|c6", 200, 286],
       ["c5|c6", 288, 400],
     ]);
-    // A wall nothing meets is one segment.
     expect(segs(rows(), "d4")).toEqual([["c4|c5", 0, 150]]);
   });
 

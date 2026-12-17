@@ -13,6 +13,9 @@ Status: accepted, records the code at 0.26.8. Issues: #170, #249. Amends 0019 fo
 - **The editor's own handlers.** What a selection can do (`planActions`, `splitBy`) moved out of the editor closure into `src/app/planactions.ts`, a wall drag (`wallDragStart`, `draggedLayout`) into `src/app/walldrag.ts`, and the bar's placement (`showPill`) into `src/app/actionbar.ts`, as `planInput` was (#236). The editor and the live plan call the same functions; the editor's behaviour is unchanged.
 - **Play tests.** Each Splits story has a `play` function that taps the plan (a compartment, then the bar's Split into columns / rows) and checks each step: the compartments' boxes match the step's, its `expect` holds (pieces, tile names, colours), and the sizes its check list names (equal parts, 60 and 80 mm). Where the plan has no control for a step (a split by mm, three equal parts), the play selects by tap and runs the inspector's Split through `splitBy`, as its button does.
 - **Headless, in Vitest.** `@storybook/addon-vitest` runs the stories tagged `play` in Chromium through Playwright: `npm run test:stories` (its own config, `vitest.stories.config.ts`; `npm test` needs no browser), and a CI step. No screenshots, even on failure; still no baselines or Chromatic.
+- **Synthetic pointers** (`capture` in `src/app/dom.ts`). A play's pointers can't be captured, but their moves still arrive: pointer capture is tried and its failure ignored.
+- **Full frames** (`src/scenarios/live.ts`). The live plan runs the editor's drag loop, seam taps and actions, but builds each drag frame in full: it has no 3D view to spare the work for.
+- **Size rows written once** (`src/app/sizerows.ts`). The Size section's rows (#134) and its wall picker's states, as the editor's Selection panel works them out for the selected compartment, live in one module, so the size stories' play tests (`src/scenarios/size.stories.ts`) run the editor's code.
 
 ## Consequences
 

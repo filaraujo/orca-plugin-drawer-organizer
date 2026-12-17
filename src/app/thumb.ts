@@ -1,13 +1,7 @@
-// Design summaries for Home: size, tile count, warnings, whether it generates and a thumbnail in the
-// editor plan's look (front at the bottom): each tile pulled apart on its seams
-// and outlined; compartments in their colours (one per printed piece), the same on every tile it
-// spans (no tile tints, #100, #105); dark bars for dividers that are not seams;
-// grey finger notches, on white. No text, no orange.
 import { generate, insertSize, notchSpan, type Axis, type Design, type EffectiveNotch, type GenerateResult, type Rect } from "../core/index.js";
 import { explodeLayout } from "./pieces.js";
 import { pieceColoredCells, type ColoredCell } from "./cellcolors.js";
 
-/** Where a thumbnail goes: the box it fits (px), the white gap on seams, the outline / divider weight and the tiles' corner radius (px). */
 export interface ThumbBox {
   w: number;
   h: number;
@@ -16,9 +10,7 @@ export interface ThumbBox {
   radius: number;
 }
 
-/** Example cards: inside the 118 px plan strip, about 12 px clear all round. */
 export const EXAMPLE_THUMB: ThumbBox = { w: 138, h: 94, gap: 3, stroke: 2, radius: 2 };
-/** Your designs: a row's thumbnail (inside its 92 × 60 frame): tight seams and near-square corners, so small tiles don't read as loose rounded blocks. */
 export const ROW_THUMB: ThumbBox = { w: 82, h: 50, gap: 1, stroke: 1.25, radius: 0.5 };
 
 const INK = "#2A3038";
@@ -27,13 +19,9 @@ const NOTCH = "#C3C9D0";
 export interface DesignSummary {
   drawer: Design["drawer"];
   bed: Design["bed"];
-  /** null when the design doesn't generate. */
   tiles: number | null;
-  /** generate's warnings. */
   warnings: number;
-  /** True when the design doesn't generate. */
   failed: boolean;
-  /** SVG markup. */
   thumb: string;
 }
 
@@ -41,28 +29,22 @@ export interface ThumbInput {
   size: { w: number; d: number };
   tileGap: number;
   tiles: (Rect & { id: string })[];
-  /** The compartments as laid out, with their colours. */
   cells: ColoredCell[];
   dividers: { axis: Axis; x: number; y: number; w: number; d: number; seam: boolean; notches: readonly { along: number; notch: EffectiveNotch }[] }[];
 }
 
 const n = (v: number) => +v.toFixed(2);
 
-/** A plan drawn into `box`: its size (px, outlines included), each tile's outline centreline and the divider bars and notches on them. */
 export interface PlanShapes {
   w: number;
   h: number;
-  /** Half the outline: the drawing's origin is this far inside its top-left corner. */
   pad: number;
   tiles: { l: number; r: number; t: number; b: number }[];
-  /** Each compartment's part on each tile it spans (`tile` = index), inside that tile's outline, in its compartment's colour. */
   cells: { tile: number; id: string; fill: string; x: number; y: number; w: number; h: number }[];
-  /** Dark bars for dividers that are not seams, one per tile crossed (`tile` = index), kept off the seam gaps. */
   bars: { tile: number; x1: number; y1: number; x2: number; y2: number }[];
   notches: { x: number; y: number; w: number; h: number }[];
 }
 
-/** Lay the plan out in `box` (front at the bottom): tiles pulled apart on their seams by `box.gap`. */
 export function planShapes({ size, tileGap, tiles, cells, dividers }: ThumbInput, box: ThumbBox): PlanShapes {
   const { gap, stroke } = box;
   const p = stroke / 2;
@@ -70,7 +52,6 @@ export function planShapes({ size, tileGap, tiles, cells, dividers }: ThumbInput
   const X = (x: number) => x * k;
   const Y = (y: number) => (size.d - y) * k;
 
-  // Each tile's outline centreline: its share of the drawer, pulled in by half the gap and half the outline on cut edges.
   const ex = explodeLayout(tiles, size, tileGap, 0);
   const cut = gap / 2 + p;
   const drawn = ex.tiles.map(({ region: g, outer: o }) => ({
@@ -79,7 +60,6 @@ export function planShapes({ size, tileGap, tiles, cells, dividers }: ThumbInput
     t: Y(g.y1) + (o.back ? 0 : cut),
     b: Y(g.y0) - (o.front ? 0 : cut),
   }));
-  // Compartments: their part on each tile, inside its outline; one colour across tiles.
   const parts: PlanShapes["cells"] = [];
   ex.tiles.forEach(({ region: g }, tile) => {
     const t = drawn[tile];
@@ -98,7 +78,6 @@ export function planShapes({ size, tileGap, tiles, cells, dividers }: ThumbInput
     const vertical = v.axis === "x";
     const c = vertical ? X(v.x + v.w / 2) : Y(v.y + v.d / 2);
     const [a, b] = vertical ? [Y(v.y + v.d), Y(v.y)] : [X(v.x), X(v.x + v.w)];
-    // One bar per tile it crosses, kept off the seam gaps.
     drawn.forEach((t, tile) => {
       const [lo, hi] = vertical ? [t.l, t.r] : [t.t, t.b];
       if (c < lo || c > hi) return;
@@ -107,7 +86,6 @@ export function planShapes({ size, tileGap, tiles, cells, dividers }: ThumbInput
       const [x1, y1, x2, y2] = vertical ? [c, from, c, to] : [from, c, to, c];
       bars.push({ tile, x1, y1, x2, y2 });
     });
-    // Each notch at its place along the wall (#306), on a tile only: never in a seam gap.
     for (const { along, notch } of v.notches) {
       const m = vertical ? Y(along) : X(along);
       const onTile = drawn.some((t) => (vertical ? c >= t.l && c <= t.r && m >= t.t && m <= t.b : c >= t.t && c <= t.b && m >= t.l && m <= t.r));
@@ -120,7 +98,6 @@ export function planShapes({ size, tileGap, tiles, cells, dividers }: ThumbInput
   return { w: size.w * k + 2 * p, h: size.d * k + 2 * p, pad: p, tiles: drawn, cells: parts, bars, notches };
 }
 
-/** SVG markup of the plan, fitted to `box`. */
 function thumbSvg(input: ThumbInput, box: ThumbBox): string {
   const { stroke, radius } = box;
   const { w: W, h: H, pad: p, tiles: drawn, cells, bars, notches } = planShapes(input, box);
@@ -133,14 +110,12 @@ function thumbSvg(input: ThumbInput, box: ThumbBox): string {
   for (const r of notches) parts.push(`<rect data-notch="" x="${n(r.x)}" y="${n(r.y)}" width="${n(r.w)}" height="${n(r.h)}" fill="${NOTCH}"/>`);
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${n(W)}" height="${n(H)}" viewBox="${n(-p)} ${n(-p)} ${n(W)} ${n(H)}" aria-hidden="true">` +
-    // White behind the plan: seam gaps stay white whatever the plan sits on.
     `<rect x="${n(-p)}" y="${n(-p)}" width="${n(W)}" height="${n(H)}" fill="#fff"/>` +
     parts.join("") +
     `</svg>`
   );
 }
 
-/** The plan input for a generated design: its tiles, its compartments in their colours and its dividers. */
 export function planInput(d: Design, r: GenerateResult): ThumbInput {
   return {
     size: insertSize(d),
@@ -151,7 +126,6 @@ export function planInput(d: Design, r: GenerateResult): ThumbInput {
   };
 }
 
-/** Summary of a design for Home (generates it). */
 export function summarize(d: Design, box: ThumbBox): DesignSummary {
   try {
     const r = generate(d);
@@ -160,11 +134,9 @@ export function summarize(d: Design, box: ThumbBox): DesignSummary {
   } catch {
     let thumb = "";
     try {
-      // The drawer's outline only (#130): no tiles to draw, so no compartments or dividers either.
       const size = insertSize(d);
       thumb = thumbSvg({ size, tileGap: 0, tiles: [{ id: "", x: 0, y: 0, w: size.w, d: size.d }], cells: [], dividers: [] }, box);
     } catch {
-      // unreadable size: no thumbnail
     }
     return { drawer: d.drawer, bed: d.bed, tiles: null, warnings: 0, failed: true, thumb };
   }

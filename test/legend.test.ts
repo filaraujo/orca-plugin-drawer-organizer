@@ -10,7 +10,6 @@ describe("seam swatches: compartment colours, as the plan draws them (#100)", ()
   });
 });
 
-// planMarks: which legend rows a design gets.
 const cell = (id: string, x: number, y: number, w: number, d: number) => ({ id, x, y, w, d });
 const plain = {
   tiles: [],

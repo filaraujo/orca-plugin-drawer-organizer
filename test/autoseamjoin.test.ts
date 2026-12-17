@@ -1,5 +1,3 @@
-// Join on an auto seam (#283): a seam the tile plan cuts is a seam all the same, so tapping it offers Join
-// straight away, not only after Make it a seam.
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, layoutOf } from "../src/core/index.js";
 import { planActions } from "../src/app/planactions.js";

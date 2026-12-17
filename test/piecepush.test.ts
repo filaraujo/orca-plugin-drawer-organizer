@@ -1,4 +1,3 @@
-// A selected compartment's piece walls drag, pushing or pulling the piece back to back with it.
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, innerRegion, layoutOf, planPieces, setSeam, splitCell, type Design } from "../src/core/index.js";
 import { dragPieceWall, printedPieceWall } from "../src/app/dragstart.js";
@@ -9,7 +8,6 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-/** c1 | c3 in front parted by the seam d2 at x 150, c2 | c4 behind, the seam d1 between the rows. */
 function rows(): Design {
   const d = testDesign("t", { w: 400, d: 250, h: 40 }, { w: 256, d: 256 });
   d.layout = splitCell(d.layout, "c1", "y", [{ mm: 120 }]);
@@ -62,7 +60,6 @@ describe("a piece wall pushing its neighbour", () => {
   });
 });
 
-/** Every divider's id and seam mode as stored: a drag changes neither. */
 const kinds = (l: Design["layout"]): Record<string, string> => {
   const out: Record<string, string> = {};
   const walk = (n: Design["layout"]) => {
@@ -75,7 +72,6 @@ const kinds = (l: Design["layout"]): Record<string, string> => {
 };
 
 describe("a drag never changes a divider's kind", () => {
-  /** Two columns parted by the seam d1, each cut front | back by a divider the tile plan cuts (an auto seam). */
   function columns(back: number, front: number): Design {
     const d = testDesign("t", { w: 400, d: 400, h: 40 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 200 }]);
@@ -97,7 +93,6 @@ describe("a drag never changes a divider's kind", () => {
         const laid = layoutOf(d);
         const gen = generate(d).layout.dividers;
         const col = planPieces(laid).find((p) => p.ids.includes("c1"))!;
-        // The tile plan cuts the column into two printed pieces: each moves on its own.
         expect(col.ids.length).toBe(2);
         const sorted = laid.compartments.filter((c) => col.ids.includes(c.id)).sort((a, b) => b.y - a.y);
         const [back, front] = [sorted[0], sorted[1]];
@@ -108,14 +103,11 @@ describe("a drag never changes a divider's kind", () => {
         const n = { ...d, layout: next };
         expect(rectOf(n, back.id).w - rectOf(d, back.id).w).toBeCloseTo(delta, 6);
         expect(rectOf(n, front.id).w).toBeCloseTo(rectOf(d, front.id).w, 6);
-        // Across: the compartments whose span overlaps the back piece's moved with it; the others stayed.
         for (const c of laid.compartments.filter((x) => !col.ids.includes(x.id))) {
           const touches = Math.min(c.y + c.d, back.y + back.d) - Math.max(c.y, back.y) > d.wall;
-          // Pulled back, one that would run into the front piece can't follow: it stays, a gap opening.
           const blocked = delta < 0 && Math.min(c.y + c.d, front.y + front.d) - Math.max(c.y, front.y) > d.wall;
           expect(rectOf(n, c.id).w - rectOf(d, c.id).w).toBeCloseTo(touches && !blocked ? -delta : 0, 6);
         }
-        // Every divider kept is as it was; those gone were seams (set to Split, or the tile plan's).
         const before = kinds(d.layout);
         const after = kinds(next);
         for (const [id, mode] of Object.entries(after)) expect(mode).toBe(before[id]);
@@ -126,10 +118,6 @@ describe("a drag never changes a divider's kind", () => {
 });
 
 describe("tan pushing green down (owner's screenshot)", () => {
-  /**
-   * Front row: green A.1 (a1 behind a2... two compartments) 241 wide | pink B.1. A 10 mm gap.
-   * Back row: tan C.1 (tan in front, one more behind) 196 wide | D.1. The rows' cuts don't line up.
-   */
   function rows(): Design {
     const d = testDesign("t", { w: 400, d: 480, h: 40 }, { w: 256, d: 256 });
     d.layout = {
@@ -182,25 +170,21 @@ describe("tan pushing green down (owner's screenshot)", () => {
     expect(got).not.toBeNull();
     const was = cells(d);
     const greenTop = was.get("a2")!.y + was.get("a2")!.d + d.wall / 2;
-    // 3 mm short of green: snaps onto it, the gap closed, green untouched.
     const closed = dragPieceWall(d.layout, innerRegion(d), d.wall, got, greenTop + 3)!;
     expect(closed).not.toBeNull();
     let now = cells({ ...d, layout: closed });
     expect(now.get("c1")!.y - d.wall / 2).toBeCloseTo(greenTop, 6);
     expect(now.get("a2")!.d).toBeCloseTo(was.get("a2")!.d, 6);
-    // 20 mm past green's top: green's top goes down with it.
     const pushed = dragPieceWall(d.layout, innerRegion(d), d.wall, got, greenTop - 20)!;
     expect(pushed).not.toBeNull();
     now = cells({ ...d, layout: pushed });
     expect(now.get("c1")!.y - d.wall / 2).toBeCloseTo(greenTop - 20, 6);
     expect(now.get("a2")!.d - was.get("a2")!.d).toBeCloseTo(-20, 6);
     expect(now.get("a1")!.d).toBeCloseTo(was.get("a1")!.d, 6);
-    // Pink's top stands on green's line, but tan doesn't touch it: it stays (free pieces hold the pinwheel).
     for (const id of ["b1", "b2", "e1", "e2"]) {
       expect(now.get(id)!.y).toBeCloseTo(was.get(id)!.y, 6);
       expect(now.get(id)!.d).toBeCloseTo(was.get(id)!.d, 6);
     }
-    // The drag's range reaches past green's top, and stops before green's front compartment gets under 5 mm.
     expect(got.range.min).toBeLessThan(greenTop - 20);
     expect(got.range.min).toBeGreaterThan(was.get("a2")!.y);
     expect(dragPieceWall(d.layout, innerRegion(d), d.wall, got, was.get("a2")!.y + 2)).toBeNull();
@@ -208,10 +192,6 @@ describe("tan pushing green down (owner's screenshot)", () => {
 });
 
 describe("D.1's bottom wall pulled up (owner's screenshot)", () => {
-  /**
-   * Front row: A.1 (two compartments) | B.1 (two). Behind it, three columns: C.1 under G.1,
-   * D.1 under F.1, E.1 under H.1. C.1, D.1 and E.1 stand back to back with A.1 and B.1.
-   */
   function grid(): Design {
     const d = testDesign("t", { w: 400, d: 480, h: 40 }, { w: 256, d: 256 });
     const col = (lo: string, hi: string, id: string, at: number) => ({
@@ -256,7 +236,6 @@ describe("D.1's bottom wall pulled up (owner's screenshot)", () => {
     expect(layoutOf(d).problems).toEqual([]);
     const got = printedPieceWall(d, generate(d).layout.dividers, ["cD"], { axis: "y", high: false })!;
     expect(got).not.toBeNull();
-    // A.1 and B.1 stand back to back with it; they can't follow (C.1 and E.1 are on their line).
     expect(got.push!.length).toBe(2);
     expect(got.range.max).toBeGreaterThan(got.line + 20);
     const next = dragPieceWall(d.layout, innerRegion(d), d.wall, got, got.line + 20)!;
@@ -286,7 +265,6 @@ describe("D.1's bottom wall pulled up (owner's screenshot)", () => {
 });
 
 describe("a pushed piece wider than the one pushing it (#215 review)", () => {
-  /** 400 × 250: the seam d1 at x 150, the left side split front | back at y 120; c3 the whole right side. */
   function split(): Design {
     const d = testDesign("t", { w: 400, d: 250, h: 40 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
@@ -294,7 +272,6 @@ describe("a pushed piece wider than the one pushing it (#215 review)", () => {
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 120 }]);
     return d;
   }
-  /** Every gap's width across the axis, face to face, and every pair of walls closer than a wall. */
   const gaps = (d: Design) => layoutOf(d).compartments.filter((c) => c.empty).map((c) => c.w);
 
   for (const delta of [1, 3, 6]) {
@@ -307,9 +284,7 @@ describe("a pushed piece wider than the one pushing it (#215 review)", () => {
       const n = { ...d, layout: next! };
       expect(layoutOf(n).problems).toEqual([]);
       for (const w of gaps(n)) expect(w).toBeGreaterThanOrEqual(5 - 1e-6);
-      // Under a gap's width it doesn't move at all.
       if (delta < 5 + d.wall) expect(next).toBe(d.layout);
-      // Every built tile is closed: no walls overlapping.
       expect(generate(n).tiles.length).toBeGreaterThan(0);
     });
   }
@@ -321,7 +296,6 @@ describe("a pushed piece wider than the one pushing it (#215 review)", () => {
     const g = gaps(n);
     expect(g.length).toBe(1);
     expect(g[0]).toBeCloseTo(20 - d.wall, 6);
-    // Its range stops nowhere in the sliver zone: anything it allows leaves no gap under 5 mm.
     for (const v of [p.line + 2, p.line + 4]) {
       const r = dragPieceWall(d.layout, innerRegion(d), d.wall, p, v);
       expect(r === d.layout || gaps({ ...d, layout: r! }).every((w) => w >= 5 - 1e-6)).toBe(true);

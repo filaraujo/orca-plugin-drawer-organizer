@@ -1,5 +1,3 @@
-// Join on a whole seam set to Split (#259 review): a seam tapped whole is one Join applies to,
-// and where it parts more than one piece a side, its stretches are offered instead.
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, setSeam, type Design } from "../src/core/index.js";
 import { tappableSeams } from "../src/app/seamjoin.js";

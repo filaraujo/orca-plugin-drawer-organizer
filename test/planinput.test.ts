@@ -16,7 +16,6 @@ describe("planInput (#236)", () => {
     expect([...p.raw.keys()]).toEqual(["c1", "c2"]);
     expect(p.dividers.map((v) => v.id)).toEqual(["d1"]);
     expect(p.colors.get("c1")).toEqual(p.colors.get("c2"));
-    // One tile that fits: no tile ids.
     expect(p.tiles).toEqual([]);
     expect(p.selection).toEqual({ kind: "cell", id: "c2" });
     expect(p.preview).toBeNull();
@@ -34,7 +33,6 @@ describe("planInput (#236)", () => {
 });
 
 describe("scenarios", () => {
-  // Each step's warnings, gaps and tiles are checked in test/scenarios.test.ts (#238).
   it("have unique ids", () => {
     expect(new Set(scenarios.map((s) => s.id)).size).toBe(scenarios.length);
   });

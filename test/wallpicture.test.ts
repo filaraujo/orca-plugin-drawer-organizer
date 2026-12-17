@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { PICTURE_SIZE, pictureShapes } from "../src/app/wallpicture.js";
 
 describe("pictureShapes: the Size section's wall picker (#134, E1)", () => {
-  // Left: drawer wall. Right: the wall that moves. Front: a divider that could move instead. Back: a divider with no room.
   const shapes = pictureShapes({ fill: "#C9F7D1", walls: { x0: "drawer", x1: "moving", y0: "free", y1: "fixed" } });
 
   it("is 140 × 100, the compartment drawn with all four walls", () => {
@@ -30,7 +29,6 @@ describe("pictureShapes: the Size section's wall picker (#134, E1)", () => {
       [x + w, y],
       [x + w, y + h],
     ]);
-    // The front is at the bottom.
     expect(shapes.zones[1].points.slice(0, 2)).toEqual([
       [x, y + h],
       [x + w, y + h],
@@ -38,7 +36,6 @@ describe("pictureShapes: the Size section's wall picker (#134, E1)", () => {
   });
 
   it("points each chevron at its wall", () => {
-    // Right: the chevron's tip is to the right of its start; front: below.
     const tip = (d: string) => d.match(/l(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/)!.slice(1).map(Number);
     expect(tip(shapes.zones[0].chevron)[0]).toBeGreaterThan(0);
     expect(tip(shapes.zones[1].chevron)[1]).toBeGreaterThan(0);

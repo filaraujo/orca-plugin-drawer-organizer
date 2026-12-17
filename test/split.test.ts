@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planSplit, splitPreview } from "../src/app/split.js";
 
-// A 100 mm compartment, 1.6 mm dividers.
 const L = 100;
 const T = 1.6;
 
@@ -15,7 +14,6 @@ describe("planSplit", () => {
   });
 
   it("equal parts too small to use say how many fit", () => {
-    // (60 + 1.6) / (5 + 1.6) = 9.3 → 9 parts fit.
     expect(planSplit(60, T, { mode: "equal", n: 12 }).error).toBe("Up to 9 parts.");
     expect(planSplit(40, T, { mode: "equal", n: 7 }).error).toBe("Up to 6 parts.");
   });
@@ -69,7 +67,6 @@ describe("planSplit", () => {
 });
 
 describe("splitPreview", () => {
-  // A 100 × 50 compartment at (10, 20).
   const cell = { x: 10, y: 20, w: 100, d: 50 };
 
   it("columns: divider centrelines across the width", () => {
@@ -86,7 +83,6 @@ describe("splitPreview", () => {
   });
 
   it("a spec that fits one way but not the other previews only that way", () => {
-    // A 60 mm first part fits in 100 mm, not in 50.
     expect(splitPreview(cell, T, "x", { mode: "mm", mm: 60 })?.centres).toEqual([70.8]);
     expect(splitPreview(cell, T, "y", { mode: "mm", mm: 60 })).toBeNull();
   });

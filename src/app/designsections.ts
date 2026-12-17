@@ -1,10 +1,8 @@
-// The Design tab's sections: what each one summarises when closed.
 import type { Design } from "../core/index.js";
 import { mm } from "./format.js";
 
 export type SectionKey = "drawer" | "bed" | "clearance" | "walls" | "dividers" | "finish";
 
-/** The boxes of the Design tab, named by their path in the design, and the section each sits in. */
 const FIELDS = {
   "drawer.w": "drawer",
   "drawer.d": "drawer",
@@ -35,18 +33,12 @@ export const sectionOf = (field: FieldKey): SectionKey => FIELDS[field];
 
 const isField = (k: string): k is FieldKey => k in FIELDS;
 
-/**
- * The design's problems on the boxes that hold them, one short line each (the
- * first problem of a box): the setting's name and value, a leading "is" and a
- * trailing aside dropped. Problems of a divider or the layout hold no box.
- */
 export function fieldErrors(problems: string[]): Map<FieldKey, string> {
   const out = new Map<FieldKey, string>();
   for (const p of problems) {
     const m = p.match(/^([\w.]+) (?:-?[\d.]+ mm )?(?:is )?(.+?)(?: \([^)]*\))?$/);
     if (!m) continue;
     const fields: FieldKey[] = m[1] === "clearance" ? ["clearance.x", "clearance.y", "clearance.z"] : isField(m[1]) ? [m[1]] : [];
-    // The notch depth is a ratio in the design, a percentage in its box.
     const rest = m[1] === "defaultNotch.depthRatio" ? m[2].replace(/less than 1$/, "less than 100 %") : m[2];
     const text = rest.charAt(0).toUpperCase() + rest.slice(1);
     for (const f of fields) if (!out.has(f)) out.set(f, text);
@@ -54,11 +46,9 @@ export function fieldErrors(problems: string[]): Map<FieldKey, string> {
   return out;
 }
 
-/** A value for a summary: a dash while its box is blank or not a number. */
 const n = (v: number) => (Number.isFinite(v) ? mm(v) : "–");
 const join = (parts: (string | false)[]) => parts.filter(Boolean).join(" · ");
 
-/** A closed section's one-line summary; it lists only what's set. */
 export function summary(key: SectionKey, d: Design): string {
   switch (key) {
     case "drawer":

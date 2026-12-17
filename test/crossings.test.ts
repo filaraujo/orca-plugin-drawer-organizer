@@ -21,10 +21,8 @@ import { innerRegion, layoutOf } from "../src/core/design.js";
 import { readFileSync } from "node:fs";
 import { testDesign } from "./fixtures.js";
 
-// Drawer 200×150: inner region x 1.6..196.4, y 1.6..145.4, walls 1.6.
 const base = (): Design => testDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
 
-/** Two columns (d1), each cut front/back at 60 mm: d2 on the left, d3 on the right, in line. */
 function grid(): Design {
   const d = base();
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
@@ -40,7 +38,6 @@ const only = (d: Design): Crossing => {
   return all[0];
 };
 const r = (v: number) => Math.round(v * 1e6) / 1e6;
-/** Compartments as built, by id: what must not change when a crossing flips. */
 const rooms = (d: Design) =>
   Object.fromEntries(
     layoutOf(d)
@@ -73,7 +70,6 @@ describe("crossings: finding them", () => {
     d.layout = splitCell(d.layout, "c1", "y", [{ mm: 60 }]);
     d.layout = splitCell(d.layout, "c2", "y", [{ mm: 40 }]);
     expect(crossings(d)).toEqual([]);
-    // Dragging d3 into line with d2: d1 stood still and runs through.
     d.layout = moveDivider(d.layout, "d3", { mm: 60 });
     expect(only(d).state).toBe("x");
   });
@@ -86,7 +82,6 @@ describe("crossings: flipping the parent", () => {
     const flipped = flip(d, only(d));
     expect(rooms(flipped)).toEqual(before);
     const c = only(flipped);
-    // d2 and d3 are now one divider d2; d1 is cut in two, its back part new.
     expect(c).toMatchObject({ divider: "d2", axis: "y", low: "d1", high: "d4", state: "y" });
     expect(flipped.layout).toMatchObject({ kind: "split", axis: "y", dividers: [{ id: "d2", at: { mm: 60 } }] });
     expect(() => validateDesign(flipped)).not.toThrow();
@@ -112,20 +107,16 @@ describe("crossings: flipping the parent", () => {
       ["d1", "d3", "d4"],
       ["d2", "d4", "d5"],
     ]);
-    // The pair's seam setting stays on the merged wall.
     for (const id of ["d3", "d4", "d5"]) d.layout = setSeam(d.layout, id, "off");
     const flipped = flip(d, all[0]);
     expect(rooms(flipped)).toEqual(before);
-    // The other crossing is still there, still front-to-back.
     const now = crossings(flipped);
     expect(now.map((c) => [c.divider, c.state])).toEqual(expect.arrayContaining([["d2", "x"], ["d3", "y"]]));
-    // Flip the second one too: one left-to-right wall across all three columns.
     const twice = flip(flipped, now.find((c) => c.divider === "d2")!);
     expect(rooms(twice)).toEqual(before);
     expect(JSON.stringify(twice.layout)).toContain('"id":"d3","at":{"ratio":0.5},"seam":"off"');
     expect(twice.layout).toMatchObject({ kind: "split", axis: "y", dividers: [{ id: "d3" }] });
     expect(crossings(twice).every((c) => c.divider === "d3" && c.state === "y")).toBe(true);
-    // And back, one at a time.
     let back = twice;
     for (const c of crossings(twice)) back = flip(back, crossings(back).find((x) => x.low === c.low)!);
     expect(rooms(back)).toEqual(before);
@@ -144,11 +135,9 @@ describe("crossings: flipping the parent", () => {
     d.layout = setNotch(d.layout, "d1", {});
     d.layout = setNotch(d.layout, "d3", { width: 20 });
     const flipped = flip(d, only(d));
-    // d1's middle is behind the crossing: the notch goes with its back part, d4.
     const divs = (x: Design) => Object.fromEntries(layoutOf(x).dividers.map((v) => [v.id, v.notch]));
     expect(divs(flipped)).toEqual({ d2: { width: 20 }, d1: undefined, d4: {} });
     const back = flip(flipped, only(flipped));
-    // Back: d2's middle is left of the crossing, so its notch stays on d2; d1 gets its own back.
     expect(divs(back)).toEqual({ d1: {}, d2: { width: 20 }, d5: undefined });
   });
 
@@ -162,7 +151,7 @@ describe("crossings: flipping the parent", () => {
 
   it("a divider the tile plan cuts along is a seam too", () => {
     const d = grid();
-    d.bed = { w: 120, d: 180 }; // the 194.8 mm wide tray needs a cut: along d1
+    d.bed = { w: 120, d: 180 };
     const seams = tileSeamDividers(d);
     expect([...seams]).toEqual(["d1"]);
     const c = crossingsOf(d.layout, layoutOf(d), seams)[0];
@@ -202,7 +191,6 @@ describe("crossings: random layouts", () => {
         const c = lay.compartments[Math.floor(rand() * lay.compartments.length)];
         const axis = rand() < 0.5 ? "x" : "y";
         const len = axis === "x" ? c.w : c.d;
-        // On a 20 mm grid from the region's edge, so walls often line up.
         const start = (axis === "x" ? c.x : c.y) - 1.6;
         const at = Math.ceil((start + 10) / 20) * 20 - start;
         if (at < 6 || at > len - 8) continue;

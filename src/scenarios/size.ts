@@ -1,46 +1,30 @@
-// The Size section's walls (#134): which wall a compartment's W or D box moves, picked on the
-// wall picker. Each starts where a person would (a split drawer) and ends with a size typed, the
-// wall picked moved; its Expected built another way (splits in mm, a piece wall pushed), so the
-// typed size has to land exactly there.
 import { layoutOf, type Design } from "../core/index.js";
 import { join, mergeAcross, push, separate, splitEqual, splitMm, tap, tray, withTaps, type Scenario } from "./scenario.js";
 
-/** Compartment `id`'s width (`w`) or depth (`d`) as laid out, mm. */
 const lengthOf = (d: Design, id: string, key: "w" | "d") => {
   const c = layoutOf(d).compartments.find((x) => x.id === id);
   if (!c) throw new Error(`no compartment ${id}`);
   return c[key];
 };
 
-// Two columns, one piece: d1 between them.
 const two = splitEqual(tray(240, 180), "c1", "x", 2);
 
-// Three columns, one piece: c2 between d1 and d2. Typed 100 wide with its left wall picked, c1 gives the room.
 const three = splitEqual(tray(240, 180), "c1", "x", 3);
 const leftOf3 = lengthOf(three, "c1", "w") - (100 - lengthOf(three, "c2", "w"));
 
-// Three columns, the middle one in three rows: c4 in the middle, a divider on every side.
 const grid = splitEqual(splitEqual(tray(240, 240), "c1", "x", 3), "c2", "y", 3);
 const gridLeft = lengthOf(grid, "c1", "w") - (90 - lengthOf(grid, "c4", "w"));
 const gridFront = lengthOf(grid, "c2", "d") - (90 - lengthOf(grid, "c4", "d"));
 
-// c1 and c2 5 mm wide (no room for d1 either way), c3 20 mm wide in mm (d2 moves it whole).
 const blocked = splitMm(splitMm(tray(240, 180), "c1", "x", 5, 10), "c3", "x", 20);
 
-// Two columns, each its own piece: the seam between them is two piece walls (#214).
 const pair = separate(two, "d1");
-// The right piece's back wall pulled 40 mm in: a gap behind it, its back off the drawer's wall.
 const pulled = push(pair, "c2", "back", -40);
 
-// The owner's case (#289): c1 | c2 c3, c2 and c3 one piece across the joined d2 (at `at`), the layout
-// free after c1's piece wall was pushed. d2 is a divider inside that piece.
 const joined = (at: number) => push(join(separate(separate(splitMm(tray(300, 200, 40), "c1", "x", 100, at), "d1"), "d2"), "d2"), "c1", "right", 10);
 const before = joined(160);
 const after = joined(140);
 
-// The owner's case: two pieces of two columns, each column set in mm, pulled off the drawer's back
-// wall (a free layout, #214), then merged into one piece (#226): c1 c3 | c2 c4, d1 the wall the merge
-// joined. c2's left wall is d1, between the two pieces' columns.
 const mergedColumns = (at: number, c2: number) =>
   mergeAcross(splitMm(splitMm(push(push(separate(splitMm(tray(240, 180), "c1", "x", at), "d1"), "c1", "back", -30), "c2", "back", -30), "c1", "x", 40), "c2", "x", c2), "d1");
 const merged = mergedColumns(120, 40);

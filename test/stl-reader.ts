@@ -1,18 +1,9 @@
-// Independent binary STL reader used as the test oracle: parses the bytes the
-// way a slicer would, so tests check the exported file, not internal meshes.
-
 export interface StlInfo {
   triangles: number;
   volume: number;
   bbox: { min: [number, number, number]; max: [number, number, number] };
-  /** Every edge is shared by exactly two triangles in opposite directions. */
   closed: boolean;
-  /**
-   * Distinct vertices closer than 1e-4 mm to another one: slivers a slicer's
-   * repair would weld together. A clean mesh has none.
-   */
   nearDuplicates: number;
-  /** Every distinct vertex height, ascending, to 4 decimals. */
   zLevels: number[];
 }
 
@@ -27,13 +18,11 @@ export function readStl(bytes: Uint8Array): StlInfo {
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
   const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
   const edges = new Map<string, number>();
-  // Topology on exact float32 coordinates; vertices that are close but not equal are
-  // counted separately in nearDuplicates rather than silently merged here.
   const key = (p: number[]) => p.join(",");
   let volume = 0;
 
   for (let t = 0; t < triangles; t++) {
-    const base = 84 + t * 50 + 12; // skip normal
+    const base = 84 + t * 50 + 12;
     const v: number[][] = [];
     for (let i = 0; i < 3; i++) {
       const p = [0, 1, 2].map((k) => view.getFloat32(base + i * 12 + k * 4, true));
@@ -63,7 +52,6 @@ export function readStl(bytes: Uint8Array): StlInfo {
       break;
     }
   }
-  // Grid cells of NEAR: any close pair is in the same or a neighbouring cell.
   const verts = [...new Set([...edges.keys()].map((e) => e.split(">")[0]))].map((k) => k.split(",").map(Number));
   const cell = (v: number) => Math.floor(v / NEAR);
   const grid = new Map<string, number[][]>();

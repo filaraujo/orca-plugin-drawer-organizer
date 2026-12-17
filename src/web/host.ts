@@ -1,11 +1,6 @@
-// The app's host, in the page: answers the app's requests (src/app/bridge.ts).
-// Designs and settings live in the browser's storage, or, inside OrcaSlicer, in
-// the plugin's storage through the Python shim (`plugin`). An export is one zip
-// download; "Open design file…" is a file input.
 import { BRIDGE_VERSION, PLUGIN_REQUESTS, pluginOutdated } from "./orca.js";
 import { zip } from "./zip.js";
 
-/** The part of `localStorage` used. */
 export interface KeyValueStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -14,32 +9,23 @@ export interface KeyValueStore {
 
 export interface WebHostIo {
   store: KeyValueStore;
-  /** Save one file to the user's downloads. */
   download(name: string, bytes: Uint8Array): void;
-  /** Let the user pick a design file; its text, or null when cancelled. */
   pickFile(): Promise<string | null>;
   now(): number;
-  /** Inside OrcaSlicer: Python answers the storage requests (PLUGIN_REQUESTS). */
   plugin?: (msg: Record<string, any>) => Promise<unknown>;
 }
 
 type Entry = { id: string; name: string; modified: number };
 
-/** Storage keys; kept stable so a site update keeps saved designs. */
 export const KEYS = {
   index: "drawer-organizer/designs",
   design: (id: string) => `drawer-organizer/design/${id}`,
   defaults: "drawer-organizer/defaults",
 };
 
-/** Where exports go, as shown in "Saved … to Downloads". */
 export const DOWNLOADS = "Downloads";
-/** Per design. localStorage holds about 5 MB per origin (UTF-16, so ~2.5 M
- * characters), shared by every design and the settings; real designs are a
- * few KB. */
 const MAX_DESIGN_CHARS = 1024 * 1024;
 export const STORAGE_FULL = "Browser storage is full. Delete some designs and try again.";
-/** The names safeFileName (src/app/exportfiles.ts) makes: any Unicode letter or digit, space, _ - . (#129). */
 const SAFE_NAME = /^[\p{L}\p{N}_\-. ]+$/u;
 
 function nameOf(text: string): string {
@@ -50,7 +36,6 @@ function nameOf(text: string): string {
   }
 }
 
-/** Same check as the Python host's _check_design_text. */
 function checkDesignText(text: unknown): string {
   if (typeof text !== "string" || text.length > MAX_DESIGN_CHARS) throw new Error("Design must be JSON text under 1 MB");
   let value: unknown;
@@ -77,7 +62,6 @@ export function createWebHost(io: WebHostIo) {
       return [];
     }
   };
-  /** A full store says so in words, not as a DOMException. */
   const put = (key: string, value: string) => {
     try {
       store.setItem(key, value);
@@ -88,7 +72,6 @@ export function createWebHost(io: WebHostIo) {
   const saveIndex = (list: Entry[]) => put(KEYS.index, JSON.stringify(list));
   const newId = () => `${io.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
-  /** Set when the plugin's bridge doesn't match: nothing is read or written through it. */
   let outdated: string | null = null;
 
   async function viaPlugin(plugin: NonNullable<WebHostIo["plugin"]>, msg: Record<string, any>): Promise<unknown> {
@@ -124,13 +107,12 @@ export function createWebHost(io: WebHostIo) {
         let entry = msg.designId ? list.find((d) => d.id === msg.designId) : undefined;
         const isNew = !entry;
         if (!entry) list.push((entry = { id: msg.designId || newId(), name: "", modified: 0 }));
-        // The design first: a full store fails before the list names it.
         put(KEYS.design(entry.id), text);
         Object.assign(entry, { name: nameOf(text), modified: io.now() });
         try {
           saveIndex(list);
         } catch (e) {
-          if (isNew) store.removeItem(KEYS.design(entry.id)); // no design the list doesn't name
+          if (isNew) store.removeItem(KEYS.design(entry.id));
           throw e;
         }
         return { id: entry.id };
@@ -158,7 +140,6 @@ export function createWebHost(io: WebHostIo) {
         return { cancelled: false, path: "", text };
       }
       case "export": {
-        // One zip, so a many-tile export is one download (browsers drop some of a burst).
         const files: { name: string; data: Uint8Array }[] = msg.files ?? [];
         const name = `${msg.name}.zip`;
         for (const n of [name, ...files.map((f) => f.name)]) {

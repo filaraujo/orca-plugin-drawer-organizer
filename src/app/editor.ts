@@ -1,6 +1,3 @@
-// The Editor: the layered plan + 3D view with its floating panels, tiles bar,
-// and the Selection / Design inspector. Owns undo history and autosave of the
-// open design; main.ts owns navigation and the host's design store.
 import {
   DesignError,
   canRemoveDivider,
@@ -79,7 +76,6 @@ import { pieceOf, planPick, type BarItem, type BarProblem, type Dim } from "./ti
 import { assemblyMap } from "./tiles.js";
 import { sizeTexts } from "./floorshape.js";
 
-/** The middle of a compartment's floor. */
 const mainCentre = (c: Rect): [number, number] => [c.x + c.w / 2, c.y + c.d / 2];
 import { createView } from "./view.js";
 import { wallDragStart } from "./walldrag.js";
@@ -92,26 +88,20 @@ export interface EditorDeps {
   host: boolean;
   toast(text: string, kind?: "ok" | "err"): void;
   goHome(): void;
-  /** Leave for Home's Guide tab, which offers a way back to `name` (the OrcaSlicer tab has no Back button). */
   openGuide(name: string): void;
-  /** Open dialog for a design file; main shows it in the editor. */
   openFile(): void;
-  /** A copy of `design` saved as a new design and opened. */
   duplicate(design: Design): void;
 }
 
-/** The split controls as typed: `mm` is the second part when `fromEnd`. */
 type SplitUi = { axis: Axis; mode: SplitSpec["mode"]; n: string; mm: string; fromEnd: boolean; ratio: string };
 
 export function createEditor(root: HTMLElement, deps: EditorDeps) {
-  // ---- layout --------------------------------------------------------------- //
   const nameSlot = h("div", { class: "name-slot" });
   const savedEl = h("span", { class: "saved", hidden: true });
   const undoBtn = h("button", { type: "button", class: "fb", "aria-label": "Undo", title: "Undo · Ctrl+Z", disabled: true }, icon("undo", 18));
   const redoBtn = h("button", { type: "button", class: "fb", "aria-label": "Redo", title: "Redo · Ctrl+Y", disabled: true }, icon("redo", 18));
   const exportBtn = h("button", { type: "button", class: "fexport" }, icon("download", 16, 2.2), "Export");
   const exportPop = h("div", { class: "popover export lv-over", role: "dialog", "aria-label": "Export", hidden: true });
-  // Floating panels over the plan (`lv-over`: the view leaves presses on them alone).
   const leftPanel = h(
     "div",
     { class: "fpanel left lv-over" },
@@ -127,40 +117,26 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const inspector = h("aside", { class: "inspector" });
   root.append(h("div", { class: "ed-body" }, h("main", { class: "ed-main" }, planArea, tilesBar), inspector));
 
-  // ---- state ---------------------------------------------------------------- //
   let design: Design | undefined;
   let result: GenerateResult | undefined;
-  /** The last design that generated, with its result: what the plan shows. */
   let good: { design: Design; result: GenerateResult } | undefined;
   let problems: string[] = [];
   let currentId: string | null = null;
   let selection: Selection = null;
   let tab: "sel" | "design" = "sel";
-  /** The open Design-tab section (one at a time). */
   let openSec: SectionKey | null = null;
-  /** Sections that held an error at the last Design-tab build: only a new one opens itself. */
   let errorSecs = new Set<SectionKey>();
-  /** The scoop size Floor › Scoop brings back after None. */
   const lastScoop = { mm: 8 };
-  /** The strip item whose popover is open (a piece's is its selection's). */
   let picked: string | null = null;
-  /** The printed piece hovered in the strip (its id): outlined on the floors. */
   let hoverPiece: string | null = null;
-  /** Strip items new since the last render (they pop in). */
   let fresh = new Set<string>();
-  /** The split preview shows only while the mouse or focus is in the inspector; over the plan, the ghost tracks. */
   const inInspector = { mouse: false, focus: false };
   let split: SplitUi = { axis: "x", mode: "equal", n: "2", mm: "50", fromEnd: false, ratio: "1:1" };
-  /** The split type (Columns or Rows) under the mouse: the plan previews it instead of the picked one. */
   let hoverAxis: Axis | null = null;
-  /** A position typed out of range: kept, with its message, while that divider stays selected. */
   let posError: { id: string; raw: string; text: string } | null = null;
-  /** A compartment size typed out of range: kept, with its message, while that compartment stays selected. */
   let sizeError: { id: string; axis: Axis; raw: string; text: string } | null = null;
-  /** The wall picked to move, per compartment and axis (`c3:x`), for the session (#134); else the right / back one. */
   const wallPick = new Map<string, WallSide>();
   let renaming = false;
-  /** The export popover. `mapPref`: the map choice a normal opening starts with (a tiles-bar opening starts without the map). */
   const exp = { open: false, picked: null as Set<string> | null, fromTile: false, map: true, mapPref: true, json: false };
 
   const view = createView(planArea, {
@@ -189,13 +165,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       posError = sizeError = null;
       const w = selectedPieceWalls(good.design)[index];
       if (!w) return;
-      // The printed piece's wall (#214): it moves on its own, pushing or pulling only the pieces it touches.
       const piece = pieceWallMemo(good.design, w.ids, w.side);
       if (piece) session.start({ layout: good.design.layout, piece, limit: false });
     },
     drag: (delta, done, snapped) => {
       session.to(delta, done, !!snapped);
-      // A release that rendered nothing new (refused): the panel's Divider actions, held mid-drag, for the design as it is.
       if (done && trayHeld) renderInspector();
     },
     outerWall() {
@@ -203,25 +177,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     },
   });
   const plan = view.plan;
-  // After the view's layers and controls, so they sit on top.
   planArea.append(leftPanel, rightPanel, exportPop);
-  // The action bar (#202) sits over the plan, placed after each of its draws.
   queueMicrotask(() => {
     planArea.append(pill);
     plan.setAfterDraw(() => renderBar());
   });
 
-  // ---- generating ------------------------------------------------------------ //
-
-  /**
-   * Try a design; keep it only if it generates (unless `force`, which shows its problems).
-   * `rough` builds the plan only, no 3D model (#271), for frames mid-drag: edits happen at
-   * Top, where the model is hidden. It refuses what the full build refuses.
-   * `render` false: the caller renders once itself, after it has set what it sets (act).
-   */
   function apply(candidate: Design, force = true, rough = false, render = true): boolean {
     try {
-      // Lettered (#230): the pieces this edit kept keep their letters.
       const { design: d, result: r } = lettered(candidate, rough ? planDesign(candidate) : generate(candidate));
       design = d;
       result = r;
@@ -250,14 +213,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return problems.length === 0;
   }
 
-  /** An explicit edit to the layout: one undo step. `render` false: the caller renders it (act). */
   function editLayout(layout: LayoutNode, force = true, render = true) {
     if (!design) return false;
     stopDrag();
     flushFormEdit();
-    // A rejected position typed earlier is stale now (a rejected one sets it again after this).
     posError = sizeError = null;
-    // Free pieces (#214): settled after every edit, each piece one planner piece.
     const settled = settleLayout(layout, innerRegion(design), design.wall);
     if (!settled && !force) return false;
     const ok = apply({ ...design, layout: settled ?? layout }, force, false, render);
@@ -265,10 +225,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return ok;
   }
 
-  // Dragging: positions snap to 0.5 mm (mm dividers) or 0.5 % (ratio dividers); see walldrag.ts.
-  /** The plan shows a frame of the drag with no model built for it (#271): the release builds it. */
   let rough = false;
-  /** The plan session (plansession.ts, #273): the drag loop, the seam taps and the actions, as the stories run them. */
   const session = createPlanSession({
     design: () => design,
     frame(next) {
@@ -279,25 +236,21 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     release(base, next, drag, deltaMm) {
       const wasRough = rough;
       rough = false;
-      // Release: the full pass, finishes included; else the last good frame (stopped at the limit), finished.
       const refused = (base.layout !== next || wasRough) && !apply({ ...base, layout: next }, false);
       if (refused && wasRough) apply(base, false);
       if (!drag.piece && ((refused && base.layout !== next) || drag.limit)) deps.toast("Can't move it further: a compartment would be under 5 mm.", "err");
       commit();
-      // A press that didn't move anything: the edge it picked shows (#134).
       if (deltaMm === 0) setTimeout(() => (renderPlan(), renderInspector()));
     },
   });
   function stopDrag() {
     session.stop();
-    // A rough frame left on screen gets its model built.
     if (rough && design) {
       rough = false;
       apply(design);
     }
   }
 
-  // Design-tab fields: edits collect in a draft, applied after a pause in typing.
   let draft: Design | undefined;
   let formTimer: number | undefined;
   const refitForm = createDesignRefit();
@@ -312,15 +265,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     clearTimeout(formTimer);
     formTimer = undefined;
     if (!draft) return;
-    // Free pieces fitted to the drawer when its size, clearance or wall changed (#214), across an emptied field.
     const d = design ? refitForm(design, draft) : draft;
     draft = undefined;
     apply(d);
     commit();
     renderDesignLive();
   }
-
-  // ---- undo / redo: whole-design snapshots, one per finished edit ----------- //
 
   const history = createHistory("");
   const snapshot = () => (design ? serializeDesign(design) : "");
@@ -345,13 +295,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   undoBtn.addEventListener("click", () => step("undo"));
   redoBtn.addEventListener("click", () => step("redo"));
 
-  // ---- saving ------------------------------------------------------------------ //
-
   let lastSaved = "";
   let saveTimer: number | undefined;
   let saving: Promise<void> = Promise.resolve();
   let saveState: "saved" | "saving" | "failed" | "off" = "saved";
-  /** Nothing when saved; "Saving…", or an orange "Not saved" tag. */
   function showSaveState(next: typeof saveState) {
     saveState = next;
     const bad = next === "failed" || next === "off";
@@ -366,7 +313,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => void saveNow(), 600);
   }
-  /** Write the open design if it changed. Saves run one at a time. */
   function saveNow(): Promise<void> {
     clearTimeout(saveTimer);
     if (!deps.host) return saving;
@@ -387,7 +333,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return saving;
   }
 
-  /** Save and go Home, or to its Guide tab. */
   async function leave(toGuide = false) {
     flushFormEdit();
     await saveNow();
@@ -396,9 +341,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     else deps.goHome();
   }
 
-  // ---- name (left panel) ------------------------------------------------------- //
-
-  /** The name with its ▾: opens the design menu. */
   const nameText = h("span");
   const nameBtn = h("button", { type: "button", class: "fname", "aria-haspopup": "menu", "aria-expanded": "false" }, nameText, icon("chevron", 16));
   function renderName() {
@@ -409,7 +351,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
   let closeNameMenu: (() => void) | undefined;
   nameBtn.addEventListener("click", () => {
-    // A second click on the name closes its menu.
     if (nameBtn.getAttribute("aria-expanded") === "true") return closeNameMenu?.();
     closeNameMenu = popMenu(
       nameBtn,
@@ -429,18 +370,15 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         }),
       ],
       "menu",
-      // Under the panel, not just the name.
       { align: "left", gap: 8 },
     );
   });
 
-  /** The name becomes a box: Enter or leaving it saves, Escape cancels. */
   function rename() {
     if (!design) return;
     renaming = true;
     const input = h("input", { class: "fname-input", value: design.name, "aria-label": "Design name" });
     let done = false;
-    /** `refocus`: a key ended it, so the keyboard goes back to the name (not when focus left on its own). */
     const finish = (save: boolean, refocus: boolean) => {
       if (done) return;
       done = true;
@@ -464,9 +402,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     input.select();
   }
 
-  // ---- plan ------------------------------------------------------------------------ //
-
-  /** Tile id whose footprint holds a point. */
   const tileAt = (r: GenerateResult, x: number, y: number) =>
     r.tiles.find((t) => x >= t.footprint.x && x <= t.footprint.x + t.footprint.w && y >= t.footprint.y && y <= t.footprint.y + t.footprint.d)?.id;
 
@@ -474,7 +409,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return new Map<string, Rect>(laidOf(d).compartments.map((c) => [c.id, c]));
   }
 
-  /** `laid`: `d`'s layout, as renderPlan has it. */
   function splitPreview(d: Design, laid: ReturnType<typeof layoutOf>) {
     if (!(inInspector.mouse || inInspector.focus) || tab !== "sel" || selection?.kind !== "cell") return null;
     const id = selection.id;
@@ -487,7 +421,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const { design: d, result: r } = good;
     const laid = laidOf(d);
     const taps = seamTaps();
-    // A seam's stretch (#259), while a tap still selects it; the seam whole once it doesn't.
     if (selection?.kind === "divider" && selection.stretch && taps) {
       const keys = selection.stretch.join();
       if (!taps.get(selection.id)?.some((x) => x.stretch?.join() === keys)) selection = { kind: "divider", id: selection.id };
@@ -502,9 +435,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       }),
     );
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
-    // Shift-clicked compartments (#182) washed in 3D together, as the plan marks them.
     const cell = find("cell", r.layout.compartments);
-    // 3D marks what the plan marks (#180): the whole divider; on a seam both its walls (#177).
     const moving = (resize?.moving ?? []).flatMap((m) => {
       const v = r.layout.dividers.find((x) => x.id === m.id);
       return v ? dividerFootprint(v, d.wall, d.tileGap, seamWallThickness(d)) : [];
@@ -515,13 +446,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     syncStrip();
   }
 
-  /**
-   * The last Size rows worked out, for what they depend on: the design shown, the selection, its
-   * wall picks and whether a drag is on (it doesn't probe). The plan's marks, its piece walls and the
-   * panel each ask for them, so a render works them out once.
-   */
   let rowsMemo: { good: NonNullable<typeof good>; selection: Selection; picks: string; probe: boolean; rows: SizeAxis[] } | null = null;
-  /** The selected compartment's Size rows (#134): none for a piece of several compartments, or several shift-clicked. */
   function sizeRows(): SizeAxis[] {
     if (!good || selection?.kind !== "cell") return [];
     const id = selection.id;
@@ -537,13 +462,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return rows;
   }
 
-  /**
-   * Printed pieces' walls probed (#214), by what they depend on (the layout, the inner region, the
-   * wall and the tile plan's cuts) and wall: a probe tries a few dozen layouts. A drag frame doesn't
-   * probe (#216): each frame is a new layout, and a range is only needed once it ends.
-   */
   let pieceWallCache: { layout: LayoutNode; key: string; walls: Map<string, PieceWallDrag | null> } | null = null;
-  /** A printed piece's wall on `side`, its range and the pieces back to back with it, remembered for the layout. */
   function pieceWallMemo(d: Design, ids: readonly string[], side: PieceSide): PieceWallDrag | null {
     if (!good || good.design !== d) return null;
     const dividers = good.result.layout.dividers;
@@ -556,17 +475,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return memo.get(wall)!;
   }
 
-  /** What the plan marks for the Size rows: the dividers that move and the other compartments they resize. */
   const resizeMarks = () => (tab === "sel" ? sizeMarks(sizeRows()) : null);
 
-  /** The printed pieces of the design shown (#125). */
   function pieces() {
     return good ? derived(good.design, good.result).pieces : [];
   }
-  /**
-   * The four walls of the printed piece holding the selected compartment (#214), each a grip; `on`
-   * for the wall a Size row moves. Dividers inside the piece get none.
-   */
   function selectedPieceWalls(d: Design): PieceWall[] {
     if (!good || good.design !== d) return [];
     let sizing: PieceSide[] | undefined;
@@ -574,23 +487,15 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return pieceWalls(d, good.result, selection, on);
   }
 
-  /**
-   * The seams a tap on their line selects (#224): where Join or Merge applies, each by its divider id
-   * with the accessible name of its line, "Select seam <piece> | <piece>", or of each stretch of it (#259).
-   * Worked out once per design, and not during a drag; none while the design open doesn't build.
-   */
   function seamTaps(): Map<string, SeamTapTarget[]> | undefined {
     if (!good || !design || design !== good.design) return undefined;
     return session.seamTaps(good.design, good.result);
   }
 
-  /** A piece selection with its compartments as they are now (an edit may have joined or parted some). */
   const withPiece = (sel: Selection): Selection => (good ? withPieceNow(good.design, good.result, sel) : sel);
 
-  /** The strip's cards follow the selection (and the floors' outlines with it). */
   function syncStrip() {
     renderHighlight();
-    // A card is on while its facts show (#202): the strip never follows the selection.
     for (const el of tilesBar.querySelectorAll<HTMLElement>(".titem.cell, .titem[data-key^='piece:']")) {
       const yes = !!el.dataset.key && el.dataset.key === picked;
       el.classList.toggle("on", yes);
@@ -598,9 +503,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     }
   }
 
-  // ---- compartment strip ----------------------------------------------------------- //
-
-  /** Apply a problem's fix: the selection clears, the new compartments pop in, a toast says what changed. */
   function applyFix(p: BarProblem, item: BarItem) {
     if (!design || !result) return;
     picked = null;
@@ -618,14 +520,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (p.done) deps.toast(now.length > 1 ? `${p.done} · now ${now.map((i) => i.name).join(" and ")}` : p.done, "ok");
   }
 
-  /** Open (or close, null) an item's popover. */
   function pick(key: string | null) {
     picked = key;
     renderTiles();
     syncStrip();
   }
 
-  /** Select a compartment and show it in the Selection tab; its piece's popover opens only on a problem (#218). */
   function pickCell(id: string) {
     selectCell({ kind: "cell", id }, design ? planPick(stripItems(design, result, problems), id) : null);
   }
@@ -641,14 +541,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     renderTiles();
   }
 
-  /** A pick made by this click: the document's click-outside must not drop it. */
   let justPicked = false;
   function pickedNow() {
     justPicked = true;
     setTimeout(() => (justPicked = false));
   }
 
-  /** Outline the selected compartment (or piece) and the piece hovered in the strip on the floors, named as in the strip. */
   function renderHighlight() {
     if (!good) return;
     const cells = good.result.layout.compartments;
@@ -656,7 +554,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const sel = withPiece(selection);
     const cell = sel?.kind === "cell" ? cells.find((c) => c.id === sel.id) : undefined;
     const of = cell && pieceOf(all, cell.id);
-    // The piece hovered in the strip, or the one whose facts show (#202), outlined.
     const shown = hoverPiece ?? (picked?.startsWith("piece:") ? picked.slice("piece:".length) : null);
     const hover = shown ? all.find((p) => p.id === shown) : undefined;
     view.setHighlight({
@@ -677,7 +574,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function itemEl(item: BarItem) {
     const bad = item.problems.length > 0;
     const cell = item.kind === "piece";
-    // A card is on while its facts show (#202).
     const on = picked === item.key;
     const body: Child[] =
       item.kind === "setting"
@@ -698,7 +594,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           "aria-pressed": String(on),
           "aria-expanded": String(picked === item.key),
           "aria-label": `${nameOf(item)}${bad ? ", has a problem" : ""}`,
-          // Read-only (#202): a tap shows the piece's facts and outlines it; it never selects.
           onClick: () => {
             if (picked === item.key) pick(null);
             else {
@@ -723,7 +618,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return el;
   }
 
-  /** The picked item's popover, above it (below when there's no room): its problems, or a compartment's facts. */
   function popoverEl(item: BarItem, anchor: HTMLElement) {
     const facts = item.kind === "piece" && !item.problems.length ? item : null;
     const head: Child[] =
@@ -759,7 +653,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       caret,
     );
     tilesBar.append(pop);
-    // Place it against the item, inside the bar's width.
     const bar = tilesBar.getBoundingClientRect();
     const ox = bar.left + tilesBar.clientLeft;
     const oy = bar.top + tilesBar.clientTop;
@@ -778,7 +671,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   function renderTiles() {
     renderHighlight();
     if (!design) return tilesBar.replaceChildren();
-    // Re-rendering replaces the focused button: keep keyboard focus where it was.
     const focused = tilesBar.contains(document.activeElement) ? (document.activeElement!.closest(".titem")?.getAttribute("data-key") ?? "") : null;
     const items = stripItems(design, result, problems);
     if (picked && !items.some((i) => i.key === picked)) picked = null;
@@ -793,16 +685,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     target?.focus();
   }
 
-  // The popover is placed against its item: place it again when the bar re-wraps.
   window.addEventListener("resize", () => picked && renderTiles());
 
-  // A click outside the items and the popover closes it (the selection stays). On
-  // click, not pointerdown: re-rendering the plan mid-press would swallow its own click.
   document.addEventListener("click", (e) => {
     if (picked && !justPicked && !(e.target as Element).closest?.(".titem, .tpop")) pick(null);
   });
-
-  // ---- inspector ---------------------------------------------------------------------- //
 
   const trackInspector = (type: string, key: keyof typeof inInspector, on: (e: Event) => boolean) =>
     inspector.addEventListener(type, (e) => {
@@ -824,12 +711,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     designTabLive?.();
   }
 
-  // A box commits on blur, so pressing a button right after typing rebuilds the
-  // panel under the press and the click is lost. While a press in the inspector
-  // is down, a rebuild waits until it is released (and its click has run).
   let pressing = false;
   let waiting: { rebuildDesign: boolean } | null = null;
-  // Only a press on a control: a press on the inspector's scrollbar may never see its pointerup.
   inspector.addEventListener("pointerdown", (e) => (pressing = !!(e.target as Element).closest?.("button")), true);
   const release = () => {
     if (!pressing) return;
@@ -842,13 +725,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   document.addEventListener("pointercancel", release, true);
   window.addEventListener("blur", release);
 
-  /** Re-render the inspector. The Design tab is only rebuilt when `rebuildDesign` (it holds typing). */
   function renderInspector(rebuildDesign = false) {
     if (pressing) {
       waiting = { rebuildDesign: rebuildDesign || !!waiting?.rebuildDesign };
       return;
     }
-    // The hovered segment goes with the old panel: a removed button never gets its pointerleave.
     hoverAxis = null;
     trayHeld = false;
     tabs.replaceChildren(
@@ -866,7 +747,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         "seg tabs",
       ),
     );
-    // On a phone the panel is a bottom sheet, shown only with a selection or the Design tab (#202).
     root.classList.toggle("has-sel", !!selection || tab === "design");
     if (tab === "design") {
       if (rebuildDesign || !panel.dataset.design) {
@@ -890,7 +770,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     }
     if (selection?.kind === "divider") {
       const v = r.layout.dividers.find((x) => x.id === selection!.id);
-      // A stretch of a seam (#259), auto or not: Join there.
       if (v) return !v.seam ? dividerPanel(v) : v.seamMode === "on" || selection.stretch ? seamPanel(v) : autoSeamPanel(v);
     }
     if (selection?.kind === "forced") return autoSeamPanel(null);
@@ -901,15 +780,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return drawerPanel();
   }
 
-  // ---- what a selection can do (#202): the action bar on the plan and the panel's buttons ---- //
-
-  /** The printed piece's colour of a compartment. */
   const pieceColor = (id: string) => (good ? derived(good.design, good.result).colors.get(id)?.solid : undefined) ?? "#ccc";
 
-  /** An edit from an action: one undo step; `then` picks what is selected after it. */
   function act(next: LayoutNode | null, then?: () => Selection) {
     if (!next || !design) return;
-    // Built without its render: the selection `then` picks is set first, then all of it renders once.
     if (!editLayout(next, false, false)) {
       deps.toast("That change can't be built.", "err");
       return;
@@ -918,28 +792,22 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     renderAll();
   }
 
-  /** A plan action (planactions.ts, #249) as the editor runs it: one edit, then what it selects. */
   const wired = ({ next, then, ...a }: PlanAction): Action => ({ ...a, run: () => act(next(), then && (() => then(good!.result))) });
   const joinAction = (v: GeneratedDivider) => wired(joinPlanAction(good!.design, good!.result, v));
   const seamMergeAction = (v: GeneratedDivider) => seamMergeActions(good!.design, good!.result, v).map(wired);
   const makeSeamAction = (v: GeneratedDivider | null) => wired(makeSeamPlanAction(good!.design, good!.result, v, selection));
   const gapActions = (id: string) => planActions(good!.design, good!.result, { kind: "gap", id }).map(wired);
 
-  /** What the selection can do, for the action bar: worked out once per design and selection (the session's). */
   function actions(): Action[] {
     if (!good || !design || design !== good.design) return [];
     return session.actions(good.design, good.result, selection, wired);
   }
 
-  // ---- the action bar on the plan (#202) ---- //
-
   const pill = h("div", { class: "abar lv-over", role: "toolbar", "aria-label": "Actions", hidden: true });
-  /** Place the pill over the selection, or hide it: none, nothing to do, mid-drag, or not at rest at Top. */
   function renderBar() {
     placeBar(pill, plan, planArea, actions, !view.editable() || tab !== "sel");
   }
 
-  /** The drawer and its pieces: what the panel shows with nothing selected. */
   function drawerPanel(): HTMLElement {
     const d = good!.design;
     const all = pieces();
@@ -960,24 +828,20 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     );
   }
 
-  /** One piece's row: its name underlined in its colour, and its size. */
   function pieceRow(id: string): Child {
     const p = pieceOf(pieces(), id);
     if (!p) return null;
     return h("div", { class: "prow" }, h("b", { class: "pc", style: `--pc:${pieceColor(id)}` }, p.name), h("span", { class: "m" }, `${p.size[0]} × ${p.size[1]} mm`));
   }
 
-  /** A seam (#202): two walls back to back, one per piece. Join them. */
   function seamPanel(v: GeneratedDivider): HTMLElement {
     const d = good!.design;
     const laid = laidOf(d);
     const all = pieces();
-    // A stretch of it selected (#259): its two pieces, and Join makes them one.
     const stretch = selection?.kind === "divider" ? selection.stretch : undefined;
     const side = (k: 0 | 1) => {
       const segs = laid.segments.filter((x) => x.dividerId === v.id && (!stretch || stretch.includes(segmentKey(x.cells))));
       const ids = [...new Set(segs.map((x) => x.cells[k]))];
-      // Each name underlined in its piece's colour; Empty in grey.
       const byName = new Map<string, string | null>();
       for (const id of ids) {
         const empty = laid.compartments.some((c) => c.id === id && c.empty);
@@ -994,20 +858,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       { class: "selp" },
       panelHead("Seam", [side(0), h("span", { class: "sep" }, "|"), side(1)], ["Two walls back to back"], [clearBtn()]),
       section("Pieces", null, actionTray(stretch ? [wired(stretchJoinPlanAction(d, good!.result, v, stretch))] : [joinAction(v), ...seamMergeAction(v)])),
-      // Both walls back to back take it, cut in line (#306).
       notchSection(v, stretch),
     );
   }
 
-  /**
-   * A wall's finger notch (a divider's, or a seam's two walls, #306): none, or one in the centre. On a stretch of a
-   * seam that parts more than two pieces, the notch is the stretch's own, centred on it (`Design.stretchNotches`).
-   */
   function notchSection(v: GeneratedDivider, stretch?: readonly string[]): HTMLElement {
     const d = good!.design;
     const placed = stretch ? v.notches.find((n) => n.on?.some((k) => stretch.includes(k))) : v.notches.find((n) => !n.on);
     const override = stretch ? stretchNotchOn(d, stretch) : v.notch;
-    // The shape and size come from Design › Dividers (#300).
     const en = placed?.notch;
     const shape =
       en &&
@@ -1037,7 +895,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return section("Finger notch", null, pick, shape);
   }
 
-  /** An auto seam (#202): the piece is over the bed, so the tile plan cuts it. Join its pieces (#283), or make it a seam. */
   function autoSeamPanel(v: GeneratedDivider | null): HTMLElement {
     return h(
       "div",
@@ -1045,12 +902,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       panelHead("Auto seam", [v ? (v.axis === "x" ? "Front to back" : "Left to right") : "Through a floor"], ["Over the print bed, so the piece prints in tiles."], [clearBtn()]),
       v ? section("Pieces", null, actionTray([joinAction(v), ...seamMergeAction(v)])) : null,
       section("Seam", null, actionTray([makeSeamAction(v)]), h("p", { class: "why" }, "It becomes a normal seam.")),
-      // Two walls back to back as any seam (#306); a floor seam has no wall.
       v ? notchSection(v) : null,
     );
   }
 
-  /** A gap (#202): nothing printed there. Fill it with a new piece, or grow one beside it over it. */
   function gapPanel(g: Rect & { id: string }): HTMLElement {
     const acts = gapActions(g.id);
     return h(
@@ -1069,7 +924,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     renderInspector();
   }
 
-  /** A comma works as the decimal point; blank or not a number → NaN. */
   const parseNum = (raw: string) => (raw.trim() === "" ? NaN : Number(raw.trim().replace(",", ".")));
 
   function splitSpec(): SplitSpec {
@@ -1078,18 +932,15 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return { mode: "ratio", text: split.ratio };
   }
 
-  /** The tile under a point, underlined in its piece's colour, when the design has more than one. */
   function tileTag(x: number, y: number): Child {
     const r = good!.result;
     if (r.tiles.length < 2) return null;
     const id = tileAt(r, x, y);
     if (!id || !r.tiles.some((t) => t.id === id)) return null;
-    // Tiles are named `<piece letter>.<n>`: underline in the piece's colour, as the plan fills it.
     const piece = pieces().find((p) => p.name === id.split(".")[0]);
     return h("span", { class: "pc", style: `--pc:${piece ? pieceColor(piece.id) : "#ccc"}` }, id);
   }
 
-  /** The panel header: kind, title, grey sub-line, icon buttons. */
   const panelHead = (kind: string, title: Child, sub: Child[], buttons: HTMLElement[]) =>
     h(
       "div",
@@ -1098,27 +949,22 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       h("div", { class: "hbtns" }, buttons),
     );
 
-  /** A section: grey heading (with an optional button on its right) over its controls. */
   const section = (title: string, action: HTMLElement | null, ...body: Child[]) =>
     h("section", { class: "ssec" }, h("div", { class: "st" }, h("span", {}, title), action), body);
 
-  /** The +/− button on a section heading that adds or removes an override. */
   const addRemove = (on: boolean, label: string, onClick: () => void) =>
     h("button", { type: "button", class: "ib hb sm", "aria-label": label, title: label, onClick }, icon(on ? "minus" : "plus", 16));
 
-  /** A row of controls (40 px boxes) and the one error line under it. */
   const ctlRow = (...controls: Child[]) => h("div", { class: "srow" }, controls);
   const errLine = (text = "") => h("p", { class: "errt", hidden: !text }, text);
   const showErr = (el: HTMLElement, text: string) => ((el.textContent = text), (el.hidden = !text));
 
   function compartmentPanel(c: Rect & { id: string }, raw: Rect): HTMLElement {
     const d = design!;
-    // Equal or By size (#202): a ratio typed before is equal parts again.
     if (split.mode === "ratio") split = { ...split, mode: "equal" };
     const len = () => (split.axis === "x" ? raw.w : raw.d);
     const err = errLine();
     const doSplit = h("button", { type: "button", class: "spl" }, "Split");
-    /** Marks the bad box(es) and fills in what follows from the typing. */
     let sync: (p: SplitPlan) => void = () => {};
 
     const refresh = () => {
@@ -1149,7 +995,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       f.input.addEventListener("keydown", (e) => {
         if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
         e.preventDefault();
-        // A blank or broken count starts over at 2.
         const n = Math.round(parseNum(split.n));
         const next = Number.isFinite(n) ? n + (e.key === "ArrowUp" ? 1 : -1) : MIN_PARTS;
         split.n = String(Math.min(MAX_PARTS, Math.max(MIN_PARTS, next)));
@@ -1242,7 +1087,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return panelEl;
   }
 
-  /** The Size section (#134): a W and a D row, each only when one of that axis's walls can move. */
   function sizeSection(id: string, raw: Rect): HTMLElement | null {
     const rows = sizeRows();
     if (!rows.length) return null;
@@ -1253,16 +1097,13 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         walls: wallStates(d, id, rows),
       },
       (key) => {
-        // One wall per axis moves; the pick is kept for this compartment for the session.
         wallPick.set(`${id}:${key[0]}`, Number(key[1]) as WallSide);
         if (sizeError?.id === id && sizeError.axis === key[0]) sizeError = null;
         renderInspector();
         renderPlan();
-        // Keep the keyboard on the picker.
         panel.querySelector<SVGElement>(`.wpic .zone[data-wall="${key}"]`)?.focus();
       },
     );
-    // Layout M2: the rows, and the wall picker beside them.
     return section(
       "Size",
       null,
@@ -1299,19 +1140,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     });
     f.el.classList.add("w-size");
     f.el.classList.toggle("err", !!typed);
-    // Shrunk beside a seam (T11): underlined as the plan's label is.
     const before = width ? raw.w : raw.d;
     if (Math.abs(before - row.size) > 1e-6) {
       f.input.classList.add("shr");
       f.el.title = `${mm(before)} mm before the seam wall`;
-      // As wide as the number, so the dots run under it only.
       const fit = () => (f.input.style.width = `${Math.max(2, f.input.value.length) + 0.5}ch`);
       fit();
       f.input.addEventListener("input", fit);
     }
     f.input.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
-      // Esc puts the size back; nothing moved.
       f.input.value = shown;
       f.input.dispatchEvent(new Event("input"));
       f.el.classList.remove("err");
@@ -1321,7 +1159,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return [ctlRow(f.el), err];
   }
 
-  /** Run after the panel is in the DOM (refresh re-renders the plan). */
   const refreshLater = (fn: () => void) => queueMicrotask(fn);
 
   function dividerPanel(v: GeneratedDivider): HTMLElement {
@@ -1329,7 +1166,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const vertical = v.axis === "x";
     const length = vertical ? v.d : v.w;
 
-    // Position
     const typedPos = posError?.id === v.id ? posError : null;
     const posErr = errLine(typedPos?.text);
     const pos = dimField({
@@ -1358,7 +1194,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
     const setHeight = (root: LayoutNode, height: number | undefined) => setDividerHeight(root, v.id, height);
 
-    // Height (#202): Full, the design's divider height, or Low, half of it.
     const full = dividerHeight(d, undefined);
     const low = Math.max(Math.round((full / 2) * 10) / 10, Math.round((d.floor + 1) * 10) / 10);
     const heightNow = v.height === undefined ? "full" : Math.abs(v.height - low) < 0.05 ? "low" : "custom";
@@ -1388,14 +1223,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     );
   }
 
-  /** The Divider section's actions last worked out, for the divider and selection they were for. */
   let trayMemo: { key: string; acts: Action[] } | null = null;
-  /** The panel shows actions held from before the drag. */
   let trayHeld = false;
-  /**
-   * A divider's Merge and Separate. A live drag builds a new design every frame and Separate plans
-   * its tiles: the last ones stand until it ends, as the seam taps do (#270).
-   */
   function dividerActions(v: GeneratedDivider): Action[] {
     const key = JSON.stringify([v.id, selection]);
     trayHeld = !!session.drag && trayMemo?.key === key;
@@ -1405,7 +1234,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return acts;
   }
 
-  /** Design-tab sections, in order. */
   const SECTIONS: [SectionKey, string][] = [
     ["drawer", "Drawer"],
     ["bed", "Printer bed"],
@@ -1415,7 +1243,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     ["finish", "Finish"],
   ];
 
-  /** Open `key` (closing the others), or close it when it's open; no rebuild, so typing stays. */
   function toggleSection(key: SectionKey) {
     openSec = openSec === key ? null : key;
     for (const el of panel.querySelectorAll<HTMLElement>(".dsec")) {
@@ -1427,11 +1254,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function designTab(): HTMLElement {
-    // A pick shows before it generates: the draft holds it until then.
     const d = draft ?? design!;
     if (d.scoop > 0) lastScoop.mm = d.scoop;
     const bad = new Set([...fieldErrors(problems).keys()].map(sectionOf));
-    // A section with a new error opens, unless the open one holds one too.
     const fresh = SECTIONS.find(([k]) => bad.has(k) && !errorSecs.has(k))?.[0];
     if (fresh && !(openSec && bad.has(openSec))) openSec = fresh;
     errorSecs = bad;
@@ -1441,14 +1266,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       pick(change) {
         formEdit(change);
         clearTimeout(formTimer);
-        // The picked control shows at once; generating (slow with finishes) runs after the paint.
         renderInspector(true);
         const run = () => {
           if (!draft) return;
           flushFormEdit();
           renderInspector(true);
         };
-        // A hidden page gets no frames: the timer applies the pick anyway.
         formTimer = window.setTimeout(run, 100);
         requestAnimationFrame(() => {
           clearTimeout(formTimer);
@@ -1460,7 +1283,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       lastScoop,
     });
     const sub = (title: string) => h("span", { class: "sub" }, title);
-    /** Controls in one row, with the row's error line under them. */
     const line = (controls: Child[]) => h("div", { class: "line" }, controls, h("p", { class: "errt", hidden: true }));
     const sums = new Map<SectionKey, HTMLElement>();
     const titles = new Map(SECTIONS);
@@ -1516,19 +1338,15 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       }
       const bad = new Set([...errs.keys()].map(sectionOf));
       for (const [key] of SECTIONS) el.querySelector(`[data-sec="${key}"]`)!.classList.toggle("bad", bad.has(key));
-      // Seen while typing: not new at the next rebuild, so it opens nothing then.
       errorSecs = bad;
     };
     designTabLive();
     return el;
   }
 
-  // ---- export ---------------------------------------------------------------------------- //
-
   function openExport(picked: Set<string> | null) {
     exp.open = true;
     exp.picked = picked;
-    // From a tile in the tiles bar: that tile alone, without the map.
     exp.fromTile = picked !== null;
     exp.map = exp.fromTile ? false : exp.mapPref;
     renderExport();
@@ -1603,7 +1421,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       json: exp.json ? serializeDesign(design) : null,
     });
     try {
-      // One zip download (src/web/host.ts), named after the design.
       const res = await call<{ folder: string; zip: string; written: string[] }>("export", { name: safeFileName(design.name), files });
       closeExport();
       track("export", {
@@ -1618,13 +1435,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       const n = res.written.length;
       deps.toast(`Saved ${n} file${n === 1 ? "" : "s"} to ${res.folder} (${res.zip})`, "ok");
     } catch (e) {
-      // The error's type only: its message can carry file paths.
       track("export_error", { error: (e as Error).name ?? "unknown" });
       deps.toast(`Export failed: ${(e as Error).message}`, "err");
     }
   }
-
-  // ---- keyboard ------------------------------------------------------------------------- //
 
   document.addEventListener("keydown", (e) => {
     if (root.hidden || !design) return;
@@ -1648,8 +1462,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       else if (exp.open) closeExport();
       else if (selection) clearSelection();
     }
-    // Read-only unless at Top in Plan mode.
-    // Delete merges the compartments either side of the divider selected (#202).
     if ((e.key === "Delete" || e.key === "Backspace") && selection?.kind === "divider" && view.editable()) {
       e.preventDefault();
       const merge = actions().find((a) => a.key === "merge");
@@ -1666,7 +1478,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   return {
-    /** Show a design. `id` null: not saved yet (the next save creates it). */
     open(d: Design, id: string | null) {
       stopDrag();
       clearTimeout(formTimer);
@@ -1681,19 +1492,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       hoverPiece = null;
       picked = null;
       posError = sizeError = null;
-      // Wall picks are per design: ids repeat across designs.
       wallPick.clear();
       renaming = false;
       exp.open = false;
       exp.picked = null;
       good = undefined;
       apply(d);
-      // A design that doesn't generate shows no plan or preview (not the last design's).
       if (!good) view.clearModel();
       renderInspector(true);
       history.reset(snapshot());
       updateUndo();
-      // Opening is not a change: only save once the user edits (a new design saves now).
       clearTimeout(saveTimer);
       lastSaved = id ? snapshot() : "";
       if (!deps.host) showSaveState("off");
@@ -1701,14 +1509,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       else void saveNow();
       view.resetZoom();
     },
-    /** Finish pending edits and saves (before leaving or opening another design). */
     async flush() {
       flushFormEdit();
       await saveNow();
     },
-    /** The open design's id, if saved. */
     currentId: () => currentId,
-    /** The design was deleted elsewhere: it becomes unsaved until the next edit. */
     forget(id: string) {
       if (id !== currentId) return;
       clearTimeout(saveTimer);

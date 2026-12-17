@@ -16,7 +16,6 @@ describe("releaseNotes", () => {
     expect(() => releaseNotes(changelog, "0.3.0")).toThrow(/no "## 0.3.0"/);
   });
 
-  // The release workflow publishes these notes; a bump without them fails here first.
   it("finds notes for package.json's version in CHANGELOG.md", () => {
     const real = readFileSync(join(import.meta.dirname, "..", "CHANGELOG.md"), "utf8");
     expect(releaseNotes(real, pkg.version).trim()).not.toBe("");

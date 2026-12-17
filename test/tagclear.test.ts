@@ -9,7 +9,6 @@ describe("tagSlide (#242)", () => {
   });
 
   it("slides a tag on a label the least way along its wall, up here", () => {
-    // seed57: d4's H29 sat on the size label of the compartment right of it.
     const tag = { l: 95, r: 120, t: 90, b: 104 };
     expect(tagSlide(tag, "y", [0, 300], [label])).toBe(93 - 104 - 2);
   });
@@ -27,12 +26,10 @@ describe("tagSlide (#242)", () => {
 
   it("clears tile ids and the tags placed before it too, not only size labels", () => {
     const tag = { l: 95, r: 120, t: 90, b: 104 };
-    // Just off the label lands on the tile id above or the tag placed below: past the tile id, the nearer.
     const tileId = { l: 90, r: 115, t: 70, b: 81 };
     const placed = { l: 95, r: 120, t: 111, b: 125 };
     const d = tagSlide(tag, "y", [0, 300], [label, tileId, placed]);
     expect(d).toBe(70 - 104 - 2);
-    // A tag on its own is moved off another tag even with no label near.
     expect(tagSlide(tag, "y", [0, 300], [{ l: 100, r: 125, t: 95, b: 109 }])).toBe(95 - 104 - 2);
   });
 

@@ -16,7 +16,8 @@
     "serve": "npm run build:web && node scripts/serve.mjs",
     "guide-images": "node scripts/guide-images.mjs",
     "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build"
+    "build-storybook": "storybook build",
+    "comments:baseline": "node scripts/comments.mjs --update"
   },
   "repository": {
     "type": "git",

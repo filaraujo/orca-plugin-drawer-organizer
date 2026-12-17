@@ -1,5 +1,3 @@
-// planDesign (#271): generate() without the geometry, for the plan's frames mid-drag. It must
-// show what the full build would: the same tiles, seams, warnings and layout, and refuse the same designs.
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
 import {
@@ -22,10 +20,8 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-/** A result with its tiles' meshes left out. */
 const planOf = (r: GenerateResult) => ({ ...r, tiles: r.tiles.map(({ stl: _s, ...t }) => t) });
 
-/** A design with its first movable divider moved a third of the way into its range: a frame of a drag. */
 function dragged(d: Design): Design {
   const boxes = layoutOf(d).dividers;
   for (const v of boxes) {

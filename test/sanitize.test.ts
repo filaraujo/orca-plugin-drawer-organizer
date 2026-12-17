@@ -1,10 +1,7 @@
-// Opening an older version's file (#278): what this version no longer makes is stripped, no geometry
-// searched; a tree's gaps make it a free root. `openDesign` says when it simplified anything.
 import { describe, expect, it } from "vitest";
 import { isFree, layoutOf, newDesign, openDesign, serializeDesign, splitCell, type Design } from "../src/core/index.js";
 import { sanitizeLayout } from "../src/core/persist.js";
 
-// Drawer 240 × 180: a 2 × 2. c1 front left, c3 front right, c2 back left, c4 back right; d1 the row wall, d2 and d3 the column walls.
 const grid = (): Design => {
   const d = newDesign("t", { w: 240, d: 180, h: 50 }, { w: 256, d: 256 });
   d.layout = splitCell(d.layout, "c1", "y", [{ ratio: 0.5 }]);
@@ -13,7 +10,6 @@ const grid = (): Design => {
   return d;
 };
 
-/** The grid's layout as an older version stored it, every field this one no longer reads on it. */
 const legacy = () => ({
   kind: "split",
   axis: "y",
@@ -29,7 +25,6 @@ const legacy = () => ({
   dividers: [{ id: "d1", at: { ratio: 0.5 }, segments: [{ cells: ["c1", "c2"], offset: 10 }], links: [["d2", "d3"]], cuts: [["d2", "d3"]] }],
 });
 
-/** An older version's file of design `d` with layout `layout`, at `schemaVersion`. */
 const file = (d: Design, layout: unknown, schemaVersion = 2) => JSON.stringify({ ...JSON.parse(serializeDesign(d)), layout, schemaVersion });
 
 describe("opening an older version's file (#278)", () => {
@@ -38,7 +33,6 @@ describe("opening an older version's file (#278)", () => {
     const { layout, simplified } = sanitizeLayout(legacy());
     expect(simplified).toBe(true);
     for (const f of fields) expect(JSON.stringify(layout), f).not.toContain(`"${f}"`);
-    // One field at a time is enough to say so.
     for (const f of fields) {
       const one = legacy();
       const strip = (n: any): void => {
@@ -56,7 +50,6 @@ describe("opening an older version's file (#278)", () => {
     const { design, simplified } = openDesign(file(d, legacy()));
     expect(simplified).toBe(true);
     expect(layoutOf(design).problems).toEqual([]);
-    // Walls in line where they stood, the merge undone: the grid's compartments, each its own.
     const boxes = (x: Design) => layoutOf(x).compartments.map((c) => [c.id, c.x, c.y, c.w, c.d]);
     expect(boxes(design)).toEqual(boxes(d));
   });

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { explodeLayout } from "../src/app/pieces.js";
 
 const size = { w: 450, d: 500 };
-// Two tiles side by side, cut at x = 225 with a 0.4 mm tile gap.
 const two = [
   { id: "A1", x: 0, y: 0, w: 224.8, d: 500 },
   { id: "A2", x: 225.2, y: 0, w: 224.8, d: 500 },
@@ -38,7 +37,6 @@ describe("explodeLayout", () => {
     const e = explodeLayout(two, size, 0.4, 45);
     expect(e.unshift(300, 100)).toEqual({ x: 255, y: 100 });
     expect(e.unshift(150, 100)).toEqual({ x: 195, y: 100 });
-    // in the gap between the tiles: on no tile
     expect(e.unshift(225, 100)).toBeNull();
   });
 
@@ -73,7 +71,6 @@ describe("how far each tile slides", () => {
   });
 
   it("neighbours always part, even when a middle tile is off-centre", () => {
-    // 100 / 100 / 50 in a 250 mm drawer: by centre, the last two would both move right and touch
     const fps = [
       { x: 0, y: 0, w: 99.8, d: 500 },
       { x: 100.2, y: 0, w: 99.6, d: 500 },
@@ -87,7 +84,6 @@ describe("how far each tile slides", () => {
   });
 
   it("a tile spanning both sides of a cut stays centred on that axis", () => {
-    // left: full depth; right: front and back
     const fps = [
       { x: 0, y: 0, w: 224.8, d: 500 },
       { x: 225.2, y: 0, w: 224.8, d: 249.8 },

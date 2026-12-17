@@ -8,17 +8,13 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-// Drawer 200×150×50 → insert 198×147×48; wall 1.6, floor 1.2. Square corners so the
-// expected volumes are simple: inner pocket 194.8 × 143.8.
 const W = 198;
 const D = 147;
 const WALL = 1.6;
 const INNER = 2 * (W - 2 * WALL + D - 2 * WALL);
 const OUTER = 2 * (W + D);
 
-/** A concave quarter circle of radius r per mm of edge (the corner square less the quarter disc). */
 const COVE = (r: number) => r * r * (1 - Math.PI / 4);
-/** Where two coves meet at a square inside corner they overlap by this much. */
 const COVE_CORNER = (r: number) => r ** 3 * (5 / 3 - Math.PI / 2);
 
 function tray(): Design {
@@ -27,7 +23,6 @@ function tray(): Design {
   return d;
 }
 
-/** Total volume of the tiles, each checked to be a clean closed mesh. */
 const volume = (d: Design) => {
   const stls = generate(d).tiles.map((t) => readStl(t.stl));
   expect(stls.every((s) => s.closed)).toBe(true);
@@ -46,7 +41,6 @@ describe("scoop fillet", () => {
   });
 
   it("runs along every divider, both walls of a seam divider included", () => {
-    // 400 wide: two tiles; d1 carries the seam, d2 butts it on the right.
     const d = plainDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
     d.cornerRadius = 0;
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
@@ -56,7 +50,6 @@ describe("scoop fillet", () => {
     const r = generate(d);
     expect(r.tiles.length).toBe(2);
     expect(r.layout.dividers.find((v) => v.id === "d1")!.seam).toBe(true);
-    // Each compartment (its faces as built, seam walls included) gets a cove all round.
     const expected = r.layout.compartments.reduce((a, c) => a + 2 * (c.w + c.d) * COVE(3) - 4 * COVE_CORNER(3), 0);
     close(volume(d) - plain, expected);
   });
@@ -111,7 +104,6 @@ describe("top edge finish", () => {
   });
 
   it.each(STYLES)("a %s finishes both top edges of a lower divider, not the walls it meets", (style) => {
-    // d1 across the tray at 20 mm (below the 48 mm rim): 143.8 mm long.
     const d = tray();
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 90 }]);
     d.layout = setDividerHeight(d.layout, "d1", 20);
@@ -120,8 +112,6 @@ describe("top edge finish", () => {
     close(plain - volume(d), (INNER + OUTER + 2 * 143.8) * EDGE[style](0.6), 0.05);
   });
 
-  // Every top edge stands at the rim here, so the edges finished are the outside of the
-  // tray and every compartment's rim: walls back to back at a seam meet square (#304).
   const rims = (d: Design) => OUTER + generate(d).layout.compartments.filter((c) => !c.empty).reduce((a, c) => a + 2 * (c.w + c.d), 0);
 
   it.each([
@@ -129,7 +119,6 @@ describe("top edge finish", () => {
     ["full", "round", 0.6],
     ["half", "chamfer", 0.4],
   ] as const)("leaves the walls back to back at a %s seam square on top, and a T into them: %s", (seamWall, style, size) => {
-    // d1 a Split seam at x = 90; d2 across the right compartment butts the seam in a T.
     const d = tray();
     d.seamWall = seamWall;
     d.layout = setSeam(splitCell(d.layout, "c1", "x", [{ mm: 90 }]), "d1", "on");
@@ -166,9 +155,6 @@ describe("top edge finish", () => {
     ["round", "off"],
     ["chamfer", "on"],
   ] as const)("a %s finishes a notch's edges on the faces open to air, seam %s", (style, seam) => {
-    // d1 across the tray at 20 mm, a U notch 20 wide and 15 deep: its edge on each face runs
-    // 2 × 5 mm down the sides and a half circle of radius 10 round the bottom, where the top
-    // edge loses the 20 mm it spans. A seam's walls back to back across its gap stay square.
     const d = tray();
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 90 }]);
     d.layout = setSeam(setDividerHeight(d.layout, "d1", 20), "d1", seam);
@@ -193,8 +179,6 @@ describe("top edge finish", () => {
     expect(volume(d)).toBeLessThan(plain);
   });
 
-  // A big scoop puts extra vertices on the rounded inside corners; the two slices at
-  // a divider height then differ by float noise, and a sliver cut pinched the wall open.
   it.each(["round", "chamfer"] as const)("keeps rounded inside corners closed under a big scoop: %s", (style) => {
     const d = loadDesign(TEMPLATES.find((t) => t.name === "Cutlery tray")!.text);
     d.scoop = 8;
@@ -203,8 +187,6 @@ describe("top edge finish", () => {
   });
 
   it("leaves a tile with no divider on it whole", () => {
-    // One divider near the left edge; the forced seams' tiles to its right hold only floor
-    // and outer walls, so nothing ends at the divider height there.
     const d = plainDesign("t", { w: 406, d: 307, h: 50 }, { w: 180, d: 180 });
     d.dividerDrop = 5;
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 30 }]);

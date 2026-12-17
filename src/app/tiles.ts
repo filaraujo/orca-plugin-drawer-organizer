@@ -1,14 +1,7 @@
-// Tile colours and the assembly map. A tile's colour shows only in the assembly
-// map, plus a dot by its id in the Selection tab's header. Never a fill where
-// compartments are drawn (plan, 3D view, the strip, thumbnails, export mini
-// plan): there colour follows the printed piece, compartments joined by a shared
-// wall share one and a seam splits them apart (cellcolors.ts, #100, #117, #123).
 import type { Tile } from "../core/index.js";
 
 export interface TileColor {
-  /** The dot by the tile's id in the Selection tab. */
   dot: string;
-  /** Solid colour for the assembly map. */
   solid: string;
 }
 
@@ -28,10 +21,9 @@ export const tileColor = (index: number) => tileColors(index).solid;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-/** SVG top view of the drawer showing where each tile goes (front at the bottom). */
 export function assemblyMap(name: string, insert: { w: number; d: number }, tiles: Tile[]): string {
   const pad = 20;
-  const scale = 2; // px per mm
+  const scale = 2;
   const W = insert.w * scale + 2 * pad;
   const H = insert.d * scale + 2 * pad + 40;
   const font = Math.max(10, Math.min(18, (Math.min(...tiles.map((t) => Math.min(t.footprint.w, t.footprint.d))) * scale) / 7));

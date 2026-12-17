@@ -1,5 +1,3 @@
-// The planner's piece model (#202): pieces own their walls, seams are two walls,
-// a piece's wall moves on its own and leaves a gap, gaps fill or a neighbour grows.
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
 import {
@@ -31,11 +29,9 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-// Drawer 400×250: inner region x 1.6..396.4, y 1.6..246.4, walls 1.6.
 const base = (): Design => testDesign("t", { w: 400, d: 250, h: 40 }, { w: 256, d: 256 });
 const t = 1.6;
 
-/** Red on the left (c1), a seam at 150; right of it Yellow front (c2) and Blue back (c3), a seam between them. */
 function three(): Design {
   const d = base();
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 150 }]);
@@ -80,7 +76,6 @@ describe("seams and dividers", () => {
   it("join only where the pieces make a rectangle", () => {
     const d = three();
     const region = innerRegion(d);
-    // Red and Yellow + Blue: Red spans both, so no rectangle.
     expect(joinSeam(d.layout, region, t, "d1")).toBeNull();
     const joined = withLayout(d, joinSeam(d.layout, region, t, "d2"));
     expect(pieceIds(joined)).toEqual(["c1", "c2+c3"]);
@@ -104,7 +99,6 @@ describe("seams and dividers", () => {
     expect(layoutOf(merged).compartments).toHaveLength(2);
   });
   it("merge moves no other wall in equal parts (#241)", () => {
-    // 240 × 180, three equal columns: merging on d1 leaves d2 at 157.60, the right column 77.2 wide.
     const cols = testDesign("t", { w: 240, d: 180, h: 40 }, { w: 256, d: 256 });
     cols.layout = splitCell(cols.layout, "c1", "x", [{ ratio: 1 / 3 }, { ratio: 2 / 3 }]);
     const merged = withLayout(cols, mergeAt(cols.layout, innerRegion(cols), t, "d1"));
@@ -133,7 +127,6 @@ describe("seams and dividers", () => {
 });
 
 describe("separate inside a piece the tile plan cuts (#206)", () => {
-  // The cutlery tray is one piece printed in tiles A to D: auto seams d1, d3 and d6. Piece D is c4, c5, c6.
   const cutlery = () => loadDesign(TEMPLATES.find((x) => x.name === "Cutlery tray")!.text);
   const on = (d: Design) =>
     layoutOf(d)
@@ -149,10 +142,8 @@ describe("separate inside a piece the tile plan cuts (#206)", () => {
 
   it("parts a full-depth divider in a piece of three compartments, only the auto seams it needs made seams", () => {
     const d = cutlery();
-    // Alone, a seam on d5 sits inside the one piece the tray is: it isn't a rectangle round it.
     expect(separateAt(d.layout, innerRegion(d), t, "d5")).toBeNull();
     const parted = separated("d5");
-    // d1 alone parts the back row from the front; d3 and d6 stay auto.
     expect(on(parted)).toEqual(["d1", "d5"]);
     expect(pieceIds(parted)).toEqual(["c1+c7", "c2+c3+c4+c5", "c6"]);
     expect(allRectangular(parted.layout, innerRegion(parted), t)).toBe(true);
@@ -185,7 +176,6 @@ describe("a typed size that doesn't take (#202 review)", () => {
 });
 
 describe("a seam's line (#207)", () => {
-  // The cutlery example: A.1 | B.1 in front either side of d6, made a seam; behind, C.1 | D.1 either side of d3.
   const cutlery = (): Design => {
     const d = loadDesign(TEMPLATES.find((x) => x.name === "Cutlery tray")!.text);
     return { ...d, layout: setSeam(d.layout, "d6", "on") };
@@ -199,7 +189,6 @@ describe("a seam's line (#207)", () => {
     expect("ratio" in at && String(at.ratio).replace(/^0\./, "").length).toBeLessThanOrEqual(12);
     const snapped = { ...d, layout: moveDivider(d.layout, "d6", at) };
     expect(crossings(snapped).map((c) => [c.divider, c.low, c.high])).toEqual([["d1", "d6", "d3"]]);
-    // In mm: float noise gone.
     expect(draggedPosition({ mm: 10 }, 0.1 + 0.2 + 100, v.free, true)).toEqual({ mm: 100.3 });
     expect(draggedPosition({ mm: 10 }, 100.3, v.free, false)).toEqual({ mm: 100.5 });
   });

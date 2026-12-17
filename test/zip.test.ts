@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { crc32, zip } from "../src/web/zip.js";
 
-/** Reads a zip back through its central directory: [name, bytes] per file. */
 function unzip(bytes: Uint8Array): [string, Uint8Array][] {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const end = bytes.length - 22;
@@ -46,7 +45,6 @@ describe("zip", () => {
     expect(unzip(zip(files))).toEqual(files.map((f) => [f.name, f.data]));
   });
 
-  // The real check: another zip reader accepts it (Python's zipfile, when there is a Python).
   it("opens in Python's zipfile", () => {
     const python = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
     const dir = mkdtempSync(join(tmpdir(), "zip-test-"));
@@ -56,7 +54,7 @@ describe("zip", () => {
     try {
       out = execFileSync(python, ["-I", "-c", "import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print([(i.filename, z.read(i).decode(), i.date_time) for i in z.infolist()])", file], { encoding: "utf8" });
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") return; // no Python here
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return;
       throw e;
     }
     expect(out.trim()).toBe("[('a.stl', 'solid a', (2026, 12, 3, 10, 30, 14)), ('b.json', '{}', (2026, 12, 3, 10, 30, 14))]");

@@ -1,11 +1,3 @@
-// The Merges rung (#237, #251): one story per scenario, two plans, as the Splits
-// rung's (splits.stories.ts). Actual is a live plan: it starts from the scenario's
-// first step and reacts to taps as the editor does (a wall, a seam, the action
-// bar's Merge). The story's `play`, which Storybook runs as it opens and
-// `npm run test:stories` runs headless, taps its way through the steps, checking
-// each, so Actual ends where Expected (the last step) is; Start over takes it
-// back to step 1 to try by hand. Storybook reads each story's name from the
-// source, so it is written out here.
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect } from "storybook/test";
 import { liveOf } from "./live.js";
@@ -16,7 +8,6 @@ export default { title: "Plan/2 Merges", tags: ["play"] } satisfies Meta;
 
 const draw = (id: string) => drawActual(id, "tap a wall or a seam, then Merge");
 
-/** The bar's Merge on the seam selected: nothing stays selected (#222). */
 async function mergeSeam(root: HTMLElement) {
   await press(root, "Merge");
   await expect(liveOf(root).selection).toBeNull();
@@ -33,11 +24,9 @@ export const MergeInPiece: StoryObj = {
       merged,
       async () => {
         await press(root, "Merge");
-        // The merged compartment stays selected, as in the editor.
         await expect(liveOf(root).selection).toEqual({ kind: "cell", id: "c1" });
       },
       async () => {
-        // The right one as it was (#241).
         await sized(root, "x", ["c3"], width);
         await expect(sizeOf(root, "c1", "x")).toBeGreaterThan(2 * width);
       },
@@ -66,7 +55,6 @@ export const MergeMergedColumns: StoryObj = {
   }),
 };
 
-// Since #202 the bar's Merge never leaves an L: on the wall it is refused, and pressing it changes nothing.
 export const MergeRefusedL: StoryObj = {
   name: "A merge that would leave an L is refused",
   render: draw("merge-refused-l"),
@@ -123,7 +111,6 @@ export const MergeKeepsNeighbourSeams: StoryObj = {
   name: "A merge that must not move a neighbour's seams",
   render: draw("merge-keeps-neighbour-seams"),
   play: play("merge-keeps-neighbour-seams", async (root, [start, selected, merged], reach) => {
-    // The seam at the right compartment's wall (#233), where the plan cuts at the start.
     const seamAt = () => liveOf(root).result.seams.find((s) => s.kind === "divider" && s.dividerId === "d3")?.position;
     let before: number | undefined;
     await reach(start, undefined, async () => {
@@ -135,7 +122,6 @@ export const MergeKeepsNeighbourSeams: StoryObj = {
   }),
 };
 
-// A compartment of a merged piece split from the bar (#226, #253): both parts stay in the piece, the new wall Joined.
 export const SplitInMergedPieceColumns: StoryObj = {
   name: "Split into columns inside a merged piece",
   render: draw("split-in-merged-piece-columns"),

@@ -1,11 +1,3 @@
-// The Size walls rung (#134): one story per scenario, two plans, as the other rungs' (story.ts),
-// Actual with the Selection panel's Size section under it: the selected compartment's W and D
-// boxes and its wall picker, worked out by the editor's own code (sizerows.ts). A tap on the plan
-// selects; a zone of the picker picks the wall that moves; a size typed moves it. The story's
-// `play`, which Storybook runs as it opens and `npm run test:stories` runs headless, checks the
-// picker at each tap (each wall's state, the zones offered, the one checked), what the plan marks
-// for it, and types the size, so Actual ends where Expected (the last step) is. Storybook reads
-// each story's name from the source, so it is written out here.
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect, userEvent } from "storybook/test";
 import type { Axis } from "../core/index.js";
@@ -21,17 +13,12 @@ const draw = (id: string) => drawActual(id, "tap a compartment, pick a wall on t
 
 const KEYS: WallKey[] = ["x0", "x1", "y0", "y1"];
 
-/** The Size section's wall picker under the live plan. */
 function pickerOf(root: HTMLElement): SVGSVGElement {
   const svg = root.querySelector<SVGSVGElement>(".sc-sizes .wpic");
   if (!svg) throw new Error("no wall picker: no Size section");
   return svg;
 }
 
-/**
- * The picker shows `want`, every wall's state (left, right, front, back): a zone offered for each wall
- * that can move, checked on the one that moves, none for a fixed or drawer wall.
- */
 async function picker(root: HTMLElement, want: Record<WallKey, WallState>) {
   const svg = pickerOf(root);
   for (const k of KEYS) await expect(svg.querySelector(`line[data-wall="${k}"]`)?.getAttribute("data-state"), `${WALL_NAMES[k]} wall`).toBe(want[k]);
@@ -40,7 +27,6 @@ async function picker(root: HTMLElement, want: Record<WallKey, WallState>) {
   await expect(zones, "the zones offered, checked on the wall that moves").toEqual(offered);
 }
 
-/** Pick wall `key` on the picker, as a click on its zone does: it moves after. */
 async function pickWall(root: HTMLElement, key: WallKey) {
   const zone = pickerOf(root).querySelector(`g.zone[data-wall="${key}"]`);
   if (!zone) throw new Error(`no zone for the ${WALL_NAMES[key].toLowerCase()} wall`);
@@ -48,7 +34,6 @@ async function pickWall(root: HTMLElement, key: WallKey) {
   await expect(pickerOf(root).querySelector(`line[data-wall="${key}"]`)?.getAttribute("data-state"), `${WALL_NAMES[key]} wall`).toBe("moving");
 }
 
-/** The Size row on `axis` moves divider `id` (or, `"piece"`, its piece's own wall, #214), resizing `resizes`; the plan hatches them. */
 async function moves(root: HTMLElement, axis: Axis, id: string, resizes: string[]) {
   const row = liveOf(root).sizeRows.find((x) => x.axis === axis);
   if (!row) throw new Error(`no ${axis === "x" ? "W" : "D"} row`);
@@ -58,13 +43,11 @@ async function moves(root: HTMLElement, axis: Axis, id: string, resizes: string[
   await expect([...w.resizes].sort(), "the compartments it resizes").toEqual([...resizes].sort());
 }
 
-/** The selected piece's wall grips marked on (the wall a Size row moves, #214), by side. */
 function gripsOn(root: HTMLElement): string[] {
   const sides = ["left", "right", "front", "back"];
   return [...root.querySelectorAll(".sc-live rect.piece-grip.on")].map((g) => sides[Number(g.nextElementSibling?.getAttribute("data-piece-wall"))]);
 }
 
-/** Type `mm` in the W (`x`) or D (`y`) box and leave it, as a person commits a size: it takes. */
 async function typeSize(root: HTMLElement, axis: Axis, mm: number) {
   const box = root.querySelector<HTMLInputElement>(`.sc-sizes input[aria-label="${axis === "x" ? "Width" : "Depth"}"]`);
   if (!box) throw new Error(`no ${axis === "x" ? "W" : "D"} box`);
@@ -83,7 +66,6 @@ export const DefaultWall: StoryObj = {
       selected,
       () => tapCell(root, "c1"),
       async () => {
-        // Its other three sides are against the drawer's walls: only d1 moves, and there is no D box.
         await picker(root, { x0: "drawer", x1: "moving", y0: "drawer", y1: "drawer" });
         await moves(root, "x", "d1", ["c2"]);
         await expect(liveOf(root).sizeRows.map((x) => x.axis), "a W row only").toEqual(["x"]);
@@ -147,7 +129,6 @@ export const BothAxes: StoryObj = {
       await picker(root, { x0: "moving", x1: "free", y0: "free", y1: "moving" });
       await pickWall(root, "y0");
       await picker(root, { x0: "moving", x1: "free", y0: "moving", y1: "free" });
-      // d1 runs the whole depth: the middle column's other compartments move with it.
       await moves(root, "x", "d1", ["c1", "c2", "c5"]);
       await moves(root, "y", "d3", ["c2"]);
     });
@@ -167,11 +148,8 @@ export const BlockedWalls: StoryObj = {
       c2,
       () => tapCell(root, "c2"),
       async () => {
-        // d1 has no room: c1 and c2 are both 5 mm.
         await picker(root, { x0: "fixed", x1: "moving", y0: "drawer", y1: "drawer" });
-        // c3 is set in mm in a split of its own: d2 resizes it all the same, c4 stays.
         await moves(root, "x", "d2", ["c3"]);
-        // Where the fixed wall's zone would be, nothing to pick.
         await expect(pickerOf(root).querySelector('g.zone[data-wall="x0"]')).toBeNull();
       },
     );
@@ -187,7 +165,6 @@ export const PieceWall: StoryObj = {
       selected,
       () => tapCell(root, "c1"),
       async () => {
-        // Its other sides are against the drawer's walls: the seam's is the only wall that moves.
         await picker(root, { x0: "drawer", x1: "moving", y0: "drawer", y1: "drawer" });
         await moves(root, "x", "piece", ["c2"]);
         await expect(gripsOn(root)).toEqual(["right"]);
@@ -226,7 +203,6 @@ export const JoinedWall: StoryObj = {
       selected,
       () => tapCell(root, "c3"),
       async () => {
-        // d2, inside the free piece, is the only wall that moves: before #289 it was drawn fixed, and c3 had no W box.
         await picker(root, { x0: "moving", x1: "drawer", y0: "drawer", y1: "drawer" });
         await moves(root, "x", "d2", ["c2"]);
       },
@@ -249,7 +225,6 @@ export const MergedColumns: StoryObj = {
       selected,
       () => tapCell(root, "c2"),
       async () => {
-        // d1, between the two pieces' splits, was drawn fixed: d5, in mm, held c2's width.
         await picker(root, { x0: "free", x1: "moving", y0: "drawer", y1: "moving" });
         await moves(root, "x", "d5", ["c4"]);
       },

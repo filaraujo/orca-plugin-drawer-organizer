@@ -7,15 +7,9 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-// Drawer 200×150×50 → insert 198×147×48, floor 1.2. d1 (left|right, full depth) meets the
-// front and back walls; d2 (front/back, right half) meets d1 and the right wall. That is
-// 8 inside corners where a divider meets a wall or another divider (tray corners excluded).
-// Dividers stop 5 mm below the 48 mm rim: 43 mm. A finish of size s in a corner h tall adds
-// its cross-section × (h − floor) above the floor.
 const FLOOR = 1.2;
 const H = 43;
 const CHAMFER = (s: number) => (s * s) / 2;
-// The arc is 16 chords (a quarter of a 64-gon): the corner square less 16 triangles.
 const ROUND = (s: number) => s * s * (1 - 8 * Math.sin(Math.PI / 32));
 const AREA = { chamfer: CHAMFER, round: ROUND };
 const STYLES = ["chamfer", "round"] as const;
@@ -26,7 +20,6 @@ function twoDividers(): Design {
   d.layout = splitCell(d.layout, "c2", "y", [{ mm: 70 }]);
   return d;
 }
-/** Total volume of the tiles, each checked to be a clean closed mesh. */
 const volumes = (d: Design) => {
   const stls = generate(d).tiles.map((t) => readStl(t.stl));
   expect(stls.every((s) => s.closed)).toBe(true);
@@ -62,7 +55,6 @@ describe("junction finish", () => {
   });
 
   it.each(STYLES)("a %s runs only as high as the lower of the two surfaces", (style) => {
-    // d2 at 20 mm: its 4 corners (2 at d1, 2 at the right wall) stop at 20.
     const d = twoDividers();
     d.layout = setDividerHeight(d.layout, "d2", 20);
     d.junction = { style, size: 2 };
@@ -71,7 +63,6 @@ describe("junction finish", () => {
   });
 
   it.each(STYLES)("a %s ends flush with the top of the lower surface", (style) => {
-    // No step: the only heights in the mesh are the floor, the dividers' tops and the rim.
     const d = twoDividers();
     d.layout = setDividerHeight(d.layout, "d2", 20);
     d.junction = { style, size: 2 };
@@ -86,7 +77,6 @@ describe("junction finish", () => {
   });
 
   it("keeps every tile manifold across seams", () => {
-    // 400 wide: d1 carries a seam, d2 butts it on the right.
     const d = testDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
     d.layout = splitCell(d.layout, "c3", "y", [{ mm: 90 }]);
@@ -98,7 +88,6 @@ describe("junction finish", () => {
   });
 
   it.each(STYLES)("a %s sits against the walls of a seam divider at full size", (style) => {
-    // 400 wide: insert 398×197×38, d1 carries the seam; 4 corners at the front and back walls, 33 mm.
     const d = testDesign("t", { w: 400, d: 200, h: 40 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 190 }]);
     d.junction = { style, size: 2 };
@@ -107,7 +96,6 @@ describe("junction finish", () => {
   });
 
   it("stays out of finger notches", () => {
-    // d2 butts the middle of d1; a notch there leaves no finish standing in it.
     const d = twoDividers();
     d.layout = setNotch(d.layout, "d1", { width: 40 });
     const notched = extra(d);

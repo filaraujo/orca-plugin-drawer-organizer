@@ -1,7 +1,3 @@
-// Free pieces (#214): drives the built web app in headless Chrome with real pointer drags on a
-// 3 x 3 grid's middle piece (its left, right and top grips, before and after the layout turns free)
-// and its Size rows, and checks only the touching pieces move. Run after npm run build:web.
-// CHROME=… picks the browser; otherwise the usual install paths are tried.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -77,7 +73,6 @@ function drive() {
     if (w) { w.value = String(Number(w.value) - 12); w.dispatchEvent(new Event("change", { bubbles: true })); await sleep(500); out.log.push("W -12: " + size().slice(0, 9).join(" | ")); }
     const dd = document.querySelector('.selp input[aria-label="Depth"]');
     if (dd) { dd.value = String(Number(dd.value) + 8); dd.dispatchEvent(new Event("change", { bubbles: true })); await sleep(500); out.log.push("D +8: " + size().slice(0, 9).join(" | ")); }
-    // The drawer 40 mm narrower in the Design tab (#215 review): the free pieces refit, the right column on the drawer's wall.
     await sleep(500);
     out.log.push("before resize: " + size().slice(0, 9).join(" | "));
     [...document.querySelectorAll("#editor .seg button")].find((b) => b.textContent === "Design").click();
@@ -141,7 +136,6 @@ const at = (label) => r.log.find((l) => l.startsWith(label)).split(": ")[1].spli
 const fails = [...r.errors];
 const near = (a, b, tol = 0.6) => Math.abs(a - b) <= tol;
 const s0 = at("start"), s1 = at("left -10"), s2 = at("right 10"), s4 = at("left 10"), s6 = at("left -4");
-// Labels in plan order: index 4 is the middle piece, 3 and 5 its left and right neighbours.
 if (!near(s1[4][0], s0[4][0] + 10) || !near(s1[3][0], s0[3][0] - 10) || !near(s1[5][0], s0[5][0])) fails.push("left grip, as built");
 if (!near(s2[4][0], s1[4][0] + 10) || !near(s2[5][0], s1[5][0] - 10) || !near(s2[3][0], s1[3][0])) fails.push("right grip, as built");
 if (!near(s4[4][0], at("top 3")[4][0] - 10) || !near(s4[3][0], at("top 3")[3][0] + 10)) fails.push("left grip, free");
@@ -169,7 +163,6 @@ async function run(html) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const t0 = Date.now();
   try {
-    // Chrome writes its DevTools port here once it listens.
     let port;
     while (!port && !exited && Date.now() - t0 < 120000) {
       try {
@@ -190,10 +183,7 @@ async function run(html) {
       replies.get(m.id)?.(m);
     };
     ws.onclose = () => [...replies.values()].forEach((r) => r({ error: { message: "DevTools connection closed" } }));
-    // The page's last step, read on every poll, so a hang can say where it stopped.
     let step = "";
-    // A page whose main thread is stuck never answers Runtime.evaluate: each call
-    // gets 10 s, then the run fails naming the call and the last step seen.
     const send = (method, params) =>
       new Promise((resolve, reject) => {
         const n = ++id;
@@ -204,7 +194,6 @@ async function run(html) {
         replies.set(n, (m) => (clearTimeout(timer), replies.delete(n), resolve(m)));
         ws.send(JSON.stringify({ id: n, method, params }));
       });
-    // The value, or why there is none (the page crashed, or threw).
     let problem = "";
     const evaluate = async (expression) => {
       const m = await send("Runtime.evaluate", { expression, returnByValue: true });

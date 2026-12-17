@@ -1,5 +1,3 @@
-// Tiny DOM builders shared by the screens.
-
 export type Child = Node | string | number | null | undefined | false | Child[];
 type Props = Record<string, unknown>;
 
@@ -66,7 +64,6 @@ const ICONS: Record<string, string> = {
   file: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/><path d="M10 13l-2 2 2 2M14 13l2 2-2 2"/>',
 };
 
-/** A stroke icon (24-unit grid) at `size` px. */
 export function icon(name: keyof typeof ICONS | string, size = 16, strokeWidth = 2): SVGSVGElement {
   const svg = s("svg", {
     width: size,
@@ -83,14 +80,12 @@ export function icon(name: keyof typeof ICONS | string, size = 16, strokeWidth =
   return svg;
 }
 
-/** The three-dot "more" icon. */
 export function dots(size = 18): SVGSVGElement {
   const svg = s("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "currentColor", "aria-hidden": "true" });
   svg.innerHTML = '<circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>';
   return svg;
 }
 
-/** A segmented control; `onPick` gets the picked value. */
 export function seg<T extends string>(options: { value: T; label: Child }[], current: T, onPick: (v: T) => void, cls = "seg") {
   return h(
     "div",
@@ -101,7 +96,6 @@ export function seg<T extends string>(options: { value: T; label: Child }[], cur
   );
 }
 
-/** A filled text box with an optional letter prefix and unit (`W 380 mm`): `label.dim` > prefix + input + unit. */
 export function dimField(opts: {
   prefix?: string;
   unit?: string;
@@ -109,7 +103,6 @@ export function dimField(opts: {
   value: string;
   placeholder?: string;
   numeric?: boolean;
-  /** A grey read-out after the value (an equal split's part size). */
   readout?: string;
   onInput?: (raw: string) => void;
   onChange?: (raw: string) => void;
@@ -137,11 +130,6 @@ export function dimField(opts: {
   return { el, input };
 }
 
-/**
- * A compact segmented control (#140): a 30 px segment per option, a flat glyph
- * before a one-word name. `glyph` draws the option picked or not; `onPick` gets
- * the picked value, `onHover` the segment the mouse is over, and null when it leaves.
- */
 export function glyphSeg<T extends string>(
   options: { value: T; label: string; glyph: (on: boolean) => Element }[],
   current: T,
@@ -169,7 +157,6 @@ export function glyphSeg<T extends string>(
   );
 }
 
-/** A picture segmented control (a picture over a name per segment), each segment on or off by itself: `onToggle` gets its new state. */
 export function pictureToggles(options: { label: string; picture: Element; on: boolean; onToggle: (on: boolean) => void }[]) {
   return h(
     "div",
@@ -185,11 +172,6 @@ export function pictureToggles(options: { label: string; picture: Element; on: b
   );
 }
 
-/**
- * A dropdown: a filled box showing the current option with a chevron, opening
- * a menu under it (a check on the current one). Closes on a pick, Escape or a
- * click outside.
- */
 export function selectField<T extends string>(opts: { label: string; options: { value: T; label: string }[]; current: T; onPick: (v: T) => void }) {
   const now = opts.options.find((o) => o.value === opts.current);
   const btn = h(
@@ -240,7 +222,6 @@ export function selectField<T extends string>(opts: { label: string; options: { 
               btn.focus();
               if (o.value === opts.current) return;
               opts.onPick(o.value);
-              // A pick that rebuilt the panel replaced this box: focus its successor.
               if (!btn.isConnected) document.querySelector<HTMLElement>(`.selw .sel[aria-label="${opts.label}"]`)?.focus();
             },
           },
@@ -259,12 +240,6 @@ export function selectField<T extends string>(opts: { label: string; options: { 
   return wrap;
 }
 
-/**
- * A popup menu `at.gap` px under `anchor` (default 4), lined up with its
- * right edge, or its left with `at.align` "left". `items` builds its content
- * and may rebuild it (call `refresh`); clicking outside or calling `close`
- * removes it. The anchor's `aria-expanded` says whether it is open.
- */
 export function popMenu(
   anchor: HTMLElement,
   items: (close: () => void, refresh: () => void) => HTMLElement[],
@@ -301,18 +276,15 @@ export function popMenu(
 
 export const menuItem = (label: string, onClick: () => void, cls = "mi") => h("button", { type: "button", class: cls, role: "menuitem", onClick }, label);
 
-/** Where typing happens: keyboard shortcuts leave these alone. */
 export const isTextEntry = (el: EventTarget | null) =>
   el instanceof HTMLElement &&
   (el.isContentEditable ||
     el instanceof HTMLTextAreaElement ||
     (el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "range", "color"].includes(el.type)));
 
-/** Send a pointer's moves and release to `el` (synthetic pointers can't be captured; their moves still arrive). */
 export function capture(el: Element, pointerId: number) {
   try {
     el.setPointerCapture(pointerId);
   } catch {
-    // not a real pointer
   }
 }

@@ -5,8 +5,6 @@ beforeAll(async () => {
   await initGeometry();
 });
 
-// 400 × 300 drawer on a large bed: one tile unless seams are asked for.
-// d1 splits front | back; d2 splits the front half left | right.
 function nested() {
   const d = newDesign("t", { w: 400, d: 300, h: 50 }, { w: 500, d: 500 });
   d.layout = splitCell(d.layout, "c1", "y", [{ ratio: 0.5 }]);
@@ -33,7 +31,6 @@ describe("enableSeam", () => {
 
 describe("addDividerAtSeam", () => {
   it("puts a divider where a forced floor seam ran, so the seam follows it", () => {
-    // 400 mm wide, one compartment, 250 mm bed: the floor is forced to split.
     const d = newDesign("t", { w: 400, d: 200, h: 50 }, { w: 250, d: 250 });
     const before = generate(d);
     const w = before.warnings.find((x) => x.kind === "oversizeCompartment");

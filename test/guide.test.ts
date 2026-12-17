@@ -7,7 +7,6 @@ import { appTakesClick, EDITOR_HELP, MEASURE, SETTINGS_SECTIONS } from "../src/a
 const guide = join(import.meta.dirname, "..", "docs", "guide");
 const pages = readdirSync(guide).filter((f) => f.endsWith(".md"));
 const text = (f: string) => readFileSync(join(guide, f), "utf8");
-/** Relative link targets in a page: images and pages, without #anchors. */
 const links = (md: string) =>
   [...md.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)].map((m) => m[1]).filter((l) => !/^[a-z]+:/.test(l));
 
@@ -21,8 +20,6 @@ describe("user guide", () => {
     expect(missing).toEqual([]);
   });
 
-  // A bare attribute (`<rect data-tile …>`) is fine in HTML but not in an SVG file:
-  // browsers refuse it as an <img>, and GitHub shows it broken.
   it.each(readdirSync(join(guide, "img")).filter((f) => f.endsWith(".svg")))("img/%s is well-formed XML", (f) => {
     const svg = readFileSync(join(guide, "img", f), "utf8");
     const bare = [...svg.matchAll(/<[a-zA-Z][^\s/>]*([^>]*)>/g)]
@@ -51,7 +48,6 @@ describe("in-app guide", () => {
   it.each(built.map((p) => [p.slug, p] as const))("%s has no link that leaves the app", (_, p) => {
     expect(p.html).not.toMatch(/\shref=/);
     expect(p.html).not.toMatch(/<a\s(?![^>]*data-go=)/);
-    // Pictures are inline.
     for (const [, src] of p.html.matchAll(/<img src="([^"]*)"/g)) expect(src).toMatch(/^data:image\/(png|svg\+xml);base64,/);
   });
 

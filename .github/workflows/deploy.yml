@@ -1,12 +1,5 @@
 name: Deploy
 
-# Publish the web app (npm run build:web → dist/web) to Cloudflare Workers from main.
-# Needs the repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID; without
-# them the deploy is skipped with a notice and the run still succeeds.
-#
-# Two jobs: build installs and builds with no secrets; deploy only
-# downloads that build and runs wrangler with the token, so dependency code
-# never shares a workspace with it. Deploy can be re-run on its own.
 on:
   push:
     branches: [main]
@@ -31,9 +24,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # The unit tests ran in CI, on the PR and on main; here only the web build and its smoke test.
-      - run: npm run test:web # builds dist/web, then smoke-tests it in headless Chrome
-      # wrangler.jsonc rides along so the deploy job needs no checkout.
+      - run: npm run test:web
       - uses: actions/upload-artifact@v4
         with:
           name: web
@@ -45,7 +36,6 @@ jobs:
   deploy:
     name: Deploy
     needs: build
-    # A manual run on another branch must not replace the live app.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions: {}

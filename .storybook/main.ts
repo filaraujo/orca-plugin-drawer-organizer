@@ -1,13 +1,9 @@
-// Storybook for checking the 2D plan by eye (#170, docs/adr/0019): dev only,
-// never part of build:web, build or deploy. `npm run storybook` runs it.
 import { readFileSync } from "node:fs";
 import type { StorybookConfig } from "@storybook/html-vite";
 
-/** The app's own styles, from its page, so the plan looks as it does in the editor. */
 const appStyle = readFileSync(new URL("../src/app/index.html", import.meta.url), "utf8").match(/<style>[\s\S]*?<\/style>/)?.[0];
 if (!appStyle) throw new Error("src/app/index.html has no <style>");
 
-/** Scenario layout: the steps in a row, the check list under them. */
 const scenarioStyle = `<style>
   .sc { display:flex; flex-direction:column; gap:16px; padding:16px; }
   .sc-steps { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
