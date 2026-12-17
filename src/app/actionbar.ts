@@ -45,7 +45,7 @@ export function pillButtons(acts: readonly Action[]): HTMLElement[] {
 export function actionTray(acts: readonly Action[]): Child[] {
   const tray = h(
     "div",
-    { class: "acts" },
+    { class: "atray" },
     acts.map((a) =>
       h(
         "button",

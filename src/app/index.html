@@ -470,12 +470,12 @@
   .abar .badge { position:absolute; right:5px; top:5px; width:11px; height:11px; border-radius:50%; border:2px solid #fff; }
   .abar .caret { position:absolute; bottom:-8px; width:13px; height:13px; background:#fff; border-right:2.5px solid #2F7A70; border-bottom:2.5px solid #2F7A70; transform:translateX(-50%) rotate(45deg); pointer-events:none; }
   .abar.below .caret { bottom:auto; top:-8px; transform:translateX(-50%) rotate(225deg); }
-  .acts { display:flex; gap:3px; padding:3px; background:#F1F3F5; border-radius:9px; }
-  .acts button { flex:1; min-height:44px; display:flex; align-items:center; justify-content:center; gap:6px; padding:0 6px; border:0; border-radius:7px; background:#fff; box-shadow:0 1px 3px rgba(20,25,30,.1); font-size:13px; font-weight:500; color:var(--ink2); cursor:pointer; white-space:nowrap; }
-  .acts button:hover:not(:disabled) { color:var(--accent-ink); }
-  .acts button:disabled { background:transparent; box-shadow:none; opacity:.45; cursor:default; }
-  .acts .aic { display:inline-flex; width:22px; height:16px; flex:none; }
-  .acts .aic svg { width:22px; height:16px; }
+  .atray { display:flex; gap:3px; padding:3px; background:#F1F3F5; border-radius:9px; }
+  .atray button { flex:1; min-height:44px; display:flex; align-items:center; justify-content:center; gap:6px; padding:0 6px; border:0; border-radius:7px; background:#fff; box-shadow:0 1px 3px rgba(20,25,30,.1); font-size:13px; font-weight:500; color:var(--ink2); cursor:pointer; white-space:nowrap; }
+  .atray button:hover:not(:disabled) { color:var(--accent-ink); }
+  .atray button:disabled { background:transparent; box-shadow:none; opacity:.45; cursor:default; }
+  .atray .aic { display:inline-flex; width:22px; height:16px; flex:none; }
+  .atray .aic svg { width:22px; height:16px; }
   .why { margin:6px 0 0; font-size:12.5px; color:var(--muted); }
   .stack { display:flex; flex-direction:column; gap:8px; }
   .btn.full { width:100%; height:44px; }
@@ -497,8 +497,8 @@
     .inspector::before { content:""; display:block; width:40px; height:4px; margin:0 auto 6px; border-radius:2px; background:#D5DAE0; flex:none; }
     .has-sel .inspector { transform:none; }
   }
-  .acts { flex-wrap:wrap; }
-  .acts button { min-width:44px; }
+  .atray { flex-wrap:wrap; }
+  .atray button { min-width:44px; }
   @media (max-width:759.98px), (pointer:coarse) {
     .seg button, .pseg.sm button, .seg.tabs button { min-height:44px; height:auto; }
     .pseg button { min-height:44px; }
