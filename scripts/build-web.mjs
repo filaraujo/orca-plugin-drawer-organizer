@@ -19,7 +19,7 @@ const bundle = await build({
   minify: true,
   loader: { ".wasm": "binary" },
   external: ["node:module"],
-  define: { "import.meta.url": JSON.stringify("file:///drawer-insert/"), __APP_VERSION__: JSON.stringify(version), __GUIDE__: JSON.stringify(guide) },
+  define: { __APP_VERSION__: JSON.stringify(version), __GUIDE__: JSON.stringify(guide) },
   logLevel: "warning",
 });
 const js = bundle.outputFiles[0].text.replaceAll("</script", "<\\/script");

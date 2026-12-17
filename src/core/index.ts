@@ -369,7 +369,9 @@ function throughSeams(dividers: readonly DividerBox[], cuts: readonly Cut[]): Se
 
 export async function initGeometry(wasmBinary?: Uint8Array): Promise<void> {
   if (wasm) return;
-  const config = wasmBinary ? ({ wasmBinary } as unknown as Parameters<typeof Module>[0]) : undefined;
+  // Bytes in hand: locateFile keeps manifold from building the WASM URL from
+  // import.meta.url, which a classic-script bundle doesn't have.
+  const config = wasmBinary ? ({ wasmBinary, locateFile: (path: string) => path } as unknown as Parameters<typeof Module>[0]) : undefined;
   const loaded = await Module(config);
   loaded.setup();
   wasm = loaded;
