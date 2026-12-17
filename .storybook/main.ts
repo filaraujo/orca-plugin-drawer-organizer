@@ -13,7 +13,7 @@ const scenarioStyle = `<style>
   .sc-live { position:relative; }
   .sc-reset { margin-left:8px; font:inherit; font-size:12px; padding:2px 10px; border:1px solid var(--line); border-radius:12px; background:#fff; color:var(--ink2); cursor:pointer; }
   .sc-plan svg { display:block; overflow:visible; }
-  .sc-sizes { width:300px; padding:0 4px; }
+  .sc-sizes, .sc-panel { width:300px; padding:0 4px; }
   .sc-check ul { margin:6px 0 0; padding-left:20px; font-size:13px; line-height:1.6; }
 </style>`;
 

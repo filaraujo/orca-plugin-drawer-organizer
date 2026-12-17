@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect } from "storybook/test";
 import { barLabel, movesOf, type Move } from "./examples.js";
 import { liveOf } from "./live.js";
-import { notchSelected, openFile, press, sized, sizeOf, splitSelected, tapCell, tapSeam, tapWall } from "./play.js";
+import { dragWall, liveScale, notchSelected, openFile, press, sized, sizeOf, splitSelected, tapCell, tapSeam, tapWall } from "./play.js";
 import { drawActual, play } from "./story.js";
 
 export default { title: "Plan/7 Examples", tags: ["play"] } satisfies Meta;
@@ -15,6 +15,7 @@ function make(root: HTMLElement, move: Move): Promise<void> {
   if ("seam" in move) return tapSeam(root, move.seam);
   if ("bar" in move) return press(root, barLabel(move.bar));
   if ("split" in move) return splitSelected(root, move.split, move.spec);
+  if ("drag" in move) return dragWall(root, move.drag, move.mm * liveScale(root));
   return notchSelected(root);
 }
 

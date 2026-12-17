@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect } from "storybook/test";
 import { layoutOf } from "../core/index.js";
 import { liveOf } from "./live.js";
-import { press, refused, setSeamMode, sized, sizeOf, tapSeam, tapWall, typeField } from "./play.js";
+import { press, refused, sized, sizeOf, tapSeam, tapWall, typeField } from "./play.js";
 import { backStretch } from "./seams.js";
 import { drawActual, play } from "./story.js";
 
@@ -46,7 +46,7 @@ export const SeamModes: StoryObj = {
     await reach(auto);
     await reach(selected, () => tapWall(root, "d1"));
     await reach(split, () => separate(root), () => expect(seamOn(root, "d1")).toBe("on"));
-    await reach(joined, () => setSeamMode(root, "d1", "off"), () => expect(seamOn(root, "d1")).toBeUndefined());
+    await reach(joined, () => join(root), () => expect(seamOn(root, "d1")).toBeUndefined());
   }),
 };
 
@@ -58,7 +58,14 @@ export const SeamJoinedTooBig: StoryObj = {
       await expect(seamOn(root, "d1")).toBe("auto");
       await expect(liveOf(root).result.tiles).toHaveLength(2);
     });
-    await reach(joined, () => setSeamMode(root, "d1", "off"), () => expect(seamOn(root, "d1")).toBeUndefined());
+    await reach(
+      joined,
+      async () => {
+        await tapSeam(root, "d1");
+        await join(root);
+      },
+      () => expect(seamOn(root, "d1")).toBeUndefined(),
+    );
   }),
 };
 

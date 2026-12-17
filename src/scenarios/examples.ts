@@ -1,5 +1,6 @@
-import { loadDesign, setNotch, type Axis, type Design, type LayoutNode } from "../core/index.js";
+import { dividerInfo, layoutOf, loadDesign, moveDivider, setNotch, type Axis, type Design, type LayoutNode } from "../core/index.js";
 import { splitBy } from "../app/planactions.js";
+import { draggedPosition } from "../app/placement.js";
 import type { SplitSpec } from "../app/split.js";
 import { TEMPLATES } from "../app/templates.js";
 import { edit, must, type Expect, type Scenario, type Step } from "./scenario.js";
@@ -20,6 +21,7 @@ export type Move =
   | { label: string; seam: string }
   | { label: string; bar: Axis }
   | { label: string; split: Axis; spec: SplitSpec }
+  | { label: string; drag: string; mm: number }
   | { label: string; notch: true };
 
 export const barLabel = (axis: Axis) => (axis === "x" ? "Split into columns" : "Split into rows");
@@ -32,6 +34,11 @@ function moved(d: Design, id: string, move: Move): Design {
   if ("bar" in move) return edit(d, must(move.label, splitBy(d, id, move.bar, { mode: "equal", n: 2 }).next()));
   if ("split" in move) return edit(d, must(move.label, splitBy(d, id, move.split, move.spec).next()));
   if ("notch" in move) return edit(d, setNotch(d.layout, id, {}));
+  if ("drag" in move) {
+    const v = must(move.label, layoutOf(d).dividers.find((x) => x.id === move.drag));
+    const at = must(move.label, dividerInfo(d.layout, v.id)).at;
+    return edit(d, moveDivider(d.layout, v.id, draggedPosition(at, v.u + move.mm, v.free, false)));
+  }
   return d;
 }
 
@@ -46,8 +53,8 @@ function building(id: string, name: string, check: string[], empty: Expect, move
     if ("cell" in move) {
       selected = move.cell;
       step.select = { kind: "cell", id: selected };
-    } else if ("wall" in move || "seam" in move) {
-      selected = "wall" in move ? move.wall : move.seam;
+    } else if ("wall" in move || "seam" in move || "drag" in move) {
+      selected = "wall" in move ? move.wall : "seam" in move ? move.seam : move.drag;
       step.select = { kind: "divider", id: selected };
     }
     steps.push(step);
@@ -70,6 +77,7 @@ const seam = (label: string, id: string): Move => ({ label, seam: id });
 const bar = (label: string, axis: Axis): Move => ({ label, bar: axis });
 const split = (label: string, axis: Axis, spec: SplitSpec): Move => ({ label, split: axis, spec });
 const notch = (label: string): Move => ({ label, notch: true });
+const drag = (label: string, id: string, mm: number): Move => ({ label, drag: id, mm });
 
 export function examples(): Scenario[] {
   return [
@@ -113,7 +121,8 @@ export function examples(): Scenario[] {
         cell("Select the back-left", "c3"),
         split("Back-left split 120 mm from the front", "y", { mode: "mm", mm: 120 }),
         cell("Select the back-right", "c4"),
-        split("Back-right split 45:55", "x", { mode: "ratio", text: "45:55" }),
+        bar("Back-right into 2 columns", "x"),
+        drag("Drag its wall left to 45:55", "d6", -11),
         cell("Select the front-right", "c2"),
         split("Front-right split 110 mm from the front", "y", { mode: "mm", mm: 110 }),
       ],
