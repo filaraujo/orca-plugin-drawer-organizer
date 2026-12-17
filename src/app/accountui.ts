@@ -74,8 +74,26 @@ export interface AccountUiDeps {
   signOut(): Promise<void>;
 }
 
+/**
+ * The avatar's face: the initials, covered by the provider's profile picture once it loads.
+ * A picture that fails goes, and the initials stay.
+ */
+function face(state: AccountState): (string | HTMLElement)[] {
+  const { initials, account } = state.view;
+  if (!account?.picture) return [initials];
+  const img = document.createElement("img");
+  img.className = "av-img";
+  img.alt = "";
+  img.referrerPolicy = "no-referrer";
+  img.hidden = true;
+  img.addEventListener("load", () => (img.hidden = false));
+  img.addEventListener("error", () => img.remove());
+  img.src = account.picture;
+  return [initials, img];
+}
+
 function avatar(state: AccountState, cls = "av"): HTMLElement {
-  return h("span", { class: cls, "aria-hidden": "true" }, state.view.initials);
+  return h("span", { class: cls, "aria-hidden": "true" }, ...face(state));
 }
 
 /** The header's account slot: "Sign in", or the avatar with its status dot, tooltip and menu. */
@@ -83,6 +101,7 @@ export function accountHeader(deps: AccountUiDeps): HTMLElement {
   const slot = h("div", { class: "acct" });
   let shown: Account | null | undefined;
   let btn: HTMLElement | null = null;
+  let dot: HTMLElement | null = null;
   const render = () => {
     const { account } = deps.state.view;
     if (account !== shown) {
@@ -95,11 +114,16 @@ export function accountHeader(deps: AccountUiDeps): HTMLElement {
       const b = h("button", { type: "button", class: "av", "aria-label": `Account: ${account.name ?? account.email}`, "aria-haspopup": "menu" });
       tip(b, () => (b.getAttribute("aria-expanded") === "true" ? null : deps.state.status().tip), "right");
       b.addEventListener("click", () => accountMenu(b, deps));
+      b.append(...face(deps.state));
+      dot = null;
       slot.replaceChildren((btn = b));
     }
     if (!btn) return;
     const { status } = deps.state.status();
-    btn.replaceChildren(deps.state.view.initials, status === "signed-out" ? "" : h("span", { class: `av-dot ${status}` }, glyph(STATUS_GLYPH[status], 10)));
+    const next = status === "signed-out" ? null : h("span", { class: `av-dot ${status}` }, glyph(STATUS_GLYPH[status], 10));
+    if (dot) dot.replaceWith(...(next ? [next] : []));
+    else if (next) btn.append(next);
+    dot = next;
   };
   deps.state.on(render);
   render();

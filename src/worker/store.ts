@@ -30,12 +30,15 @@ export interface Identity {
   email: string;
   emailVerified: boolean;
   name: string | null;
+  /** The provider's profile picture address, as it gave it. */
+  picture: string | null;
 }
 
 export interface Account {
   id: string;
   email: string;
   name: string | null;
+  picture: string | null;
   providers: Provider[];
 }
 
@@ -55,18 +58,31 @@ function shortCode(): string {
   return [...b].map((x) => CODE_LETTERS[x % CODE_LETTERS.length]).join("");
 }
 
+/** `url` if it is an https address, else null: the page loads it as an image. */
+function httpsUrl(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The user this identity signs in as: its own, else the one with the same verified email, else a new one. */
 export async function resolveUser(db: D1Database, who: Identity, now: number): Promise<string> {
   const email = who.email.trim().toLowerCase();
+  const picture = httpsUrl(who.picture);
   const known = await db
     .prepare("SELECT user_id FROM identities WHERE provider = ? AND subject = ?")
     .bind(who.provider, who.subject)
     .first<{ user_id: string }>();
   if (known) {
-    await db
-      .prepare("UPDATE identities SET email = ?, email_verified = ? WHERE provider = ? AND subject = ?")
-      .bind(email, who.emailVerified ? 1 : 0, who.provider, who.subject)
-      .run();
+    await db.batch([
+      db
+        .prepare("UPDATE identities SET email = ?, email_verified = ? WHERE provider = ? AND subject = ?")
+        .bind(email, who.emailVerified ? 1 : 0, who.provider, who.subject),
+      db.prepare("UPDATE users SET picture_url = ? WHERE id = ?").bind(picture, known.user_id),
+    ]);
     return known.user_id;
   }
   const linked = who.emailVerified
@@ -84,11 +100,13 @@ export async function resolveUser(db: D1Database, who: Identity, now: number): P
   if (linked) {
     await db.batch([
       addIdentity,
-      db.prepare("UPDATE users SET name = COALESCE(name, ?) WHERE id = ?").bind(who.name, userId),
+      db.prepare("UPDATE users SET name = COALESCE(name, ?), picture_url = ? WHERE id = ?").bind(who.name, picture, userId),
     ]);
   } else {
     await db.batch([
-      db.prepare("INSERT INTO users (id, email, name, created_at) VALUES (?, ?, ?, ?)").bind(userId, email, who.name, now),
+      db
+        .prepare("INSERT INTO users (id, email, name, picture_url, created_at) VALUES (?, ?, ?, ?, ?)")
+        .bind(userId, email, who.name, picture, now),
       addIdentity,
     ]);
   }
@@ -97,9 +115,9 @@ export async function resolveUser(db: D1Database, who: Identity, now: number): P
 
 export async function getAccount(db: D1Database, userId: string): Promise<Account | null> {
   const user = await db
-    .prepare("SELECT id, email, name FROM users WHERE id = ?")
+    .prepare("SELECT id, email, name, picture_url AS picture FROM users WHERE id = ?")
     .bind(userId)
-    .first<{ id: string; email: string; name: string | null }>();
+    .first<{ id: string; email: string; name: string | null; picture: string | null }>();
   if (!user) return null;
   const { results } = await db
     .prepare("SELECT DISTINCT provider FROM identities WHERE user_id = ? ORDER BY provider")
