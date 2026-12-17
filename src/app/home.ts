@@ -10,6 +10,8 @@ import { TEMPLATES } from "./templates.js";
 import { EXAMPLE_THUMB, ROW_THUMB, summarize, type DesignSummary } from "./thumb.js";
 import { drawerParams, track } from "./track.js";
 import { designStatus } from "./designstatus.js";
+import type { AccountState } from "./accountstate.js";
+import { designName, fullNote, notSyncedMark, syncStrip } from "./accountui.js";
 import { APP_VERSION } from "./version.js";
 
 export interface SavedDesign {
@@ -37,6 +39,8 @@ export interface HomeDeps {
   navigate(route: Route): void;
   href(route: Route): string;
   toast(text: string, kind?: "ok" | "err"): void;
+  /** Signed-in accounts and sync (#323): the header's account slot, and the state behind the marks. */
+  account?: { state: AccountState; header: HTMLElement };
 }
 
 export function createHome(root: HTMLElement, deps: HomeDeps) {
@@ -77,9 +81,11 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   window.addEventListener("scroll", () => view === "guide" && !root.hidden && markSection(body), { passive: true });
   const nav = h("nav");
   const body = h("div", { class: "home-body" });
-  root.append(h("header", { class: "home-head" }, h("span", { class: "app" }, "Drawer Organizer"), nav, h("span", { class: "ver" }, `v${APP_VERSION}`)), body);
+  root.append(h("header", { class: "home-head" }, h("span", { class: "app" }, "Drawer Organizer"), nav, h("span", { class: "ver" }, `v${APP_VERSION}`), deps.account?.header), body);
 
   const form = { name: "", w: "", d: "", h: "", bw: "", bd: "" };
+  let fullEl: HTMLElement | undefined;
+  const stripSlot = h("div", { class: "strip-slot" });
   let bedTyped = false;
 
   function newCard() {
@@ -163,8 +169,10 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       ),
       group("Printer bed", h("div", { class: "dims" }, box("bedW", "W", "Bed width", "bw"), times(), box("bedD", "D", "Bed depth", "bd"), unit()), bedErr),
       create,
+      deps.account && (fullEl = fullNote()),
     );
     refresh();
+    refreshAccount(false);
     return card;
   }
 
@@ -265,11 +273,15 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       queueMicrotask(() => (input.focus(), input.select()));
       name = input;
     } else {
-      name = h("span", { class: "d-name", title: d.name }, d.name);
+      name = h("span", { class: "d-name", title: d.name }, designName(d.name));
     }
+    const why = deps.account?.state.notSynced(d.id);
+    const mark = why ? [status?.sub ? " · " : "", notSyncedMark(why)] : null;
     const sub =
-      known && !s ? h("div", { class: "d-sub bad" }, "Can't read this file") : h("div", { class: `d-sub${status?.bad ? " failed" : ""}` }, status?.sub ?? "");
-    const row = h("div", { class: "d-row" }, thumb, h("div", { class: "d-text" }, name, sub), h("span", { class: "d-date" }, relativeTime(d.modified)), more);
+      known && !s
+        ? h("div", { class: "d-sub bad" }, "Can't read this file", mark)
+        : h("div", { class: `d-sub${status?.bad ? " failed" : ""}` }, status?.sub ?? "", mark);
+    const row = h("div", { class: `d-row${why ? " not-synced" : ""}` }, thumb, h("div", { class: "d-text" }, name, sub), h("span", { class: "d-date" }, relativeTime(d.modified)), more);
     const editing = renaming === d.id;
     row.addEventListener("click", (e) => {
       if (!editing && !(e.target as Element).closest(".d-more")) deps.open(d.id);
@@ -279,6 +291,31 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   }
 
   const designsList = h("div");
+
+  /** Shows what the account state says: the strip above the list, the note under Create, the rows' marks. */
+  function refreshAccount(marks = true) {
+    const state = deps.account?.state;
+    if (!state) return;
+    if (fullEl) fullEl.hidden = !state.view.full;
+    const strip = syncStrip(state, showNotSynced);
+    if (strip) stripSlot.replaceChildren(strip);
+    else stripSlot.replaceChildren();
+    stripSlot.hidden = !strip;
+    if (marks) for (const [id, old] of rows) {
+      const d = designs.find((x) => x.id === id);
+      if (d && renaming !== id) old.replaceWith(designRow(d));
+    }
+  }
+  function showNotSynced() {
+    const marked = [...rows.values()].filter((r) => r.classList.contains("not-synced"));
+    marked[0]?.scrollIntoView({ behavior: "smooth", block: "center" });
+    for (const r of marked) {
+      r.classList.remove("flash");
+      void r.offsetWidth;
+      r.classList.add("flash");
+    }
+  }
+  deps.account?.state.on(() => view === "designs" && refreshAccount());
   function renderDesigns() {
     rows.clear();
     designsList.className = designs.length ? "card d-list" : "";
@@ -400,6 +437,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
               h("h2", { class: "h2" }, "Your designs"),
               h("button", { type: "button", class: "btn open", disabled: !deps.host, onClick: () => deps.openFile() }, icon("folder"), "Open design file…"),
             ),
+            stripSlot,
             designsList,
           ),
         ),

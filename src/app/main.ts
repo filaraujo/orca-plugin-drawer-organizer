@@ -1,10 +1,14 @@
 import wasmBytes from "manifold-3d/manifold.wasm";
 import { DEFAULTS, initGeometry, loadDefaults, openDesign, serializeDesign, type Design, type UserDefaults } from "../core/index.js";
-import { accountClient } from "./account.js";
+import { hasOrca } from "../web/orca.js";
+import { accountClient, type Account } from "./account.js";
+import { accountState } from "./accountstate.js";
+import { accountHeader, glyph } from "./accountui.js";
 import { call, hasHost, hostCall, onDesignsChanged } from "./bridge.js";
 import { h } from "./dom.js";
 import { createEditor } from "./editor.js";
 import { EDITOR_HELP } from "./guidelinks.js";
+import { followPulls } from "./followpulls.js";
 import { createHome, type SavedDesign } from "./home.js";
 import { href, parseUrl, type Route } from "./route.js";
 import { createSync } from "./sync.js";
@@ -14,13 +18,17 @@ const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
 const toasts = h("div", { class: "toasts", "aria-live": "polite" });
 document.body.append(toasts);
-function toast(text: string, kind: "ok" | "err" = "ok") {
-  const el = h("div", { class: `toast ${kind}` }, text);
+function toast(text: string, kind: "ok" | "err" | "synced" = "ok") {
+  const el = h("div", { class: `toast ${kind}` }, kind === "synced" ? glyph("cloudCheck") : null, text);
   toasts.append(el);
   setTimeout(() => el.remove(), kind === "err" ? 8000 : 4000);
 }
 
 const canRoute = /^https?:$/.test(location.protocol);
+/** Set while the page is away at a provider, so coming back starts sync as a sign-in. */
+const SIGNING_IN = "drawer-organizer:signing-in";
+/** The signed-in account, so an offline open still shows whose designs these are. */
+const ACCOUNT = "drawer-organizer:account";
 const here = () => parseUrl(location.pathname, location.hash);
 const start = here();
 if (canRoute && start.redirect) history.replaceState(null, "", href(start.base, start.route));
@@ -131,7 +139,41 @@ async function main() {
     }
   }
 
+  // Accounts and design sync (#320) need the Worker on this origin.
+  const follow = followPulls({
+    currentId: () => editor.currentId(),
+    flush: () => editor.flush(),
+    async reload(id) {
+      editor.reload(await readSaved(id));
+    },
+  });
+  const sync = host && canRoute ? createSync({ host: hostCall, storage: localStorage, beforePass: follow.beforePass }) : null;
+  const client = accountClient();
+  const account = sync && accountState(sync, { nameOf: (id) => designs.find((d) => d.id === id)?.name, toast: (text) => toast(text, "synced") });
+  function signedIn(a: Account, viaSignIn: boolean) {
+    localStorage.setItem(ACCOUNT, JSON.stringify(a));
+    account!.signedIn(a, viaSignIn);
+  }
+  const header =
+    sync && account
+      ? accountHeader({
+          state: account,
+          client,
+          orca: hasOrca(),
+          signInHere(provider) {
+            sessionStorage.setItem(SIGNING_IN, "1");
+            location.assign(client.signInUrl(provider, location.pathname + location.hash));
+          },
+          signedIn(a) {
+            signedIn(a, true);
+            void sync.start(a.id, "sign-in");
+          },
+          signOut: () => sync.signOut(),
+        })
+      : undefined;
+
   const home = createHome(homeEl, {
+    account: account && header ? { state: account, header } : undefined,
     host,
     navigate,
     href: routeHref,
@@ -163,6 +205,8 @@ async function main() {
     },
     async remove(id) {
       try {
+        const name = designs.find((d) => d.id === id)?.name;
+        if (name) account?.deleted(name);
         await call("deleteDesign", { designId: id });
         editor.forget(id);
       } catch (e) {
@@ -202,23 +246,32 @@ async function main() {
   showHome();
   home.go(start.route);
 
-  // Design sync (#322) needs the Worker on this origin; the account UI (#323) drives sign-in and sign-out.
-  if (host && canRoute) {
-    const sync = createSync({ host: hostCall, storage: localStorage });
+  if (sync && account) {
     onDesignsChanged(() => sync.changed());
+    sync.on(follow.event);
     sync.on((e) => {
+      if (e.type === "status" && e.status === "signed-out") localStorage.removeItem(ACCOUNT);
       if (e.type !== "designs-changed") return;
       void listDesigns().then(() => {
         if (!homeEl.hidden) home.show(designs);
       });
     });
     window.addEventListener("online", () => void sync.sync());
-    accountClient()
-      .me()
-      .then(
-        (account) => account && sync.start(account.id),
-        () => sync.start(), // offline: resume as the account last signed in here, if any
-      );
+    const viaSignIn = sessionStorage.getItem(SIGNING_IN) !== null;
+    sessionStorage.removeItem(SIGNING_IN);
+    client.me().then(
+      (a) => {
+        if (!a) return void localStorage.removeItem(ACCOUNT);
+        signedIn(a, viaSignIn);
+        return sync.start(a.id, viaSignIn ? "sign-in" : "open");
+      },
+      async () => {
+        // Offline: resume as the account last signed in here, if any.
+        await sync.start();
+        const kept = localStorage.getItem(ACCOUNT);
+        if (kept && sync.status !== "signed-out") signedIn(JSON.parse(kept) as Account, false);
+      },
+    );
   }
 
   window.addEventListener("popstate", async () => {

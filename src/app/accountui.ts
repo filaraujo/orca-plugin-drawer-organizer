@@ -1,0 +1,313 @@
+import type { Account, Provider, accountClient } from "./account.js";
+import { openExternal } from "./account.js";
+import type { AccountState } from "./accountstate.js";
+import { h, popMenu, s } from "./dom.js";
+import type { SyncStatus } from "./sync.js";
+
+/** The account UI from the locked artboard "FINAL · Accounts" (#330, #323). */
+
+const PATHS = {
+  check: '<path d="M3.5 8.5l3 3 6-7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  syncing:
+    '<path d="M12.5 6.5A4.8 4.8 0 0 0 3.6 6M3.5 9.5a4.8 4.8 0 0 0 8.9.5" stroke-width="1.4" stroke-linecap="round"/><path d="M3.3 3.4v2.8h2.8M12.7 12.6V9.8H9.9" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  offline:
+    '<path d="M4.6 12.5h6.9a3 3 0 0 0 .3-6A4 4 0 0 0 4.2 7.2a2.7 2.7 0 0 0 .4 5.3Z" stroke-width="1.4" stroke-linejoin="round"/><path d="M2.5 2.5l11 11" stroke-width="1.4" stroke-linecap="round"/>',
+  cloudCheck:
+    '<path d="M4.6 12.5h6.9a3 3 0 0 0 .3-6A4 4 0 0 0 4.2 7.2a2.7 2.7 0 0 0 .4 5.3Z" stroke-width="1.4" stroke-linejoin="round"/><path d="M6 9.3l1.4 1.4L10 8" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  close: '<path d="M4 4l8 8M12 4l-8 8" stroke-width="1.4" stroke-linecap="round"/>',
+  external: '<path d="M9 3h4v4M13 3L7.5 8.5M11 9.5V13H3V5h3.5" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  spinner: '<circle cx="8" cy="8" r="6" stroke="#E3E6EA" stroke-width="2"/><path d="M8 2a6 6 0 0 1 6 6" stroke-width="2" stroke-linecap="round"/>',
+};
+
+/** An icon drawn on the artboard's 16-unit grid. */
+export function glyph(name: keyof typeof PATHS, size = 16): SVGSVGElement {
+  const svg = s("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "aria-hidden": "true" });
+  svg.innerHTML = PATHS[name];
+  return svg;
+}
+
+const STATUS_GLYPH: Record<Exclude<SyncStatus, "signed-out">, keyof typeof PATHS> = { synced: "check", syncing: "syncing", offline: "offline" };
+
+const PROVIDERS: { id: Provider; label: string; mark: string }[] = [
+  { id: "google", label: "Google", mark: "G" },
+  { id: "github", label: "GitHub", mark: "GH" },
+  { id: "microsoft", label: "Microsoft", mark: "MS" },
+];
+
+let tipEl: HTMLElement | null = null;
+/** A dark hover tooltip under `el`, outside any clipping box. `text` is read on each hover. */
+export function tip(el: HTMLElement, text: () => string | null, align: "left" | "right" = "left") {
+  const show = () => {
+    const t = text();
+    if (!t) return;
+    tipEl ??= h("div", { class: "tip", role: "tooltip" });
+    tipEl.textContent = t;
+    document.body.append(tipEl);
+    const r = el.getBoundingClientRect();
+    tipEl.style.top = `${r.bottom + 6}px`;
+    if (align === "left") {
+      tipEl.style.left = `${Math.max(8, r.left)}px`;
+      tipEl.style.right = "";
+    } else {
+      tipEl.style.left = "";
+      tipEl.style.right = `${Math.max(8, document.documentElement.clientWidth - r.right)}px`;
+    }
+  };
+  const hide = () => tipEl?.remove();
+  el.addEventListener("pointerenter", show);
+  el.addEventListener("pointerleave", hide);
+  el.addEventListener("focus", show);
+  el.addEventListener("blur", hide);
+  el.addEventListener("click", hide);
+}
+
+export interface AccountUiDeps {
+  state: AccountState;
+  client: ReturnType<typeof accountClient>;
+  /** In Orca's tab: sign-in finishes in the system browser (ADR 0028). */
+  orca: boolean;
+  /** On the web: leave for the provider; the page comes back signed in. */
+  signInHere(provider: Provider): void;
+  /** In Orca: the system browser finished; start syncing as this account. */
+  signedIn(account: Account): void;
+  signOut(): Promise<void>;
+}
+
+function avatar(state: AccountState, cls = "av"): HTMLElement {
+  return h("span", { class: cls, "aria-hidden": "true" }, state.view.initials);
+}
+
+/** The header's account slot: "Sign in", or the avatar with its status dot, tooltip and menu. */
+export function accountHeader(deps: AccountUiDeps): HTMLElement {
+  const slot = h("div", { class: "acct" });
+  let shown: Account | null | undefined;
+  let btn: HTMLElement | null = null;
+  const render = () => {
+    const { account } = deps.state.view;
+    if (account !== shown) {
+      shown = account;
+      btn = null;
+      if (!account) {
+        slot.replaceChildren(h("button", { type: "button", class: "btn signin", onClick: () => signInDialog(deps) }, "Sign in"));
+        return;
+      }
+      const b = h("button", { type: "button", class: "av", "aria-label": `Account: ${account.name ?? account.email}`, "aria-haspopup": "menu" });
+      tip(b, () => (b.getAttribute("aria-expanded") === "true" ? null : deps.state.status().tip), "right");
+      b.addEventListener("click", () => accountMenu(b, deps));
+      slot.replaceChildren((btn = b));
+    }
+    if (!btn) return;
+    const { status } = deps.state.status();
+    btn.replaceChildren(deps.state.view.initials, status === "signed-out" ? "" : h("span", { class: `av-dot ${status}` }, glyph(STATUS_GLYPH[status], 10)));
+  };
+  deps.state.on(render);
+  render();
+  return slot;
+}
+
+function accountMenu(anchor: HTMLElement, deps: AccountUiDeps) {
+  const account = deps.state.view.account;
+  if (!account) return;
+  let leaving = false;
+  const close = popMenu(
+    anchor,
+    (close, refresh) => {
+      const st = deps.state.status();
+      return [
+        h(
+          "div",
+          { class: "acct-who" },
+          avatar(deps.state),
+          h("span", { class: "col0" }, h("span", { class: "who-name" }, account.name ?? account.email), h("span", { class: "muted" }, account.email)),
+        ),
+        h("div", { class: "sep" }),
+        h("div", { class: `acct-status ${st.status}` }, glyph(st.status === "synced" ? "cloudCheck" : st.status === "offline" ? "offline" : "syncing"), st.menu),
+        h("div", { class: "sep" }),
+        h(
+          "button",
+          {
+            type: "button",
+            class: "mi",
+            role: "menuitem",
+            disabled: leaving,
+            onClick: async () => {
+              leaving = true;
+              refresh();
+              try {
+                await deps.signOut();
+              } finally {
+                close();
+              }
+            },
+          },
+          leaving ? "Signing out…" : "Sign out",
+        ),
+      ];
+    },
+    "menu acct-menu",
+    { width: 300 },
+  );
+  const off = deps.state.on(() => {
+    if (!anchor.isConnected || !deps.state.view.account) {
+      off();
+      close();
+    }
+  });
+}
+
+/** The sign-in dialog (Sign in · B); in Orca it turns into the waiting panel (Orca hand-off · B). */
+export function signInDialog(deps: AccountUiDeps) {
+  const dlg = h("div", { class: "dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "signin-h" });
+  const dim = h("div", { class: "scrim" }, dlg);
+  let abort: AbortController | null = null;
+  let error = "";
+  let available: Provider[] | null = null;
+
+  const close = () => {
+    abort?.abort();
+    dim.remove();
+    document.removeEventListener("keydown", esc, true);
+  };
+  const esc = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    close();
+  };
+  dim.addEventListener("pointerdown", (e) => e.target === dim && close());
+  document.addEventListener("keydown", esc, true);
+
+  const closeBtn = () => h("button", { type: "button", class: "ib ghost", "aria-label": "Close", onClick: close }, glyph("close"));
+
+  function choose() {
+    dlg.className = "dlg";
+    const list = PROVIDERS.filter((p) => !available || available.includes(p.id));
+    dlg.replaceChildren(
+      h("div", { class: "dlg-head" }, h("h3", { id: "signin-h" }, "Sign in"), closeBtn()),
+      h("span", { class: "s13" }, "Your designs follow you to every machine you sign in on."),
+      error ? h("div", { class: "err", role: "alert" }, error) : "",
+      h(
+        "div",
+        { class: "provs" },
+        list.length
+          ? list.map((p) => h("button", { type: "button", class: "prov", onClick: () => void start(p) }, h("span", { class: "mk" }, p.mark), `Continue with ${p.label}`))
+          : h("span", { class: "s13" }, "Sign-in isn’t set up on this server."),
+      ),
+      h("span", { class: "muted" }, "We store your email, name and designs. ", h("a", { href: "/privacy", target: "_blank", rel: "noopener" }, "Privacy")),
+    );
+  }
+
+  async function start(p: (typeof PROVIDERS)[number]) {
+    error = "";
+    if (!deps.orca) {
+      deps.signInHere(p.id);
+      return;
+    }
+    abort = new AbortController();
+    const { signal } = abort;
+    try {
+      const handoff = await deps.client.startHandoff(p.id);
+      signal.throwIfAborted();
+      openExternal(handoff.url);
+      waiting(p, handoff.url, handoff.code);
+      const account = await handoff.wait({ signal });
+      if (!account) {
+        error = "Sign-in timed out. Try again.";
+        return choose();
+      }
+      close();
+      deps.signedIn(account);
+    } catch (e) {
+      if (signal.aborted) return;
+      error = "Couldn’t reach the sign-in server. Check your connection and try again.";
+      choose();
+    }
+  }
+
+  function waiting(p: (typeof PROVIDERS)[number], url: string, code: string) {
+    dlg.className = "dlg wait";
+    dlg.replaceChildren(
+      h("span", { class: "spin" }, glyph("spinner", 32)),
+      h("h3", { id: "signin-h" }, "Continue in your browser"),
+      h("span", { class: "s13" }, `Sign in with ${p.label} in the browser window that opened. This tab finishes by itself.`),
+      h("span", { class: "muted" }, "If the browser asks, check it shows ", h("b", { class: "code" }, code), "."),
+      h(
+        "div",
+        { class: "dlg-acts" },
+        h("button", { type: "button", class: "btn soft", onClick: () => openExternal(url) }, glyph("external"), "Open again"),
+        h(
+          "button",
+          {
+            type: "button",
+            class: "btn ghost",
+            onClick: () => {
+              abort?.abort();
+              choose();
+            },
+          },
+          "Cancel",
+        ),
+      ),
+    );
+  }
+
+  choose();
+  document.body.append(dim);
+  (dlg.querySelector(".prov") as HTMLElement | null)?.focus();
+  deps.client.providers().then(
+    (ps) => {
+      available = ps;
+      if (dlg.className === "dlg" && dim.isConnected) choose();
+    },
+    () => {},
+  );
+}
+
+/** Above "Your designs": the first sign-in's upload, then its result (First sign-in · A). */
+export function syncStrip(state: AccountState, showThem: () => void): HTMLElement | null {
+  const { upload, result } = state.view;
+  if (upload) {
+    return h(
+      "div",
+      { class: "strip up", role: "status" },
+      h(
+        "div",
+        { class: "strip-line" },
+        h("span", { class: "ok" }, glyph("syncing")),
+        h("span", { class: "strong" }, "Uploading your designs"),
+        h("span", { class: "grow" }),
+        h("span", { class: "muted" }, `${upload.done} of ${upload.total}`),
+      ),
+      h("div", { class: "bar" }, h("span", { style: `width:${upload.total ? (100 * upload.done) / upload.total : 0}%` })),
+    );
+  }
+  if (result) {
+    const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+    return h(
+      "div",
+      { class: "strip", role: "status" },
+      h("span", { class: "ok" }, glyph("cloudCheck")),
+      h("span", { class: "grow" }, h("b", {}, `${n(result.synced, "design", "designs")} synced.`), ` ${result.left} ${result.left === 1 ? "stays" : "stay"} on this machine only: an account holds 20.`),
+      h("button", { type: "button", class: "btn sm soft", onClick: showThem }, "Show them"),
+      h("button", { type: "button", class: "ib ghost sm", "aria-label": "Dismiss", onClick: () => state.dismissResult() }, glyph("close")),
+    );
+  }
+  return null;
+}
+
+/** Under Create when the account is full (Account full · A). */
+export function fullNote(): HTMLElement {
+  return h("p", { class: "muted full-note" }, glyph("offline", 14), h("span", {}, "Your account holds 20 synced designs. A new one stays on this machine until a slot frees up."));
+}
+
+/** "Not synced" on a design row's size line (Design rows · A), with why on hover. */
+export function notSyncedMark(why: string): HTMLElement {
+  const mark = h("span", { class: "ns", tabindex: "0" }, glyph("offline", 12), "Not synced");
+  tip(mark, () => why);
+  return mark;
+}
+
+/** A conflict copy's name, with "(conflict)" in grey (Design rows · A). */
+export function designName(name: string): (string | HTMLElement)[] {
+  const m = /^(.*) \(conflict\)$/.exec(name);
+  return m ? [m[1], " ", h("i", {}, "(conflict)")] : [name];
+}
