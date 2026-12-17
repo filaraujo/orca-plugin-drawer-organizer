@@ -18,7 +18,7 @@ type(scope)!: subject (#issue)
 
 - **type**: `feat` `fix` `perf` `refactor` `test` `docs` `build` `ci` `chore` `revert` `style`
 - **scope** (optional): `editor` `plan` `3d` `home` `settings` `generator` `export` `host` `profiler` `skills` `ci` `deps`
-- **subject**: starts lowercase, no trailing period; whole title ≤ 72 characters
+- **subject**: starts lowercase, no trailing period; title ≤ 72 characters, not counting the `(#issue)` suffix
 - `!` after the scope (plus a `BREAKING CHANGE:` line in the body) when old design files or an installed plugin stop working
 - End with the issue the PR closes, `(#41)`; GitHub adds the PR number on merge
 
