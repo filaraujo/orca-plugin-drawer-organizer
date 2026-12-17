@@ -3,14 +3,13 @@ import {
   equalParts,
   fillFreeGap,
   freeGrowOptions,
+  generate,
   growFreePiece,
   innerRegion,
   layoutOf,
   mergeAt,
   mergePieces,
   newDesign,
-  pieceKeys,
-  planPieces,
   planTileSeams,
   separateLine,
   setSeam,
@@ -19,13 +18,14 @@ import {
   tileSeamDividers,
   type Axis,
   type Design,
+  type GenerateResult,
   type LayoutNode,
   type PieceSide,
   type SeamMode,
 } from "../core/index.js";
 import { dragPieceWall, pieceWallOf, pieceWallTo } from "../app/dragstart.js";
 import { seamJoin } from "../app/seamjoin.js";
-import { letterMap, pieceNames } from "../app/tilebar.js";
+import { letterMap, printedPieces } from "../app/tilebar.js";
 import type { Selection } from "../app/plan.js";
 
 export type Rung = "splits" | "merges" | "seams" | "pieces" | "older" | "hard" | "examples" | "size";
@@ -81,14 +81,17 @@ export function edit(d: Design, layout: LayoutNode): Design {
   return lettered({ ...d, layout: settled, letters: d.letters ?? lettered(d).letters });
 }
 
+const generated = new WeakMap<Design, GenerateResult>();
+
+const generatedOf = (d: Design): GenerateResult => generated.get(d) ?? generated.set(d, generate(d)).get(d)!;
+
+const pieceGroups = (d: Design): string[][] => printedPieces(d, generatedOf(d)).map((p) => p.ids);
+
 function lettered(d: Design): Design {
-  const laid = layoutOf(d).compartments.filter((c) => !c.empty);
-  const kept = new Set(laid.map((c) => c.id));
-  const groups = pieceGroups(d)
-    .map((g) => g.filter((id) => kept.has(id)))
-    .filter((g) => g.length);
-  const names = pieceNames(groups, laid, d.letters);
-  return { ...d, letters: letterMap(groups.map((ids, i) => ({ ids, name: names[i] }))) };
+  const r = generatedOf(d);
+  const out = { ...d, letters: letterMap(printedPieces(d, r).map((p) => ({ ids: p.ids, name: p.name }))) };
+  generated.set(out, r);
+  return out;
 }
 
 export const splitEqual = (d: Design, cell: string, axis: Axis, n: number): Design => edit(d, splitCell(d.layout, cell, axis, equalParts(n)));
@@ -116,19 +119,6 @@ export const separate = (d: Design, ...ids: string[]): Design =>
   );
 
 export const join = (d: Design, id: string): Design => edit(d, must(`Join on ${id}`, seamJoin(d, { id }).next));
-
-export function pieceGroups(d: Design): string[][] {
-  const groups = planPieces(layoutOf(d), tileSeamDividers(d)).map((p) => p.ids);
-  const keys = pieceKeys(d.layout);
-  const out: string[][] = [];
-  for (const g of groups) {
-    const key = g.map((id) => keys.get(id)).find((k) => k !== undefined);
-    const into = key === undefined ? undefined : out.find((o) => o.some((id) => keys.get(id) === key));
-    if (into) into.push(...g);
-    else out.push([...g]);
-  }
-  return out;
-}
 
 export const mergeAcross = (d: Design, id: string, stretch?: string[]): Design =>
   edit(
