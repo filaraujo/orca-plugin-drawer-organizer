@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
-import { h } from "../app/dom.js";
 import { clearBody } from "./account.js";
 import { example, mountHome, saved } from "./home.js";
 
@@ -11,12 +10,12 @@ export default {
   beforeEach: () => clearBody,
 } satisfies Meta;
 
-/** Home on its Settings tab, showing only the card. */
+/** Home on its Settings tab, showing only its body: the card's styles are scoped under `.settings`. */
 function card(opts: Parameters<typeof mountHome>[0] = {}) {
   return () => {
     const { root } = mountHome(opts);
     [...root.querySelectorAll<HTMLButtonElement>("nav .tab")].find((b) => b.textContent === "Settings")!.click();
-    return h("div", { style: "padding:24px; max-width:680px" }, root.querySelector<HTMLElement>(".settings .card")!);
+    return root.querySelector<HTMLElement>(".settings")!;
   };
 }
 
