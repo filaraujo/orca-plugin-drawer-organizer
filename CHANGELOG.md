@@ -2,23 +2,11 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
-## 0.40.0
-
-### Features
-
-- sign in, sync status and not synced designs on home (#323)
-
-## 0.39.0
-
-### Features
-
-- sync signed-in designs across machines, 20 per account (#322)
-
 ## 0.38.0
 
 ### Features
 
-- sign in with google, github or microsoft, and /privacy (#321)
+- accounts that sign in and sync your designs across machines (#320)
 
 ## 0.37.0
 
