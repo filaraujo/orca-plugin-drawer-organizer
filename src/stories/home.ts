@@ -14,6 +14,13 @@ export function example(name: string): Design {
   return loadDesign(t.text);
 }
 
+/** The cutlery tray on a bed smaller than its compartments: forced seams, and tiles with problems. */
+export function bedTooSmall(): Design {
+  const d = example("Cutlery tray");
+  d.bed = { w: 120, d: 120 };
+  return d;
+}
+
 /** A saved design in the fake store: what the list shows, and what opening it reads (`null`: the file can't be read). */
 export interface Saved extends SavedDesign {
   design: Design | null;
