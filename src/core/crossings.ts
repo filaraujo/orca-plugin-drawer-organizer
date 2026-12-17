@@ -4,7 +4,7 @@ import {
   enableSeam,
   freeFloor,
   isFree,
-  setSeam,
+  type SeamMode,
   type Axis,
   type Cell,
   type ComputedLayout,
@@ -226,21 +226,27 @@ function partOf(div: Divider, id: string, notch: boolean): Divider {
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-function merged(a: Divider, b: Divider): Divider | undefined {
-  if (!sameJson(a.height, b.height) || (a.seam ?? "auto") !== (b.seam ?? "auto")) return undefined;
-  const { notch, ...rest } = a;
+function merged(a: Divider, b: Divider, seam?: SeamMode): Divider | undefined {
+  if (!sameJson(a.height, b.height)) return undefined;
+  if (seam === undefined && (a.seam ?? "auto") !== (b.seam ?? "auto")) return undefined;
+  const { notch, seam: own, ...rest } = a;
+  const mode = seam ?? own ?? "auto";
   const n = notch ?? b.notch;
-  return n !== undefined ? { ...rest, notch: n } : rest;
+  return { ...rest, ...(mode !== "auto" && { seam: mode }), ...(n !== undefined && { notch: n }) };
 }
 
 function nextDividerId(root: LayoutNode): string {
   return `d${maxLayoutId(root, "d") + 1}`;
 }
 
-export function flipCrossing(root: LayoutNode, region: Rect, t: number, ref: CrossingRef, seams?: SeamDividers): LayoutNode | undefined {
+interface FlipAcrossSeams {
+  pairSeam: SeamMode;
+}
+
+export function flipCrossing(root: LayoutNode, region: Rect, t: number, ref: CrossingRef, seams?: SeamDividers, across?: FlipAcrossSeams): LayoutNode | undefined {
   const layout = computeLayout(root, region, t);
   const c = findCrossing(root, layout, ref, seams);
-  if (!c || c.seam) return undefined;
+  if (!c || (c.seam && !across)) return undefined;
   const newId = nextDividerId(root);
   let done = false;
 
@@ -277,7 +283,7 @@ export function flipCrossing(root: LayoutNode, region: Rect, t: number, ref: Cro
     const i = left.divs.findIndex((d) => d.div.id === c.low);
     const j = right.divs.findIndex((d) => d.div.id === c.high);
     if (i < 0 || j < 0) return undefined;
-    const pair = merged(left.divs[i].div, right.divs[j].div);
+    const pair = merged(left.divs[i].div, right.divs[j].div, across?.pairSeam);
     if (!pair) return undefined;
 
     const through = n.divs[k];
@@ -326,14 +332,12 @@ export function isolateStretch(root: LayoutNode, region: Rect, t: number, id: st
     if (!c) return null;
     const mode = (d: string) => laid.dividers.find((v) => v.id === d)?.seamMode ?? "auto";
     const [wall, low, high] = [mode(at), mode(c.low), mode(c.high)];
-    const plainRoot = [at, c.low, c.high].reduce((r, d) => setSeam(r, d, "auto"), out);
+    const pairSeam: SeamMode = low === "on" || high === "on" ? "on" : low === "off" && high === "off" ? "off" : "auto";
     const before = new Set(laid.dividers.map((v) => v.id));
-    const flipped = flipCrossing(plainRoot, region, t, c);
+    const flipped = flipCrossing(out, region, t, c, undefined, { pairSeam });
     if (!flipped) return null;
     const added = computeLayout(flipped, region, t).dividers.find((v) => !before.has(v.id))!.id;
-    const pair = low === "on" || high === "on" ? "on" : low === "off" && high === "off" ? "off" : "auto";
-    out = setSeam(flipped, c.low, pair);
-    out = wall === "on" ? enableSeam(enableSeam(out, at), added) : setSeam(setSeam(out, at, wall), added, wall);
+    out = wall === "on" ? enableSeam(enableSeam(flipped, at), added) : flipped;
     if (first > 0) at = added;
   }
 }

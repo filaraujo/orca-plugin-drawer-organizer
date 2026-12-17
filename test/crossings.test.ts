@@ -159,6 +159,18 @@ describe("crossings: flipping the parent", () => {
     expect(flipCrossing(d.layout, innerRegion(d), d.wall, c, seams)).toBeUndefined();
   });
 
+  it("flips across a seam when asked, keeping the through wall's seam and giving the pair the one asked for", () => {
+    const d = grid();
+    d.layout = setSeam(d.layout, "d1", "on");
+    d.layout = setSeam(d.layout, "d2", "on");
+    d.layout = setSeam(d.layout, "d3", "off");
+    const before = rooms(d);
+    const flipped = set(d, flipCrossing(d.layout, innerRegion(d), d.wall, only(d), undefined, { pairSeam: "auto" }));
+    expect(rooms(flipped)).toEqual(before);
+    const modes = Object.fromEntries(layoutOf(flipped).dividers.map((v) => [v.id, v.seamMode]));
+    expect(modes).toEqual({ d2: "auto", d1: "on", d4: "on" });
+  });
+
 });
 
 describe("crossings: saving and loading", () => {
