@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { StorybookConfig } from "@storybook/html-vite";
+import pkg from "../package.json" with { type: "json" };
+import { guidePages } from "../scripts/guide-pages.mjs";
 
 const appStyle = readFileSync(new URL("../src/app/index.html", import.meta.url), "utf8").match(/<style>[\s\S]*?<\/style>/)?.[0];
 if (!appStyle) throw new Error("src/app/index.html has no <style>");
@@ -24,6 +26,11 @@ const config: StorybookConfig = {
   framework: { name: "@storybook/html-vite", options: {} },
   previewHead: (head) => `${head}${appStyle}${scenarioStyle}`,
   core: { disableTelemetry: true },
+  // What the web build bakes in (scripts/build-web.mjs): Home shows the version, the Guide its pages.
+  viteFinal: (vite) => ({
+    ...vite,
+    define: { ...vite.define, __APP_VERSION__: JSON.stringify(pkg.version), __GUIDE__: JSON.stringify(guidePages(new URL("../docs/guide", import.meta.url).pathname)) },
+  }),
 };
 
 export default config;

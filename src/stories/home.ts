@@ -1,0 +1,72 @@
+import { DEFAULTS, loadDesign, type Design, type UserDefaults } from "../core/index.js";
+import type { AccountState } from "../app/accountstate.js";
+import { accountHeader } from "../app/accountui.js";
+import { h } from "../app/dom.js";
+import { createHome, type SavedDesign } from "../app/home.js";
+import { TEMPLATES } from "../app/templates.js";
+import { expect, waitFor } from "storybook/test";
+import { deps as accountDeps } from "./account.js";
+
+/** An example's design, by name ("Cutlery tray"), as a fresh copy. */
+export function example(name: string): Design {
+  const t = TEMPLATES.find((x) => x.name === name);
+  if (!t) throw new Error(`no example ${name}`);
+  return loadDesign(t.text);
+}
+
+/** A saved design in the fake store: what the list shows, and what opening it reads (`null`: the file can't be read). */
+export interface Saved extends SavedDesign {
+  design: Design | null;
+}
+
+let next = 0;
+export function saved(name: string, design: Design | null, hoursAgo = 2): Saved {
+  return { id: `s${++next}`, name, modified: Date.now() - hoursAgo * 3_600_000, design };
+}
+
+/**
+ * Home as the app mounts it, with designs from a fake store instead of the host, and no
+ * routing: the tabs switch views in place. `account` adds the header slot and the marks.
+ */
+export function mountHome(opts: { designs?: Saved[]; account?: AccountState; host?: boolean; defaults?: Partial<UserDefaults> } = {}) {
+  const root = h("div", { id: "home" });
+  let defaults = { ...structuredClone(DEFAULTS), ...opts.defaults } as UserDefaults;
+  const list = opts.designs ?? [];
+  const home = createHome(root, {
+    host: opts.host ?? true,
+    defaults: () => defaults,
+    setDefaults(d) {
+      defaults = d;
+      home.defaultsChanged();
+    },
+    create() {},
+    open() {},
+    openFile() {},
+    read: async (id) => {
+      const d = list.find((x) => x.id === id)?.design;
+      if (!d) throw new Error("can't read");
+      return structuredClone(d);
+    },
+    rename() {},
+    duplicate() {},
+    remove() {},
+    navigate() {},
+    href: () => "#",
+    toast() {},
+    account: opts.account && { state: opts.account, header: accountHeader(accountDeps(opts.account)) },
+  });
+  home.show(list.map(({ id, name, modified }) => ({ id, name, modified })));
+  return { root, home };
+}
+
+/** One part of a mounted Home (the real element, still live), on the page's background. */
+export function part(root: HTMLElement, selector: string, width = 400): HTMLElement {
+  const el = root.querySelector<HTMLElement>(selector);
+  if (!el) throw new Error(`no ${selector} on Home`);
+  return h("div", { style: `padding:24px; max-width:${width}px` }, el);
+}
+
+/** Waits until every design row has its thumbnail drawn, or its file failed to read. */
+export async function rowsDrawn(root: HTMLElement) {
+  await waitFor(() => expect([...root.querySelectorAll(".d-thumb")].every((t) => t.querySelector("svg") || t.classList.contains("empty"))).toBe(true), { timeout: 10_000 });
+}
