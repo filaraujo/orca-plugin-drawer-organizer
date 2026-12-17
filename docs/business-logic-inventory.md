@@ -2,7 +2,7 @@
 
 Phase 1 of #127: the domain rules the code holds today, where each one lives, which tests cover it, and what looks inconsistent or duplicated. It describes the code at 0.7.2 (`00515fc`); it changes nothing. Phase 3 turned each area into an ADR, in [docs/adr/](adr/).
 
-Terms (compartment, printed piece, tile, seam) are used as [GLOSSARY.md](../GLOSSARY.md) defines them. Paths are from the repo root; "untested" means no test asserts the rule directly (it may still run inside a broader test).
+Terms (compartment, piece, tile, seam) are used as [GLOSSARY.md](../GLOSSARY.md) defines them. Paths are from the repo root; "untested" means no test asserts the rule directly (it may still run inside a broader test).
 
 Areas:
 
@@ -12,7 +12,7 @@ Areas:
 4. [Tiles and print-bed seams](#4-tiles-and-print-bed-seams)
 5. [Geometry and finishes](#5-geometry-and-finishes)
 6. [Colour rules](#6-colour-rules)
-7. [Bottom strip: printed-piece cards and problems](#7-bottom-strip-printed-piece-cards-and-problems)
+7. [Bottom strip: piece cards and problems](#7-bottom-strip-piece-cards-and-problems)
 8. [Plan, 3D view and thumbnails](#8-plan-3d-view-and-thumbnails)
 9. [Editor session: edits, undo, autosave](#9-editor-session-edits-undo-autosave)
 10. [Home: new design, examples, settings](#10-home-new-design-examples-settings)
@@ -30,7 +30,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 
 | # | Rule | Where | Tests | Notes |
 |---|---|---|---|---|
-| D1 | A design is schema v1 JSON: drawer W×D×H, bed W×D, bed margin, clearance X/Y/Z, tile gap, wall, floor, corner radius, divider height or drop, default notch, junction, scoop, top edge, layout tree. | `src/core/design.ts:13` | `test/persist.test.ts:34` | |
+| D1 | A design is schema v1 JSON: drawer W×D×H, bed W×D, bed margin, clearance X/Y/Z, seam gap, wall, floor, corner radius, divider height or drop, default notch, junction, scoop, top edge, layout tree. | `src/core/design.ts:13` | `test/persist.test.ts:34` | |
 | D2 | Built-in defaults: bed 256×256, margin 5, clearance 1 / 1.5 / 2, gap 0.2, wall 1.6, floor 1.2, radius 3, full-height dividers 5 mm below the rim, notch 25 mm × 50 %, round 2 mm junctions, no scoop, flat top edge (0.6 mm when set). | `src/core/design.ts:48` | `test/persist.test.ts:93`, `test/junctions.test.ts:41`, `test/notches.test.ts:26` | Mirrored by hand in `README.md` › Settings and `docs/guide/settings.md`. |
 | D3 | A new design takes the user's defaults (`UserDefaults`, every setting except drawer, name and layout) and starts as one compartment `c1`. | `src/core/design.ts:83` | `test/persist.test.ts:137` | |
 | D4 | "Keep as defaults" copies a design's settings, bed included. | `src/core/design.ts:111` | `test/persist.test.ts:144` | |
@@ -72,8 +72,8 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | N2 | Notch depth = ratio × the divider's own height; the U's bottom corners have radius min(width/2, depth). | `src/core/design.ts:150`, `src/core/index.ts:187` | `test/notches.test.ts:37`, `:62` | |
 | N3 | A notch must be narrower than its divider and stop above the floor; ratio strictly in (0, 1). | `src/core/design.ts:183`, `:143` | `test/notches.test.ts:101` | The inspector's error says "Between 1 and 99 %" (`src/app/editor.ts:1037`); the core accepts 0.5 % or 99.9 %. |
 | N4 | A notch cuts only its own divider's pieces (both walls of a seam divider) and any junction finish touching it, never outer walls or butting dividers. | `src/core/index.ts:253`, `:277` | `test/notches.test.ts:71`, `:84`, `test/junctions.test.ts:108` | |
-| E1 | Seam mode per divider: `auto` (absent in JSON), `on` (UI "Split"), `off` (UI "Joined"). | `src/core/layout.ts:13`, `:212`, `src/app/editor.ts:1094` | `test/seams.test.ts:46`, `:56` | Naming differs between JSON and UI (X1). |
-| E2 | Setting Split also sets Split on every divider its ends meet, recursively, so the seam can cross a whole tile. | `src/core/layout.ts:295`, `src/app/editor.ts:1102` | `test/editing.test.ts:18`, `:27`, `test/seams.test.ts:93` | Setting Joined or Auto does not undo those. |
+| E1 | Seam mode per divider, code and JSON only: `auto` (absent in JSON, the tile plan decides), `on` (a wall seam, set by Separate), `off` (a divider, never cut). | `src/core/layout.ts:13`, `:212`, `src/app/editor.ts:1094` | `test/seams.test.ts:46`, `:56` | Naming differs between JSON and UI (X1). |
+| E2 | Setting `on` also sets `on` on every divider its ends meet, recursively, so the seam can cross a whole tile. | `src/core/layout.ts:295`, `src/app/editor.ts:1102` | `test/editing.test.ts:18`, `:27`, `test/seams.test.ts:93` | Setting `off` or `auto` does not undo those. |
 | E3 | Removing a divider selects the merged compartment. | `src/app/editor.ts:1111` | untested | |
 
 ## 4. Tiles and print-bed seams
@@ -83,15 +83,15 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | T1 | Usable bed = bed − 2·margin on each axis; a piece fits flat or turned 90°. | `src/core/index.ts:210`, `src/core/tiles.ts:90` | `test/tiles.test.ts:18`, `:54` | "Usable bed" is recomputed in 4 places (X4). |
 | T2 | Tiles come from guillotine cuts across the whole piece being cut. | `src/core/tiles.ts:1` | `test/tiles.test.ts:77` | |
 | T3 | A divider can carry a seam through a piece only if it spans the piece's whole inside (ends on walls or seams). | `src/core/tiles.ts:104` | `test/tiles.test.ts:77` | |
-| T4 | A compartment larger than the usable bed (with its walls) gets a forced floor seam: tried on the fewest equal parts of the compartment and on bed-length grids from either insert edge. | `src/core/tiles.ts:128` | `test/seams.test.ts:134`, `:160`, `:193` | |
-| T5 | A forced seam that would land within wall + gap of a parallel divider moves to that divider's centre ± (wall + gap + 0.05 mm), toward the edge it was measured from, up to 8 times. | `src/core/tiles.ts:171`, `:176` | `test/seams.test.ts:215`, `:260` | |
-| T6 | Plan ranking, in order: fewest uncut Split dividers, least oversized area, fewest forced seams, fewest tiles, shortest forced seams, largest smallest tile. | `src/core/tiles.ts:201` | `test/tiles.test.ts:63`, `test/seams.test.ts:78`, `:175` | Fewer tiles beats shorter forced seams, so a forced seam may run on through compartments that fit. |
-| T7 | Split dividers are always cut when the layout allows, even if everything fits; Joined dividers are never cut. | `src/core/tiles.ts:219`, `:223` | `test/seams.test.ts:64`, `:78` | |
-| T8 | Each tile loses half the tile gap on every seam edge. | `src/core/tiles.ts:83` | `test/tiles.test.ts:25` | |
+| T4 | A compartment larger than the usable bed (with its walls) gets a floor seam: tried on the fewest equal parts of the compartment and on bed-length grids from either insert edge. | `src/core/tiles.ts:128` | `test/seams.test.ts:134`, `:160`, `:193` | |
+| T5 | A floor seam that would land within wall + gap of a parallel divider moves to that divider's centre ± (wall + gap + 0.05 mm), toward the edge it was measured from, up to 8 times. | `src/core/tiles.ts:171`, `:176` | `test/seams.test.ts:215`, `:260` | |
+| T6 | Plan ranking, in order: fewest uncut `on` dividers, least oversized area, fewest floor seams, fewest tiles, shortest floor seams, largest smallest tile. | `src/core/tiles.ts:201` | `test/tiles.test.ts:63`, `test/seams.test.ts:78`, `:175` | Fewer tiles beats shorter floor seams, so a floor seam may run on through compartments that fit. |
+| T7 | `on` dividers are always cut when the layout allows, even if everything fits; `off` dividers are never cut. | `src/core/tiles.ts:219`, `:223` | `test/seams.test.ts:64`, `:78` | |
+| T8 | Each tile loses half the seam gap on every seam edge. | `src/core/tiles.ts:83` | `test/tiles.test.ts:25` | |
 | T9 | Tile ids `r<row>c<col>`: rows from the front, starts within wall + gap share a row; columns left to right. | `src/core/tiles.ts:256` | `test/seams.test.ts:230` | Shown and exported as `<piece letter>.<n>` (`withTileNames`, #122, X2). |
 | T10 | A seam along a divider doubles it: two walls, one per tile, around the gap, only along the cut span; each a full wall, or half a wall with `seamWall: "half"` (`seamWallThickness`). | `src/core/index.ts:214`, `:245` | `test/tiles.test.ts:25`, `test/seams.test.ts:248`, `test/heights.test.ts:92` | |
 | T11 | A compartment beside a divider seam reports its inner size shrunk by `seamShare` on that side, once per side: (wall + gap)/2 with full seam walls, gap/2 with half. | `src/core/index.ts:578` | `test/tilebar.test.ts:248` | Shown as an underlined "shrunk" label (`src/app/legend.ts:21`). |
-| T12 | Warnings: `oversizeCompartment` once per compartment and axis, for every oversized compartment a forced line crosses (#117); `seamNotPossible` for a Split divider cut nowhere; `tileTooLarge` per unfit tile. | `src/core/index.ts:399`–`:450`, `src/core/tiles.ts:271` | `test/seams.test.ts:108`, `:120`, `:205`, `:276`, `:290` | |
+| T12 | Warnings: `oversizeCompartment` once per compartment and axis, for every oversized compartment a floor seam line crosses (#117); `seamNotPossible` for an `on` divider cut nowhere; `tileTooLarge` per unfit tile. | `src/core/index.ts:399`–`:450`, `src/core/tiles.ts:271` | `test/seams.test.ts:108`, `:120`, `:205`, `:276`, `:290` | |
 | T13 | Warnings never block export: every tile still gets an STL. | `src/core/index.ts:374` | `test/seams.test.ts:120`, `:299` | |
 | T14 | A turned tile is rotated 90° about Z so it drops onto the bed as printed. | `src/core/index.ts:379` | `test/tiles.test.ts:54` | |
 | T15 | The planner is deterministic. | `src/core/tiles.ts:213` | `test/tiles.test.ts:101`, `test/persist.test.ts:34` | |
@@ -123,7 +123,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 |---|---|---|---|---|
 | C1 | Compartment palette: 10 tint/solid pairs, no greys, none shared with the tile palette, c1 far from tile 1. | `src/app/cellcolors.ts:23` | `test/cellcolors.test.ts:18`–`:52` | |
 | C2 | Past the palette, extra hues 137.5° apart, stronger than the palette. | `src/app/cellcolors.ts:49` | `test/cellcolors.test.ts:37`, `:100` | |
-| C3 | Colour follows the printed piece (#123): neighbours (one wall apart, +0.5 mm slack) on a shared tile are joined; a seam divider parts them; a forced floor seam never does. | `src/app/cellcolors.ts:60`, `:84` | `test/joinedcolors.test.ts:18`–`:66` | Without tiles (design doesn't generate) each compartment is its own group. |
+| C3 | Colour follows the piece (#123): neighbours (one wall apart, +0.5 mm slack) on a shared tile are joined; a seam divider parts them; a floor seam never does. | `src/app/cellcolors.ts:60`, `:84` | `test/joinedcolors.test.ts:18`–`:66` | Without tiles (design doesn't generate) each compartment is its own group. |
 | C4 | A group starts at the palette slot of its lowest id's number and moves to the next slot no already-coloured neighbour holds; lower ids first; so colours stay put through splits and merges. | `src/app/cellcolors.ts:120` | `test/cellcolors.test.ts:69`–`:112` | |
 | C5 | Neighbouring groups never share a colour. | `src/app/cellcolors.ts:133` | `test/cellcolors.test.ts:73`, `test/joinedcolors.test.ts:44` | |
 | C6 | One entry point (`pieceColoredCells`) colours plan, 3D, strip, Home thumbnails, export mini plan and guide pictures. | `src/app/cellcolors.ts:174` | `test/thumb.test.ts:28`, `test/exportpop.test.ts:75`, `test/tilebar.test.ts:46` | Legend swatches use `CELL_PALETTE` directly (`src/app/legend.ts:46`). |
@@ -133,16 +133,16 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | C10 | Selection: the selected divider is teal; the selected compartment's floor and faces are its colour under 22 % teal. | `src/app/modelface.ts:83`, `:104` | `test/modelface.test.ts:64`, `:113`, `test/wallcolors.test.ts:79` | |
 | C11 | A strip card with a problem is orange/red (`problemModelColors`), else the piece colour. | `src/app/itemModel.ts:61`, `src/app/tilebar.ts:225` | `test/tilebar.test.ts:58` | |
 
-## 7. Bottom strip: printed-piece cards and problems
+## 7. Bottom strip: piece cards and problems
 
 | # | Rule | Where | Tests | Notes |
 |---|---|---|---|---|
-| S1 | One card per printed piece (#125), never per tile (#117) or per compartment. | `src/app/tilebar.ts:135`, `:164` | `test/tilebar.test.ts:162`–`:217` | The test at `test/tilebar.test.ts:30` still says "one card per compartment". |
+| S1 | One card per piece (#125), never per tile (#117) or per compartment. | `src/app/tilebar.ts:135`, `:164` | `test/tilebar.test.ts:162`–`:217` | The test at `test/tilebar.test.ts:30` still says "one card per compartment". |
 | S2 | Piece letter A, B… (then AA, AB…), in order of row = rank of its front edge among pieces, column = rank of its left edge within that row, as laid out (before seam shrink), to 0.1 mm; a piece keeps the letter its compartments were given (`Design.letters`, #230), a new one takes the first free letter in that order. | `src/app/tilebar.ts` (`pieceNames`) | `test/tilebar.test.ts:38`, `:79`, `:234` | Tiles are named `<letter>.<n>` after their piece, numbered in tile order (#122). |
 | S3 | A card shows W × D after seams, the tray height and a little 3D model with the piece's inner dividers. | `src/app/tilebar.ts:181`, `:212` | `test/tilebar.test.ts:38`, `:162`, `test/itemmodel.test.ts:63` | Height is the rim even when all dividers are lower. |
-| S4 | `oversizeCompartment` goes on the piece holding the compartment; Fix adds a divider on the first forced line (toast says where). | `src/app/tilebar.ts:74` | `test/tilebar.test.ts:58`, `:68`, `:106`, `test/editing.test.ts:35` | Only the first of several lines is fixed per click. |
-| S5 | `tileTooLarge` goes once on each piece on that tile; Fix sets Joined dividers inside the tile back to Auto (no Fix if none). | `src/app/tilebar.ts:55`, `:193` | `test/tilebar.test.ts:98` | |
-| S6 | `seamNotPossible` gets its own divider item after the cards; Fix sets it back to Auto. | `src/app/tilebar.ts:85`, `:200` | `test/tilebar.test.ts:114` | |
+| S4 | `oversizeCompartment` goes on the piece holding the compartment; Fix adds a divider on the first floor seam line (toast says where). | `src/app/tilebar.ts:74` | `test/tilebar.test.ts:58`, `:68`, `:106`, `test/editing.test.ts:35` | Only the first of several lines is fixed per click. |
+| S5 | `tileTooLarge` goes once on each piece on that tile; Fix sets `off` dividers inside the tile back to `auto` (no Fix if none). | `src/app/tilebar.ts:55`, `:193` | `test/tilebar.test.ts:98` | |
+| S6 | `seamNotPossible` gets its own divider item after the cards; Fix sets it back to `auto`. | `src/app/tilebar.ts:85`, `:200` | `test/tilebar.test.ts:114` | |
 | S7 | An invalid design shows one item per problem, labelled from the problem text; no cards, no Fix. | `src/app/tilebar.ts:95`, `:165` | `test/tilebar.test.ts:137`–`:153` | |
 | S8 | A new warning kind fails the build until the strip handles it (`never` check). | `src/app/tilebar.ts:207` | typecheck | |
 | S9 | Clicking a card selects every compartment of its piece. | `src/app/editor.ts:503` | `test/tilebar.test.ts:260` | |
@@ -152,10 +152,10 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | # | Rule | Where | Tests | Notes |
 |---|---|---|---|---|
 | V1 | Front at the bottom everywhere (plan, thumbnails, mini plan, assembly map). | `src/app/plan.ts:1`, `src/app/thumb.ts:1`, `src/app/tiles.ts:31` | `test/camera.test.ts:8` | |
-| V2 | Every tile is drawn as its own piece: a white 5 px gap on each seam, walled all round except along a forced seam, with ticks at its ends. | `src/app/tileshape.ts:40`, `:150`, `src/app/plan.ts:334` | `test/tileshape.test.ts:17`–`:90` | |
+| V2 | Every tile is drawn as its own piece: a white 5 px gap on each seam, walled all round except along a floor seam, with ticks at its ends. | `src/app/tileshape.ts:40`, `:150`, `src/app/plan.ts:334` | `test/tileshape.test.ts:17`–`:90` | |
 | V3 | A seam divider draws no line of its own; plain dividers draw a dark bar; notches grey; custom heights a bare "H40". | `src/app/plan.ts:255`, `:325`, `src/app/thumb.ts:93` | `test/thumb.test.ts:61`, `:71` | |
 | V4 | Tile ids show only with more than one tile, or a single tile too large. | `src/app/editor.ts:425` | untested | The legend's seam mark follows the same rule (`test/legend.test.ts:31`, `:35`). |
-| V5 | Legend lists only the marks drawn (tile seam, floor seam, notch, custom height, shrunk size); hovering one highlights it. | `src/app/legend.ts:24` | `test/legend.test.ts:6`–`:52` | |
+| V5 | Legend lists only the marks drawn (wall seam, floor seam, notch, custom height, shrunk size); hovering one highlights it. | `src/app/legend.ts:24` | `test/legend.test.ts:6`–`:52` | |
 | V6 | Exploded view: band i of n slides (i − (n−1)/2)·2·45/(n−1) mm; neighbours across a cut always part. | `src/app/pieces.ts:43` | `test/pieces.test.ts:12`–`:109` | |
 | V7 | Editing only at rest at Top in Plan mode; 3D enters at yaw −28°, pitch 38°; pitch 5–90°; camera eases 380 ms; explode 250 ms. | `src/app/viewstate.ts:51`, `:92` | `test/viewstate.test.ts:5`–`:172` | |
 | V8 | The 3D layer fades in over the first 20° of tilt, labels out over 10°; zoom 50–800 %; layer gap 0–160 mm in 5 mm steps. | `src/app/camera.ts:82`, `:106`, `src/app/zoom.ts:3` | `test/camera.test.ts:69`, `:84`, `:91`, `test/zoom.test.ts:10` | |
@@ -260,9 +260,9 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 
 | # | What | Where |
 |---|---|---|
-| X1 | Seam modes are `auto` / `on` / `off` in JSON and code, **Auto / Split / Joined** in the UI, "seam on/off" in core warning text. Floor finish is `scoop` in code, **Floor fillet → Scoop** in README and guide, "Floor › Scoop" in editor comments. A compartment is a `cell` in code. | `src/core/layout.ts:13`, `src/app/editor.ts:1094`, `src/core/index.ts:437`, `README.md:61` |
-| X2 | Fixed (#122): tile ids and printed-piece names shared the `r1c1` format with different rules, so card `r1c2` need not be on tile `r1c2`. Pieces are now lettered A, B…, and tiles named after their piece, A.1, A.2…; core keeps `r1c1` grid ids internally. | `src/core/tiles.ts:256`, `src/app/tilebar.ts:143` |
-| X3 | Three different `Piece` types: planner rectangle (`src/core/tiles.ts:18`), exploded part of a tile (`src/app/pieces.ts:13`), printed piece (`src/app/tilebar.ts:117`). | as listed |
+| X1 | Seam modes are `auto` / `on` / `off` in JSON and code, "seam on/off" in core warning text; the UI no longer names them (Separate, Join, auto seams), and the old **Auto / Split / Joined** names are gone. Floor finish is `scoop` in code, **Floor fillet → Scoop** in README and guide, "Floor › Scoop" in editor comments. A compartment is a `cell` in code. | `src/core/layout.ts:13`, `src/app/editor.ts:1094`, `src/core/index.ts:437`, `README.md:61` |
+| X2 | Fixed (#122): tile ids and piece names shared the `r1c1` format with different rules, so card `r1c2` need not be on tile `r1c2`. Pieces are now lettered A, B…, and tiles named after their piece, A.1, A.2…; core keeps `r1c1` grid ids internally. | `src/core/tiles.ts:256`, `src/app/tilebar.ts:143` |
+| X3 | Three different `Piece` types: planner rectangle (`src/core/tiles.ts:18`), exploded part of a tile (`src/app/pieces.ts:13`), the lettered piece (`src/app/tilebar.ts:117`). | as listed |
 | X4 | "Usable bed" (bed − 2·margin) computed in four places; "insert size" recomputed in the tile estimate; assembly-map insert from tile footprints. | `src/core/index.ts:210`, `src/app/tilebar.ts:52`, `src/app/newdesign.ts:10`–`:11`, `src/core/tiles.ts:95` (bed short/long); insert size in `src/app/newdesign.ts:8`; map insert in `src/app/editor.ts:1314`. `src/core/design.ts:262` checks the same margin as 2·margin < shorter side. |
 | X5 | Design size limit: 1 M UTF-16 characters in the browser host vs 5 MB UTF-8 in Python, though the browser code calls it "the same check". | `src/web/host.ts:40`, `:52`, `host/drawer_insert.py:100` |
 | X6 | Fixed (#129): `safeFileName` keeps any Unicode letter or digit, but the host's `SAFE_NAME` was ASCII `\w`, so exporting a design named e.g. "Gewürze" failed with "Unsafe file name" on both hosts (export never goes through Python, B4). `SAFE_NAME` now accepts `\p{L}\p{N}`, and `safeFileName` composes accents first. | `src/app/exportfiles.ts:10`, `src/web/host.ts:42`, `:164` |
@@ -270,7 +270,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | X8 | Silent clamps vs errors: divider height above the rim and junction size are clamped; top-edge size, scoop and notch are rejected. | `src/core/design.ts:139`, `src/core/index.ts:552`, `src/core/design.ts:257` |
 | X9 | Duplicated helpers: `overlaps` (`src/app/cellcolors.ts:75`, `src/app/tilebar.ts:103`), id number (`idNumber` → NaN vs `idNum` → Infinity, `src/app/cellcolors.ts:69`, `src/app/tilebar.ts:109`), `rgb`/`mix` (`src/app/itemModel.ts:63`, `src/app/modelface.ts:88`), comma-decimal parsing (`src/app/properties.ts:31`, `src/app/editor.ts:773`, `src/app/home.ts:106`, `src/app/split.ts:20`), `lastScoop = 8` (`src/app/home.ts:331`, `src/app/editor.ts:101`). | as listed |
 | X10 | Tolerances differ per module: 1e-6 mm in core and `pieces.ts`, 0.01 mm in `cellcolors.ts` and `tilebar.ts`, 0.5 mm `SAME_CUT`/`ON_EDGE`, 0.1 mm piece naming. | as listed |
-| X11 | Stale comments and test names: `exportpop.ts:47` "one colour per compartment" (now per printed piece); `itemModel.ts:1` "floor in the tile tint"; `editor.ts:1248` "From a tile in the tiles bar" (dead path); `test/tilebar.test.ts:30` "one card per compartment, never one per tile". | as listed |
+| X11 | Stale comments and test names: `exportpop.ts:47` "one colour per compartment" (now per piece); `itemModel.ts:1` "floor in the tile tint"; `editor.ts:1248` "From a tile in the tiles bar" (dead path); `test/tilebar.test.ts:30` "one card per compartment, never one per tile". | as listed |
 | X12 | Kept in two languages by hand: the bridge version (TypeScript and Python) and the app-URL regex (JavaScript build script and Python). Design ids have a rule only in Python (`_DESIGN_ID`); the browser host never validates ids and makes its own base36 ones (B8). | `src/web/orca.ts:21`, `host/drawer_insert.py:53`; `scripts/build.mjs:24`, `host/drawer_insert.py:36`; `host/drawer_insert.py:99`, `src/web/host.ts:88` |
 | X13 | Plugin naming: the product is "Drawer Organizer", but the key is `drawer_insert`, the classes `DrawerInsertPage`/`DrawerInsertPlugin` and the env var `DRAWER_INSERT_APP_URL`. The key is a documented compatibility rule (storage is keyed by it): explained in `scripts/build.mjs:40`–`:44` and `host/drawer_insert.py:186`–`:195`, asserted by `test/build.test.ts:66`. The class and env-var names follow the old name without a stated reason. The bundle base `file:///drawer-insert/` is arbitrary ("any valid base works"). | `host/drawer_insert.py:393`, `:417`, `:39`; `scripts/build-web.mjs:28`–`:30` |
 | X14 | Core problem strings are an interface: the UI parses problem text back with regexes (D12). The core's long warning `message`s, used nowhere, were removed (#131); warnings now carry only a kind and ids. | `src/app/designsections.ts:45`, `src/app/tilebar.ts:96` |
@@ -282,10 +282,10 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 3. **Where do limits live (X7, X8)?** Should the core own minimum part size, notch range and height caps (so loaded files obey them), and should clamps become warnings?
 4. **Tile ids vs piece names (X2).** Decided in #122: pieces lettered A, B…, tiles `A.1`, `A.2`…
 5. **Examples and user defaults (M3).** Should an example take the user's bed and finishes, or stay exactly as shipped?
-6. **Split propagation (E2).** Turning Split on also turns on the dividers its ends meet; turning it off doesn't turn them back. Intended?
+6. **`on` propagation (E2).** Setting a divider `on` also sets `on` the dividers its ends meet; setting it `off` doesn't turn them back. Intended?
 7. **Schema evolution (P3, P4).** Fields keep arriving inside v1 with load-time fill-ins, and `MIGRATIONS` is empty. When does a change bump `schemaVersion`?
 8. **Strip height (S3).** Should a card show the tallest divider or the rim?
-9. **Oversize Fix (S4).** Fix adds one divider at the first forced line; should it add one per line?
+9. **Oversize Fix (S4).** Fix adds one divider at the first floor seam line; should it add one per line?
 10. **Validation order (D11).** Should layout problems be reported even while a setting is invalid?
 11. **Assembly map colours (C7).** More than 8 tiles repeat colours; should neighbours be kept apart like compartments?
 12. **Rough drag frames (G14).** Is the no-finish preview a product rule or a performance detail?
@@ -299,11 +299,11 @@ One per area, for phase 3:
 
 1. **Design model and validation**: what a design holds, built-in vs user defaults, which limits the core enforces and which it clamps (D, H1, G7, X7, X8).
 2. **Compartment layout tree**: free-space positions, ratio vs mm, id allocation and stability, merge rules, compartment size (L1–L12).
-3. **Dividers**: height resolution, notch defaults and overrides, seam modes and Split propagation (H, N, E).
-4. **Tile planning**: guillotine cuts, forced floor seams, ranking order, tile naming, warnings never block export (T1–T17).
+3. **Dividers**: height resolution, notch defaults and overrides, seam modes and `on` propagation (H, N, E).
+4. **Tile planning**: guillotine cuts, floor seams, ranking order, tile naming, warnings never block export (T1–T17).
 5. **Geometry and finishes**: doubled seam walls, junctions, scoop and top-edge layering, mesh hygiene (G1–G13).
-6. **Colour follows the printed piece**: palettes, joining rule, slot stability, tile colours only where tiles are shown (C1–C11).
-7. **Bottom strip**: one card per printed piece, naming, how warnings map to cards and fixes (S1–S9).
+6. **Colour follows the piece**: palettes, joining rule, slot stability, tile colours only where tiles are shown (C1–C11).
+7. **Bottom strip**: one card per piece, naming, how warnings map to cards and fixes (S1–S9).
 8. **Plan and 3D presentation**: tiles as separate pieces, explode, edit only at Top, legend (V1–V10).
 9. **Editor session**: apply-if-it-generates, snapshot undo, autosave timing (R1–R8).
 10. **Home and onboarding**: new-design checks, examples, settings (M1–M7).

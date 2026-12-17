@@ -1,6 +1,6 @@
 # Bottom strip: one card per piece
 
-Status: accepted, records the code at 0.7.2. Rules: [inventory §7](../business-logic-inventory.md#7-bottom-strip-printed-piece-cards-and-problems) (S1–S9), [X2](../business-logic-inventory.md#cross-cutting-inconsistencies). Issues: #117, #125.
+Status: accepted, records the code at 0.7.2. Rules: [inventory §7](../business-logic-inventory.md#7-bottom-strip-piece-cards-and-problems) (S1–S9), [X2](../business-logic-inventory.md#cross-cutting-inconsistencies). Issues: #117, #125.
 
 ## Context
 
