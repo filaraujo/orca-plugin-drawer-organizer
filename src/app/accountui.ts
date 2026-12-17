@@ -1,5 +1,6 @@
 import type { Account, Provider, accountClient } from "./account.js";
-import { openExternal } from "./account.js";
+import type { Handoff } from "./account.js";
+import { copyText } from "./clipboard.js";
 import type { AccountState } from "./accountstate.js";
 import { h, popMenu, s } from "./dom.js";
 import type { SyncStatus } from "./sync.js";
@@ -15,7 +16,7 @@ const PATHS = {
   cloudCheck:
     '<path d="M4.6 12.5h6.9a3 3 0 0 0 .3-6A4 4 0 0 0 4.2 7.2a2.7 2.7 0 0 0 .4 5.3Z" stroke-width="1.4" stroke-linejoin="round"/><path d="M6 9.3l1.4 1.4L10 8" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>',
   close: '<path d="M4 4l8 8M12 4l-8 8" stroke-width="1.4" stroke-linecap="round"/>',
-  external: '<path d="M9 3h4v4M13 3L7.5 8.5M11 9.5V13H3V5h3.5" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  copy: '<rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5" stroke-width="1.4"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5" stroke-width="1.4"/>',
   spinner: '<circle cx="8" cy="8" r="6" stroke="#E3E6EA" stroke-width="2"/><path d="M8 2a6 6 0 0 1 6 6" stroke-width="2" stroke-linecap="round"/>',
 };
 
@@ -64,11 +65,11 @@ export function tip(el: HTMLElement, text: () => string | null, align: "left" | 
 export interface AccountUiDeps {
   state: AccountState;
   client: ReturnType<typeof accountClient>;
-  /** In Orca's tab: sign-in finishes in the system browser (ADR 0028). */
+  /** In Orca's tab: the person finishes sign-in in a browser at `/link` with a code (ADR 0028). */
   orca: boolean;
   /** On the web: leave for the provider; the page comes back signed in. */
   signInHere(provider: Provider): void;
-  /** In Orca: the system browser finished; start syncing as this account. */
+  /** In Orca: the browser finished; start syncing as this account. */
   signedIn(account: Account): void;
   signOut(): Promise<void>;
 }
@@ -155,12 +156,15 @@ function accountMenu(anchor: HTMLElement, deps: AccountUiDeps) {
   });
 }
 
-/** The sign-in dialog (Sign in · B); in Orca it turns into the waiting panel (Orca hand-off · B). */
+/**
+ * The sign-in dialog (Sign in · B). Orca's tab can't open the system browser and providers block
+ * sign-in inside it, so there the dialog is the hand-off panel: a code to type at `/link` in any
+ * browser, where the person picks the provider (ADR 0028).
+ */
 export function signInDialog(deps: AccountUiDeps) {
   const dlg = h("div", { class: "dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "signin-h" });
   const dim = h("div", { class: "scrim" }, dlg);
   let abort: AbortController | null = null;
-  let error = "";
   let available: Provider[] | null = null;
 
   const close = () => {
@@ -184,74 +188,85 @@ export function signInDialog(deps: AccountUiDeps) {
     dlg.replaceChildren(
       h("div", { class: "dlg-head" }, h("h3", { id: "signin-h" }, "Sign in"), closeBtn()),
       h("span", { class: "s13" }, "Your designs follow you to every machine you sign in on."),
-      error ? h("div", { class: "err", role: "alert" }, error) : "",
       h(
         "div",
         { class: "provs" },
         list.length
-          ? list.map((p) => h("button", { type: "button", class: "prov", onClick: () => void start(p) }, h("span", { class: "mk" }, p.mark), `Continue with ${p.label}`))
+          ? list.map((p) => h("button", { type: "button", class: "prov", onClick: () => deps.signInHere(p.id) }, h("span", { class: "mk" }, p.mark), `Continue with ${p.label}`))
           : h("span", { class: "s13" }, "Sign-in isn’t set up on this server."),
       ),
       h("span", { class: "muted" }, "We store your email, name and designs. ", h("a", { href: "/privacy", target: "_blank", rel: "noopener" }, "Privacy")),
     );
   }
 
-  async function start(p: (typeof PROVIDERS)[number]) {
-    error = "";
-    if (!deps.orca) {
-      deps.signInHere(p.id);
-      return;
-    }
+  async function handoff() {
     abort = new AbortController();
     const { signal } = abort;
+    starting();
     try {
-      const handoff = await deps.client.startHandoff(p.id);
+      const h = await deps.client.startHandoff();
       signal.throwIfAborted();
-      openExternal(handoff.url);
-      waiting(p, handoff.url, handoff.code);
-      const account = await handoff.wait({ signal });
-      if (!account) {
-        error = "Sign-in timed out. Try again.";
-        return choose();
-      }
+      waiting(h);
+      const account = await h.wait({ signal });
+      if (!account) return failed("The code expired. Get a new one and try again.");
       close();
       deps.signedIn(account);
-    } catch (e) {
+    } catch {
       if (signal.aborted) return;
-      error = "Couldn’t reach the sign-in server. Check your connection and try again.";
-      choose();
+      failed("Couldn’t reach the sign-in server. Check your connection and try again.");
     }
   }
 
-  function waiting(p: (typeof PROVIDERS)[number], url: string, code: string) {
+  const cancelBtn = () => h("button", { type: "button", class: "btn ghost", onClick: close }, "Cancel");
+
+  function starting() {
     dlg.className = "dlg wait";
+    dlg.replaceChildren(h("span", { class: "spin" }, glyph("spinner", 32)), h("h3", { id: "signin-h" }, "Sign in"), h("span", { class: "s13" }, "Getting a code…"));
+  }
+
+  function failed(message: string) {
+    dlg.className = "dlg";
     dlg.replaceChildren(
-      h("span", { class: "spin" }, glyph("spinner", 32)),
-      h("h3", { id: "signin-h" }, "Continue in your browser"),
-      h("span", { class: "s13" }, `Sign in with ${p.label} in the browser window that opened. This tab finishes by itself.`),
-      h("span", { class: "muted" }, "If the browser asks, check it shows ", h("b", { class: "code" }, code), "."),
-      h(
-        "div",
-        { class: "dlg-acts" },
-        h("button", { type: "button", class: "btn soft", onClick: () => openExternal(url) }, glyph("external"), "Open again"),
-        h(
-          "button",
-          {
-            type: "button",
-            class: "btn ghost",
-            onClick: () => {
-              abort?.abort();
-              choose();
-            },
-          },
-          "Cancel",
-        ),
-      ),
+      h("div", { class: "dlg-head" }, h("h3", { id: "signin-h" }, "Sign in"), closeBtn()),
+      h("div", { class: "err", role: "alert" }, message),
+      h("div", { class: "dlg-acts" }, h("button", { type: "button", class: "btn soft", onClick: () => void handoff() }, "Try again"), cancelBtn()),
     );
   }
 
-  choose();
+  function waiting(handoff: Handoff) {
+    const copied = h("span", { class: "muted", role: "status" });
+    const copyBtn = h(
+      "button",
+      {
+        type: "button",
+        class: "btn soft",
+        onClick: async () => {
+          const ok = await copyText(handoff.url);
+          copied.textContent = ok ? "Link copied. Paste it in your browser." : `Couldn’t copy. Type ${handoff.page} instead.`;
+        },
+      },
+      glyph("copy"),
+      "Copy link",
+    );
+    dlg.className = "dlg wait";
+    dlg.replaceChildren(
+      h("span", { class: "spin" }, glyph("spinner", 32)),
+      h("h3", { id: "signin-h" }, "Sign in in your browser"),
+      h("span", { class: "s13" }, "Open ", h("b", { class: "link" }, handoff.page), " in your browser and enter"),
+      h("b", { class: "code big", "aria-label": `Code ${handoff.code.split("").join(" ")}` }, handoff.code),
+      h("span", { class: "muted" }, "Sign in there and this tab finishes by itself."),
+      h("div", { class: "dlg-acts" }, copyBtn, cancelBtn()),
+      copied,
+    );
+    copyBtn.focus();
+  }
+
   document.body.append(dim);
+  if (deps.orca) {
+    void handoff();
+    return;
+  }
+  choose();
   (dlg.querySelector(".prov") as HTMLElement | null)?.focus();
   deps.client.providers().then(
     (ps) => {

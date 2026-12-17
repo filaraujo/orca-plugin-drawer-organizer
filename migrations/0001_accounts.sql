@@ -33,9 +33,11 @@ CREATE TABLE sessions (
 CREATE INDEX sessions_user ON sessions(user_id);
 CREATE INDEX sessions_expiry ON sessions(expires_at);
 
--- id travels in the system browser's URL; the tab polls with the secret,
+-- The person types code at /link in their browser, which finds the handoff
+-- and carries its id through the provider. The tab polls with the secret,
 -- which never leaves it. confirm_hash ties the confirmation to the browser
--- that signed in.
+-- that signed in. Expired rows are deleted before each new one, so a code is
+-- unique among the handoffs still open.
 CREATE TABLE handoffs (
   id TEXT PRIMARY KEY,
   secret_hash TEXT NOT NULL,
@@ -46,3 +48,12 @@ CREATE TABLE handoffs (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX handoffs_expiry ON handoffs(expires_at);
+CREATE UNIQUE INDEX handoffs_code ON handoffs(code);
+
+-- Wrong codes typed at /link, per IP: a fixed window of LINK_WINDOW_MS that
+-- allows LINK_TRIES (src/worker/store.ts).
+CREATE TABLE link_attempts (
+  ip TEXT PRIMARY KEY,
+  window_start INTEGER NOT NULL,
+  failures INTEGER NOT NULL
+);

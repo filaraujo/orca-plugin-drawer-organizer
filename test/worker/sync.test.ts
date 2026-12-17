@@ -50,7 +50,7 @@ function world() {
       setItem: (k: string, v: string) => void data.set(k, v),
       removeItem: (k: string) => void data.delete(k),
     };
-    const host = createWebHost({ store, download() {}, pickFile: async () => null, now, plugin: orca ? fakePlugin(now) : undefined, openUrl() {} });
+    const host = createWebHost({ store, download() {}, pickFile: async () => null, now, plugin: orca ? fakePlugin(now) : undefined });
     const call = (type: string, payload: Record<string, unknown> = {}) => host.handle({ type, ...payload });
     const browser = h.browser();
     const net = { offline: false };

@@ -28,10 +28,9 @@ function setup(picked: string | null = null, quota = Infinity, plugin?: WebHostI
     removeItem: (k: string) => void data.delete(k),
   };
   const downloads: { name: string; bytes: Uint8Array }[] = [];
-  const opened: string[] = [];
   let t = 1000;
-  const host = createWebHost({ store, download: (name, bytes) => downloads.push({ name, bytes }), pickFile: async () => picked, now: () => t++, plugin, openUrl: (url) => void opened.push(url) });
-  return { host, data, downloads, opened };
+  const host = createWebHost({ store, download: (name, bytes) => downloads.push({ name, bytes }), pickFile: async () => picked, now: () => t++, plugin });
+  return { host, data, downloads };
 }
 
 const design = (name: string) => JSON.stringify({ schemaVersion: 1, name });
@@ -114,12 +113,6 @@ describe("web host", () => {
     await expect(host.handle({ type: "export", name: "a\u0301", files: [] })).rejects.toThrow("Unsafe");
   });
 
-  it("opens a link in a new window", async () => {
-    const { host, opened } = setup();
-    expect(await host.handle({ type: "openUrl", url: "https://app.example/auth/google/start" })).toBeNull();
-    expect(opened).toEqual(["https://app.example/auth/google/start"]);
-  });
-
   it("opens a design file, or reports a cancel", async () => {
     expect(await setup(design("F")).host.handle({ type: "openDesignFile" })).toEqual({ cancelled: false, path: "", text: design("F") });
     expect(await setup(null).host.handle({ type: "openDesignFile" })).toEqual({ cancelled: true });
@@ -197,26 +190,6 @@ describe("inside OrcaSlicer (the Python shim)", () => {
       await expect(host.handle({ type: "writeDesign", designId: null, text: design("X") })).rejects.toThrow(/Update the plugin/);
       expect(seen.map((m) => m.type)).toEqual(["hello"]);
     }
-  });
-
-  it("opens sign-in links through Python, which hands them to the system browser", async () => {
-    const { orca, seen } = fakeOrca();
-    const { host, opened } = setup(null, Infinity, createPluginBridge(orca));
-    await host.handle({ type: "hello" });
-    await host.handle({ type: "openUrl", url: "https://app.example/auth/google/start" });
-    expect(seen.map((m) => [m.type, m.url])).toEqual([["hello", undefined], ["openUrl", "https://app.example/auth/google/start"]]);
-    expect(opened).toEqual([]);
-  });
-
-  it("opens links in the page when the plugin predates openUrl", async () => {
-    const old = async (m: Record<string, any>) => {
-      if (m.type === "hello") return { bridgeVersion: BRIDGE_VERSION };
-      throw new Error("ValueError: Unknown request: openUrl");
-    };
-    const { host, opened } = setup(null, Infinity, old);
-    await host.handle({ type: "hello" });
-    await host.handle({ type: "openUrl", url: "https://app.example/auth/github/start" });
-    expect(opened).toEqual(["https://app.example/auth/github/start"]);
   });
 
   it("fails a request Python never answers after the timeout, with a message that says what to do", async () => {

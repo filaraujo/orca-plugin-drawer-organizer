@@ -1,14 +1,18 @@
 import type { Account, Provider } from "../worker/store.js";
-import { hasHost, hostCall } from "./bridge.js";
 
 export type { Account, Provider };
 
-/** The sign-in started from Orca's tab: the system browser finishes it, and `wait` picks it up here. */
+/**
+ * The sign-in started from Orca's tab, which can't open the system browser: the person types
+ * `code` at `page` in any browser, signs in there, and `wait` picks it up here (ADR 0028).
+ */
 export interface Handoff {
-  /** Opens in the system browser. */
-  url: string;
-  /** Shown in the tab; the browser asks the user to check it matches before it signs the tab in. */
+  /** Shown in the tab: typed at `page`, and shown again by the browser's confirm step. */
   code: string;
+  /** `/link` on the app's own origin, without the scheme, to read and type: `drawers.exactfit.design/link`. */
+  page: string;
+  /** `/link` with the code filled in, for "Copy link". */
+  url: string;
   /** Resolves with the account once the browser confirms, or null when the handoff expires. */
   wait(options?: { signal?: AbortSignal; intervalMs?: number }): Promise<Account | null>;
 }
@@ -38,14 +42,15 @@ export function accountClient(fetchImpl: Fetch = (...a) => fetch(...a)) {
       return `/auth/${provider}/start?return=${encodeURIComponent(returnTo)}`;
     },
 
-    /** In Orca's tab, where providers block sign-in: start it here, finish it in the system browser. */
-    async startHandoff(provider: Provider, origin = location.origin): Promise<Handoff> {
+    /** In Orca's tab, where providers block sign-in: start it here, finish it in a browser at `/link`. */
+    async startHandoff(origin = location.origin): Promise<Handoff> {
       const res = await fetchImpl("/auth/handoff", { method: "POST", credentials: "same-origin" });
       if (!res.ok) throw new Error(`handoff: HTTP ${res.status}`);
       const h = (await res.json()) as { id: string; secret: string; code: string; expiresAt: number };
       return {
-        url: `${origin}/auth/${provider}/start?handoff=${encodeURIComponent(h.id)}`,
         code: h.code,
+        page: `${new URL(origin).host}/link`,
+        url: `${origin}/link?code=${encodeURIComponent(h.code)}`,
         async wait({ signal, intervalMs = 2000 } = {}) {
           for (;;) {
             signal?.throwIfAborted();
@@ -75,14 +80,4 @@ export function accountClient(fetchImpl: Fetch = (...a) => fetch(...a)) {
       if (!res.ok) throw new Error(`sign out: HTTP ${res.status}`);
     },
   };
-}
-
-/**
- * Opens a URL outside the app. Orca's tab keeps a plain `window.open` inside itself (the #321
- * spike), so the host's `openUrl` asks the plugin to use the system browser; on the web it is
- * `window.open`, called before any await so the click still counts and no popup blocker stops it.
- */
-export function openExternal(url: string): void {
-  if (hasHost()) void hostCall("openUrl", { url }).catch(() => {});
-  else window.open(url, "_blank", "noopener");
 }

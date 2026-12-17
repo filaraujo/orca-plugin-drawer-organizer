@@ -1,3 +1,4 @@
+import { copyText } from "./clipboard.js";
 import { h, icon } from "./dom.js";
 import { GUIDE } from "./guidecontent.js";
 import { appTakesClick, type GuideSpot } from "./guidelinks.js";
@@ -22,25 +23,6 @@ export function guideLink(deps: GuideDeps, spot: GuideSpot, cls: string, ...chil
   a.addEventListener("click", take);
   a.addEventListener("auxclick", take);
   return a;
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const box = h("textarea", { value: text, readOnly: true, style: "position:fixed;left:-9999px;top:0" });
-    document.body.append(box);
-    box.select();
-    let ok = false;
-    try {
-      ok = document.execCommand("copy");
-    } catch {
-      ok = false;
-    }
-    box.remove();
-    return ok;
-  }
 }
 
 export function guideView(deps: GuideDeps, slug: string, anchor: string): HTMLElement {
