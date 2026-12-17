@@ -11,7 +11,7 @@ declare global {
 
 export const BRIDGE_VERSION = 1;
 
-export const PLUGIN_REQUESTS: ReadonlySet<string> = new Set(["hello", "listDesigns", "readDesign", "writeDesign", "deleteDesign", "getDefaults", "setDefaults"]);
+export const PLUGIN_REQUESTS: ReadonlySet<string> = new Set(["hello", "listDesigns", "readDesign", "writeDesign", "deleteDesign", "getDefaults", "setDefaults", "openUrl"]);
 
 export function hasOrca(w: { orca?: Partial<OrcaPageApi> } = window): boolean {
   return typeof w.orca?.postMessage === "function" && typeof w.orca?.onMessage === "function";

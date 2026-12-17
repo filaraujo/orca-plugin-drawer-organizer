@@ -38,4 +38,5 @@ function pickFile(): Promise<string | null> {
 }
 
 const plugin = hasOrca() ? createPluginBridge(window.orca!) : undefined;
-setHost(createWebHost({ store: localStorage, download, pickFile, now: Date.now, plugin }).handle);
+const openUrl = (url: string) => void window.open(url, "_blank", "noopener");
+setHost(createWebHost({ store: localStorage, download, pickFile, now: Date.now, plugin, openUrl }).handle);

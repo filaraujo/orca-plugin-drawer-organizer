@@ -77,7 +77,8 @@ One app runs in three modes: on the hosted site, locally from a checkout, and in
 Notes on the Orca platform (v2.5.x, alpha plugin API), from the #71 spike on Windows:
 - Page HTML must be an inline string, and an inline page has no `localStorage`. A remote page the tab navigates to keeps `window.orca`, and has working storage, downloads and file inputs. Iframes were unreliable, so the tab navigates.
 - Messages are JSON only.
-- Whoever can deploy the Worker controls code that talks to the plugin's Python, so the bridge only reads and writes design and settings JSON in the plugin's storage folder.
+- Whoever can deploy the Worker controls code that talks to the plugin's Python, so the bridge only reads and writes design and settings JSON in the plugin's storage folder, and opens the app's own URLs in the system browser (`openUrl`).
+- Links and `window.open` load inside the tab instead of the system browser (#321, macOS), so sign-in goes through `openUrl`.
 
 ## Develop
 

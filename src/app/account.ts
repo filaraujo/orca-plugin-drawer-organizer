@@ -1,4 +1,5 @@
 import type { Account, Provider } from "../worker/store.js";
+import { hasHost, hostCall } from "./bridge.js";
 
 export type { Account, Provider };
 
@@ -77,9 +78,11 @@ export function accountClient(fetchImpl: Fetch = (...a) => fetch(...a)) {
 }
 
 /**
- * Opens a URL outside the app. In Orca's tab this is meant to reach the system browser;
- * whether a plain `window.open` does is the #321 spike, still to be checked on Orca.
+ * Opens a URL outside the app. Orca's tab keeps a plain `window.open` inside itself (the #321
+ * spike), so the host's `openUrl` asks the plugin to use the system browser; on the web it is
+ * `window.open`, called before any await so the click still counts and no popup blocker stops it.
  */
 export function openExternal(url: string): void {
-  window.open(url, "_blank", "noopener");
+  if (hasHost()) void hostCall("openUrl", { url }).catch(() => {});
+  else window.open(url, "_blank", "noopener");
 }

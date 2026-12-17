@@ -48,6 +48,17 @@ for kind in ["exportTo", "exportFolder", "pickFolder", "showFolder", "openDesign
     page.on_message({"type": kind, "id": 3, "folder": store, "files": []})
     assert not sent[-1]["ok"] and "Unknown request" in sent[-1]["error"], sent[-1]
 
+opened = []
+m.webbrowser.open = lambda url: opened.append(url) or True
+origin = m.APP_URL.rstrip("/")
+page.on_message({"type": "openUrl", "id": 4, "url": origin + "/auth/google/start?handoff=abc"})
+assert sent[-1]["ok"] and opened == [origin + "/auth/google/start?handoff=abc"], (sent[-1], opened)
+for bad in [None, 42, "https://evil.example/auth/google/start", origin + ".evil.example/auth/x", origin.replace("https://", "http://") + "/auth/x",
+            "javascript:alert(1)", "file:///etc/passwd", origin + "@evil.example/auth/x"]:
+    page.on_message({"type": "openUrl", "id": 5, "url": bad})
+    assert not sent[-1]["ok"] and "openUrl" in sent[-1]["error"], (bad, sent[-1])
+assert len(opened) == 1, opened
+
 did = m.write_design(None, '{"name": "kitchen", "schemaVersion": 1}')
 assert m._DESIGN_ID.match(did), did
 assert m.read_design(did) == '{"name": "kitchen", "schemaVersion": 1}'
