@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { accountState } from "../src/app/accountstate.js";
 import type { SyncEvent, SyncStatus } from "../src/app/sync.js";
 
-const sam = { id: "u1", email: "sam@example.com", name: "Sam Rivera", providers: ["github" as const] };
+const sam = { id: "u1", email: "sam@example.com", name: "Sam Rivera", picture: null, providers: ["github" as const] };
 
 /** Stands in for `createSync()`: the test plays its events and sets what it reports. */
 function fakeSync() {

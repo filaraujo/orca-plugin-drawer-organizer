@@ -41,6 +41,7 @@ export function oauthProviders(env: OAuthEnv, origin: string): Partial<Record<Pr
           email: text(claims.email) ?? "",
           emailVerified: claims.email_verified === true,
           name: text(claims.name),
+          picture: text(claims.picture),
         };
       },
     };
@@ -59,7 +60,7 @@ export function oauthProviders(env: OAuthEnv, origin: string): Partial<Record<Pr
           if (!res.ok) throw new Error(`GitHub ${path}: ${res.status}`);
           return res.json();
         };
-        const user = (await get("/user")) as { id: number; name?: string; login?: string };
+        const user = (await get("/user")) as { id: number; name?: string; login?: string; avatar_url?: string };
         const emails = (await get("/user/emails")) as { email: string; primary: boolean; verified: boolean }[];
         const best = emails.find((e) => e.primary && e.verified) ?? emails.find((e) => e.verified) ?? emails.find((e) => e.primary);
         return {
@@ -68,6 +69,7 @@ export function oauthProviders(env: OAuthEnv, origin: string): Partial<Record<Pr
           email: best?.email ?? "",
           emailVerified: !!best?.verified,
           name: text(user.name) ?? text(user.login),
+          picture: text(user.avatar_url),
         };
       },
     };
@@ -88,6 +90,8 @@ export function oauthProviders(env: OAuthEnv, origin: string): Partial<Record<Pr
           email: text(claims.email) ?? "",
           emailVerified: !!text(claims.email) && (claims.tid === MICROSOFT_CONSUMERS || claims.xms_edov === true),
           name: text(claims.name),
+          // Microsoft's picture is behind Graph with a token, not an address the page can load.
+          picture: null,
         };
       },
     };

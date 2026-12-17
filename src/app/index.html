@@ -138,7 +138,8 @@
   .btn.signin:hover { background:#EBEEF1; }
   .av { position:relative; display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; padding:0; border:0; border-radius:50%; background:#DCEFEC; color:var(--accent-ink); font-size:12px; font-weight:700; flex:none; cursor:pointer; }
   button.av:hover, button.av[aria-expanded="true"] { box-shadow:0 0 0 3px #EEF0F3; }
-  .av-dot { position:absolute; right:-3px; bottom:-3px; width:16px; height:16px; display:flex; align-items:center; justify-content:center; border-radius:50%; border:2px solid #fff; color:#fff; }
+  .av-img { position:absolute; inset:0; width:100%; height:100%; border-radius:50%; object-fit:cover; }
+  .av-dot { z-index:1; position:absolute; right:-3px; bottom:-3px; width:16px; height:16px; display:flex; align-items:center; justify-content:center; border-radius:50%; border:2px solid #fff; color:#fff; }
   .av-dot.synced { background:var(--accent); }
   .av-dot.syncing { background:var(--muted); }
   .av-dot.offline { background:#8A929C; }
