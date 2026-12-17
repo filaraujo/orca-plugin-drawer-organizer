@@ -15,7 +15,7 @@
     {
       "binding": "DB",
       "database_name": "drawer-organizer",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "d5e83c21-f46a-4282-9abc-9d06404044d0",
       "migrations_dir": "migrations"
     }
   ]
