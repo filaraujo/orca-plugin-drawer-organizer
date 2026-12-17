@@ -4,7 +4,7 @@ Status: accepted, records the code at 0.29.2. Issues: #230. Amends S2 of [ADR 00
 
 ## Context
 
-A printed piece's letter came only from where it sat (#122): the pieces in grid order, lettered A, B, C… Separating a piece (#227), merging two (#226) or pushing a wall far enough to change the order renamed every piece after it, and their tiles with them (C.1 became D.1), though those pieces had not changed.
+A piece's letter came only from where it sat (#122): the pieces in grid order, lettered A, B, C… Separating a piece (#227), merging two (#226) or pushing a wall far enough to change the order renamed every piece after it, and their tiles with them (C.1 became D.1), though those pieces had not changed.
 
 ## Decision
 
