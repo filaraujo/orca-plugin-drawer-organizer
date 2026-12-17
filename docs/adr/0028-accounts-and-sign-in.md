@@ -21,3 +21,7 @@ Signed-in users will sync their designs between machines (#320). Sign-in is SSO 
 - The deploy needs the D1 database's id in `wrangler.jsonc` and a Cloudflare token allowed to edit D1.
 - `/privacy` states what is stored and where; a new stored field changes that page.
 - A deleted or never-verified email never merges two accounts; merging them by hand is out of scope, as is account deletion.
+
+## One address
+
+The plugin loads the app from `https://drawers.exactfit.design/`, not `drawer-organizer.exact-fit.workers.dev`. A redirect URI is the request's origin, and the OAuth apps accept only `drawers.exactfit.design`, so sign-in has to run on that host. The workers.dev address still serves the app, but sign-in fails there. Its browser designs stay on it, because `localStorage` belongs to one origin, so it isn't redirected.

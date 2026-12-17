@@ -21,4 +21,4 @@ Colour follows the printed piece. Compartments joined by a shared wall print tog
 
 ## What the plugin is made of
 
-A small Python file (`drawer-organizer_any.py`) adds the tab and stores your designs. The app itself loads from <https://drawer-organizer.exact-fit.workers.dev/>, so it's always current and needs internet.
+A small Python file (`drawer-organizer_any.py`) adds the tab and stores your designs. The app itself loads from <https://drawers.exactfit.design/>, so it's always current and needs internet.

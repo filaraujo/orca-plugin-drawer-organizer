@@ -4,7 +4,7 @@ Design cabinet drawer inserts inside OrcaSlicer, split them into tiles that fit 
 
 ![The cutlery tray example, split into four tiles](docs/guide/img/example-cutlery-tray.png)
 
-**Try it in your browser:** <https://drawer-organizer.exact-fit.workers.dev/>. It's the same app, no OrcaSlicer needed. Designs and settings stay in that browser, and an export downloads a zip.
+**Try it in your browser:** <https://drawers.exactfit.design/>. It's the same app, no OrcaSlicer needed. Designs and settings stay in that browser, and an export downloads a zip.
 
 **[Glossary](GLOSSARY.md)**: compartment, tile and seam, as the code and issues use them.
 
@@ -14,7 +14,7 @@ Design cabinet drawer inserts inside OrcaSlicer, split them into tiles that fit 
 
 - **OrcaSlicer 2.5.0** or later, the first release that installs Orca Cloud plugins.
 - An [Orca Cloud](https://cloud.orcaslicer.com) account, signed in both on the website and in OrcaSlicer.
-- An internet connection: the plugin loads the app from <https://drawer-organizer.exact-fit.workers.dev/>.
+- An internet connection: the plugin loads the app from <https://drawers.exactfit.design/>.
 
 ## Install
 
