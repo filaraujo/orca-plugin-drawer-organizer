@@ -209,9 +209,11 @@
   .settings .btn.reset { color:var(--warn-ink); }
   .settings .sec { gap:0; padding:14px 0 10px; }
   .settings .st { font-size:12px; font-weight:600; color:var(--muted); padding-bottom:4px; }
-  .settings .r { display:grid; grid-template-columns:180px 1fr; align-items:center; gap:16px; min-height:48px; font-size:14px; }
-  .settings .r.pk { padding:6px 0; }
-  .settings .c { display:flex; align-items:center; gap:6px; }
+  .settings .r { display:grid; grid-template-columns:180px 1fr; align-items:start; gap:16px; min-height:48px; padding:4px 0; font-size:14px; }
+  .settings .r > span { line-height:40px; }
+  .settings .r.pk { padding:4px 0; }
+  .settings .c > .pseg { margin-block:2px; }
+  .settings .c { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
   .settings .c > i { font-style:normal; font-size:13px; color:#8A929C; }
   .settings .c > .u { font-size:12px; color:var(--muted); }
   .settings .dim { flex:none; width:96px; }
