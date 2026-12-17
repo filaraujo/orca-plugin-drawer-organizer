@@ -1,4 +1,5 @@
 import { handleAuth } from "../../src/worker/auth.js";
+import { handleDesigns } from "../../src/worker/designs.js";
 import type { OAuthProvider } from "../../src/worker/oauth.js";
 import type { Identity, Provider } from "../../src/worker/store.js";
 import { memoryD1 } from "./d1.js";
@@ -36,7 +37,8 @@ export function harness() {
   const providers = { google: fakeProvider("google", people), github: fakeProvider("github", people), microsoft: fakeProvider("microsoft", people) };
 
   async function serve(request: Request): Promise<Response> {
-    const res = await handleAuth(request, { db, providers, now: () => clock.now });
+    const deps = { db, providers, now: () => clock.now };
+    const res = (await handleAuth(request, deps)) ?? (await handleDesigns(request, deps));
     return res ?? new Response("app", { status: 200 });
   }
 
@@ -47,7 +49,7 @@ export function harness() {
       async fetch(path, init = {}) {
         const headers = new Headers(init.headers);
         if (cookies.size) headers.set("Cookie", [...cookies].map(([k, v]) => `${k}=${v}`).join("; "));
-        if ((init.method ?? "GET") === "POST" && !headers.has("Origin")) headers.set("Origin", origin);
+        if (!["GET", "HEAD"].includes(init.method ?? "GET") && !headers.has("Origin")) headers.set("Origin", origin);
         const res = await serve(new Request(new URL(path, origin), { ...init, headers, redirect: "manual" }));
         for (const c of res.headers.getSetCookie()) {
           const [pair, ...attrs] = c.split("; ");

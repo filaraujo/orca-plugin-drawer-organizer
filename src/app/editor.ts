@@ -1478,7 +1478,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   return {
-    open(d: Design, id: string | null) {
+    /** Shows the saved copy of the open design again, keeping the view: sync pulled a newer one (#323). */
+    reload(d: Design) {
+      this.open(d, currentId, true);
+    },
+    open(d: Design, id: string | null, keepView = false) {
       stopDrag();
       clearTimeout(formTimer);
       formTimer = undefined;
@@ -1507,7 +1511,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       if (!deps.host) showSaveState("off");
       else if (id) showSaveState("saved");
       else void saveNow();
-      view.resetZoom();
+      if (!keepView) view.resetZoom();
     },
     async flush() {
       flushFormEdit();

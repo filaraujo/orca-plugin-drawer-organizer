@@ -242,7 +242,7 @@ describe("routes", () => {
 
   it("leaves every other path to the app", async () => {
     const h = harness();
-    for (const path of ["/", "/guide/settings", "/authors", "/api/designs"]) {
+    for (const path of ["/", "/guide/settings", "/authors", "/api/unknown"]) {
       expect(await (await h.browser().fetch(path)).text()).toBe("app");
     }
   });
