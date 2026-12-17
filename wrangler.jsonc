@@ -1,9 +1,24 @@
 {
   "name": "drawer-organizer",
   "compatibility_date": "2026-11-28",
+  // Built by `npm run build:web`. It answers the account routes and hands every other path to the app's assets.
+  "main": "./dist/worker/index.js",
   "assets": {
     "directory": "./dist/web",
+    "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    "not_found_handling": "single-page-application"
-  }
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/auth/*", "/api/*", "/link", "/privacy"]
+  },
+  // Accounts (#321). Create it once with `npx wrangler d1 create drawer-organizer` and put its id here.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "drawer-organizer",
+      "database_id": "d5e83c21-f46a-4282-9abc-9d06404044d0",
+      "migrations_dir": "migrations"
+    }
+  ]
+  // Secrets, set with `npx wrangler secret put <NAME>`: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
+  // GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET.
 }

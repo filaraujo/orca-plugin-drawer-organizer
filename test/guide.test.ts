@@ -64,7 +64,7 @@ describe("in-app guide", () => {
   it("turns other sites into text that copies the address", () => {
     const html = bySlug.get("install")!.html;
     expect(html).toContain('data-copy="https://cloud.orcaslicer.com"');
-    expect(html).toMatch(/data-copy="https:\/\/drawer-organizer\.exact-fit\.workers\.dev\/"[^>]*>drawer-organizer\.exact-fit\.workers\.dev</);
+    expect(html).toMatch(/data-copy="https:\/\/drawers\.exactfit\.design\/"[^>]*>drawers\.exactfit\.design</);
   });
 
   it("gives sections GitHub's anchors", () => {

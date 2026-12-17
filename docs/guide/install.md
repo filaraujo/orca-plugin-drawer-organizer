@@ -4,7 +4,7 @@
 
 - **OrcaSlicer 2.5.0** or later (needed for hub plugins).
 - An [Orca Cloud](https://cloud.orcaslicer.com) account, signed in on the website and in OrcaSlicer.
-- An internet connection: the tab loads the app from <https://drawer-organizer.exact-fit.workers.dev/>.
+- An internet connection: the tab loads the app from <https://drawers.exactfit.design/>.
 
 ## Install from the Plugin Hub
 

@@ -4,7 +4,7 @@ Design cabinet drawer inserts inside OrcaSlicer, split them into tiles that fit 
 
 ![The cutlery tray example, split into four tiles](docs/guide/img/example-cutlery-tray.png)
 
-**Try it in your browser:** <https://drawer-organizer.exact-fit.workers.dev/>. It's the same app, no OrcaSlicer needed. Designs and settings stay in that browser, and an export downloads a zip.
+**Try it in your browser:** <https://drawers.exactfit.design/>. It's the same app, no OrcaSlicer needed. Designs and settings stay in that browser, and an export downloads a zip.
 
 **[Glossary](GLOSSARY.md)**: compartment, tile and seam, as the code and issues use them.
 
@@ -14,7 +14,7 @@ Design cabinet drawer inserts inside OrcaSlicer, split them into tiles that fit 
 
 - **OrcaSlicer 2.5.0** or later, the first release that installs Orca Cloud plugins.
 - An [Orca Cloud](https://cloud.orcaslicer.com) account, signed in both on the website and in OrcaSlicer.
-- An internet connection: the plugin loads the app from <https://drawer-organizer.exact-fit.workers.dev/>.
+- An internet connection: the plugin loads the app from <https://drawers.exactfit.design/>.
 
 ## Install
 
@@ -67,8 +67,9 @@ All sizes are in mm. **Settings** on Home holds the defaults for new designs; ea
 One app runs in three modes: on the hosted site, locally from a checkout, and in OrcaSlicer through the plugin.
 
 - **`src/core`**: a pure generator, `generate(design) → { tiles, seams, warnings }`, running on [manifold-3d](https://github.com/elalish/manifold) (WASM). It has no DOM or host dependencies, and it's what the tests cover: `generate()`, design load/save (`loadDesign`, `loadDefaults`), the editor's undo history (`createHistory`), and the app's pure helpers (tile estimate, divider placement, split planning, export file names, example templates, the view's shared camera, its Plan/3D state and exploded tiles, the Design tab's section summaries and field errors).
-- **`src/app`**: the UI (HTML/TS): Home (new design, examples from `src/templates`, saved designs, Settings, Guide) and the Editor (plan, inspector, tiles, export). Its URLs (`route.ts`) are Home and the guide's pages, `/guide/<page>#<section>`; `/help` goes there too. It runs the core in the browser and asks its host (`bridge.ts`) for saved designs and settings.
+- **`src/app`**: the UI (HTML/TS): Home (new design, examples from `src/templates`, saved designs, Settings, Guide, and the account in its header: `accountui.ts`, `accountstate.ts`) and the Editor (plan, inspector, tiles, export). Its URLs (`route.ts`) are Home and the guide's pages, `/guide/<page>#<section>`; `/help` goes there too. It runs the core in the browser and asks its host (`bridge.ts`) for saved designs and settings.
 - **`src/web`**: the app's entry and its host, in the page. Exports are one zip download (`zip.ts`), *Open design file…* is a file input. Designs and settings live in `localStorage`, unless OrcaSlicer put `window.orca` on the page: then they go to the plugin's Python (`orca.ts`). `hello` checks the plugin's `bridgeVersion` first; on a mismatch the app says to update the plugin and stores nothing through it.
+- **`src/worker`**: the Worker in front of the app. It answers the account routes and serves every other path from the app's page: SSO sign-in with Google or GitHub (`/auth/<provider>/start`; Microsoft is in the code but stays off until its secrets are set), the Orca handoff (`/auth/handoff`, and `/link`, where the tab's code is typed; 10 wrong codes per IP per 10 minutes), `/api/me`, sign-out (`/auth/signout`), each account's designs (`/api/designs`) and `/privacy`. Accounts, sessions and synced designs live in Cloudflare D1 (`migrations/`). The app calls it through `src/app/account.ts` and the sync engine, `src/app/sync.ts`. See [ADR 0028](docs/adr/0028-accounts-and-sign-in.md) and [ADR 0029](docs/adr/0029-design-sync.md).
 - **`host/drawer_insert.py`**: the plugin, a one-file Python shim. It adds the top-bar **Drawer Organizer** tab (Pages capability) on a small inline page that moves to the app's URL once it answers, and answers only `hello` and the design and settings requests, in the plugin's storage folder. No dialogs, no file writes outside its storage.
 - **`scripts/build-web.mjs`**: bundles the app, the WASM and the user guide into one HTML page, `dist/web/index.html` (stamping `package.json`'s version into it). `scripts/guide-pages.mjs` turns `docs/guide` into the guide's HTML: pictures inline, links between pages as app routes, and links to other sites as text that copies the address, so no link leaves the app. That's what the site serves and what `npm run serve` serves locally.
 - **`scripts/build.mjs`**: fills the app's URL (`scripts/app-url.mjs`) and the version into the shim and writes `dist/drawer-organizer/drawer-organizer_any.py`. Orca takes a plugin file only when its name ends with an OS/arch target; the shim has no OS-specific code, so its target is `_any`, one file for every OS.
@@ -77,6 +78,7 @@ Notes on the Orca platform (v2.5.x, alpha plugin API), from the #71 spike on Win
 - Page HTML must be an inline string, and an inline page has no `localStorage`. A remote page the tab navigates to keeps `window.orca`, and has working storage, downloads and file inputs. Iframes were unreliable, so the tab navigates.
 - Messages are JSON only.
 - Whoever can deploy the Worker controls code that talks to the plugin's Python, so the bridge only reads and writes design and settings JSON in the plugin's storage folder.
+- Links and `window.open` load inside the tab, not the system browser (#321, macOS), and Orca has no API to open a URL. Python's `webbrowser.open` does, but Orca then prompts to allow `/bin/sh -c osascript` and the audit event "open", so sign-in from the tab is a code typed at `/link` in any browser instead (ADR 0028).
 
 ## Develop
 
@@ -98,6 +100,16 @@ npm run test:stories # the Splits and Merges stories' play functions, headless i
 ```
 
 The profiler's `--phases` table splits each template's time under one setting (`all` unless named, e.g. `-- --phases "scoop 8"`) into the stages of `generate()` (the same breakdown `generate(design, { onPhase })` gives). `profile.test.ts` holds a loose time budget that fails on a large slowdown; it runs only under `PERF=1` (CI runs it in a step of its own).
+
+### Accounts locally
+
+```sh
+npm run build:web
+npx wrangler d1 migrations apply drawer-organizer --local
+npx wrangler dev        # the app and the Worker at http://localhost:8787/
+```
+
+Sign-in needs a provider's app and its secrets: put them in `.dev.vars` (`GOOGLE_CLIENT_ID=…`; never committed), with the redirect URI `http://localhost:8787/auth/<provider>/callback` registered at the provider. The Worker reads `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET`; in production they are set with `npx wrangler secret put <NAME>`. A provider without both is off.
 
 ### Run in OrcaSlicer against a local app (Windows)
 
