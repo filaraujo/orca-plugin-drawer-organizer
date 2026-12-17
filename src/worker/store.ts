@@ -1,3 +1,5 @@
+import type { SessionKind } from "./device.js";
+
 export interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
   first<T = Record<string, unknown>>(): Promise<T | null>;
@@ -37,6 +39,19 @@ export interface Account {
   email: string;
   name: string | null;
   providers: Provider[];
+}
+
+/** How a session signed in, as `createSession` records it. */
+export interface Device {
+  label: string;
+  kind: SessionKind;
+}
+
+/** A signed-in session as its user sees it: never its token. */
+export interface SessionInfo extends Device {
+  id: string;
+  createdAt: number;
+  lastUsedAt: number;
 }
 
 export function randomToken(bytes = 32): string {
@@ -108,18 +123,20 @@ export async function getAccount(db: D1Database, userId: string): Promise<Accoun
   return { ...user, providers: results.map((r) => r.provider) };
 }
 
-export async function createSession(db: D1Database, userId: string, now: number): Promise<string> {
+export async function createSession(db: D1Database, userId: string, device: Device, now: number): Promise<string> {
   const token = randomToken();
   await db.batch([
     db.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now),
     db
-      .prepare("INSERT INTO sessions (token_hash, user_id, expires_at, renewed_at) VALUES (?, ?, ?, ?)")
-      .bind(await sha256(token), userId, now + SESSION_MS, now),
+      .prepare(
+        "INSERT INTO sessions (token_hash, id, user_id, label, kind, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .bind(await sha256(token), randomToken(16), userId, device.label, device.kind, now, now, now + SESSION_MS),
   ]);
   return token;
 }
 
-/** The session's user, renewing it to a full 90 days at most once a day. */
+/** The session's user, renewing it to a full 90 days and marking it used, at most once a day. */
 export async function readSession(
   db: D1Database,
   token: string,
@@ -127,17 +144,17 @@ export async function readSession(
 ): Promise<{ userId: string; renewed: boolean } | null> {
   const hash = await sha256(token);
   const row = await db
-    .prepare("SELECT user_id, expires_at, renewed_at FROM sessions WHERE token_hash = ?")
+    .prepare("SELECT user_id, expires_at, last_used_at FROM sessions WHERE token_hash = ?")
     .bind(hash)
-    .first<{ user_id: string; expires_at: number; renewed_at: number }>();
+    .first<{ user_id: string; expires_at: number; last_used_at: number }>();
   if (!row) return null;
   if (row.expires_at <= now) {
     await db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(hash).run();
     return null;
   }
-  if (now - row.renewed_at < RENEW_AFTER_MS) return { userId: row.user_id, renewed: false };
+  if (now - row.last_used_at < RENEW_AFTER_MS) return { userId: row.user_id, renewed: false };
   await db
-    .prepare("UPDATE sessions SET expires_at = ?, renewed_at = ? WHERE token_hash = ?")
+    .prepare("UPDATE sessions SET expires_at = ?, last_used_at = ? WHERE token_hash = ?")
     .bind(now + SESSION_MS, now, hash)
     .run();
   return { userId: row.user_id, renewed: true };
@@ -145,6 +162,23 @@ export async function readSession(
 
 export async function deleteSession(db: D1Database, token: string): Promise<void> {
   await db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256(token)).run();
+}
+
+/** The user's live sessions, most recently used first. */
+export async function listSessions(db: D1Database, userId: string, now: number): Promise<SessionInfo[]> {
+  const { results } = await db
+    .prepare(
+      "SELECT id, label, kind, created_at AS createdAt, last_used_at AS lastUsedAt FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_used_at DESC, created_at DESC",
+    )
+    .bind(userId, now)
+    .all<SessionInfo>();
+  return results;
+}
+
+/** Ends one of the user's sessions by its id; false when the user has no session with that id. */
+export async function deleteUserSession(db: D1Database, userId: string, id: string): Promise<boolean> {
+  const gone = await db.prepare("DELETE FROM sessions WHERE id = ? AND user_id = ? RETURNING id").bind(id, userId).first();
+  return gone !== null;
 }
 
 export interface NewHandoff {
@@ -162,8 +196,8 @@ export async function createHandoff(db: D1Database, now: number): Promise<NewHan
       await db.batch([
         db.prepare("DELETE FROM handoffs WHERE expires_at <= ?").bind(now),
         db
-          .prepare("INSERT INTO handoffs (id, secret_hash, code, expires_at) VALUES (?, ?, ?, ?)")
-          .bind(h.id, await sha256(h.secret), h.code, h.expiresAt),
+          .prepare("INSERT INTO handoffs (id, secret_hash, code, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")
+          .bind(h.id, await sha256(h.secret), h.code, now, h.expiresAt),
       ]);
       return h;
     } catch (e) {
@@ -215,6 +249,7 @@ interface HandoffRow {
   user_id: string | null;
   confirm_hash: string | null;
   confirmed: number;
+  created_at: number;
   expires_at: number;
 }
 
@@ -229,13 +264,13 @@ export async function handoffIsOpen(db: D1Database, id: string, now: number): Pr
   return !!row && row.user_id === null;
 }
 
-/** Binds the signed-in user to the handoff; returns the code to confirm and the browser's confirm token. */
+/** Binds the signed-in user to the handoff; returns the code to confirm, when the handoff started and the browser's confirm token. */
 export async function bindHandoff(
   db: D1Database,
   id: string,
   userId: string,
   now: number,
-): Promise<{ code: string; confirmToken: string } | null> {
+): Promise<{ code: string; startedAt: number; confirmToken: string } | null> {
   const row = await liveHandoff(db, id, now);
   if (!row || row.user_id !== null) return null;
   const confirmToken = randomToken();
@@ -243,13 +278,24 @@ export async function bindHandoff(
     .prepare("UPDATE handoffs SET user_id = ?, confirm_hash = ? WHERE id = ? AND user_id IS NULL RETURNING code")
     .bind(userId, await sha256(confirmToken), id)
     .first<{ code: string }>();
-  return bound ? { code: bound.code, confirmToken } : null;
+  return bound ? { code: bound.code, startedAt: row.created_at, confirmToken } : null;
+}
+
+/** Whether the confirm token is the one this live handoff gave the browser that signed in. */
+async function heldBy(row: HandoffRow | null, confirmToken: string): Promise<boolean> {
+  return !!row && row.confirm_hash !== null && row.confirm_hash === (await sha256(confirmToken));
 }
 
 export async function confirmHandoff(db: D1Database, id: string, confirmToken: string, now: number): Promise<boolean> {
-  const row = await liveHandoff(db, id, now);
-  if (!row || row.confirm_hash === null || row.confirm_hash !== (await sha256(confirmToken))) return false;
+  if (!(await heldBy(await liveHandoff(db, id, now), confirmToken))) return false;
   await db.prepare("UPDATE handoffs SET confirmed = 1 WHERE id = ?").bind(id).run();
+  return true;
+}
+
+/** Deletes the handoff from the browser that signed in, so the tab's next poll finds it gone. */
+export async function cancelHandoff(db: D1Database, id: string, confirmToken: string, now: number): Promise<boolean> {
+  if (!(await heldBy(await liveHandoff(db, id, now), confirmToken))) return false;
+  await db.prepare("DELETE FROM handoffs WHERE id = ?").bind(id).run();
   return true;
 }
 

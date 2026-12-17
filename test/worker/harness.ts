@@ -42,12 +42,14 @@ export function harness({ providers: on = ["google", "github", "microsoft"] as P
     return res ?? new Response("app", { status: 200 });
   }
 
-  function browser(origin = ORIGIN): Browser {
+  /** `userAgent` is the browser's User-Agent header, sent on every request. */
+  function browser(origin = ORIGIN, userAgent?: string): Browser {
     const cookies = new Map<string, string>();
     return {
       cookies,
       async fetch(path, init = {}) {
         const headers = new Headers(init.headers);
+        if (userAgent && !headers.has("User-Agent")) headers.set("User-Agent", userAgent);
         if (cookies.size) headers.set("Cookie", [...cookies].map(([k, v]) => `${k}=${v}`).join("; "));
         if (!["GET", "HEAD"].includes(init.method ?? "GET") && !headers.has("Origin")) headers.set("Origin", origin);
         const res = await serve(new Request(new URL(path, origin), { ...init, headers, redirect: "manual" }));

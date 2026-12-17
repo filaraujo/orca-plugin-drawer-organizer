@@ -23,12 +23,20 @@ CREATE TABLE identities (
 CREATE INDEX identities_user ON identities(user_id);
 CREATE INDEX identities_verified_email ON identities(email) WHERE email_verified = 1;
 
--- The cookie holds the token; only its SHA-256 is stored.
+-- The cookie holds the token; only its SHA-256 is stored. id is a separate
+-- random id that names the session without giving its token away. label is a
+-- short device name made from the User-Agent at sign-in ("Chrome on Windows");
+-- the User-Agent itself isn't kept. kind is orca for a session from the code
+-- hand-off. last_used_at moves when the session renews, at most once a day.
 CREATE TABLE sessions (
   token_hash TEXT PRIMARY KEY,
+  id TEXT NOT NULL UNIQUE,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  expires_at INTEGER NOT NULL,
-  renewed_at INTEGER NOT NULL
+  label TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('browser', 'orca')),
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
 );
 CREATE INDEX sessions_user ON sessions(user_id);
 CREATE INDEX sessions_expiry ON sessions(expires_at);
@@ -45,6 +53,7 @@ CREATE TABLE handoffs (
   user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
   confirm_hash TEXT,
   confirmed INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX handoffs_expiry ON handoffs(expires_at);
