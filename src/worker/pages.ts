@@ -35,7 +35,7 @@ export function privacyPage(): Response {
     "Privacy",
     `<p>Drawer Organizer works without an account: your designs and settings stay on your computer, in OrcaSlicer's plugin folder or in your browser.</p>
 <h2>If you sign in</h2>
-<p>Signing in with Google, GitHub or Microsoft creates an account. For it we store:</p>
+<p>Signing in with Google or GitHub creates an account. For it we store:</p>
 <ul>
   <li>your email address and name, as the provider gives them;</li>
   <li>the id each provider uses for your account there, to recognise you the next time;</li>
