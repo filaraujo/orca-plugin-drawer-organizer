@@ -1,6 +1,5 @@
 import { expect, userEvent } from "storybook/test";
-import { enableSeam, generate, setNotch, setSeam, type Axis, type Compartment, type Design, type SeamMode } from "../core/index.js";
-import { splitBy, splitSelection } from "../app/planactions.js";
+import { generate, type Axis, type Compartment, type Design } from "../core/index.js";
 import type { SplitSpec } from "../app/split.js";
 import { stepChecks } from "./check.js";
 import { liveOf } from "./live.js";
@@ -90,25 +89,47 @@ export async function tapGap(root: HTMLElement, id: string) {
 
 export const gapIds = (root: HTMLElement) => liveOf(root).result.layout.gaps.map((g) => g.id);
 
-export async function splitSelected(root: HTMLElement, axis: Axis, spec: SplitSpec) {
-  const live = liveOf(root);
-  const sel = live.selection;
-  if (sel?.kind !== "cell") throw new Error("no compartment selected");
-  const before = live.result;
-  await expect(live.edit(splitBy(live.design, sel.id, axis, spec).next(), (after) => splitSelection(before, after)), `split ${sel.id}`).toBe(true);
+function panelButton(root: HTMLElement, label: string): HTMLButtonElement {
+  const button = [...root.querySelectorAll<HTMLButtonElement>(".sc-live .sc-sel button")].find((b) => b.textContent?.trim() === label || b.getAttribute("aria-label") === label);
+  if (!button) throw new Error(`no ${label} in the Selection panel`);
+  return button;
 }
 
-export async function setSeamMode(root: HTMLElement, id: string, mode: SeamMode) {
-  const live = liveOf(root);
-  const next = mode === "on" ? enableSeam(live.design.layout, id) : setSeam(live.design.layout, id, mode);
-  await expect(live.edit(next, () => ({ kind: "divider", id })), `${id} seam ${mode}`).toBe(true);
+async function tapPanel(root: HTMLElement, label: string) {
+  const button = panelButton(root, label);
+  await expect(button).toBeEnabled();
+  await userEvent.click(button);
+}
+
+async function typePanel(root: HTMLElement, label: string, text: string) {
+  const input = root.querySelector<HTMLInputElement>(`.sc-live .sc-sel input[aria-label="${label}"]`);
+  if (!input) throw new Error(`no ${label} field in the Selection panel`);
+  await userEvent.clear(input);
+  await userEvent.type(input, text);
+}
+
+export async function splitSelected(root: HTMLElement, axis: Axis, spec: SplitSpec) {
+  const sel = liveOf(root).selection;
+  if (sel?.kind !== "cell") throw new Error("no compartment selected");
+  if (spec.mode === "ratio") throw new Error("the Selection panel splits Equal or By size");
+  await tapPanel(root, axis === "x" ? "Columns" : "Rows");
+  const method = spec.mode === "equal" ? "Equal" : "By size";
+  if (panelButton(root, "Split method").textContent?.trim() !== method) {
+    await tapPanel(root, "Split method");
+    await tapPanel(root, method);
+  }
+  if (spec.mode === "equal") await typePanel(root, "Parts", String(spec.n));
+  else await typePanel(root, (axis === "x" ? ["Left part", "Right part"] : ["Front part", "Back part"])[spec.fromEnd ? 1 : 0], String(spec.mm));
+  const { design } = liveOf(root);
+  await tapPanel(root, "Split");
+  await expect(liveOf(root).design, `split ${sel.id}`).not.toBe(design);
 }
 
 export async function notchSelected(root: HTMLElement) {
-  const live = liveOf(root);
-  const sel = live.selection;
+  const sel = liveOf(root).selection;
   if (sel?.kind !== "divider") throw new Error("no wall selected");
-  await expect(live.edit(setNotch(live.design.layout, sel.id, {}), () => sel), `notch on ${sel.id}`).toBe(true);
+  await tapPanel(root, "Centre");
+  await expect(liveOf(root).selection).toEqual(sel);
 }
 
 export async function openFile(root: HTMLElement, text: string) {

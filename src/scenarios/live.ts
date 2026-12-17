@@ -1,10 +1,10 @@
-import { generate, innerRegion, insertSize, loadDesign, settleLayout, type Axis, type Design, type GenerateResult, type LayoutNode } from "../core/index.js";
+import { generate, innerRegion, insertSize, loadDesign, setNotch, setStretchNotch, settleLayout, type Axis, type Design, type GenerateResult, type LayoutNode } from "../core/index.js";
 import { h } from "../app/dom.js";
 import type { Action } from "../app/actionbar.js";
 import { PAD as STEP_PAD, planScale } from "./draw.js";
 import { printedPieceWall, type PieceWallDrag } from "../app/dragstart.js";
 import { createPlan, type PlanEvents, type PlanFrame, type Selection } from "../app/plan.js";
-import type { PlanAction } from "../app/planactions.js";
+import { splitBy, splitSelection, type PlanAction } from "../app/planactions.js";
 import { createPlanSession, kept, lettered, pieceWalls, placeBar, planInputOf } from "../app/plansession.js";
 import { explodeLayout } from "../app/pieces.js";
 import { wallDragStart } from "../app/walldrag.js";
@@ -12,6 +12,7 @@ import type { SizeAxis, WallSide } from "../app/resize.js";
 import { CANT_BUILD, sizedPieceSides, sizeMarks, sizeRowsOf, typedSize, type SizeProbes } from "../app/sizerows.js";
 import { sizePanel, type SizeError } from "./sizepanel.js";
 import { createDesignRefit } from "../app/designform.js";
+import { selectionPanel, splitUi, type SelectionPanelEvents } from "./selpanel.js";
 
 export const BAR_ROOM = 52;
 const PAD = { ...STEP_PAD, t: STEP_PAD.t + BAR_ROOM };
@@ -65,6 +66,8 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
   const pill = h("div", { class: "abar", role: "toolbar", "aria-label": "Actions", hidden: true });
   host.append(planEl, pill);
   const sizeEl = options.size ? host.appendChild(h("div", { class: "sc-sizes" })) : null;
+  const selEl = host.appendChild(h("div", { class: "sc-panel" }));
+  const split = splitUi();
   const picks = new Map<string, WallSide>();
   let sizeError: SizeError | null = null;
   const probed = new WeakMap<Design, Map<string, unknown>>();
@@ -92,13 +95,30 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
   function edit(layout: LayoutNode | null, then?: (after: GenerateResult) => Selection): boolean {
     if (!layout) return false;
     const settled = settleLayout(layout, innerRegion(design), design.wall);
-    const next = settled && built({ ...design, layout: settled });
+    return change(settled && { ...design, layout: settled }, then);
+  }
+
+  function change(to: Design | null, then?: (after: GenerateResult) => Selection): boolean {
+    const next = to && built(to);
     if (!next) return false;
     show(next);
     if (then) selection = then(result);
     render();
     return true;
   }
+
+  const panelEvents: SelectionPanelEvents = {
+    rerender: () => render(),
+    split(id, axis, spec, raw) {
+      const before = result;
+      edit(splitBy(design, id, axis, spec, raw).next(), (after) => splitSelection(before, after));
+    },
+    notch(id, on, stretch) {
+      const notch = on ? {} : undefined;
+      if (stretch) change(setStretchNotch(design, stretch, notch));
+      else edit(setNotch(design.layout, id, notch));
+    },
+  };
 
   const wire = ({ next, then, ...a }: PlanAction): Action => ({ ...a, run: () => void edit(next(), then) });
 
@@ -132,6 +152,7 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
       ...(sizeEl && { resize: sizeMarks(rows) }),
     };
     plan.render(planInputOf(design, result, selection, extras));
+    selEl.replaceChildren(selectionPanel({ design, result, selection, split }, panelEvents));
     if (sizeEl) sizeEl.replaceChildren(sizePanel({ design, result, id: selection?.kind === "cell" ? selection.id : null, rows, error: sizeError }, { pick, type: typeSize }));
   }
 
