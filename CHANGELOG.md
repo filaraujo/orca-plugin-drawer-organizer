@@ -2,6 +2,12 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## 0.39.0
+
+### Features
+
+- sign-in pages in the browser look like the app, with shorter wording
+
 ## 0.38.2
 
 ### Bug Fixes

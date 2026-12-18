@@ -254,9 +254,7 @@ describe("handoff from Orca's tab to the system browser", () => {
     const { handoff } = await begin(h);
     h.clock.now += 75_000;
     const html = await (await h.signIn(h.browser(), person("google", "ada@example.com"), `/auth/google/start?handoff=${handoff.id}`)).text();
-    expect(html).toContain(
-      "Only continue if you started this sign-in in OrcaSlicer on your own computer, just now. If someone sent you this link or code, cancel.",
-    );
+    expect(html).toContain("Only continue if you just started this in OrcaSlicer. Got this link from someone else? Cancel.");
     expect(html).toContain("started 1 minute ago");
   });
 
@@ -276,7 +274,7 @@ describe("handoff from Orca's tab to the system browser", () => {
     const { handoff } = await begin(h);
     const html = await (await h.signIn(h.browser(), person("google", "ada@example.com"), `/auth/google/start?handoff=${handoff.id}`)).text();
     const buttons = [...html.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].map((m) => ({ attrs: m[1], text: m[2] }));
-    expect(buttons.map((b) => b.text)).toEqual(["Cancel", "Sign in to OrcaSlicer"]);
+    expect(buttons.map((b) => b.text)).toEqual(["Cancel", "Sign in"]);
     const cls = (attrs: string) => /class="([^"]*)"/.exec(attrs)?.[1];
     expect(cls(buttons[0].attrs)).toBe(cls(buttons[1].attrs));
   });
@@ -288,7 +286,7 @@ describe("handoff from Orca's tab to the system browser", () => {
     await h.signIn(system, person("google", "ada@example.com"), `/auth/google/start?handoff=${handoff.id}`);
     const cancelled = await system.fetch("/auth/handoff/cancel", { method: "POST", body: new URLSearchParams({ id: handoff.id }) });
     expect(cancelled.status).toBe(200);
-    expect(await cancelled.text()).toContain("OrcaSlicer won't be signed in");
+    expect(await cancelled.text()).toContain("Sign-in cancelled");
     expect((await poll()).status).toBe(410);
     expect((await confirmIn(system, handoff.id)).status).toBe(410);
   });
