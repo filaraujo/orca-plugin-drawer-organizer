@@ -3,9 +3,8 @@ import { DEFAULTS, initGeometry, loadDefaults, openDesign, serializeDesign, type
 import { hasOrca } from "../web/orca.js";
 import { accountClient, type Account } from "./account.js";
 import { accountState } from "./accountstate.js";
-import { accountHeader, glyph } from "./accountui.js";
+import { accountHeader } from "./accountui.js";
 import { call, hasHost, hostCall, onDesignsChanged } from "./bridge.js";
-import { h } from "./dom.js";
 import { createEditor } from "./editor.js";
 import { EDITOR_HELP } from "./guidelinks.js";
 import { followPulls } from "./followpulls.js";
@@ -13,17 +12,14 @@ import { createHome, type SavedDesign } from "./home.js";
 import { href, parseUrl, type Route } from "./route.js";
 import { pullWhileOpen } from "./livepull.js";
 import { createSync } from "./sync.js";
+import { toastStack } from "./toasts.js";
 import { drawerParams, track } from "./track.js";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
-const toasts = h("div", { class: "toasts", "aria-live": "polite" });
-document.body.append(toasts);
-function toast(text: string, kind: "ok" | "err" | "synced" = "ok") {
-  const el = h("div", { class: `toast ${kind}` }, kind === "synced" ? glyph("cloudCheck") : null, text);
-  toasts.append(el);
-  setTimeout(() => el.remove(), kind === "err" ? 8000 : 4000);
-}
+const toasts = toastStack();
+document.body.append(toasts.el);
+const toast = toasts.toast;
 
 const canRoute = /^https?:$/.test(location.protocol);
 /** Set while the page is away at a provider, so coming back starts sync as a sign-in. */

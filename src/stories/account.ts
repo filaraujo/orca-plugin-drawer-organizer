@@ -15,7 +15,9 @@ export type Held = "too-large" | "not-synced";
  * The account state the app builds, fed by a fake sync engine instead of the Worker: `status`
  * is the engine's, `count` the designs the account holds, `held` the designs it reports Not synced.
  */
-export function fakeAccount(opts: { status?: SyncStatus; account?: Account | null; count?: number; held?: Record<string, Held> } = {}) {
+export function fakeAccount(
+  opts: { status?: SyncStatus; account?: Account | null; count?: number; held?: Record<string, Held>; names?: Record<string, string>; toast?: (text: string) => void } = {},
+) {
   const listeners = new Set<(e: SyncEvent) => void>();
   const held = opts.held ?? {};
   const sync = {
@@ -29,7 +31,7 @@ export function fakeAccount(opts: { status?: SyncStatus; account?: Account | nul
     isNotSynced: (id: string) => id in held,
     isTooLarge: (id: string) => held[id] === "too-large",
   };
-  const state = accountState(sync, { now: () => NOW, nameOf: () => undefined, toast: () => {} });
+  const state = accountState(sync, { now: () => NOW, nameOf: (id) => opts.names?.[id], toast: opts.toast ?? (() => {}) });
   const emit = (e: SyncEvent) => listeners.forEach((l) => l(e));
   const account = opts.account === undefined ? SAM : opts.account;
   if (account) state.signedIn(account, false);
