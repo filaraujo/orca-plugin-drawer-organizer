@@ -1,5 +1,5 @@
 import { expect, userEvent } from "storybook/test";
-import { generate, type Axis, type Compartment, type Design } from "../core/index.js";
+import { planDesign, type Axis, type Compartment, type Design } from "../core/index.js";
 import type { SplitSpec } from "../app/split.js";
 import { stepChecks } from "./check.js";
 import { liveOf } from "./live.js";
@@ -157,6 +157,6 @@ const boxes = (cs: Compartment[]) =>
 export async function atStep(root: HTMLElement, step: Step) {
   const { design, result, selection } = liveOf(root);
   if (step.select) await expect(selection, `selection at "${step.label}"`).toEqual(step.select);
-  await expect(boxes(result.layout.compartments), `compartments at "${step.label}"`).toEqual(boxes(generate(step.design).layout.compartments));
+  await expect(boxes(result.layout.compartments), `compartments at "${step.label}"`).toEqual(boxes(planDesign(step.design).layout.compartments));
   for (const c of stepChecks(design, result, step.expect)) await expect(c.got, `${c.what} at "${step.label}"`).toEqual(c.want);
 }

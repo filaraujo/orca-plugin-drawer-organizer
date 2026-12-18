@@ -1,4 +1,4 @@
-import { generate, insertSize, type Design } from "../core/index.js";
+import { planDesign, insertSize, type Design } from "../core/index.js";
 import { h } from "../app/dom.js";
 import { createPlan, STRIP_GAP, STRIP_PX, type PlanEvents, type PlanFrame, type Selection } from "../app/plan.js";
 import { planInput } from "../app/planinput.js";
@@ -14,7 +14,7 @@ export const planScale = (size: { w: number; d: number }) => Math.min((BOX.w - P
 const inert: PlanEvents = { select() {}, dragStart() {}, pieceWallStart() {}, drag() {}, outerWall() {} };
 
 export function drawPlan(design: Design, selection: Selection = null): HTMLElement {
-  const r = withTileNames(design, generate(design));
+  const r = withTileNames(design, planDesign(design));
   const size = insertSize(design);
   const k = planScale(size);
   const frame: PlanFrame = {
