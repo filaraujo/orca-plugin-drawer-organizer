@@ -44,10 +44,10 @@ const guideNav = (pages, current) =>
   pages.map((p) => `<a class="nl${p.slug === current ? " on" : ""}" href="/${guidePath(p.slug)}">${esc(p.title)}</a>`).join("\n");
 
 /** Home draws nothing without its script, so this is for readers that don't run it. */
-export const homeStatic = ({ title, description }, pages) => `<noscript>
+export const homeStatic = ({ heading, intro }, pages) => `<noscript>
 <div class="guide"><div class="card guide-main"><article class="prose">
-<h1>${esc(title)}</h1>
-<p>${esc(description)}</p>
+<h1>${esc(heading)}</h1>
+<p>${esc(intro)}</p>
 <p>The app needs JavaScript. The user guide doesn't:</p>
 <nav class="navlist" aria-label="Guide pages">
 ${guideNav(pages, null)}

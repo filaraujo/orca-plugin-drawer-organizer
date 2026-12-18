@@ -31,6 +31,8 @@ export interface BackTo {
 
 export interface HomeDeps {
   host: boolean;
+  /** Introduce the app while there are no designs: on the site, not in OrcaSlicer. */
+  intro: boolean;
   defaults(): UserDefaults;
   setDefaults(d: UserDefaults): void;
   create(d: Design): void;
@@ -193,6 +195,15 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   const size = (x: Design["drawer"]) => `${mm(x.w)} × ${mm(x.d)} × ${mm(x.h)}`;
 
   let exampleSummaries: DesignSummary[] | undefined;
+  function intro() {
+    return h(
+      "section",
+      { class: "intro" },
+      h("h1", {}, meta.home.heading),
+      h("p", {}, `${meta.home.intro} `, guideLink(guideDeps, { page: "first-insert", anchor: "" }, "", "See how it works")),
+    );
+  }
+
   function examples() {
     exampleSummaries ??= TEMPLATES.map((t) => summarize(loadDesign(t.text), EXAMPLE_THUMB));
     return h(
@@ -537,6 +548,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       h(
         "div",
         { class: "home-grid" },
+        deps.intro && !designs.length && intro(),
         newCard(),
         h(
           "div",

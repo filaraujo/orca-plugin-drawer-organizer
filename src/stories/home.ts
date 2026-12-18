@@ -36,12 +36,13 @@ export function saved(name: string, design: Design | null, hoursAgo = 2): Saved 
  * Home as the app mounts it, with designs from a fake store instead of the host, and no
  * routing: the tabs switch views in place. `account` adds the header slot and the marks.
  */
-export function mountHome(opts: { designs?: Saved[]; account?: AccountState; devices?: Devices; host?: boolean; defaults?: Partial<UserDefaults> } = {}) {
+export function mountHome(opts: { designs?: Saved[]; account?: AccountState; devices?: Devices; host?: boolean; intro?: boolean; defaults?: Partial<UserDefaults> } = {}) {
   const root = h("div", { id: "home" });
   let defaults = { ...structuredClone(DEFAULTS), ...opts.defaults } as UserDefaults;
   const list = opts.designs ?? [];
   const home = createHome(root, {
     host: opts.host ?? true,
+    intro: opts.intro ?? false,
     defaults: () => defaults,
     setDefaults(d) {
       defaults = d;
