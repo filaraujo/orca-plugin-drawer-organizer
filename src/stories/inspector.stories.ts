@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
+import { newDesign, setNotch, splitCell } from "../core/index.js";
 import { clearBody } from "./account.js";
 import { clearOffstage, editorPart, offstageEditor, tapCompartment, tapLine } from "./editor.js";
 import { example } from "./home.js";
@@ -44,6 +45,25 @@ export const Wall: StoryObj = {
   async play({ canvasElement }) {
     await tapLine(canvasElement);
     await waitFor(() => expect(head(canvasElement)).not.toContain("Tap a compartment"));
+  },
+};
+
+/** A wall notched at its centre, where another wall meets it: the notch is left out (#302). */
+function notchOnTee() {
+  const d = newDesign("Notch on a T", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
+  d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
+  d.layout = splitCell(d.layout, "c2", "y", [{ mm: 60 }]);
+  d.layout = setNotch(d.layout, "d1", {});
+  return editorPart(offstageEditor(d), "aside.inspector", "340px", true);
+}
+
+export const WallNotchLeftOut: StoryObj = {
+  name: "Selection · wall, notch left out at a T",
+  render: notchOnTee,
+  async play({ canvasElement }) {
+    await tapLine(canvasElement);
+    await waitFor(() => expect(head(canvasElement)).toContain("Finger notch"));
+    await expect(head(canvasElement)).toContain("Left out: another divider meets this one where the notch would go.");
   },
 };
 

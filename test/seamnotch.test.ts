@@ -20,19 +20,23 @@ function middle(d: Design, keys: string[]): number {
 }
 
 describe("stretch notches (#306)", () => {
-  it("the four seams round a crossing each take a notch in their own middle, cut in both walls", () => {
+  it("the seams round a crossing each take a notch in their own middle, cut in both walls; one whose middle is the crossing is left out", () => {
     let d = example("Bits and drivers");
     const volumes = [volume(d)];
     for (const keys of [AB, DE, AD, BE]) {
       d = setStretchNotch(d, keys, {});
       volumes.push(volume(d));
     }
-    for (let k = 1; k < volumes.length; k++) expect(volumes[k]).toBeLessThan(volumes[k - 1] - 100);
+    expect(volumes[1]).toBeLessThan(volumes[0] - 100);
+    expect(volumes[2]).toBeLessThan(volumes[1] - 100);
+    expect(volumes[3]).toBeCloseTo(volumes[2], 6);
+    expect(volumes[4]).toBeLessThan(volumes[3] - 100);
     const g = generate(d);
     expect(g.tiles.every((t) => readStl(t.stl).closed)).toBe(true);
     const placed = g.layout.dividers.flatMap((v) => v.notches.map((n) => ({ ...n, id: v.id })));
-    expect(placed).toHaveLength(4);
-    for (const keys of [AB, DE, AD, BE]) {
+    expect(placed).toHaveLength(3);
+    expect(g.layout.dividers.flatMap((v) => v.notchesOff ?? [])).toEqual([{ on: AD }]);
+    for (const keys of [AB, DE, BE]) {
       const n = placed.find((x) => x.on?.join() === keys.join())!;
       expect(n.along).toBeCloseTo(middle(d, keys), 6);
     }

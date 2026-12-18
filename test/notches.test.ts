@@ -49,7 +49,9 @@ describe("finger notches", () => {
   });
 
   it("uses the design's notch defaults, and a divider's own width and depth over them", () => {
-    const d = twoDividers();
+    const d = uDesign({ w: 200, d: 150, h: 50 });
+    d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
+    d.layout = splitCell(d.layout, "c2", "y", [{ mm: 20 }]);
     d.defaultNotch = { width: 30, depthRatio: 0.75, shape: "u", lip: 0 };
     d.layout = setNotch(d.layout, "d1", {});
     d.layout = setNotch(d.layout, "d2", { width: 20, depthRatio: 0.25 });
@@ -57,7 +59,7 @@ describe("finger notches", () => {
       { width: 30, depth: 36, shape: "u", lip: 0 },
       { width: 20, depth: 12, shape: "u", lip: 0 },
     ]);
-    const plain = twoDividers();
+    const plain = { ...d, layout: setNotch(setNotch(d.layout, "d1", undefined), "d2", undefined) };
     expect((volume(plain) - volume(d)) / (T * (uArea(30, 36) + uArea(20, 12)))).toBeCloseTo(1, 2);
   });
 
@@ -82,10 +84,10 @@ describe("finger notches", () => {
     expect(removed / (2 * T * uArea(25, 19))).toBeCloseTo(1, 2);
   });
 
-  it("leaves the outer walls and butting dividers alone", () => {
+  it("leaves the outer walls and a divider butting beside it alone", () => {
     const d = uDesign({ w: 200, d: 150, h: 50 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
-    d.layout = splitCell(d.layout, "c2", "y", [{ ratio: 0.5 }]);
+    d.layout = splitCell(d.layout, "c2", "y", [{ mm: 86 }]);
     const before = volume(d);
     d.layout = setNotch(d.layout, "d1", {});
     expect((before - volume(d)) / (T * uArea(25, 24))).toBeCloseTo(1, 2);

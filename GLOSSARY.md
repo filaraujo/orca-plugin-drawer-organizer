@@ -35,7 +35,7 @@ _Avoid_: merge for two pieces (that is **Join**)
 
 **Crossing**: where two walls meet a third in line, one from each side of it. One wall runs through; the other is two walls. **Flipping** a crossing swaps which one runs through.
 
-**Notch**: a finger cut-out centred on a divider, its depth a fraction of that divider's height. Seen from the side it is a **U**, a **cove** or a **catenary**; its **lip**, where it meets the wall top, is rounded by a radius.
+**Notch**: a finger cut-out centred on a divider, its depth a fraction of that divider's height. It is left out where another divider meets that divider inside it (a T). Seen from the side it is a **U**, a **cove** or a **catenary**; its **lip**, where it meets the wall top, is rounded by a radius.
 
 ### Pieces, tiles and seams
 

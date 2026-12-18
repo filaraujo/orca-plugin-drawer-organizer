@@ -153,6 +153,8 @@ export type GeneratedDivider = DividerBox & {
   effectiveHeight: number;
   effectiveNotch: EffectiveNotch | null;
   notches: { along: number; notch: EffectiveNotch; on?: string[] }[];
+  /** Notches left out because another divider meets this one inside the notch (a T). */
+  notchesOff?: { on?: string[] }[];
 };
 
 export interface GenerateResult {
@@ -220,7 +222,7 @@ function plannedLayout(design: Design) {
 }
 
 function planReport(design: Design, { laid, dividers, gaps, filled, usable, plan, seamIds }: ReturnType<typeof plannedLayout>) {
-  const placed = notchesAt(design, laid);
+  const { placed, off } = notchesAt(design, laid, seamIds);
   const { wall } = design;
   const { tiles: allPlanned, cuts, unmet } = plan;
   const planned = gaps.length ? allPlanned.filter((t) => filled.some((c) => floorOverlaps(c, t))) : allPlanned;
@@ -278,7 +280,8 @@ function planReport(design: Design, { laid, dividers, gaps, filled, usable, plan
       dividers: dividers.map((v): GeneratedDivider => {
         const h = dividerHeight(design, v.height);
         const notches = (placed.get(v.id) ?? []).map(({ along, notch, on }) => ({ along, notch: dividerNotch(design, h, notch)!, ...(on && { on }) }));
-        return { ...v, seam: seamIds.has(v.id), effectiveHeight: h, effectiveNotch: dividerNotch(design, h, v.notch), notches };
+        const notchesOff = (off.get(v.id) ?? []).map(({ on }) => (on ? { on } : {}));
+        return { ...v, seam: seamIds.has(v.id), effectiveHeight: h, effectiveNotch: dividerNotch(design, h, v.notch), notches, ...(notchesOff.length ? { notchesOff } : {}) };
       }),
     }),
   };
@@ -480,7 +483,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     };
     const cutters = new Map<string, Cutter[]>();
     const addCutter = (id: string, c: Cutter) => cutters.set(id, [...(cutters.get(id) ?? []), c]);
-    const notched = notchesAt(design, layoutPlan.laid);
+    const notched = notchesAt(design, layoutPlan.laid, layoutPlan.seamIds).placed;
     const notchReach = new Map<string, (readonly [number, number, number])[]>();
     for (const v of dividers) {
       const list = notched.get(v.id);

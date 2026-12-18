@@ -95,12 +95,15 @@ describe("junction finish", () => {
     expect(extra(d) / (4 * AREA[style](2) * (33 - FLOOR))).toBeCloseTo(1, 2);
   });
 
-  it("stays out of finger notches", () => {
-    const d = twoDividers();
-    d.layout = setNotch(d.layout, "d1", { width: 40 });
-    const notched = extra(d);
-    d.layout = setNotch(d.layout, "d1", undefined);
-    expect(notched).toBeLessThan(extra(d) - 1);
+  it("stays whole beside a finger notch, and on a T whose notch is left out", () => {
+    for (const stem of [88, 70]) {
+      const d = testDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
+      d.layout = splitCell(splitCell(d.layout, "c1", "x", [{ mm: 100 }]), "c2", "y", [{ mm: stem }]);
+      const plain = extra(d);
+      d.layout = setNotch(d.layout, "d1", { width: 25 });
+      expect(generate(d).layout.dividers[0].notches).toHaveLength(stem === 88 ? 1 : 0);
+      expect(extra(d)).toBeCloseTo(plain, 0);
+    }
   });
 
   it("never grows past half the compartment", () => {
