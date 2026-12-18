@@ -176,6 +176,7 @@ async function main() {
       : undefined;
 
   const home = createHome(homeEl, {
+    intro: !hasOrca(),
     account: account && header ? { state: account, header, devices } : undefined,
     host,
     navigate,

@@ -28,7 +28,7 @@
   "bugs": {
     "url": "https://github.com/filaraujo/orca-plugin-drawer-organizer/issues"
   },
-  "homepage": "https://github.com/filaraujo/orca-plugin-drawer-organizer#readme",
+  "homepage": "https://drawers.exactfit.design/",
   "devDependencies": {
     "@storybook/addon-vitest": "^11.0.5",
     "@storybook/html-vite": "^11.0.5",

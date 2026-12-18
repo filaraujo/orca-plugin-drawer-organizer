@@ -115,6 +115,7 @@ function drive() {
   (async () => {
     await until(() => document.querySelector(".ex-card"));
     out.home = true;
+    out.intro = !!document.querySelector("#home .intro h1");
     out.version = document.querySelector(".home-head .ver")?.textContent;
     out.thumbs = [...document.querySelectorAll(".ex-card svg")].map((svg) => compartments(svg, svg.querySelectorAll("[data-cell]"), "data-cell", 8, 2, svg.querySelectorAll("[data-tile]")));
     document.querySelector(".btn.open").click();
@@ -376,6 +377,7 @@ for (const mode of ["web", "plugin"]) {
   const r = await run(mode === "plugin" ? page.replace("<body>", () => `<body><script>(${fakePlugin})();</script>`) : page);
   const fails = [
     !r.home && "Home did not render",
+    r.home && r.intro !== (mode === "web") && `Home ${r.intro ? "showed" : "did not show"} the intro: it is for the site, not OrcaSlicer`,
     r.version !== `v${version}` && `Home's header showed version ${JSON.stringify(r.version)}, expected v${version} (#113)`,
     !r.openInput && "Open did not put a file input in the page",
     !r.openCancelled && "a cancelled Open never finished",

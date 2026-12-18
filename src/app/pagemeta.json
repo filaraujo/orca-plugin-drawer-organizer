@@ -1,5 +1,7 @@
 {
   "home": {
+    "heading": "Design and 3D print custom drawer inserts",
+    "intro": "Enter your drawer's size, lay out compartments, and export STL tiles that fit your printer bed. It's free and runs in your browser.",
     "title": "Drawer Organizer: design and 3D print custom drawer inserts",
     "description": "Free drawer insert designer for 3D printing. Enter your drawer's size, lay out compartments, and export STL tiles that fit your printer bed. Runs in your browser or OrcaSlicer."
   },
