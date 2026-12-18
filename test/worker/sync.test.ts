@@ -54,10 +54,12 @@ function world() {
     const host = createWebHost({ store, download() {}, pickFile: async () => null, now, plugin: orca ? fakePlugin(now) : undefined });
     const call = (type: string, payload: Record<string, unknown> = {}) => host.handle({ type, ...payload });
     const browser = h.browser();
-    const net = { offline: false };
+    /** `putsLeft`: the network drops after this many more uploads. */
+    const net: { offline: boolean; putsLeft?: number } = { offline: false };
     /** What the engine asked the server, as "GET /api/designs 304". */
     const requests: string[] = [];
     const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PUT" && net.putsLeft !== undefined && net.putsLeft-- <= 0) net.offline = true;
       if (net.offline) throw new TypeError("Failed to fetch");
       const res = await browser.fetch(String(input), init);
       requests.push(`${init?.method ?? "GET"} ${String(input)} ${res.status}`);
@@ -106,6 +108,13 @@ function world() {
       },
       async idOf(name: string) {
         return (await m.list()).find((d) => d.name === name)!.id;
+      },
+      /** Another tab of the app on this machine: its own sync engine over the same storage and session. */
+      async tab() {
+        const sync = createSync({ host: call, fetch, storage: store, debounceMs: 0 });
+        const me = (await (await browser.fetch("/api/me")).json()) as { account: { id: string } };
+        await sync.start(me.account.id);
+        return sync;
       },
     };
     if (signIn) await m.signIn();
@@ -304,6 +313,92 @@ describe("design sync", () => {
       expect(await m.read(await m.idOf("Kitchen (conflict)"))).toMatchObject({ note: "from a" });
     }
     expect(b.events).toContainEqual({ type: "conflict", id: bid, copyId: await b.idOf("Kitchen (conflict)") });
+  });
+
+  it("makes no conflict copy when both machines made the same edit (#392)", async () => {
+    const w = world();
+    const a = await w.machine();
+    const aid = await a.save("Kitchen");
+    await a.sync.sync();
+    const b = await w.machine();
+    const bid = await b.idOf("Kitchen");
+
+    await a.save("Kitchen", aid, "same");
+    await b.save("Kitchen", bid, "same");
+    await a.sync.sync();
+    await b.sync.sync();
+    await a.sync.sync();
+
+    for (const m of [a, b]) {
+      expect(await m.names()).toEqual(["Kitchen"]);
+      expect(await m.read(await m.idOf("Kitchen"))).toMatchObject({ note: "same" });
+    }
+    expect(b.events.some((e) => e.type === "conflict")).toBe(false);
+    b.requests.length = 0;
+    await b.sync.sync();
+    expect(b.requests.filter((r) => r.startsWith("PUT"))).toEqual([]);
+  });
+
+  it("uploads a design once with two tabs open, one after the other (#392)", async () => {
+    const w = world();
+    const a = await w.machine();
+    const tab = await a.tab();
+
+    await a.save("Kitchen");
+    await a.sync.sync();
+    await tab.sync();
+    await a.sync.sync();
+
+    const b = await w.machine();
+    expect(await b.names()).toEqual(["Kitchen"]);
+    expect(await a.names()).toEqual(["Kitchen"]);
+  });
+
+  it("uploads a design once with two tabs syncing at the same time (#392)", async () => {
+    const w = world();
+    const a = await w.machine();
+    const tab = await a.tab();
+
+    await a.save("Kitchen");
+    await Promise.all([a.sync.sync(), tab.sync()]);
+
+    const b = await w.machine();
+    expect(await b.names()).toEqual(["Kitchen"]);
+  });
+
+  it("makes no conflict copies when two tabs edit in turn (#392)", async () => {
+    const w = world();
+    const a = await w.machine();
+    const id = await a.save("Kitchen");
+    await a.sync.sync();
+    const tab = await a.tab();
+
+    for (const [i, s] of [a.sync, tab, a.sync, tab].entries()) {
+      await a.save("Kitchen", id, `edit ${i}`);
+      await s.sync();
+    }
+    await a.sync.sync();
+
+    const b = await w.machine();
+    expect(await a.names()).toEqual(["Kitchen"]);
+    expect(await b.names()).toEqual(["Kitchen"]);
+    expect(await b.read(await b.idOf("Kitchen"))).toMatchObject({ note: "edit 3" });
+  });
+
+  it("keeps the uploads a pass made before the network dropped", async () => {
+    const w = world();
+    const a = await w.machine();
+    await a.save("Kitchen");
+    await a.save("Desk");
+    a.net.putsLeft = 1;
+    await a.sync.sync();
+    expect(a.sync.status).toBe("offline");
+    a.net.offline = false;
+    a.net.putsLeft = undefined;
+    await a.sync.sync();
+
+    const b = await w.machine();
+    expect(await b.names()).toEqual(["Desk", "Kitchen"]);
   });
 
   it("keeps the local copy under its name when it is the newer one", async () => {

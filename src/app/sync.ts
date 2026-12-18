@@ -51,7 +51,16 @@ export interface SyncDeps {
   debounceMs?: number;
   /** Runs before each pass pulls: the app saves the editor's unsaved edits, so a pull sees them as local edits. */
   beforePass?: () => Promise<void>;
+  /**
+   * Runs `fn` while no other tab of the app on this machine runs a pass (#392). Defaults to a Web
+   * Lock; with none (an old webview) passes aren't kept apart.
+   */
+  lock?: <T>(fn: () => Promise<T>) => Promise<T>;
 }
+
+const LOCK = "drawer-organizer:sync";
+const webLock = <T>(fn: () => Promise<T>): Promise<T> =>
+  globalThis.navigator?.locks ? globalThis.navigator.locks.request(LOCK, fn) : fn();
 
 interface LocalDesign {
   id: string;
@@ -105,6 +114,7 @@ export function createSync(deps: SyncDeps) {
   const doFetch = deps.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const { host, storage } = deps;
   const debounceMs = deps.debounceMs ?? 1000;
+  const lock = deps.lock ?? webLock;
   const account = accountClient(doFetch);
 
   let status: SyncStatus = "signed-out";
@@ -356,11 +366,17 @@ export function createSync(deps: SyncDeps) {
   /**
    * Both sides changed since the last sync: keep both. The newer copy stays in `localId` under its
    * name; the other becomes a new local design named "… (conflict)" with no link, which step 4 uploads.
+   * When both texts are the same there's nothing to keep twice: the link takes the server's revision.
    */
   async function conflict(localId: string, link: Link, r: RemoteDesign, d: LocalDesign, wrote: Set<string>) {
     const got = await download(r.id);
     if (!got) return;
     const mine = await readLocal(localId);
+    if (mine === got.text) {
+      // The same edit on both sides, or this machine's own push whose reply was lost (#392): in sync.
+      Object.assign(link, { rev: got.rev, modified: d.modified });
+      return;
+    }
     let copyId: string;
     if (d.modified >= got.modified) {
       copyId = await writeLocal(null, renamed(got.text, " (conflict)"));
@@ -408,14 +424,29 @@ export function createSync(deps: SyncDeps) {
   /**
    * Runs a pass after any running one, and sets the status from how it went. A `background` pass
    * doesn't show "syncing"; when it succeeds it still reports "synced", so "Synced · just now" holds.
+   *
+   * Other tabs of the app share this machine's designs and sync state, so a pass holds the lock and
+   * starts from the state as last saved, by whichever tab (#392); `edit` changes it there first.
    */
-  function run(background = false): Promise<void> {
+  function run(background = false, edit?: () => void): Promise<void> {
     busy++;
     running = running.then(async () => {
       if (!userId) return;
       if (!background) setStatus("syncing");
       try {
-        await pass(background);
+        await lock(async () => {
+          if (!userId) return;
+          load(userId);
+          if (edit) {
+            edit();
+            save();
+          }
+          try {
+            await pass(background);
+          } finally {
+            save(); // a pass cut short still keeps the links it made, since the next one loads them
+          }
+        });
         if (background && status === "synced") emit({ type: "status", status });
         else setStatus("synced");
       } catch (e) {
@@ -531,8 +562,7 @@ export function createSync(deps: SyncDeps) {
         off.add(id);
         setNotSynced(new Set([...notSynced, id]));
       }
-      save();
-      await run();
+      await run(false, () => (on ? off.delete(id) : off.add(id)));
     },
 
     /**
