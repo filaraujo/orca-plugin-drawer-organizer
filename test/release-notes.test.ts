@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import pkg from "../package.json" with { type: "json" };
-import { releaseNotes } from "../scripts/release-notes.mjs";
+import { plainText, releaseNotes } from "../scripts/release-notes.mjs";
 
 const changelog = "# Changelog\n\nintro\n\n## 0.2.0\n\n- b\n\n## 0.1.0\n\n- a\n";
 
@@ -26,5 +26,21 @@ describe("releaseNotes", () => {
   it("finds notes for package.json's version in CHANGELOG.md", () => {
     const real = readFileSync(join(import.meta.dirname, "..", "CHANGELOG.md"), "utf8");
     expect(releaseNotes(real, pkg.version).trim()).not.toBe("");
+  });
+});
+
+describe("plainText", () => {
+  it("drops the Markdown marks the plugin hub would show", () => {
+    const md = "### Bug Fixes\n\n- **home:** a `code` [link](https://x.y) (#79)\n\n\n\n## 0.6.2 ##\r\n- __b__\n";
+    expect(plainText(md)).toBe("Bug Fixes\n\n- home: a code link (#79)\n\n0.6.2\n- b\n");
+  });
+
+  it("keeps empty notes empty", () => {
+    expect(plainText(" \n\n")).toBe("");
+  });
+
+  it("leaves no Markdown in the current version's notes", () => {
+    const real = readFileSync(join(import.meta.dirname, "..", "CHANGELOG.md"), "utf8");
+    expect(plainText(releaseNotes(real, pkg.version))).not.toMatch(/^#|\*\*|`/m);
   });
 });

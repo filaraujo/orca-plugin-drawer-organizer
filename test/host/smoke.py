@@ -221,4 +221,21 @@ for v in design_text:
         assert str(exc).startswith("Design must be"), (v["name"], exc)
         ok = False
     assert ok == v["ok"], v["name"]
+
+icon = page.get_icon()
+assert icon == os.path.join(store, m.TAB_ICON_FILE) and os.path.isabs(icon), icon
+with open(icon, encoding="utf-8") as fh:
+    assert fh.read() == m.TAB_ICON
+with open(icon, "w", encoding="utf-8") as fh:
+    fh.write("stale")
+assert page.get_icon() == icon
+with open(icon, encoding="utf-8") as fh:
+    assert fh.read() == m.TAB_ICON, "a stale icon is rewritten"
+assert not [n for n in os.listdir(store) if n.endswith(".tmp")]
+fresh = tempfile.mkdtemp()
+orca.host.plugin.storage = lambda: fresh
+page.get_icon()
+assert os.listdir(fresh) == [m.TAB_ICON_FILE] and m._storage_is_empty(fresh), "the icon never blocks the drawer_insert copy"
+orca.host.plugin.storage = lambda: (_ for _ in ()).throw(RuntimeError("no storage"))
+assert page.get_icon() == ""
 print("host smoke ok")

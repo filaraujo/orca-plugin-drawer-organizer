@@ -77,6 +77,7 @@ One app runs in three modes: on the hosted site, locally from a checkout, and in
 Notes on the Orca platform (v2.5.x, alpha plugin API), from the #71 spike on Windows:
 - Page HTML must be an inline string, and an inline page has no `localStorage`. A remote page the tab navigates to keeps `window.orca`, and has working storage, downloads and file inputs. Iframes were unreliable, so the tab navigates.
 - Messages are JSON only.
+- The tab's icon (`get_icon()`) must be an `.svg` or `.png` file, drawn at 20 px, so the shim writes its SVG into the storage folder (`tab-icon.svg`). Orca draws `#262E30` as `#EFEFF0` in its dark theme.
 - Whoever can deploy the Worker controls code that talks to the plugin's Python, so the bridge only reads and writes design and settings JSON in the plugin's storage folder.
 - Links and `window.open` load inside the tab, not the system browser (#321, macOS), and Orca has no API to open a URL. Python's `webbrowser.open` does, but Orca then prompts to allow `/bin/sh -c osascript` and the audit event "open", so sign-in from the tab is a code typed at `/link` in any browser instead (ADR 0028).
 
@@ -129,7 +130,7 @@ Use `install-plugin` **or** an install from the hub or from file, not both: each
 1. Merge the PRs. Their titles say what the next version is: each push to `main` runs the **Release PR** workflow (`release-please.yml`), which keeps one PR, `chore: release X.Y.Z`, open with the bumped `package.json`, lockfile and `CHANGELOG.md` section. From 0.39.1 on, sections are in release-please's format: a compare link and date in the heading, and each entry with its issue, PR and commit links.
 2. Merge the release PR. release-please tags `vX.Y.Z` and makes a draft GitHub Release. That tag, made with `GITHUB_TOKEN`, starts no workflow, so the same run calls the **Release** workflow.
 3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and fills the draft with `drawer-organizer_any.py` and that version's `CHANGELOG.md` section as its notes. A `vX.Y.Z` tag pushed by hand still runs it and makes the draft itself.
-4. Publish the draft (on GitHub, or `gh release edit "$v" --draft=false --latest`). That runs the **Publish to the Plugin Hub** workflow (`publish-orcacloud.yml`), which downloads the release's plugin file and uploads it to the plugin hub (Orca Cloud) with the release notes as its changelog, logging `HTTP 201` with the version and its security level.
+4. Publish the draft (on GitHub, or `gh release edit "$v" --draft=false --latest`). That runs the **Publish to the Plugin Hub** workflow (`publish-orcacloud.yml`), which downloads the release's plugin file and uploads it to the plugin hub (Orca Cloud) with the release notes, as plain text, as its changelog, logging `HTTP 201` with the version and its security level.
 
 The hub upload uses [Orca Cloud's GitHub publishing](https://cloud.orcaslicer.com/wiki/#publish-from-github): the workflow proves its identity with a GitHub OIDC token, so there is no secret. Only that workflow gets `id-token: write`, and it installs nothing, so that token never reaches npm. It needs a one-time setup by the plugin's owner:
 
