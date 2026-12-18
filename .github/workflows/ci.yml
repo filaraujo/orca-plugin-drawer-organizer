@@ -27,6 +27,7 @@ jobs:
           python-version: "3.12"
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
       - name: Time budgets
         run: npx vitest run test/profile.test.ts -t "time budget"

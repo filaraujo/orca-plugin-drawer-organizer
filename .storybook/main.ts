@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
+import babel from "@rolldown/plugin-babel";
 import type { StorybookConfig } from "@storybook/html-vite";
+import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import pkg from "../package.json" with { type: "json" };
 import { guidePages } from "../scripts/guide-pages.mjs";
 
@@ -20,15 +22,17 @@ const scenarioStyle = `<style>
 </style>`;
 
 const config: StorybookConfig = {
-  stories: ["../src/scenarios/*.stories.ts", "../src/stories/*.stories.ts"],
+  stories: ["../src/scenarios/*.stories.@(ts|tsx)", "../src/stories/*.stories.@(ts|tsx)"],
   // Screens in the app's order, then by title: "Plan/1 Splits" before "Plan/2 Merges". Stories keep their file's order.
   storySorts: [{ order: ["Home", "Editor", "Plan", "Settings", "Guide", "Dialogs"], method: "alphabetical" }],
   framework: { name: "@storybook/html-vite", options: {} },
   previewHead: (head) => `${head}${appStyle}${scenarioStyle}`,
   core: { disableTelemetry: true },
-  // What the web build bakes in (scripts/build-web.mjs): Home shows the version, the Guide its pages.
+  // What the web build bakes in (scripts/build-web.mjs): Home shows the version, the Guide its pages,
+  // and React components go through the React Compiler (ADR 0031).
   viteFinal: (vite) => ({
     ...vite,
+    plugins: [...(vite.plugins ?? []), react(), babel({ presets: [reactCompilerPreset()] })],
     define: { ...vite.define, __APP_VERSION__: JSON.stringify(pkg.version), __GUIDE__: JSON.stringify(guidePages(new URL("../docs/guide", import.meta.url).pathname)) },
   }),
 };

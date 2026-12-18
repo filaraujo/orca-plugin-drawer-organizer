@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_APP_URL } from "./app-url.mjs";
 import { guidePages } from "./guide-pages.mjs";
+import { reactCompiler } from "./react-compiler.mjs";
 import { guidePath, guideStatic, headTags, homeStatic, robots, sitemap } from "./seo.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -21,6 +22,7 @@ const bundle = await build({
   minify: true,
   loader: { ".wasm": "binary" },
   external: ["node:module"],
+  plugins: [reactCompiler],
   define: { __APP_VERSION__: JSON.stringify(version), __GUIDE__: JSON.stringify(guide) },
   logLevel: "warning",
 });
