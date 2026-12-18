@@ -2,6 +2,23 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## [0.43.0](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.42.0...v0.43.0) (2026-12-18)
+
+
+### Features
+
+* search engines and link previews can read every page ([#393](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/393)) ([683aaad](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/683aaad3009788e16bf770f6b740a181611cf457))
+
+
+### Bug Fixes
+
+* no duplicate or conflict copies with the app open in two tabs ([#392](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/392)) ([#394](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/394)) ([05a975e](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/05a975e1106b643f4c37e251541efe1ac6af9fe2))
+
+
+### Performance Improvements
+
+* **generator:** cutlery tray story 3.5× faster, off its CI timeout ([#389](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/389)) ([#390](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/390)) ([4b513df](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/4b513df61f7a15a61c80c322e48cf1696c368112))
+
 ## [0.42.0](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.41.0...v0.42.0) (2026-12-18)
 
 
