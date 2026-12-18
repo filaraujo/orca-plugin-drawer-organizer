@@ -13,6 +13,13 @@ jobs:
     name: Publish to the Plugin Hub
     runs-on: ubuntu-latest
     steps:
+      # Only the notes script: Node runs it as is, nothing is installed.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+          sparse-checkout: scripts/release-notes.mjs
+          sparse-checkout-cone-mode: false
       - name: Download the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -24,6 +31,8 @@ jobs:
           fi
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir plugin --pattern '*.py'
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""' > notes.md
+          # The hub shows the changelog as plain text, Markdown marks and all.
+          node scripts/release-notes.mjs --plain < notes.md > notes.txt
       - name: Publish
         env:
           PUBLISH_URL: ${{ vars.ORCACLOUD_PUBLISH_URL }}
@@ -40,7 +49,7 @@ jobs:
             echo "::error::no OIDC token; does the job have id-token: write?"; exit 1
           fi
           echo "::add-mask::$oidc_token"
-          python3 -c 'import sys; sys.stdout.write(open("notes.md", "rb").read()[:4000].decode("utf-8", "ignore"))' > changelog.txt
+          python3 -c 'import sys; sys.stdout.write(open("notes.txt", "rb").read()[:4000].decode("utf-8", "ignore"))' > changelog.txt
           metadata="$(jq -cn --arg version "$version" --rawfile notes changelog.txt \
             '{version: $version} + (if $notes == "" then {} else {changelog: $notes} end)')"
           args=(--form-string "metadata=$metadata")

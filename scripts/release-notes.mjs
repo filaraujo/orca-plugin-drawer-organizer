@@ -12,7 +12,25 @@ export function releaseNotes(changelog, version) {
   return lines.slice(start + 1, end < 0 ? undefined : end).join("\n").trim() + "\n";
 }
 
+// The plugin hub shows a changelog as plain text: headings lose their #s, bold,
+// code and links their marks; list dashes stay.
+export function plainText(markdown) {
+  const text = markdown
+    .replace(/\r\n/g, "\n")
+    .replace(/^#{1,6}[ \t]+(.*?)[ \t#]*$/gm, "$1")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return text && text + "\n";
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-  process.stdout.write(releaseNotes(readFileSync(join(root, "CHANGELOG.md"), "utf8"), process.argv[2]));
+  if (process.argv[2] === "--plain") {
+    process.stdout.write(plainText(readFileSync(0, "utf8")));
+  } else {
+    const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+    process.stdout.write(releaseNotes(readFileSync(join(root, "CHANGELOG.md"), "utf8"), process.argv[2]));
+  }
 }

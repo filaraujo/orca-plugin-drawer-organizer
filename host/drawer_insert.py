@@ -367,6 +367,42 @@ def page_html():
     return PAGE.replace("__APP_URL_JSON__", json.dumps(APP_URL).replace("</", "<\\/"))
 
 
+# The tab's 20 px icon, the app's icon (src/app/appmark.ts TAB_ICON, which
+# test/build.test.ts keeps it equal to). Orca draws #262E30 as #EFEFF0 in its
+# dark theme, and loads an icon only from a file.
+TAB_ICON = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">'
+    '<rect x="3" y="8.75" width="6.5" height="7" fill="#5FB8A8"/>'
+    '<rect x="10.5" y="12" width="6.25" height="3.75" fill="#0B7A70"/>'
+    '<rect x="2.75" y="3.75" width="14.5" height="12.5" rx="1.5" fill="none" stroke="#262E30" stroke-width="1.5"/>'
+    '<path d="M10 3.75V16.25M2.75 8.5H10M10 11.5H17.25" fill="none" stroke="#262E30" stroke-width="1.5"/>'
+    "</svg>\n"
+)
+TAB_ICON_FILE = "tab-icon.svg"
+
+
+def tab_icon_path():
+    """TAB_ICON written to the plugin's storage folder -> its path; "" (no icon) when it can't be."""
+    try:
+        storage = str(orca.host.plugin.storage())
+        path = os.path.join(storage, TAB_ICON_FILE)
+        try:
+            with open(path, encoding="utf-8") as fh:
+                if fh.read() == TAB_ICON:
+                    return path
+        except OSError:
+            pass
+        os.makedirs(storage, exist_ok=True)
+        tmp = f"{path}.{uuid.uuid4().hex[:8]}.tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(TAB_ICON)
+        os.replace(tmp, path)
+        return path
+    except Exception as exc:  # an icon is never worth a broken tab
+        print(f"Drawer Organizer: no tab icon: {exc}")
+        return ""
+
+
 class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
     """The 'Drawer Organizer' tab. Answers the app's storage requests."""
 
@@ -375,6 +411,9 @@ class DrawerInsertPage(orca.pages.PagesPluginCapabilityBase):
 
     def get_ui(self):
         return page_html()
+
+    def get_icon(self):
+        return tab_icon_path()
 
     def on_message(self, msg):
         if isinstance(msg, str):

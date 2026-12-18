@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Drawer Organizer</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <script>
   window.dataLayer = window.dataLayer || [];
   window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
@@ -69,7 +71,8 @@
 
   #home { min-height:100%; display:flex; flex-direction:column; background:var(--ground); }
   .home-head { display:flex; align-items:center; gap:28px; padding:0 28px; background:#fff; border-bottom:1px solid var(--line); }
-  .home-head .app { font-size:16px; font-weight:700; }
+  .home-head .app { display:flex; align-items:center; gap:10px; font-size:16px; font-weight:700; }
+  .home-head .mark, .home-head .mark svg { display:block; width:24px; height:24px; }
   .home-head .ver { margin-left:auto; font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; }
   .home-head nav { display:flex; gap:22px; }
   .tab { height:56px; padding:0 4px; border:0; background:transparent; font-size:14px; font-weight:500; color:var(--muted2); cursor:pointer; border-bottom:2px solid transparent; }

@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { guidePages } from "./guide-pages.mjs";
@@ -44,4 +44,7 @@ writeFileSync(join(workerDir, "index.js"), worker.outputFiles[0].text);
 
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, "index.html"), page);
+// The site's icons (npm run icons draws them), linked from every page's <head>.
+copyFileSync(join(root, "assets/favicon.svg"), join(outDir, "favicon.svg"));
+copyFileSync(join(root, "assets/icon-512.png"), join(outDir, "apple-touch-icon.png"));
 console.log(`built ${join(outDir, "index.html")} v${version} (${(page.length / 1024).toFixed(0)} KiB)`);
