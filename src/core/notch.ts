@@ -104,8 +104,12 @@ export function notchEdge(shape: NotchShape, width: number, depth: number, lip: 
   let last = n - 1;
   while (last > first && d[last] < EDGE_STEP) last--;
   if (first >= last) return [];
+  while (first > 0 && d[first - 1] > 0) first--;
+  while (last < n - 1 && d[last + 1] > 0) last++;
   const pts: [number, number][] = [];
+  if (first > 0) pts.push([u0 + (first - 1) * STEP, -EDGE_STEP]);
   for (let i = first; i <= last; i++) pts.push([u0 + i * STEP, d[i]]);
+  if (last < n - 1) pts.push([u0 + (last + 1) * STEP, -EDGE_STEP]);
   return simplify(pts, TOLERANCE);
 }
 
