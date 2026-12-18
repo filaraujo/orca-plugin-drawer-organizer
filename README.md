@@ -140,7 +140,7 @@ Without the variable the workflow skips the upload with a notice, and the file g
 
 Orca Cloud accepts the token only from a `release: published` run; a job started by the tag push gets a 401, so the hub upload can't be part of the Release workflow. The Release workflow's draft, made with `GITHUB_TOKEN`, fires nothing, so publishing it by hand is the one upload. To retry a failed upload, re-run the **Publish to the Plugin Hub** run, or turn the release back into a draft and publish it again. GitHub runs the workflow file from the release's tagged commit, so this only works for tags that contain `publish-orcacloud.yml` (v0.6.3 on).
 
-If the hub answers HTTP 401, check that the repo connected under **GitHub publishing** is exactly `filaraujo/orca-plugin-drawer-organizer`. A typo there (`orca-plugin-drawer-organize`) caused the 401s before v0.6.3; the tag-push trigger was not the problem.
+If a **Publish to the Plugin Hub** run started by `release: published` gets HTTP 401, check that the repo connected under **GitHub publishing** is exactly `filaraujo/orca-plugin-drawer-organizer`; a typo there (`orca-plugin-drawer-organize`) caused the 401s before v0.6.3. A run started by a tag push always gets a 401, whatever the repo name.
 
 The hub listing's icon is `assets/icon-512.png` (512×512 PNG), set in the hub's **Edit plugin**.
 

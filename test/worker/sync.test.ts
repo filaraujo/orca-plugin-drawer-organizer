@@ -54,9 +54,13 @@ function world() {
     const call = (type: string, payload: Record<string, unknown> = {}) => host.handle({ type, ...payload });
     const browser = h.browser();
     const net = { offline: false };
+    /** What the engine asked the server, as "GET /api/designs 304". */
+    const requests: string[] = [];
     const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       if (net.offline) throw new TypeError("Failed to fetch");
-      return browser.fetch(String(input), init);
+      const res = await browser.fetch(String(input), init);
+      requests.push(`${init?.method ?? "GET"} ${String(input)} ${res.status}`);
+      return res;
     }) as typeof globalThis.fetch;
     const sent: string[] = [];
     const sync = createSync({ host: (type, payload) => (sent.push(type), call(type, payload)), fetch, storage: store, debounceMs: 0, beforePass });
@@ -67,6 +71,7 @@ function world() {
       sync,
       events,
       net,
+      requests,
       sent,
       call,
       store,
@@ -420,6 +425,134 @@ function openIn(m: { save(name: string, id: string | null, note?: string): Promi
   };
   return e;
 }
+
+describe("pulling while the app is open (#337)", () => {
+  it("shows a change made on machine A on machine B without a reopen", async () => {
+    const w = world();
+    const a = await w.machine();
+    const id = await a.save("Kitchen");
+    await a.sync.sync();
+    const b = await w.machine();
+    await b.sync.poll(); // settles the change marker after b's own open
+
+    await a.save("Kitchen", id, "deeper");
+    await a.sync.sync();
+    await a.save("Desk");
+    await a.sync.sync();
+    b.events.length = 0;
+    await b.sync.poll();
+    expect(await b.names()).toEqual(["Desk", "Kitchen"]);
+    expect(await b.read(await b.idOf("Kitchen"))).toMatchObject({ note: "deeper" });
+    expect(b.events).toContainEqual({ type: "designs-changed" });
+  });
+
+  it("sees a delete made on machine A", async () => {
+    const w = world();
+    const a = await w.machine();
+    const id = await a.save("Kitchen");
+    await a.sync.sync();
+    const b = await w.machine();
+    await b.sync.poll();
+    await a.remove(id);
+    await a.sync.sync();
+    await b.sync.poll();
+    expect(await b.names()).toEqual([]);
+  });
+
+  it("costs one small request, and no syncing status, when the account hasn't changed", async () => {
+    const w = world();
+    const a = await w.machine();
+    await a.save("Kitchen");
+    await a.sync.sync();
+    await a.sync.poll(); // the pass above pushed, so this one reads the index once more
+    a.requests.length = 0;
+    a.events.length = 0;
+    a.sent.length = 0;
+
+    await a.sync.poll();
+    expect(a.requests).toEqual(["GET /api/designs 304"]);
+    expect(a.sent).toEqual([]);
+    expect(a.events).toEqual([{ type: "status", status: "synced" }]);
+  });
+
+  it("doesn't show syncing for a background pull that brings changes", async () => {
+    const w = world();
+    const a = await w.machine();
+    const b = await w.machine();
+    await a.save("Kitchen");
+    await a.sync.sync();
+    b.events.length = 0;
+    await b.sync.poll();
+    expect(await b.names()).toEqual(["Kitchen"]);
+    expect(b.events).not.toContainEqual({ type: "status", status: "syncing" });
+  });
+
+  it("skips a pull while a pass is running or a save is waiting to push", async () => {
+    const w = world();
+    const a = await w.machine();
+    a.requests.length = 0;
+    const pass = a.sync.sync();
+    await a.sync.poll();
+    await pass;
+    a.sync.changed();
+    await a.sync.poll();
+    await a.sync.idle();
+    expect(a.requests.filter((r) => r.startsWith("GET /api/designs ")).length).toBe(2);
+  });
+
+  it("keeps both copies when a focus pull lands during a save of a design edited on the other machine", async () => {
+    const w = world();
+    const a = await w.machine();
+    const id = await a.save("Kitchen");
+    await a.sync.sync();
+    const b = await w.machine();
+    await b.sync.poll();
+    const bid = await b.idOf("Kitchen");
+
+    await a.save("Kitchen", id, "from a");
+    await a.sync.sync();
+    await b.save("Kitchen", bid, "from b");
+    b.sync.changed();
+    await b.sync.poll(); // the focus pull: the save's push is waiting, so this one is skipped
+    await b.sync.idle();
+    expect(await b.names()).toEqual(["Kitchen", "Kitchen (conflict)"]);
+    expect(b.events.some((e) => e.type === "conflict")).toBe(true);
+  });
+
+  it("goes offline quietly, and pulls what it missed once back", async () => {
+    const w = world();
+    const a = await w.machine();
+    const b = await w.machine();
+    await b.sync.poll();
+    b.net.offline = true;
+    await a.save("Kitchen");
+    await a.sync.sync();
+
+    await b.sync.poll();
+    expect(b.sync.status).toBe("offline");
+    expect(await b.names()).toEqual([]);
+
+    b.net.offline = false;
+    await b.sync.poll();
+    expect(b.sync.status).toBe("synced");
+    expect(await b.names()).toEqual(["Kitchen"]);
+  });
+
+  it("pushes edits an offline pass couldn't, on the next pull", async () => {
+    const w = world();
+    const a = await w.machine();
+    const id = await a.save("Kitchen");
+    await a.sync.sync();
+    await a.sync.poll();
+    a.net.offline = true;
+    await a.save("Kitchen", id, "offline edit");
+    await a.sync.sync();
+    a.net.offline = false;
+    await a.sync.poll();
+    const b = await w.machine();
+    expect(await b.read(await b.idOf("Kitchen"))).toMatchObject({ note: "offline edit" });
+  });
+});
 
 describe("the design open in the Editor (#323)", () => {
   async function twoMachines() {

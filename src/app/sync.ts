@@ -108,6 +108,13 @@ export function createSync(deps: SyncDeps) {
   const listeners = new Set<(e: SyncEvent) => void>();
 
   let running: Promise<void> = Promise.resolve();
+  /** Passes queued or running; a background pull is skipped while there are any. */
+  let busy = 0;
+  /**
+   * The index's `ETag` at the end of the last pass, when that pass succeeded and wrote nothing to
+   * the server: a background pull that gets 304 for it has nothing to do (#337).
+   */
+  let etag: string | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** The push `changed()` scheduled, resolved once it has run. */
   let scheduled: { done: Promise<void>; resolve: () => void } | null = null;
@@ -145,7 +152,14 @@ export function createSync(deps: SyncDeps) {
     return res;
   }
   const json = { "Content-Type": "application/json" };
-  const index = async () => ((await (await api("/api/designs")).json()) as { designs: RemoteDesign[] }).designs;
+  /** The account's index, or null when it still matches `since` (an `ETag`). */
+  async function index(since?: string): Promise<{ designs: RemoteDesign[]; etag: string | null } | null> {
+    const res = await api("/api/designs", since ? { headers: { "If-None-Match": since } } : {});
+    if (res.status === 304) return null;
+    if (!res.ok) throw new Offline();
+    const { designs } = (await res.json()) as { designs: RemoteDesign[] };
+    return { designs, etag: res.headers.get("ETag") };
+  }
   async function download(id: string): Promise<{ text: string; rev: number; modified: number } | null> {
     const res = await api(`/api/designs/${encodeURIComponent(id)}`);
     return res.ok ? ((await res.json()) as { text: string; rev: number; modified: number }) : null;
@@ -157,25 +171,45 @@ export function createSync(deps: SyncDeps) {
   const readLocal = async (id: string) => ((await host("readDesign", { designId: id })) as { text: string }).text;
   const writeLocal = async (id: string | null, text: string) => ((await host("writeDesign", { designId: id, text })) as { id: string }).id;
 
-  /** One pull-then-push pass. */
-  async function pass(): Promise<void> {
+  /**
+   * One pull-then-push pass. A `background` pass first asks whether the account changed since the
+   * last one, and stops there when it didn't; local edits push through `changed()` instead.
+   */
+  async function pass(background = false): Promise<void> {
     if (!userId) return;
+    const since = background ? etag : null;
+    etag = null;
     let changedLocally = false;
+    /** The server changed during this pass, so the index's `ETag` is stale. */
+    let pushed = false;
     /** Local ids this pass wrote; their `modified` is read back at the end. */
     const wrote = new Set<string>();
     const links = state.links;
     const dirty = (l: Link, d: LocalDesign | undefined) => !!d && d.modified !== l.modified;
-    await deps.beforePass?.();
 
-    let local = new Map((await listLocal()).map((d) => [d.id, d]));
-    const remote = await index();
-    const remoteById = new Map(remote.map((r) => [r.id, r]));
+    let got: Awaited<ReturnType<typeof index>>;
+    let local: Map<string, LocalDesign>;
+    if (background) {
+      got = await index(since ?? undefined);
+      if (!got) {
+        etag = since;
+        return;
+      }
+      await deps.beforePass?.();
+      local = new Map((await listLocal()).map((d) => [d.id, d]));
+    } else {
+      await deps.beforePass?.();
+      local = new Map((await listLocal()).map((d) => [d.id, d]));
+      got = (await index())!;
+    }
+    const remoteById = new Map(got.designs.map((r) => [r.id, r]));
 
     // 1. Deleted here: delete on the server.
     for (const [localId, link] of Object.entries(links)) {
       if (local.has(localId)) continue;
       if (remoteById.get(link.syncId)?.deleted === false) {
         await api(`/api/designs/${encodeURIComponent(link.syncId)}`, { method: "DELETE" });
+        pushed = true;
         remoteById.set(link.syncId, { ...remoteById.get(link.syncId)!, deleted: true });
       }
       delete links[localId];
@@ -239,6 +273,7 @@ export function createSync(deps: SyncDeps) {
         res = await upload(link.syncId, await readLocal(localId), link.rev, now.modified);
       }
       if (res.ok) {
+        pushed = true;
         Object.assign(link, { rev: ((await res.json()) as { rev: number }).rev, modified: local.get(localId)!.modified });
         emit({ type: "synced", id: localId });
       } else if (res.status === 410) {
@@ -261,6 +296,7 @@ export function createSync(deps: SyncDeps) {
       const id = syncId();
       const res = await upload(id, await readLocal(d.id), 0, d.modified);
       if (res.ok) {
+        pushed = true;
         links[d.id] = { syncId: id, rev: ((await res.json()) as { rev: number }).rev, modified: d.modified };
         live++;
         emit({ type: "synced", id: d.id });
@@ -278,6 +314,7 @@ export function createSync(deps: SyncDeps) {
     tooLarge = large;
     setNotSynced(new Set([...local.keys()].filter((id) => !links[id] || large.has(id))));
     if (changedLocally) emit({ type: "designs-changed" });
+    if (!pushed) etag = got.etag;
   }
 
   /** Re-lists local designs and records the `modified` of the ones this pass wrote, so they aren't dirty. */
@@ -314,14 +351,19 @@ export function createSync(deps: SyncDeps) {
     emit({ type: "conflict", id: localId, copyId });
   }
 
-  /** Runs a pass after any running one, and sets the status from how it went. */
-  function run(): Promise<void> {
+  /**
+   * Runs a pass after any running one, and sets the status from how it went. A `background` pass
+   * doesn't show "syncing"; when it succeeds it still reports "synced", so "Synced · just now" holds.
+   */
+  function run(background = false): Promise<void> {
+    busy++;
     running = running.then(async () => {
       if (!userId) return;
-      setStatus("syncing");
+      if (!background) setStatus("syncing");
       try {
-        await pass();
-        setStatus("synced");
+        await pass(background);
+        if (background && status === "synced") emit({ type: "status", status });
+        else setStatus("synced");
       } catch (e) {
         if (e instanceof SignedOut) {
           userId = null;
@@ -332,7 +374,7 @@ export function createSync(deps: SyncDeps) {
         if (!(e instanceof Offline)) console.error("sync:", e);
         setStatus("offline");
       }
-    });
+    }).finally(() => void busy--);
     return running;
   }
 
@@ -373,12 +415,22 @@ export function createSync(deps: SyncDeps) {
       storage.setItem(USER_KEY, id);
       userId = id;
       state = readJson<State>(STATE_KEY(id)) ?? { links: {} };
+      etag = null;
       storage.removeItem(KEPT_KEY);
       await run();
     },
 
     /** A pull-then-push pass now; resolves when it's done. */
-    sync: run,
+    sync: () => run(),
+
+    /**
+     * A background pull while the app is open (#337): one request when the account hasn't changed,
+     * no "syncing" status. Skipped while a pass is running or a save's push is waiting.
+     */
+    poll(): Promise<void> {
+      if (!userId || busy || scheduled) return Promise.resolve();
+      return run(true);
+    },
 
     /** Call after a design is saved or deleted: pushes after `debounceMs`. */
     changed(): void {
