@@ -8,6 +8,8 @@ export interface Part {
   colors?: string[];
   offset?: V3;
   unrotate?: number;
+  /** Colours are final, as the app's 3D view paints them: no lighting. */
+  flat?: boolean;
 }
 
 export interface View {
@@ -16,6 +18,7 @@ export interface View {
   azimuth?: number;
   elevation?: number;
   margin?: number;
+  /** A hex colour, or "transparent" for a PNG with alpha. */
   background?: string;
   rounded?: number;
 }
@@ -64,7 +67,7 @@ export function render(parts: Part[], view: View): Uint8Array {
 
   const tris = parts.flatMap((p) => {
     const c = hex(p.color);
-    return triangles(p).map((t, i) => ({ t, c: p.colors?.[i] ? hex(p.colors[i]) : c }));
+    return triangles(p).map((t, i) => ({ t, c: p.colors?.[i] ? hex(p.colors[i]) : c, flat: !!p.flat }));
   });
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const { t } of tris)
@@ -83,10 +86,10 @@ export function render(parts: Part[], view: View): Uint8Array {
   const normal = new Float32Array(W * H * 3);
   const owner = new Int32Array(W * H).fill(-1);
 
-  tris.forEach(({ t, c }, id) => {
+  tris.forEach(({ t, c, flat }, id) => {
     const n = unit(cross(sub(t[1], t[0]), sub(t[2], t[0])));
     if (dot(n, f) >= 0) return;
-    const lit = 0.62 + 0.38 * Math.max(0, dot(n, light));
+    const lit = flat ? 1 : 0.62 + 0.38 * Math.max(0, dot(n, light));
     const rgb = c.map((v) => v * lit);
     const P = t.map((p) => [dot(p, r) * k + ox, -dot(p, u) * k + oy, dot(p, f)]);
     const x0 = Math.max(0, Math.floor(Math.min(P[0][0], P[1][0], P[2][0])));
@@ -156,20 +159,34 @@ export function render(parts: Part[], view: View): Uint8Array {
   }
   const thick = ink;
 
-  const BG = view.background ? hex(view.background) : WHITE;
+  const clear = view.background === "transparent";
+  const BG = view.background && !clear ? hex(view.background) : WHITE;
   const w = view.width, h = view.height;
   const rgb = new Uint8Array(w * h * 3);
+  const alpha = new Uint8Array(w * h);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const acc = [0, 0, 0];
+      let hit = 0;
       for (let sy = 0; sy < SS; sy++)
         for (let sx = 0; sx < SS; sx++) {
           const i = (y * SS + sy) * W + x * SS + sx;
-          const c = thick[i] ? INK : owner[i] >= 0 ? (Array.from(color.subarray(i * 3, i * 3 + 3)) as V3) : BG;
+          const c = thick[i] ? INK : owner[i] >= 0 ? (Array.from(color.subarray(i * 3, i * 3 + 3)) as V3) : clear ? null : BG;
+          if (!c) continue;
+          hit++;
           acc[0] += c[0]; acc[1] += c[1]; acc[2] += c[2];
         }
-      for (let ch = 0; ch < 3; ch++) rgb[(y * w + x) * 3 + ch] = Math.round(acc[ch] / (SS * SS));
+      for (let ch = 0; ch < 3; ch++) rgb[(y * w + x) * 3 + ch] = hit ? Math.round(acc[ch] / hit) : 0;
+      alpha[y * w + x] = Math.round((hit / (SS * SS)) * 255);
     }
+  if (clear) {
+    const rgba = new Uint8Array(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      rgba.set(rgb.subarray(i * 3, i * 3 + 3), i * 4);
+      rgba[i * 4 + 3] = alpha[i];
+    }
+    return png(w, h, rgba, true);
+  }
   if (view.rounded === undefined) return png(w, h, rgb);
   const RC = view.rounded;
   const rgba = new Uint8Array(w * h * 4);

@@ -3,22 +3,19 @@ import { inflateSync } from "node:zlib";
 import { join } from "node:path";
 import { TEMPLATES } from "../../src/app/templates.js";
 import { summarize } from "../../src/app/thumb.js";
-import { pieceColoredCells, type ColoredCell } from "../../src/app/cellcolors.js";
-import { FACE, faceKinds, floorCells, splitAtCells, wallCells } from "../../src/app/modelface.js";
 import {
   DEFAULTS,
   equalParts,
-  generate,
   initGeometry,
   layoutOf,
   loadDesign,
   newDesign,
   splitCell,
   type Design,
-  type Rect,
 } from "../../src/core/index.js";
 import { DIAGRAMS } from "./diagrams.js";
-import { render, type View } from "./render.js";
+import { model } from "./model.js";
+import type { View } from "./render.js";
 
 const out = join(import.meta.dirname, "..", "..", "docs", "guide", "img");
 const check = process.argv.includes("--check");
@@ -52,54 +49,6 @@ const write = (name: string, data: string | Uint8Array) => {
 };
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-const WALL = "#DCE0E5";
-
-function triangleColors(stl: Uint8Array, tile: { rotated: boolean; footprint: Rect }, d: Design, cells: ColoredCell[]): { stl: Uint8Array; colors: string[] } {
-  const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
-  const n = view.getUint32(80, true);
-  let position: Float32Array = new Float32Array(n * 9);
-  let normal: Float32Array = new Float32Array(n * 9);
-  for (let i = 0; i < n; i++) {
-    const at = 84 + i * 50;
-    const v = [3, 4, 5, 6, 7, 8, 9, 10, 11].map((k) => view.getFloat32(at + k * 4, true));
-    const [ax, ay, az, bx, by, bz, cx, cy, cz] = v;
-    const [ux, uy, uz, wx, wy, wz] = [bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az];
-    const nv = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx];
-    const len = Math.hypot(...nv) || 1;
-    for (let c = 0; c < 3; c++) normal.set(nv.map((x) => x / len), i * 9 + c * 3);
-    position.set(v, i * 9);
-  }
-  ({ position, normal } = splitAtCells(position, normal, tile, cells));
-  const kinds = faceKinds(position, normal, tile, { floor: d.floor, scoop: d.scoop });
-  const owners = floorCells(position, kinds, tile, cells);
-  const walls = wallCells(position, normal, kinds, tile, cells);
-  const colors = [...kinds].map((k, i) =>
-    k === FACE.floor && owners[i] >= 0 ? cells[owners[i]].color.solid : walls[i] >= 0 ? cells[walls[i]].color.solid : WALL,
-  );
-  return { stl: toStl(position), colors };
-}
-
-function toStl(position: Float32Array): Uint8Array {
-  const n = position.length / 9;
-  const out = new Uint8Array(84 + n * 50);
-  const view = new DataView(out.buffer);
-  view.setUint32(80, n, true);
-  for (let t = 0; t < n; t++) for (let k = 0; k < 9; k++) view.setFloat32(84 + t * 50 + 12 + k * 4, position[t * 9 + k], true);
-  return out;
-}
-
-function model(d: Design, explode = 0, view: View = { width: 960, height: 560 }) {
-  const r = generate(d);
-  const cells = pieceColoredCells(d, r);
-  const parts = r.tiles.map((t) => ({
-    ...triangleColors(t.stl, t, d, cells),
-    color: WALL,
-    offset: [t.footprint.x + t.col * explode, t.footprint.y + t.row * explode, 0] as [number, number, number],
-    unrotate: t.rotated ? t.footprint.d : undefined,
-  }));
-  return render(parts, view);
-}
-
 const log = (s: string) => check || console.log(s);
 
 await initGeometry();
@@ -132,18 +81,6 @@ pair("scoop", demo({ scoop: 0 }), demo({ scoop: 10 }));
 write("edge-none.png", model(demo({ wall: 3, topEdge: { style: "none", size: 1.4 } }), 0, small));
 write("edge-chamfer.png", model(demo({ wall: 3, topEdge: { style: "chamfer", size: 1.4 } }), 0, small));
 write("edge-round.png", model(demo({ wall: 3, topEdge: { style: "round", size: 1.4 } }), 0, small));
-
-log("icon");
-{
-  const icon = newDesign("Icon", { w: 132, d: 96, h: 40 }, BED, { ...DEFAULTS, bed: BED });
-  let layout = splitCell(icon.layout, "c1", "y", equalParts(2));
-  layout = splitCell(layout, "c1", "x", equalParts(3));
-  layout = splitCell(layout, "c2", "x", equalParts(2));
-  const d = { ...icon, wall: 3, cornerRadius: 8, layout };
-  const r = generate(d);
-  const parts = r.tiles.map((t) => ({ stl: t.stl, color: "#F6C48F", offset: [t.footprint.x, t.footprint.y, 0] as [number, number, number] }));
-  write("icon.png", render(parts, { width: 320, height: 320, azimuth: 30, elevation: 42, margin: 26, background: "#1F8A84", rounded: 64 }));
-}
 
 log("tiles");
 const big = newDesign("Big drawer", { w: 420, d: 300, h: 50 }, BED, { ...DEFAULTS, bed: BED });
