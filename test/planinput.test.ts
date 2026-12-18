@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { generate, initGeometry } from "../src/core/index.js";
 import { planInput } from "../src/app/planinput.js";
 import { withTileNames } from "../src/app/tilebar.js";
-import { scenarios } from "../src/scenarios/index.js";
 import { splitEqual, tray } from "../src/scenarios/scenario.js";
 
 await initGeometry();
@@ -29,15 +28,5 @@ describe("planInput (#236)", () => {
     const p = planInput(d, withTileNames(d, generate(d)), null);
     expect(p.tiles.length).toBe(2);
     expect(p.forcedSeams.length).toBe(1);
-  });
-});
-
-// Built as the file opens, like test/scenarios.test.ts: building every scenario
-// takes seconds under CI load, past the per-test timeout.
-const all = scenarios();
-
-describe("scenarios", () => {
-  it("have unique ids", () => {
-    expect(new Set(all.map((s) => s.id)).size).toBe(all.length);
   });
 });
