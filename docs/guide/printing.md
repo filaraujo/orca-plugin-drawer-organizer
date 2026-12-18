@@ -16,4 +16,4 @@ Make **Wall** a multiple of your line width so walls print as solid perimeters.
 
 ## Elephant's foot
 
-If tiles bind at seams, turn on elephant foot compensation or raise **Gap between tiles**.
+If tiles bind at seams, turn on elephant foot compensation or raise **Seam gap**.

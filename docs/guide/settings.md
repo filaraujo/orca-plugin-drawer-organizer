@@ -13,13 +13,13 @@ Each design has its own settings (editor **Design** tab). **Settings** on Home s
 | Setting | Default | |
 |---|---|---|
 | Clearance X / Y / Top | 1 / 1.5 / 2 | Gap to the drawer: sides, front and back, top. |
-| Gap between tiles | 0.2 | Room between tiles at a seam. |
+| Seam gap | 0.2 | Room left at every seam, between two tiles or two pieces. |
 
 Too tight: raise the clearance. Loose: lower it.
 
 ## Printer bed
 
-![Bed margin and the gap between tiles](img/diagram-bed.svg)
+![Bed margin and the seam gap](img/diagram-bed.svg)
 
 | Setting | Default | |
 |---|---|---|
