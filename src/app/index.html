@@ -199,8 +199,10 @@
   .ns { display:inline-flex; align-items:center; gap:4px; vertical-align:top; outline:0; }
   .ns svg { flex:none; }
   .d-name i { font-style:normal; font-weight:400; color:var(--muted); }
-  .d-row.flash { animation:flash 1.6s ease-out; }
-  @keyframes flash { from { background:#DCEFEC; } to { background:transparent; } }
+  .d-group { display:flex; align-items:center; gap:8px; height:36px; margin:0; padding:0 14px; background:#F7F8FA; border-block:1px solid #EEF0F3; font-size:12px; font-weight:600; color:var(--muted2); }
+  .d-group:first-child { border-top:0; }
+  .d-group svg { flex:none; }
+  .d-group .hint { font-weight:400; color:var(--muted); }
   .toast.synced { display:flex; align-items:center; gap:12px; font-weight:500; }
   .toast.synced svg { color:#8FD3C9; flex:none; }
   .settings { padding:28px; max-width:680px; margin:0 auto; }

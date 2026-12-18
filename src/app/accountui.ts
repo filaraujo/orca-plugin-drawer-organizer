@@ -338,11 +338,19 @@ export function fullNote(): HTMLElement {
   return h("p", { class: "muted full-note" }, glyph("offline", 14), h("span", {}, "Your account holds 20 synced designs. A new one stays on this machine until a slot frees up."));
 }
 
-/** "Not synced" on a design row's size line (Design rows · A), with why on hover. */
-export function notSyncedMark(why: string): HTMLElement {
-  const mark = h("span", { class: "ns", tabindex: "0" }, glyph("offline", 12), "Not synced");
+/**
+ * "Not synced" on a design row's size line (Design rows · A), with why on hover. Under the Not
+ * synced sub-header, `reasonOnly` shows just the reason ("Account full"), as the heading says the rest.
+ */
+export function notSyncedMark(why: string, reasonOnly = false): HTMLElement {
+  const mark = h("span", { class: "ns", tabindex: "0" }, glyph("offline", 12), reasonOnly ? why.split(" · ")[0] : "Not synced");
   tip(mark, () => why);
   return mark;
+}
+
+/** The sub-header over the Not synced group (FINAL · Home groups, #378). */
+export function notSyncedHeading(n: number): HTMLElement {
+  return h("h3", { class: "d-group" }, glyph("offline", 12), `Not synced · ${n}`, h("span", { class: "hint" }, "only on this machine"));
 }
 
 /** A conflict copy's name, with "(conflict)" in grey (Design rows · A). */

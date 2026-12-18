@@ -80,11 +80,33 @@ export const NotSyncedFull: StoryObj = {
   play: tipSays("Account full · syncs when a slot frees up"),
 };
 
+const split = (() => {
+  const designs = [saved("Bits and drivers", example("Bits and drivers"), 0.2), saved("Cutlery tray", example("Cutlery tray"), 26), saved("Big shop wall", example("Junk drawer"), 24 * 9)];
+  return { designs, held: { [designs[0].id]: "not-synced" as const, [designs[2].id]: "too-large" as const } };
+})();
+/** Signed in: synced designs first, then the Not synced group under its sub-header, each row with only its reason. */
+export const NotSyncedGroup: StoryObj = {
+  name: "Not synced group",
+  render: list(split.designs, split.held),
+  async play({ canvasElement }) {
+    await rowsDrawn(canvasElement);
+    const list = canvasElement.querySelector(".d-list")!;
+    const order = [...list.children].map((el) => (el.classList.contains("d-group") ? "—" : el.querySelector(".d-name")?.textContent));
+    await expect(order).toEqual(["Cutlery tray", "—", "Bits and drivers", "Big shop wall"]);
+    await expect(list.querySelector(".d-group")?.textContent).toBe("Not synced · 2only on this machine");
+    await expect([...list.querySelectorAll(".ns")].map((m) => m.textContent)).toEqual(["Account full", "Over 256 KB"]);
+  },
+};
+
 const out = marked();
 export const NotSyncedSignedOut: StoryObj = {
   name: "Not synced · signed out",
   render: list(out.designs, out.held, true),
-  play: tipSays("Signed out · syncs when you sign in"),
+  async play(ctx) {
+    await tipSays("Signed out · syncs when you sign in")(ctx);
+    await expect(ctx.canvasElement.querySelector(".d-group")).toBeNull();
+    await expect(ctx.canvasElement.querySelector(".ns")?.textContent).toBe("Not synced");
+  },
 };
 
 const big = marked();
