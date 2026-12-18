@@ -1,4 +1,4 @@
-/** Settings' side list (#338): Design defaults at `settings`, Devices at `settings/devices`. */
+/** Settings' side list (#338): General at `settings`, Devices at `settings/devices`. */
 export type SettingsPage = "defaults" | "devices";
 
 export type Route = { view: "home" } | { view: "guide"; page: string; anchor: string } | { view: "settings"; page: SettingsPage };

@@ -1,6 +1,6 @@
 # Settings
 
-Each design has its own settings (editor **Design** tab). **Settings › Design defaults** on Home sets the defaults for new designs. Sizes in mm.
+Each design has its own settings (editor **Design** tab). **Settings › General** on Home sets the defaults for new designs. Sizes in mm.
 
 ## Drawer
 

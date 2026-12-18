@@ -97,7 +97,7 @@ export const SignedOutList: StoryObj = {
   name: "Signed out: no Devices",
   render: card({ account: fakeAccount({ account: null }).state }),
   async play({ canvasElement }) {
-    await expect([...canvasElement.querySelectorAll(".nl")].map((n) => n.textContent)).toEqual(["Design defaults"]);
+    await expect([...canvasElement.querySelectorAll(".nl")].map((n) => n.textContent)).toEqual(["General"]);
   },
 };
 

@@ -458,14 +458,14 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     const nav = h(
       "nav",
       { class: "navlist", "aria-label": "Settings pages" },
-      item("defaults", glyph("sliders"), "Design defaults"),
+      item("defaults", glyph("sliders"), "General"),
       settingsAt === "defaults" && h("div", { class: "sub" }, Object.keys(SETTINGS_SECTIONS).map(jump)),
       withDevices && item("devices", glyph("devices"), "Devices", count != null && h("span", { class: "ct" }, String(count))),
     );
     const picker = h(
       "select",
       { "aria-label": "Settings page", onChange: (e: Event) => pick((e.target as HTMLSelectElement).value as SettingsPage) },
-      h("option", { value: "defaults", selected: settingsAt === "defaults" }, "Design defaults"),
+      h("option", { value: "defaults", selected: settingsAt === "defaults" }, "General"),
       withDevices && h("option", { value: "devices", selected: settingsAt === "devices" }, "Devices"),
     );
     return h(
