@@ -281,7 +281,7 @@ export function createSync(deps: SyncDeps) {
         continue;
       }
       if (link.rev === 0) {
-        link.rev = 1; // this machine's own first upload, whose reply was lost
+        link.rev = 1; // this machine's own first upload, whose reply was lost: a new design starts at rev 1 (worker/designs.ts)
         emit({ type: "synced", id: localId });
       }
       if (r.rev === link.rev) continue;
@@ -334,16 +334,19 @@ export function createSync(deps: SyncDeps) {
     let full = false;
     for (const d of unlinked) {
       if (full) break;
-      // Recorded before sending, and saved even if the pass fails, so a retry reuses the id.
-      const link = (links[d.id] = { syncId: links[d.id]?.syncId ?? syncId(), rev: 0, modified: d.modified });
+      // Recorded before sending, and saved even if the pass fails, so a retry reuses the id. `modified`
+      // stays the first attempt's until one succeeds: the server may hold that text, and then an edit
+      // since is still dirty once the next pass finds it there.
+      const link = (links[d.id] ??= { syncId: syncId(), rev: 0, modified: d.modified });
       const res = await upload(link.syncId, await readLocal(d.id), 0, d.modified);
       if (res.ok) {
         pushed = true;
-        link.rev = ((await res.json()) as { rev: number }).rev;
+        Object.assign(link, { rev: ((await res.json()) as { rev: number }).rev, modified: d.modified });
         live++;
         emit({ type: "synced", id: d.id });
-      } else if (res.status !== 409) {
-        delete links[d.id]; // refused, so nothing reached the server; a 409 is a copy there the next pass finds
+      } else if (res.status !== 409 && res.status !== 410) {
+        // Refused, so nothing reached the server. A 409 or 410 is a copy there, or its tombstone: the next pass finds it.
+        delete links[d.id];
         if (res.status === 403) {
           full = true;
           continue;

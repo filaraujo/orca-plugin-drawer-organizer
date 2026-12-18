@@ -147,5 +147,8 @@ export async function handleDesigns(request: Request, deps: DesignsDeps): Promis
     )
     .bind(userId, id, name, modified, text, now, userId, MAX_DESIGNS)
     .first<{ rev: number }>();
-  return added ? json({ rev: added.rev }) : json({ error: "limit", max: MAX_DESIGNS }, 403);
+  if (added) return json({ rev: added.rev });
+  // The same id inserted since the read above: a retried first upload whose first attempt just landed.
+  const raced = await db.prepare("SELECT rev, modified FROM designs WHERE user_id = ? AND id = ?").bind(userId, id).first<{ rev: number; modified: number }>();
+  return raced ? json({ error: "conflict", rev: raced.rev, modified: raced.modified }, 409) : json({ error: "limit", max: MAX_DESIGNS }, 403);
 }
