@@ -12,10 +12,10 @@ Status: proposed. Issues: #397.
 - **Why React** and not a lighter or more reactive option: agents write React more reliably than anything else, and design-to-code tools and component libraries produce React. Those gains decide it, because agents write most of the UI here. The ~45 KB is about 2% of the 1.9 MB page, which already inlines manifold's WASM and three.js.
 - **React Compiler and `eslint-plugin-react-hooks`** from the start. The compiler handles memoising, so components don't need `memo`/`useCallback`. The repo has no linter yet, so ESLint comes in for this one rule set, run in CI. It catches the stale closures and missing effect dependencies that generated hooks code gets wrong most often.
 - **Design state is immutable.** A design is never changed once shown ([ADR 0025](0025-memoised-derivations.md)), so it can be React state as it is, and the `WeakMap` memos keep working. Derivations stay in `src/core` and `plansession.ts`, called from components, not rewritten as hooks.
-- **One view at a time.** Each PR mounts one React root into a region of the existing page (`createRoot`) and deletes the `h()` code it replaces. The Editor's forms go first (inspector, export popover), then Home and Settings, then the plan. The two styles live side by side until the last view moves, then `h()` goes.
+- **One view at a time.** Each PR mounts one React root into a region of the existing page (`createRoot`) and deletes the `h()` code it replaces. The order is #397's: dialogs and the Editor's forms first, then Home, Settings and the Guide, then the plan and the 3D preview. The two styles live side by side until the last view moves, then `h()` goes.
 - **The 3D preview** moves to react-three-fiber, last. Until then `preview.ts` sits behind one component that owns the three.js scene in an effect.
 - **Storybook** moves to `@storybook/react-vite`. A view's stories move with it, keeping their titles, state names and `play` steps ([ADR 0029](0029-storybook-for-every-view.md)).
-- **Build:** esbuild compiles TSX as it does today. The compiler needs a Babel pass on `src/app`, added to `scripts/build-web.mjs` and to Storybook's Vite config.
+- **Build:** esbuild compiles TSX with no plugin. The compiler needs a Babel pass on `src/app`, added to `scripts/build-web.mjs` and to Storybook's Vite config.
 
 ## Considered options
 
