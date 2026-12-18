@@ -2,6 +2,17 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## [0.42.0](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.41.0...v0.42.0) (2026-12-18)
+
+
+### Features
+
+* forget deleted designs after 30 days ([#383](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/383)) ([#386](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/386)) ([4fbec9c](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/4fbec9cc972bba4dcfe8a367da5ec77e2478fbaa))
+* **home:** choose which designs sync with a Sync toggle in each menu ([#379](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/379)) ([#385](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/385)) ([1ff7db2](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/1ff7db2bd46ab45277e28a7fa81036a3d3729507))
+* **home:** synced and not synced designs in separate groups ([#378](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/378)) ([#381](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/381)) ([911d0f7](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/911d0f77394704f329382cf0a1a7fca40d101c7e))
+* **settings:** general sections as cards, copy and reset over them ([#382](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/382)) ([#387](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/387)) ([5e64564](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/5e6456496091cc8351ee9a3a9845096e3a394b64))
+* **settings:** see signed-in devices and sign any of them out ([#338](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/338)) ([#380](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/380)) ([d5ae4f0](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/d5ae4f0d4e436c4793510af4732469f7f1b3c64f))
+
 ## [0.41.0](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.40.0...v0.41.0) (2026-12-18)
 
 
