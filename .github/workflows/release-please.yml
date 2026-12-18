@@ -33,7 +33,7 @@ jobs:
           manifest-file: .release-please-manifest.json
 
   # The tag release-please makes with GITHUB_TOKEN fires no workflow, so the draft is built here,
-  # then published with the release app's token, which uploads it to the Plugin Hub.
+  # then published with the RELEASE_TOKEN PAT, which uploads it to the Plugin Hub.
   release:
     name: Release
     needs: release-please

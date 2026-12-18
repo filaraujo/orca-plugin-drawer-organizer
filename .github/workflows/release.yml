@@ -67,21 +67,14 @@ jobs:
             gh release create "$TAG" dist/drawer-organizer/*.py --draft --title "$TAG" --notes-file notes.md --verify-tag
           fi
       # Orca Cloud takes the upload only from a `release: published` run (publish-orcacloud.yml), and
-      # an edit made with GITHUB_TOKEN fires no workflow, so the draft is published with the release
-      # app's token. Without the app the draft stays for the owner to publish by hand.
-      - name: Release app token
-        id: app
-        if: vars.RELEASE_APP_ID != ''
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ vars.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+      # an edit made with GITHUB_TOKEN fires no workflow, so the draft is published with the
+      # RELEASE_TOKEN PAT. Without it the draft stays for the owner to publish by hand.
       - name: Publish the release
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo "::notice::RELEASE_APP_ID is not set; publish the $TAG draft by hand to upload it to the Plugin Hub"
+            echo "::notice::RELEASE_TOKEN is not set; publish the $TAG draft by hand to upload it to the Plugin Hub"
             exit 0
           fi
           gh release edit "$TAG" --draft=false --latest
