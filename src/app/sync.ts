@@ -166,7 +166,8 @@ export function createSync(deps: SyncDeps) {
   async function api(path: string, init: RequestInit = {}): Promise<Response> {
     let res: Response;
     try {
-      res = await doFetch(path, { credentials: "same-origin", ...init });
+      // A request that never settles would hold the lock, and stall sync in every tab (#392).
+      res = await doFetch(path, { credentials: "same-origin", signal: AbortSignal.timeout?.(30_000), ...init });
     } catch {
       throw new Offline();
     }
@@ -375,6 +376,7 @@ export function createSync(deps: SyncDeps) {
     if (mine === got.text) {
       // The same edit on both sides, or this machine's own push whose reply was lost (#392): in sync.
       Object.assign(link, { rev: got.rev, modified: d.modified });
+      emit({ type: "synced", id: localId });
       return;
     }
     let copyId: string;
@@ -401,16 +403,20 @@ export function createSync(deps: SyncDeps) {
     userId = null;
     storage.removeItem(USER_KEY);
     const kept: string[] = [];
-    const links: Record<string, Link> = {};
-    for (const d of await listLocal()) {
-      const link = state.links[d.id];
-      if (link && link.modified === d.modified && !tooLarge.has(d.id)) await host("deleteDesign", { designId: d.id });
-      else {
-        kept.push(d.id);
-        if (link) links[d.id] = link; // unpushed edits: resume from this revision on the next sign-in
+    // Under the lock, from the saved state: another tab's pass may have just saved newer links (#392).
+    await lock(async () => {
+      if (uid) load(uid);
+      const links: Record<string, Link> = {};
+      for (const d of await listLocal()) {
+        const link = state.links[d.id];
+        if (link && link.modified === d.modified && !tooLarge.has(d.id)) await host("deleteDesign", { designId: d.id });
+        else {
+          kept.push(d.id);
+          if (link) links[d.id] = link; // unpushed edits: resume from this revision on the next sign-in
+        }
       }
-    }
-    if (uid) storage.setItem(STATE_KEY(uid), JSON.stringify({ links, synced: state.synced, off: [...off].filter((id) => kept.includes(id)) }));
+      if (uid) storage.setItem(STATE_KEY(uid), JSON.stringify({ links, synced: state.synced, off: [...off].filter((id) => kept.includes(id)) }));
+    });
     state = { links: {} };
     off = new Set();
     tooLarge = new Set();
@@ -434,8 +440,8 @@ export function createSync(deps: SyncDeps) {
       if (!userId) return;
       if (!background) setStatus("syncing");
       try {
-        await lock(async () => {
-          if (!userId) return;
+        const ran = await lock(async () => {
+          if (!userId) return false; // signed out while waiting for another tab
           load(userId);
           if (edit) {
             edit();
@@ -446,7 +452,9 @@ export function createSync(deps: SyncDeps) {
           } finally {
             save(); // a pass cut short still keeps the links it made, since the next one loads them
           }
+          return true;
         });
+        if (!ran) return;
         if (background && status === "synced") emit({ type: "status", status });
         else setStatus("synced");
       } catch (e) {
