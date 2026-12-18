@@ -367,11 +367,12 @@ def page_html():
     return PAGE.replace("__APP_URL_JSON__", json.dumps(APP_URL).replace("</", "<\\/"))
 
 
-# The tab's 20 px icon: a drawer split into compartments, one filled. Orca draws
-# #262E30 as #EFEFF0 in its dark theme, and loads an icon only from a file.
+# The tab's 20 px icon: a drawer split into compartments, the front right one
+# filled, as in the hub icon and favicon (scripts/icons.mjs). Orca draws #262E30
+# as #EFEFF0 in its dark theme, and loads an icon only from a file.
 TAB_ICON = (
     '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">'
-    '<rect x="3.5" y="9.25" width="5.75" height="6.25" fill="#009688"/>'
+    '<rect x="10.75" y="12.25" width="5.75" height="3.25" fill="#0B7A70"/>'
     '<rect x="2.75" y="3.75" width="14.5" height="12.5" rx="1.5" fill="none" stroke="#262E30" stroke-width="1.5"/>'
     '<path d="M10 3.75V16.25M2.75 8.5H10M10 11.5H17.25" fill="none" stroke="#262E30" stroke-width="1.5"/>'
     "</svg>\n"
