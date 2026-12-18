@@ -20,6 +20,7 @@ import {
   lowestId,
   setPieceKey,
   setSeam,
+  enableSeam,
 } from "./layout.js";
 import { MIN_GAP, MIN_PIECE_PART, cellIds, dividerLines, grouped, joinSeam, keepSeams, pinLayout, planPieces, sameSeam, sameSet, type PieceSide, type TileSeam } from "./planner.js";
 
@@ -360,6 +361,29 @@ export function joinFreeWall(root: LayoutNode, region: Rect, t: number, wallId: 
   return joined.children.length < n ? settleLayout(joined, region, t) : null;
 }
 
+const hasDivider = (node: LayoutNode, id: string): boolean =>
+  node.kind === "split" && (node.dividers.some((d) => d.id === id) || node.children.some((c) => hasDivider(c, id)));
+
+/** isolateStretch on a free layout: inside the box whose tree holds the wall. A wall between boxes isn't cut. */
+function isolateInBox(root: FreeRoot, region: Rect, t: number, wallId: string, stretch: readonly string[]): { root: LayoutNode; id: string } | null {
+  const k = root.children.findIndex((c) => hasDivider(c, wallId));
+  if (k < 0) return null;
+  const inner = isolateStretch(root.children[k], freeFloor(root.free[k], region, t), t, wallId, stretch);
+  if (!inner) return null;
+  const out = { ...root, children: root.children.map((c, i) => (i === k ? inner.root : c)) };
+  return computeLayout(out, region, t).problems.length ? null : { root: out, id: inner.id };
+}
+
+/** The seam's walls left beside a stretch cut off by isolateStretch: still cut, whatever ids they have now. */
+function restOf(isolated: { root: LayoutNode; id: string }, region: Rect, t: number, laid: ComputedLayout, wallId: string, stretch: readonly string[]): TileSeam[] {
+  const key = (cells: readonly string[]) => `${cells[0]}|${cells[1]}`;
+  const others = new Set(laid.segments.filter((s) => s.dividerId === wallId && !stretch.includes(key(s.cells))).map((s) => key(s.cells)));
+  const ids = computeLayout(isolated.root, region, t)
+    .segments.filter((s) => others.has(key(s.cells)) && s.dividerId !== isolated.id)
+    .map((s) => s.dividerId);
+  return [...new Set(ids)].map((id) => ({ id }));
+}
+
 export function mergePieces(
   root: LayoutNode,
   region: Rect,
@@ -389,7 +413,7 @@ export function mergePieces(
   if (!ea || !eb || Math.abs(ea[0] - eb[0]) > 0.01 || Math.abs(ea[1] - eb[1]) > 0.01) return null;
   const ids = [...a, ...b];
   const keyed = setPieceKey(root, ids, lowestId(ids));
-  const isolated = stretch && !isFree(keyed) ? isolateStretch(keyed, region, t, wallId, stretch) : null;
+  const isolated = stretch ? (isFree(keyed) ? isolateInBox(keyed, region, t, wallId, stretch) : isolateStretch(keyed, region, t, wallId, stretch)) : null;
   const wall = isolated?.id ?? wallId;
   const base = isolated?.root ?? keyed;
   const joinedRoot = stretch && !isolated ? null : isFreeWall(base, wall) ? joinFreeWall(base, region, t, wall) : joinSeam(base, region, t, wall);
@@ -403,7 +427,8 @@ export function mergePieces(
     return segs.length > 0 && segs.every((g) => merged.has(g.cells[0]) && merged.has(g.cells[1]));
   };
   const cutBefore = planSeams ? planSeams(root) : [];
-  const want = cutBefore.filter((s) => s.id !== wallId && !ours(s, laid) && (!standing || standing.has(s.id)));
+  const rest = isolated && cutBefore.some((s) => s.id === wallId) ? restOf(isolated, region, t, laid, wallId, stretch!) : [];
+  const want = [...cutBefore.filter((s) => s.id !== wallId && !ours(s, laid) && (!standing || standing.has(s.id))), ...rest];
   const keepNeighbours = (r0: LayoutNode) => {
     const r = keepSeams(r0, region, t, root, want, planSeams!);
     if (!r) return null;
@@ -422,7 +447,12 @@ export function mergePieces(
     }
     return r;
   };
-  return (joined && kept(keepJoins(joined))) ?? kept(keyed);
+  const pinRest = (r: LayoutNode | null) => {
+    if (!r || !rest.length || !planSeams) return r;
+    const cut = planSeams(r);
+    return rest.filter((s) => !cut.some((x) => sameSeam(x, s))).reduce((acc, s) => enableSeam(acc, s.id), r);
+  };
+  return joined && kept(pinRest(keepJoins(joined)));
 }
 
 export const isFreeWall = (root: LayoutNode, id: string): boolean => isFree(root) && (root.walls ?? []).some((w) => w.id === id);

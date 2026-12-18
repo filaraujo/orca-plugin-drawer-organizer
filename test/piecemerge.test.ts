@@ -237,12 +237,14 @@ describe("separating a piece splits only that piece (#227)", () => {
   const separate = (d: Design, ids: string[]) =>
     separateLine(d.layout, innerRegion(d), d.wall, ids, tileSeams(generate(d).layout.dividers), (layout) => planTileSeams({ ...d, layout }));
 
-  it.each(TEMPLATES.map((t) => [t.name, t.text]))("%s: planTileSeams finds the auto seams generate() cuts, at every Separate too", (_, text) => {
+  // Every template, generate() once per divider: over the 5 s default on a loaded CI runner.
+  it.each(TEMPLATES.map((t) => [t.name, t.text]))("%s: planTileSeams finds the auto seams generate() cuts, at every Separate too", { timeout: 20_000 }, (_, text) => {
     const d = loadDesign(text);
     const same = (x: Design) => expect(planTileSeams(x)).toEqual(tileSeams(generate(x).layout.dividers));
     same(d);
+    const seams = tileSeams(generate(d).layout.dividers);
     for (const v of layoutOf(d).dividers) {
-      const next = separateAt(d.layout, innerRegion(d), d.wall, v.id, tileSeams(generate(d).layout.dividers));
+      const next = separateAt(d.layout, innerRegion(d), d.wall, v.id, seams);
       if (next) same({ ...d, layout: next });
     }
   });

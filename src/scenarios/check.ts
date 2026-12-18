@@ -1,4 +1,4 @@
-import type { Design, GenerateResult } from "../core/index.js";
+import { layoutOf, type Design, type GenerateResult } from "../core/index.js";
 import { pieceColors } from "../app/cellcolors.js";
 import { labelHalf } from "../app/labelspot.js";
 import { sizeLabelAt } from "../app/plan.js";
@@ -30,6 +30,16 @@ function labelsOnSeams(design: Design, r: GenerateResult): string[] {
   });
 }
 
+/** A wall seam always parts two pieces: the wall seam segments with one piece on both sides. */
+function seamsInsideOnePiece(design: Design, r: GenerateResult): string[] {
+  const pieces = printedPieces(design, r);
+  const pieceOf = (id: string) => pieces.find((p) => p.ids.includes(id));
+  const seams = new Set(r.layout.dividers.filter((v) => v.seam).map((v) => v.id));
+  return layoutOf(design)
+    .segments.filter((s) => seams.has(s.dividerId) && pieceOf(s.cells[0]) !== undefined && pieceOf(s.cells[0]) === pieceOf(s.cells[1]))
+    .map((s) => s.cells.join("|"));
+}
+
 export function stepChecks(design: Design, r: GenerateResult, want: Expect = {}): Check[] {
   const checks: Check[] = [
     want.warnings === "oversize"
@@ -38,6 +48,7 @@ export function stepChecks(design: Design, r: GenerateResult, want: Expect = {})
     { what: "gaps", got: r.layout.gaps.length, want: want.gaps ?? 0 },
     { what: "tiles closed", got: tileProblems(design), want: [] },
     { what: "size labels on a floor seam", got: labelsOnSeams(design, r), want: [] },
+    { what: "wall seams inside one piece", got: seamsInsideOnePiece(design, r), want: [] },
   ];
   if (want.pieces !== undefined) checks.push({ what: "printed pieces", got: printedPieces(design, r).length, want: want.pieces });
   if (want.tiles) checks.push({ what: "tile names", got: [...tileNames(design, r).values()], want: want.tiles });
