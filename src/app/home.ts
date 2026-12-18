@@ -11,7 +11,7 @@ import { EXAMPLE_THUMB, ROW_THUMB, summarize, type DesignSummary } from "./thumb
 import { drawerParams, track } from "./track.js";
 import { designStatus } from "./designstatus.js";
 import type { AccountState } from "./accountstate.js";
-import { designName, fullNote, notSyncedMark, syncStrip } from "./accountui.js";
+import { designName, fullNote, notSyncedHeading, notSyncedMark, syncStrip } from "./accountui.js";
 import { APP_VERSION } from "./version.js";
 import { APP_MARK } from "./appmark.js";
 
@@ -277,7 +277,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       name = h("span", { class: "d-name", title: d.name }, designName(d.name));
     }
     const why = deps.account?.state.notSynced(d.id);
-    const mark = why ? [status?.sub ? " · " : "", notSyncedMark(why)] : null;
+    const mark = why ? [status?.sub ? " · " : "", notSyncedMark(why, grouped())] : null;
     const sub =
       known && !s
         ? h("div", { class: "d-sub bad" }, "Can't read this file", mark)
@@ -293,6 +293,15 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
 
   const designsList = h("div");
 
+  /** Signed in with designs left Not synced: the list splits, synced first (FINAL · Home groups, #378). */
+  function grouped() {
+    const state = deps.account?.state;
+    return !!state?.view.account && designs.some((d) => state.notSynced(d.id));
+  }
+  /** Which designs are Not synced, to tell when the groups must be redrawn. */
+  const groupKey = () => (grouped() ? designs.filter((d) => deps.account?.state.notSynced(d.id)).map((d) => d.id).join() : "");
+  let drawnGroups = "";
+
   /** Shows what the account state says: the strip above the list, the note under Create, the rows' marks. */
   function refreshAccount(marks = true) {
     const state = deps.account?.state;
@@ -302,25 +311,26 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     if (strip) stripSlot.replaceChildren(strip);
     else stripSlot.replaceChildren();
     stripSlot.hidden = !strip;
-    if (marks) for (const [id, old] of rows) {
+    if (marks && renaming === null && groupKey() !== drawnGroups) renderDesigns();
+    else if (marks) for (const [id, old] of rows) {
       const d = designs.find((x) => x.id === id);
       if (d && renaming !== id) old.replaceWith(designRow(d));
     }
   }
   function showNotSynced() {
-    const marked = [...rows.values()].filter((r) => r.classList.contains("not-synced"));
-    marked[0]?.scrollIntoView({ behavior: "smooth", block: "center" });
-    for (const r of marked) {
-      r.classList.remove("flash");
-      void r.offsetWidth;
-      r.classList.add("flash");
-    }
+    const at = designsList.querySelector(".d-group") ?? [...rows.values()].find((r) => r.classList.contains("not-synced"));
+    at?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   deps.account?.state.on(() => view === "designs" && refreshAccount());
   function renderDesigns() {
     rows.clear();
     designsList.className = designs.length ? "card d-list" : "";
-    designsList.replaceChildren(...(designs.length ? designs.map(designRow) : [h("div", { class: "nodesigns" }, "No designs yet")]));
+    drawnGroups = groupKey();
+    if (!designs.length) return designsList.replaceChildren(h("div", { class: "nodesigns" }, "No designs yet"));
+    if (!drawnGroups) return designsList.replaceChildren(...designs.map(designRow));
+    const held = (d: SavedDesign) => !!deps.account?.state.notSynced(d.id);
+    const left = designs.filter(held);
+    designsList.replaceChildren(...designs.filter((d) => !held(d)).map(designRow), notSyncedHeading(left.length), ...left.map(designRow));
   }
 
   let summarizing = false;
