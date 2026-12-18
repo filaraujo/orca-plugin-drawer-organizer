@@ -73,7 +73,7 @@ _Avoid_: tile gap (`tileGap`, code-only name), gap alone
 
 **Junction**: the finish (none, chamfer or round) on an inside corner where a divider meets a wall or another divider.
 
-**Scoop**: a cove where the floor meets every wall, divider and junction. The guide and README call it Floor fillet › Scoop.
+**Scoop**: a cove where the floor meets every wall, divider and junction. The guide calls it Floor fillet › Scoop.
 _Avoid_: fillet alone
 
 **Top edge**: a chamfer or round band on edges facing open air: at the rim, at each divider height, and along a notch's edges.

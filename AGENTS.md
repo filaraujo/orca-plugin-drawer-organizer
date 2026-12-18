@@ -1,6 +1,6 @@
 # Agents
 
-Layout, scripts and the Orca platform notes are in `README.md`.
+Layout and the Orca platform notes are in `docs/architecture.md`, scripts in `docs/development.md`, releasing in `docs/release.md`.
 
 ## Working
 
