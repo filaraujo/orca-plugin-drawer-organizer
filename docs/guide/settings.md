@@ -12,7 +12,7 @@ Each design has its own settings (editor **Design** tab). **Settings** on Home s
 
 | Setting | Default | |
 |---|---|---|
-| Clearance X / Y / Top | 1 / 1.5 / 2 | Gap to the drawer: sides, front and back, top. |
+| Clearance X / Y / Top | 2 / 2 / 0 | Gap to the drawer: sides, front and back, top. |
 | Seam gap | 0.2 | Room left at every seam, between two tiles or two pieces. |
 
 Too tight: raise the clearance. Loose: lower it.

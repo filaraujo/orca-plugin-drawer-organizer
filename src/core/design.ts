@@ -38,7 +38,7 @@ export interface Design {
 export const DEFAULTS = {
   bed: { w: 256, d: 256 },
   bedMargin: 5,
-  clearance: { x: 1, y: 1.5, z: 2 },
+  clearance: { x: 2, y: 2, z: 0 },
   tileGap: 0.2,
   wall: 6,
   seamWall: "full",

@@ -31,7 +31,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | # | Rule | Where | Tests | Notes |
 |---|---|---|---|---|
 | D1 | A design is schema v1 JSON: drawer W×D×H, bed W×D, bed margin, clearance X/Y/Z, seam gap, wall, floor, corner radius, divider height or drop, default notch, junction, scoop, top edge, layout tree. | `src/core/design.ts:13` | `test/persist.test.ts:34` | |
-| D2 | Built-in defaults: bed 256×256, margin 5, clearance 1 / 1.5 / 2, gap 0.2, wall 1.6, floor 1.2, radius 3, full-height dividers 5 mm below the rim, notch 25 mm × 50 %, round 2 mm junctions, no scoop, flat top edge (0.6 mm when set). | `src/core/design.ts:48` | `test/persist.test.ts:93`, `test/junctions.test.ts:41`, `test/notches.test.ts:26` | Mirrored by hand in `docs/guide/settings.md`. |
+| D2 | Built-in defaults: bed 256×256, margin 5, clearance 2 / 2 / 0, gap 0.2, wall 6, floor 3, radius 3, full-height dividers 5 mm below the rim, notch 25 mm × 50 %, round 2 mm junctions, no scoop, flat top edge (0.6 mm when set). | `src/core/design.ts:48` | `test/persist.test.ts:93`, `test/junctions.test.ts:41`, `test/notches.test.ts:26` | Mirrored by hand in `docs/guide/settings.md`. |
 | D3 | A new design takes the user's defaults (`UserDefaults`, every setting except drawer, name and layout) and starts as one compartment `c1`. | `src/core/design.ts:83` | `test/persist.test.ts:137` | |
 | D4 | "Keep as defaults" copies a design's settings, bed included. | `src/core/design.ts:111` | `test/persist.test.ts:144` | |
 | D5 | Insert size = drawer − 2·clearance.x, − 2·clearance.y, − clearance.z. | `src/core/design.ts:155` | `test/generate.test.ts:36`, `:60` | Recomputed by hand in `src/app/newdesign.ts:8`. |
