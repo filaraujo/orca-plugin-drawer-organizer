@@ -3,7 +3,7 @@ import {
   equalParts,
   fillFreeGap,
   freeGrowOptions,
-  generate,
+  planDesign,
   growFreePiece,
   innerRegion,
   layoutOf,
@@ -83,7 +83,7 @@ export function edit(d: Design, layout: LayoutNode): Design {
 
 const generated = new WeakMap<Design, GenerateResult>();
 
-const generatedOf = (d: Design): GenerateResult => generated.get(d) ?? generated.set(d, generate(d)).get(d)!;
+const generatedOf = (d: Design): GenerateResult => generated.get(d) ?? generated.set(d, planDesign(d)).get(d)!;
 
 const pieceGroups = (d: Design): string[][] => printedPieces(d, generatedOf(d)).map((p) => p.ids);
 

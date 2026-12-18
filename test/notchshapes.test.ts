@@ -30,7 +30,7 @@ const facets = (stl: Uint8Array) => {
     [0, 1, 2].map((i) => [0, 1, 2].map((k) => view.getFloat32(84 + t * 50 + 12 + i * 12 + k * 4, true))),
   );
 };
-const edgeArea = (edge: [number, number][]) => {
+const edgeArea = (edge: readonly (readonly [number, number])[]) => {
   let a = 0;
   for (let i = 0; i < edge.length - 1; i++) a += ((edge[i + 1][0] - edge[i][0]) * (edge[i][1] + edge[i + 1][1])) / 2;
   return a;
@@ -74,6 +74,19 @@ describe("notch profiles", () => {
         expect(edge[0][1]).toBeLessThan(0);
         expect(edge[edge.length - 1][1]).toBeLessThan(0);
       }
+    }
+  });
+});
+
+describe("notch edges are traced once (#389)", () => {
+  it("returns the same frozen edge for the same notch, and keeps the most used one past 64 others", () => {
+    const edge = notchEdge("catenary", 37.3, 21.1, 3.3);
+    expect(notchEdge("catenary", 37.3, 21.1, 3.3)).toBe(edge);
+    expect(Object.isFrozen(edge) && edge.every((p) => Object.isFrozen(p))).toBe(true);
+    expect(notchEdge("catenary", 37.3, 21.1, 3.4)).not.toEqual(edge);
+    for (let w = 0; w < 70; w++) {
+      notchEdge("u", 10 + w, 5, 0);
+      expect(notchEdge("catenary", 37.3, 21.1, 3.3)).toBe(edge);
     }
   });
 });

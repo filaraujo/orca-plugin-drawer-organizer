@@ -68,7 +68,21 @@ function simplify(pts: [number, number][], tol: number): [number, number][] {
   return pts.filter((_, i) => keep[i]);
 }
 
-export function notchEdge(shape: NotchShape, width: number, depth: number, lip: number): [number, number][] {
+const edges = new Map<string, readonly (readonly [number, number])[]>();
+
+export function notchEdge(shape: NotchShape, width: number, depth: number, lip: number): readonly (readonly [number, number])[] {
+  const key = `${shape} ${width} ${depth} ${lip}`;
+  let edge = edges.get(key);
+  if (edge) edges.delete(key);
+  else {
+    if (edges.size >= 64) edges.delete(edges.keys().next().value!);
+    edge = Object.freeze(traceEdge(shape, width, depth, lip).map((p) => Object.freeze(p)));
+  }
+  edges.set(key, edge);
+  return edge;
+}
+
+function traceEdge(shape: NotchShape, width: number, depth: number, lip: number): [number, number][] {
   const span = width / 2 + 2 * lip + 2 * STEP;
   const n = Math.ceil((2 * span) / STEP) + 1;
   const u0 = -span + STEP * 0.371;
@@ -113,7 +127,7 @@ export function notchEdge(shape: NotchShape, width: number, depth: number, lip: 
   return simplify(pts, TOLERANCE);
 }
 
-export function placeEdge(edge: [number, number][], along: number, joints: number[], band: number): [number, number][] {
+export function placeEdge(edge: readonly (readonly [number, number])[], along: number, joints: number[], band: number): [number, number][] {
   let pts = edge.map(([u, d]): [number, number] => [along + u, d]);
   if (pts.length < 2) return pts;
   const depthAt = (u: number) => {

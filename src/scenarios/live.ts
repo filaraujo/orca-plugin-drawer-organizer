@@ -1,4 +1,4 @@
-import { generate, innerRegion, insertSize, loadDesign, setNotch, setStretchNotch, settleLayout, type Axis, type Design, type GenerateResult, type LayoutNode } from "../core/index.js";
+import { planDesign, innerRegion, insertSize, loadDesign, setNotch, setStretchNotch, settleLayout, type Axis, type Design, type GenerateResult, type LayoutNode } from "../core/index.js";
 import { h } from "../app/dom.js";
 import type { Action } from "../app/actionbar.js";
 import { PAD as STEP_PAD, planScale } from "./draw.js";
@@ -45,7 +45,7 @@ export function liveOf(root: Element): Live {
 
 function built(design: Design): { design: Design; result: GenerateResult } | null {
   try {
-    return lettered(design, generate(design));
+    return lettered(design, planDesign(design));
   } catch {
     return null;
   }
