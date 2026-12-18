@@ -82,8 +82,14 @@ describe("npm run build:web", () => {
 
   it("is one self-contained page", () => {
     const external = [...site.matchAll(/<script[^>]+src="([^"]+)"|<link[^>]+href="([^"]+)"/g)].map((m) => m[1] ?? m[2]);
-    expect(external).toEqual(["https://www.googletagmanager.com/gtm.js?id=GTM-TJ88VLWQ"]);
+    expect(external).toEqual(["/favicon.svg", "/apple-touch-icon.png", "https://www.googletagmanager.com/gtm.js?id=GTM-TJ88VLWQ"]);
     expect(site).not.toContain("/*BUNDLE*/");
+  });
+
+  it("serves the icons the pages link, beside the site", () => {
+    expect(readFileSync(join(root, "dist/web/favicon.svg"), "utf8")).toBe(readFileSync(join(root, "assets/favicon.svg"), "utf8"));
+    expect(readFileSync(join(root, "dist/web/apple-touch-icon.png"))).toEqual(readFileSync(join(root, "assets/icon-512.png")));
+    expect(readFileSync(join(root, "src/worker/pages.ts"), "utf8")).toContain('<link rel="icon" href="/favicon.svg"');
   });
 
   it("builds the Worker that wrangler.jsonc deploys, with its routes", async () => {

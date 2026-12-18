@@ -95,6 +95,7 @@ npm run serve       # build:web, then serve it at http://127.0.0.1:8765/: the ap
 npm run test:web    # build:web, then drive it in headless Chrome, with browser storage and with a fake plugin: example → autosave → export (CHROME=… to pick the browser)
 npm run preview     # build:web, then open dist/preview.html in a browser with a fake plugin (sample designs, in memory; `-- --no-open` only writes it)
 npm run guide-images  # redraw the user guide's pictures in docs/guide/img (CI checks them with -- --check)
+npm run icons       # redraw assets/icon.svg, icon-512.png (the hub listing) and favicon.svg from scripts/icons.mjs (needs Chrome)
 npm run profile     # generate() ms per template × finish setting (-- --runs N, -- --phases [setting])
 npm run storybook   # dev only: the plan scenarios (src/scenarios) and the app's views in each state (src/stories), to check by eye (docs/adr/0019, 0029); never deployed
 npm run test:stories # the Splits and Merges stories' play functions, headless in Chromium (docs/adr/0020); once: npx playwright install chromium
@@ -143,7 +144,7 @@ Orca Cloud accepts the token only from a `release: published` run; a job started
 
 If the hub answers HTTP 401, check that the repo connected under **GitHub publishing** is exactly `filaraujo/orca-plugin-drawer-organizer`. A typo there (`orca-plugin-drawer-organize`) caused the 401s before v0.6.3; the tag-push trigger was not the problem.
 
-The hub listing's icon is `assets/icon-512.png` (512×512 PNG), set in the hub's **Edit plugin**.
+The hub listing's icon is `assets/icon-512.png` (512×512 PNG), set by hand in the hub's **Edit plugin**. `npm run icons` draws it, and the site's favicon (`assets/favicon.svg`, which `build:web` copies to `dist/web` with the PNG as `apple-touch-icon.png`), from `scripts/icons.mjs`.
 
 CI also builds the plugin on every PR and push and uploads it as the `drawer-organizer` workflow artifact.
 

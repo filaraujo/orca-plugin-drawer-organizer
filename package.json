@@ -15,6 +15,7 @@
     "profile": "node scripts/profile.mjs",
     "serve": "npm run build:web && node scripts/serve.mjs",
     "guide-images": "node scripts/guide-images.mjs",
+    "icons": "node scripts/icons.mjs",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build"
   },
