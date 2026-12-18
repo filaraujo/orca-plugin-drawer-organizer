@@ -95,7 +95,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   );
   const nav = h("nav");
   const body = h("div", { class: "home-body" });
-  root.append(h("header", { class: "home-head" }, h("span", { class: "app" }, appMark(), "Drawer Organizer"), nav, h("span", { class: "ver" }, `v${APP_VERSION}`), deps.account?.header), body);
+  root.append(h("header", { class: "home-head" }, h("span", { class: "app" }, appMark(), h("span", { class: "name" }, "Drawer Organizer")), nav, h("span", { class: "ver" }, `v${APP_VERSION}`), deps.account?.header), body);
 
   const form = { name: "", w: "", d: "", h: "", bw: "", bd: "" };
   let fullEl: HTMLElement | undefined;
