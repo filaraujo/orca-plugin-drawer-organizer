@@ -70,6 +70,19 @@ describe("createStore", () => {
     expect(calls).toBe(1);
   });
 
+  it("tells every listener when one throws, then throws its error", () => {
+    const store = createStore({ a: 1 });
+    let heard = 0;
+    store.subscribe(() => {
+      throw new Error("draw");
+    });
+    store.subscribe((next) => (heard = next.a));
+    expect(() => store.set({ a: 2 })).toThrow("draw");
+    expect(heard).toBe(2);
+    expect(() => store.set({ a: 3 })).toThrow("draw");
+    expect(heard).toBe(3);
+  });
+
   it("stops telling a listener once it unsubscribes", () => {
     const store = createStore({ a: 1 });
     let calls = 0;

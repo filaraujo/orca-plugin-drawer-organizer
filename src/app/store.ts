@@ -30,15 +30,21 @@ export function createStore<T extends object>(initial: T): Store<T> {
   function tell() {
     if (held || telling) return;
     telling = true;
-    try {
-      while (heard !== state) {
-        const prev = heard;
-        const next = (heard = state);
-        for (const l of [...listeners]) l(next, prev);
+    let failed: { error: unknown } | null = null;
+    while (heard !== state) {
+      const prev = heard;
+      const next = (heard = state);
+      for (const l of [...listeners]) {
+        try {
+          l(next, prev);
+        } catch (error) {
+          failed ??= { error };
+        }
       }
-    } finally {
-      telling = false;
     }
+    telling = false;
+    // One listener failing doesn't keep the change from the others.
+    if (failed) throw failed.error;
   }
 
   return {

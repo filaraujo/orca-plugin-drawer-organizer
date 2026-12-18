@@ -165,10 +165,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   });
 
   function apply(candidate: Design, force = true, rough = false): boolean {
-    let problems: string[] = [];
+    let made: { design: Design; result: GenerateResult };
     try {
-      const { design: d, result: r } = lettered(candidate, rough ? planDesign(candidate) : generate(candidate));
-      const { selection, exp } = st();
+      made = lettered(candidate, rough ? planDesign(candidate) : generate(candidate));
+      const { design: d, result: r } = made;
       view.setModel(
         {
           size: insertSize(d),
@@ -179,22 +179,27 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         },
         !rough,
       );
-      const picked = exp.picked;
-      set({
-        design: d,
-        result: r,
-        good: { design: d, result: r },
-        problems,
-        selection: kept(selection, r),
-        exp: picked ? { ...exp, picked: new Set(r.tiles.filter((t) => picked.has(t.id)).map((t) => t.id)) } : exp,
-      });
     } catch (e) {
       if (!force) return false;
-      problems = e instanceof DesignError ? e.problems : [(e as Error).message];
+      const problems = e instanceof DesignError ? e.problems : [(e as Error).message];
       set({ design: candidate, result: undefined, problems });
+      scheduleSave();
+      return false;
     }
+    // Outside the try: setting the store draws the Editor, and a drawing error isn't a design problem.
+    const { design: d, result: r } = made;
+    const { selection, exp } = st();
+    const tiles = exp.picked && r.tiles.filter((t) => exp.picked!.has(t.id)).map((t) => t.id);
+    set({
+      design: d,
+      result: r,
+      good: { design: d, result: r },
+      problems: [],
+      selection: kept(selection, r),
+      exp: tiles && tiles.length !== exp.picked!.size ? { ...exp, picked: new Set(tiles) } : exp,
+    });
     scheduleSave();
-    return problems.length === 0;
+    return true;
   }
 
   function editLayout(layout: LayoutNode, force = true) {
