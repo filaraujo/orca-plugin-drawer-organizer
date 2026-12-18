@@ -369,6 +369,46 @@ export function notSyncedMark(why: string, reasonOnly = false): HTMLElement {
   return mark;
 }
 
+/**
+ * The Sync item in a design's ⋯ menu, set apart by separators (FINAL · Sync toggle, #379): a switch,
+ * on when the design is in the account. When it can't turn on, it's greyed with the reason under it.
+ */
+export function syncMenuItems(item: { on: boolean; blocked: string | null }, toggle: () => void): HTMLElement[] {
+  const off = !item.on && !!item.blocked;
+  const el = h(
+    "button",
+    { type: "button", class: `mi sw-mi${off ? " off" : ""}`, role: "menuitemcheckbox", "aria-checked": String(item.on), "aria-disabled": off ? "true" : undefined, onClick: () => off || toggle() },
+    h("span", { class: "sw-l" }, "Sync", off && h("small", {}, item.blocked)),
+    h("span", { class: `sw${item.on ? " on" : ""}`, "aria-hidden": "true" }),
+  );
+  return [h("div", { class: "sep" }), el, h("div", { class: "sep" })];
+}
+
+/** Asks before turning sync off for a design: it leaves every other machine (#379). */
+export function confirmSyncOff(name: string, ok: () => void) {
+  const dlg = h("div", { class: "dlg", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "so-confirm-h" });
+  const dim = h("div", { class: "scrim" }, dlg);
+  const close = () => {
+    dim.remove();
+    document.removeEventListener("keydown", esc, true);
+  };
+  const esc = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    close();
+  };
+  dim.addEventListener("pointerdown", (e) => e.target === dim && close());
+  document.addEventListener("keydown", esc, true);
+  const go = h("button", { type: "button", class: "btn pri", onClick: () => (close(), ok()) }, "Stop syncing");
+  dlg.replaceChildren(
+    h("h3", { id: "so-confirm-h" }, `Stop syncing “${name}”?`),
+    h("span", { class: "s13" }, "It leaves your other machines and stays on this one."),
+    h("div", { class: "dlg-acts end" }, h("button", { type: "button", class: "btn ghost", onClick: close }, "Cancel"), go),
+  );
+  document.body.append(dim);
+  go.focus();
+}
+
 /** The sub-header over the Not synced group (FINAL · Home groups, #378). */
 export function notSyncedHeading(n: number): HTMLElement {
   return h("h3", { class: "d-group" }, glyph("offline", 12), `Not synced · ${n}`, h("span", { class: "hint" }, "only on this machine"));

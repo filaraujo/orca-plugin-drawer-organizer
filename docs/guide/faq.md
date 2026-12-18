@@ -41,3 +41,5 @@ Problems turn a card red in the strip under the plan; click it to read them. **F
 ## Accounts
 
 **Signed in on a computer you no longer use?** Open **Devices** in your avatar's menu (or **Settings › Devices**) and press **Sign out** on it, or **Sign out everywhere else**. The account is cut off from that device at once, but its files only change the next time the app opens or syncs there: synced designs leave it, and designs that never synced, or whose edits it couldn't push, stay on it marked "Not synced". A device that is never opened again keeps its files on disk.
+
+**More than 20 designs?** An account holds 20. Choose which with **Sync** in a design's **⋯** menu on Home: turning it off removes the design from your other machines and keeps it on this one, marked "Not synced", and frees its slot for another design.

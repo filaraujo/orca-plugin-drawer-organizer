@@ -11,6 +11,9 @@ import { accountClient } from "./account.js";
  * 3. local edits go up, each based on the revision it last saw;
  * 4. designs with no link upload, most recently changed first, until the account is full.
  *
+ * A design the user turned sync off for (#379) leaves the account in step 1, like a delete, and
+ * stays on this machine; step 4 skips it until it's turned back on.
+ *
  * A design is "dirty" when its `modified` differs from the one recorded at its last sync,
  * so saves need no hook beyond `changed()`, and a design deleted while the app was closed
  * is still noticed.
@@ -75,6 +78,8 @@ interface State {
   links: Record<string, Link>;
   /** The server's time when the last full pass read the index; tombstones older than it were seen. */
   synced?: number;
+  /** Local designs the user turned sync off for (#379): never uploaded until turned back on. */
+  off?: string[];
 }
 
 const STATE_KEY = (userId: string) => `drawer-organizer:sync:${userId}`;
@@ -105,6 +110,7 @@ export function createSync(deps: SyncDeps) {
   let status: SyncStatus = "signed-out";
   let userId: string | null = null;
   let state: State = { links: {} };
+  let off = new Set<string>();
   let notSynced = new Set<string>(readJson<string[]>(KEPT_KEY) ?? []);
   let tooLarge = new Set<string>();
   let count = 0;
@@ -130,7 +136,11 @@ export function createSync(deps: SyncDeps) {
       return null;
     }
   }
-  const save = () => userId && storage.setItem(STATE_KEY(userId), JSON.stringify(state));
+  const save = () => userId && storage.setItem(STATE_KEY(userId), JSON.stringify({ ...state, off: [...off] }));
+  function load(id: string) {
+    state = readJson<State>(STATE_KEY(id)) ?? { links: {} };
+    off = new Set(state.off ?? []);
+  }
   const emit = (e: SyncEvent) => listeners.forEach((l) => l(e));
   function setStatus(next: SyncStatus) {
     if (next === status) return;
@@ -207,9 +217,10 @@ export function createSync(deps: SyncDeps) {
     }
     const remoteById = new Map(got.designs.map((r) => [r.id, r]));
 
-    // 1. Deleted here: delete on the server.
+    // 1. Deleted here, or sync turned off here: delete on the server.
+    for (const id of off) if (!local.has(id)) off.delete(id);
     for (const [localId, link] of Object.entries(links)) {
-      if (local.has(localId)) continue;
+      if (local.has(localId) && !off.has(localId)) continue;
       if (remoteById.get(link.syncId)?.deleted === false) {
         await api(`/api/designs/${encodeURIComponent(link.syncId)}`, { method: "DELETE" });
         pushed = true;
@@ -297,7 +308,7 @@ export function createSync(deps: SyncDeps) {
 
     // 4. Upload designs with no copy on the server, most recently changed first, while there's room.
     const linked = new Set(Object.keys(links));
-    const unlinked = [...local.values()].filter((d) => !linked.has(d.id)).sort((a, b) => b.modified - a.modified);
+    const unlinked = [...local.values()].filter((d) => !linked.has(d.id) && !off.has(d.id)).sort((a, b) => b.modified - a.modified);
     let live = [...remoteById.values()].filter((r) => !r.deleted).length;
     const total = Math.max(0, Math.min(unlinked.length, ACCOUNT_LIMIT - live));
     let done = 0;
@@ -383,8 +394,9 @@ export function createSync(deps: SyncDeps) {
         if (link) links[d.id] = link; // unpushed edits: resume from this revision on the next sign-in
       }
     }
-    if (uid) storage.setItem(STATE_KEY(uid), JSON.stringify({ links, synced: state.synced }));
+    if (uid) storage.setItem(STATE_KEY(uid), JSON.stringify({ links, synced: state.synced, off: [...off].filter((id) => kept.includes(id)) }));
     state = { links: {} };
+    off = new Set();
     tooLarge = new Set();
     count = 0;
     storage.setItem(KEPT_KEY, JSON.stringify(kept));
@@ -455,7 +467,7 @@ export function createSync(deps: SyncDeps) {
       if (!id) return;
       storage.setItem(USER_KEY, id);
       userId = id;
-      state = readJson<State>(STATE_KEY(id)) ?? { links: {} };
+      load(id);
       etag = null;
       storage.removeItem(KEPT_KEY);
       await run();
@@ -502,6 +514,27 @@ export function createSync(deps: SyncDeps) {
       return notSynced.has(id) || tooLarge.has(id);
     },
 
+    /** Sync turned off for this design on this machine (#379). */
+    isSyncOff(id: string): boolean {
+      return off.has(id);
+    },
+
+    /**
+     * Turns sync off or on for one design (#379), then runs a pass. Off removes it from the account,
+     * so every other machine deletes it, and keeps it here, Not synced; a slot it frees is never
+     * filled by it again until it's turned back on. On uploads it, if there's room.
+     */
+    async setSyncOn(id: string, on: boolean): Promise<void> {
+      if (!userId) return;
+      if (on) off.delete(id);
+      else {
+        off.add(id);
+        setNotSynced(new Set([...notSynced, id]));
+      }
+      save();
+      await run();
+    },
+
     /**
      * Pushes pending edits, ends the session, then removes synced designs from this machine. Designs
      * never synced, or whose edits couldn't be pushed, stay, marked "Not synced". Never throws for
@@ -535,7 +568,7 @@ export function createSync(deps: SyncDeps) {
       if (!id) return;
       clearTimeout(timer);
       await running;
-      state = readJson<State>(STATE_KEY(id)) ?? { links: {} };
+      load(id);
       await leave(id);
     },
 
