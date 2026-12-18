@@ -222,9 +222,8 @@ async function run(html) {
       ws.close();
     }
   } finally {
-    // Chrome keeps writing its profile for a moment after the kill: wait for it to exit, then retry the delete.
     browser.kill();
-    if (!exited) await new Promise((r) => (browser.once("exit", r), setTimeout(r, 5000)));
-    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await wait(500);
+    rmSync(dir, { recursive: true, force: true });
   }
 }
