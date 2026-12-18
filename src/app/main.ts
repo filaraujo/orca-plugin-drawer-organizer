@@ -246,6 +246,7 @@ async function main() {
       toast((e as Error).message, "err");
     }
   }
+  document.getElementById("static")?.remove();
   showHome();
   home.go(start.route);
 

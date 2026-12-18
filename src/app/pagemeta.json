@@ -1,0 +1,36 @@
+{
+  "home": {
+    "title": "Drawer Organizer: design and 3D print custom drawer inserts",
+    "description": "Free drawer insert designer for 3D printing. Enter your drawer's size, lay out compartments, and export STL tiles that fit your printer bed. Runs in your browser or OrcaSlicer."
+  },
+  "guide": {
+    "index": {
+      "title": "User guide · Drawer Organizer",
+      "description": "How to design a custom drawer insert, split it into tiles that fit your printer bed, and 3D print it: install, first insert, settings, printing tips and FAQ."
+    },
+    "install": {
+      "title": "Install the OrcaSlicer plugin · Drawer Organizer",
+      "description": "Install the Drawer Organizer plugin in OrcaSlicer 2.5.0 or later from the Orca Cloud Plugin Hub, and find its tab."
+    },
+    "first-insert": {
+      "title": "Design your first drawer insert · Drawer Organizer",
+      "description": "Measure the drawer, lay out compartments, check the tiles and export STLs: a custom 3D printed drawer insert, step by step."
+    },
+    "settings": {
+      "title": "Drawer insert settings explained · Drawer Organizer",
+      "description": "Every setting with pictures: printer bed size, clearance, wall and floor thickness, divider height, finger notches, junctions, scoops and top edges."
+    },
+    "printing": {
+      "title": "Printing tips for drawer inserts · Drawer Organizer",
+      "description": "Slicing and printing tips for 3D printed drawer organizers: layer height, material, supports, and fitting the tiles in the drawer."
+    },
+    "how-it-works": {
+      "title": "How drawer inserts are split into tiles · Drawer Organizer",
+      "description": "How Drawer Organizer turns a drawer plan into STLs: the insert is built as one solid, then cut into tiles that fit your printer bed."
+    },
+    "faq": {
+      "title": "FAQ and troubleshooting · Drawer Organizer",
+      "description": "Answers about installing Drawer Organizer, drawer fit, tile seams, exports and printing, and what to do when something goes wrong."
+    }
+  }
+}

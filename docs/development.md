@@ -11,7 +11,7 @@ FUZZ_FULL=1 PERF=1 npm test  # the full suite: every sweep at full size, plus th
 npm run typecheck
 npm run test:host   # Python shim smoke test (stub orca module; PYTHON=… to pick the interpreter)
 npm run build       # → dist/drawer-organizer/drawer-organizer_any.py, the plugin (`-- --app-url <url>` loads the app from elsewhere)
-npm run build:web   # → dist/web/index.html, the app (one file; deploy.yml deploys it to Cloudflare Workers from main)
+npm run build:web   # → dist/web/index.html, the app (one file, plus a copy per guide page for search engines; deploy.yml deploys it to Cloudflare Workers from main)
 npm run serve       # build:web, then serve it at http://127.0.0.1:8765/: the app run locally, no hosted site needed
 npm run test:web    # build:web, then drive it in headless Chrome, with browser storage and with a fake plugin: example → autosave → export (CHROME=… to pick the browser)
 npm run preview     # build:web, then open dist/preview.html in a browser with a fake plugin (sample designs, in memory; `-- --no-open` only writes it)

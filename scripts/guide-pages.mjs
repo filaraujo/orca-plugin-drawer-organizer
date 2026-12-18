@@ -19,11 +19,12 @@ const COPY_ICON =
   '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
 const MIME = { ".png": "image/png", ".svg": "image/svg+xml" };
 
-export function guidePages(dir) {
-  return GUIDE_FILES.map((file) => guidePage(file, readFileSync(join(dir, file), "utf8"), (src) => readFileSync(join(dir, src))));
+/** `imageUrl` links the pictures there instead of inlining them. */
+export function guidePages(dir, imageUrl) {
+  return GUIDE_FILES.map((file) => guidePage(file, readFileSync(join(dir, file), "utf8"), (src) => readFileSync(join(dir, src)), imageUrl));
 }
 
-export function guidePage(file, md, read) {
+export function guidePage(file, md, read, imageUrl) {
   const slug = pageSlug(file);
   let title = "";
   const heads = [];
@@ -33,7 +34,7 @@ export function guidePage(file, md, read) {
   const figure = (href, alt) => {
     const mime = MIME[extname(href)];
     if (!mime || /^[a-z]+:|^\//i.test(href)) fail(`picture ${href} is not a .png or .svg in the guide's folder`);
-    const src = `data:${mime};base64,${Buffer.from(read(href)).toString("base64")}`;
+    const src = imageUrl ? imageUrl(href) : `data:${mime};base64,${Buffer.from(read(href)).toString("base64")}`;
     const cls = mime === MIME[".svg"] ? ' class="svg"' : "";
     return `<figure><img src="${src}" alt="${esc(alt)}"${cls} loading="lazy"><figcaption>${esc(alt)}</figcaption></figure>`;
   };

@@ -16,6 +16,7 @@ import type { AccountState } from "./accountstate.js";
 import { confirmSyncOff, designName, fullNote, notSyncedHeading, notSyncedMark, syncMenuItems, syncStrip } from "./accountui.js";
 import { APP_VERSION } from "./version.js";
 import { APP_MARK } from "./appmark.js";
+import meta from "./pagemeta.json";
 
 export interface SavedDesign {
   id: string;
@@ -520,6 +521,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   }
 
   function render() {
+    document.title = ((view === "guide" && (meta.guide as Record<string, { title: string }>)[guideAt.page]) || meta.home).title;
     nav.replaceChildren(tabBtn("designs", "Designs"), tabBtn("settings", "Settings"), tabBtn("guide", "Guide"));
     if (view === "guide") {
       body.replaceChildren(guideView(guideDeps, guideAt.page, guideAt.anchor));
