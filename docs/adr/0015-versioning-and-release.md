@@ -8,9 +8,10 @@ The version shows in two places (the plugin header Orca reads and the app's Sett
 
 ## Decision
 
-- `package.json` `version` is the only version; the build stamps it into the plugin header and the app (K1, `scripts/build.mjs`, `scripts/build-web.mjs`). `feat`/`fix`/`perf` PRs bump it (see `AGENTS.md`).
+- `package.json` `version` is the only version; the build stamps it into the plugin header and the app (K1, `scripts/build.mjs`, `scripts/build-web.mjs`). PRs don't touch it: release-please's release PR bumps it from the merged PR titles and writes `CHANGELOG.md` (#355, see `AGENTS.md`). Before #355 every `feat`/`fix`/`perf` PR bumped it, and each layer of a stacked PR conflicted on the same lines.
 - The web build is one self-contained HTML page: bundle, WASM and guide inline (K5).
-- Release notes are that version's `CHANGELOG.md` section, and a release needs one (K6, `scripts/release-notes.mjs`). Pushing a `vX.Y.Z` tag on main that matches `package.json` drafts a GitHub Release with the plugin file (`.github/workflows/release.yml`); publishing the draft uploads it to the Plugin Hub.
+- Release notes are that version's `CHANGELOG.md` section, and a release needs one (K6, `scripts/release-notes.mjs`). Merging the release PR tags `vX.Y.Z` and drafts a GitHub Release; the release-please workflow then calls `.github/workflows/release.yml`, which checks the tag is on main and matches `package.json` and attaches the plugin file (a tag pushed by hand runs it too). Publishing the draft uploads it to the Plugin Hub.
+- **Changelog house style** (`scripts/changelog-style.mjs`, `test/changelog-style.test.ts`). release-please's own format (compare-link headings, dates, commit hashes, the PR number) can't be configured, so a job rewrites the release PR's new section to `## X.Y.Z` and `- PR title`, keeping the `(#issue)` the title ends with.
 - **Plain versions** (`test/build.test.ts`). Releases are `vX.Y.Z` tags with no prereleases: no `-beta`, no `+build`.
 - **One file, one fetch** (`test/build.test.ts`). The web build works under any base path and from a local server; the only thing it fetches is the Google Tag Manager script, loaded async, and the app never waits for it.
 - **PR titles** (`.github/workflows/pr-title.yml`). The PR title becomes the squash commit on main, so a check holds it to Conventional Commits, with types and scopes kept in step with `AGENTS.md` › Commits & PRs. It runs only when the title can have changed (`opened`, `edited`, `reopened`), not on a push.

@@ -34,15 +34,15 @@ Branch commits are squashed away, so their messages are free-form; use the same 
 
 `package.json` `version` is the only version. The build writes it into the plugin header Orca shows and into the app (Settings, bottom); `test/build.test.ts` checks both.
 
-A `feat`, `fix` or `perf` PR bumps it with `npm version <level> --no-git-tag-version` and adds its title under that version's heading in `CHANGELOG.md` (new heading on top if the bump made one):
+PRs never change `version` or `CHANGELOG.md`. release-please (`.github/workflows/release-please.yml`) keeps one release PR open on `main` that bumps the version from the PR titles merged since the last release and adds them to `CHANGELOG.md`; merging it releases. The title's type decides the bump:
 
 | PR type | level, before 1.0 | level, from 1.0 |
 |---|---|---|
-| `fix`, `perf` | `patch` | `patch` |
+| `fix`, `perf`, `revert` | `patch` | `patch` |
 | `feat` | `minor` | `minor` |
 | `!` (breaking) | `minor` | `major` |
 
-Other types leave the version alone.
+Other types are left out of the changelog and make no release on their own.
 
 ## Agent skills
 
