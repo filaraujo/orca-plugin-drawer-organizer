@@ -5,6 +5,17 @@ import type { D1Database } from "./store.js";
 export const MAX_DESIGNS = 20;
 /** One design's JSON, in UTF-8 bytes. */
 export const MAX_DESIGN_BYTES = 256 * 1024;
+/**
+ * How long a tombstone stays before the daily purge drops it (#383, ADR 0030). A machine that
+ * hasn't synced for longer may miss the delete; `purgedBefore` in the index tells it so.
+ */
+export const TOMBSTONE_DAYS = 30;
+const TOMBSTONE_MS = TOMBSTONE_DAYS * 86_400_000;
+
+/** Drops tombstones older than `TOMBSTONE_DAYS`, every account's; the Worker's daily cron runs it. */
+export async function purgeTombstones(db: D1Database, now: number): Promise<void> {
+  await db.prepare("DELETE FROM designs WHERE deleted = 1 AND updated_at <= ?").bind(now - TOMBSTONE_MS).run();
+}
 
 /** One row of an account's design index. */
 export interface DesignEntry {
@@ -59,11 +70,12 @@ export async function handleDesigns(request: Request, deps: DesignsDeps): Promis
     if (method !== "GET") return json({ error: "not found" }, 404);
     // Every write adds a row or bumps a `rev`, so the row count and the sum of revisions change
     // with any change to the index: an unchanged account costs this one small query and a 304 (#337).
+    // A purge lowers both, so the latest write's time is in it too: no later state repeats an earlier one.
     const marker = await db
-      .prepare("SELECT COUNT(*) AS n, COALESCE(SUM(rev), 0) AS s FROM designs WHERE user_id = ?")
+      .prepare("SELECT COUNT(*) AS n, COALESCE(SUM(rev), 0) AS s, COALESCE(MAX(updated_at), 0) AS t FROM designs WHERE user_id = ?")
       .bind(userId)
-      .first<{ n: number; s: number }>();
-    const etag = `"${marker?.n ?? 0}-${marker?.s ?? 0}"`;
+      .first<{ n: number; s: number; t: number }>();
+    const etag = `"${marker?.n ?? 0}-${marker?.s ?? 0}-${marker?.t ?? 0}"`;
     if (request.headers.get("If-None-Match") === etag) {
       return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "no-store" } });
     }
@@ -71,7 +83,14 @@ export async function handleDesigns(request: Request, deps: DesignsDeps): Promis
       .prepare("SELECT id, name, rev, modified, deleted FROM designs WHERE user_id = ? ORDER BY modified DESC, id")
       .bind(userId)
       .all<Omit<DesignEntry, "deleted"> & { deleted: number }>();
-    const res = json({ designs: results.map((r) => ({ ...r, deleted: r.deleted === 1 })), limit: MAX_DESIGNS });
+    // `time` and `purgedBefore` are the server's clock: a machine whose last sync is before
+    // `purgedBefore` may have links to designs deleted, then purged, while it was away.
+    const res = json({
+      designs: results.map((r) => ({ ...r, deleted: r.deleted === 1 })),
+      limit: MAX_DESIGNS,
+      time: now,
+      purgedBefore: now - TOMBSTONE_MS,
+    });
     res.headers.set("ETag", etag);
     return res;
   }

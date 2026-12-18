@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { followPulls } from "../../src/app/followpulls.js";
 import { createSync, type SyncEvent } from "../../src/app/sync.js";
 import { createWebHost } from "../../src/web/host.js";
-import { harness, person } from "./harness.js";
+import { purgeTombstones } from "../../src/worker/designs.js";
+import { DAY, harness, person } from "./harness.js";
 
 const ada = person("google", "ada@x.test");
 const text = (name: string, note = "") => JSON.stringify({ schemaVersion: 1, name, note }, null, 2) + "\n";
@@ -680,5 +681,69 @@ describe("the design open in the Editor (#323)", () => {
     await a.sync.sync();
     await b.sync.sync();
     expect(editor.reloads).toBe(0);
+  });
+});
+
+describe("tombstones purged after 30 days (#383)", () => {
+  /**
+   * Machine b synced Kitchen and Desk, then didn't sync while a deleted Kitchen and the purge ran.
+   */
+  async function away() {
+    const w = world();
+    const a = await w.machine();
+    const kitchen = await a.save("Kitchen");
+    await a.save("Desk");
+    await a.sync.sync();
+    const b = await w.machine({ orca: true });
+    await a.remove(kitchen);
+    await a.sync.sync();
+    w.h.clock.now += 31 * DAY;
+    await purgeTombstones(w.h.db, w.h.clock.now);
+    return { w, a, b };
+  }
+
+  it("deletes a design deleted elsewhere on a machine that was away, instead of uploading it again", async () => {
+    const { a, b } = await away();
+    await b.sync.sync();
+    expect(await b.names()).toEqual(["Desk"]);
+    await a.sync.sync();
+    expect(await a.names()).toEqual(["Desk"]);
+  });
+
+  it("keeps it, uploaded as a design of its own, when it was edited on the machine that was away", async () => {
+    const { a, b } = await away();
+    await b.save("Kitchen", await b.idOf("Kitchen"), "edited while away");
+    await b.sync.sync();
+    expect(await b.names()).toEqual(["Desk", "Kitchen"]);
+    await a.sync.sync();
+    expect(await a.names()).toEqual(["Desk", "Kitchen"]);
+  });
+
+  it("clears them from a machine whose session ended while it was away", async () => {
+    const w = world();
+    const a = await w.machine();
+    const kitchen = await a.save("Kitchen");
+    await a.save("Desk");
+    await a.sync.sync();
+    const b = await w.machine({ orca: true });
+    await a.remove(kitchen);
+    await a.sync.sync();
+    w.h.clock.now += 91 * DAY;
+    await purgeTombstones(w.h.db, w.h.clock.now);
+    expect(await b.open()).toBe(false);
+    await b.signIn();
+    expect(await b.names()).toEqual(["Desk"]);
+  });
+
+  it("uploads again a design the server lost when the machine synced within the window", async () => {
+    const w = world();
+    const a = await w.machine();
+    await a.save("Kitchen");
+    await a.sync.sync();
+    w.h.db.sqlite.exec("DELETE FROM designs");
+    await a.sync.sync();
+    expect(await a.names()).toEqual(["Kitchen"]);
+    const b = await w.machine();
+    expect(await b.names()).toEqual(["Kitchen"]);
   });
 });

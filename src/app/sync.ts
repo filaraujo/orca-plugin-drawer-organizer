@@ -6,7 +6,8 @@ import { accountClient } from "./account.js";
  * app uses, and against the Worker's `/api/designs`. A pass pulls, then pushes:
  *
  * 1. local designs whose link is gone locally are deleted on the server (a tombstone);
- * 2. remote changes come down; a tombstone deletes the local copy;
+ * 2. remote changes come down; a tombstone deletes the local copy, and so does a tombstone the
+ *    server has since purged, when this machine last synced before the purge window (#383);
  * 3. local edits go up, each based on the revision it last saw;
  * 4. designs with no link upload, most recently changed first, until the account is full.
  *
@@ -72,6 +73,8 @@ interface Link {
 
 interface State {
   links: Record<string, Link>;
+  /** The server's time when the last full pass read the index; tombstones older than it were seen. */
+  synced?: number;
 }
 
 const STATE_KEY = (userId: string) => `drawer-organizer:sync:${userId}`;
@@ -153,12 +156,12 @@ export function createSync(deps: SyncDeps) {
   }
   const json = { "Content-Type": "application/json" };
   /** The account's index, or null when it still matches `since` (an `ETag`). */
-  async function index(since?: string): Promise<{ designs: RemoteDesign[]; etag: string | null } | null> {
+  async function index(since?: string): Promise<{ designs: RemoteDesign[]; etag: string | null; time?: number; purgedBefore?: number } | null> {
     const res = await api("/api/designs", since ? { headers: { "If-None-Match": since } } : {});
     if (res.status === 304) return null;
     if (!res.ok) throw new Offline();
-    const { designs } = (await res.json()) as { designs: RemoteDesign[] };
-    return { designs, etag: res.headers.get("ETag") };
+    const { designs, time, purgedBefore } = (await res.json()) as { designs: RemoteDesign[]; time?: number; purgedBefore?: number };
+    return { designs, etag: res.headers.get("ETag"), time, purgedBefore };
   }
   async function download(id: string): Promise<{ text: string; rev: number; modified: number } | null> {
     const res = await api(`/api/designs/${encodeURIComponent(id)}`);
@@ -216,10 +219,19 @@ export function createSync(deps: SyncDeps) {
     }
 
     // 2. Pull.
-    const localBySync = new Map(Object.entries(links).map(([localId, l]) => [l.syncId, localId]));
+    // A link the server no longer has: when this machine last synced before the purge window, it was
+    // deleted elsewhere and its tombstone purged since (#383), so it goes here too unless edited here.
+    // Otherwise, or when edited, it uploads again as new.
+    const away = got.purgedBefore !== undefined && (state.synced ?? 0) < got.purgedBefore;
     for (const [localId, link] of Object.entries(links)) {
-      if (!remoteById.has(link.syncId)) delete links[localId]; // gone from the server: uploads again as new
+      if (remoteById.has(link.syncId)) continue;
+      delete links[localId];
+      if (!away || dirty(link, local.get(localId))) continue;
+      await host("deleteDesign", { designId: localId });
+      local.delete(localId);
+      changedLocally = true;
     }
+    const localBySync = new Map(Object.entries(links).map(([localId, l]) => [l.syncId, localId]));
     for (const r of remoteById.values()) {
       const localId = localBySync.get(r.id);
       const link = localId ? links[localId] : undefined;
@@ -310,6 +322,7 @@ export function createSync(deps: SyncDeps) {
     }
     count = live;
 
+    if (got.time !== undefined) state.synced = got.time;
     save();
     tooLarge = large;
     setNotSynced(new Set([...local.keys()].filter((id) => !links[id] || large.has(id))));
@@ -370,7 +383,7 @@ export function createSync(deps: SyncDeps) {
         if (link) links[d.id] = link; // unpushed edits: resume from this revision on the next sign-in
       }
     }
-    if (uid) storage.setItem(STATE_KEY(uid), JSON.stringify({ links }));
+    if (uid) storage.setItem(STATE_KEY(uid), JSON.stringify({ links, synced: state.synced }));
     state = { links: {} };
     tooLarge = new Set();
     count = 0;

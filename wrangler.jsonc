@@ -11,6 +11,8 @@
     "run_worker_first": ["/auth/*", "/api/*", "/link", "/privacy"]
   },
   // Accounts (#321). Create it once with `npx wrangler d1 create drawer-organizer` and put its id here.
+  // Daily at 03:00 UTC: drop design tombstones older than 30 days (#383).
+  "triggers": { "crons": ["0 3 * * *"] },
   "d1_databases": [
     {
       "binding": "DB",
