@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import pkg from "../package.json" with { type: "json" };
 import { BRIDGE_VERSION } from "../src/web/orca.js";
+import { APP_MARK, HUB_ICON } from "../src/app/appmark.js";
 import { DEFAULT_APP_URL } from "../scripts/app-url.mjs";
 
 const root = join(import.meta.dirname, "..");
@@ -90,6 +91,11 @@ describe("npm run build:web", () => {
     expect(readFileSync(join(root, "dist/web/favicon.svg"), "utf8")).toBe(readFileSync(join(root, "assets/favicon.svg"), "utf8"));
     expect(readFileSync(join(root, "dist/web/apple-touch-icon.png"))).toEqual(readFileSync(join(root, "assets/icon-512.png")));
     expect(readFileSync(join(root, "src/worker/pages.ts"), "utf8")).toContain('<link rel="icon" href="/favicon.svg"');
+  });
+
+  it("draws the icons from src/app/appmark.ts (npm run icons redraws them)", () => {
+    expect(readFileSync(join(root, "assets/favicon.svg"), "utf8")).toBe(APP_MARK);
+    expect(readFileSync(join(root, "assets/icon.svg"), "utf8")).toBe(HUB_ICON);
   });
 
   it("builds the Worker that wrangler.jsonc deploys, with its routes", async () => {

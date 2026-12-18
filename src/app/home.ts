@@ -13,6 +13,7 @@ import { designStatus } from "./designstatus.js";
 import type { AccountState } from "./accountstate.js";
 import { designName, fullNote, notSyncedMark, syncStrip } from "./accountui.js";
 import { APP_VERSION } from "./version.js";
+import { APP_MARK } from "./appmark.js";
 
 export interface SavedDesign {
   id: string;
@@ -81,7 +82,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   window.addEventListener("scroll", () => view === "guide" && !root.hidden && markSection(body), { passive: true });
   const nav = h("nav");
   const body = h("div", { class: "home-body" });
-  root.append(h("header", { class: "home-head" }, h("span", { class: "app" }, "Drawer Organizer"), nav, h("span", { class: "ver" }, `v${APP_VERSION}`), deps.account?.header), body);
+  root.append(h("header", { class: "home-head" }, h("span", { class: "app" }, appMark(), "Drawer Organizer"), nav, h("span", { class: "ver" }, `v${APP_VERSION}`), deps.account?.header), body);
 
   const form = { name: "", w: "", d: "", h: "", bw: "", bd: "" };
   let fullEl: HTMLElement | undefined;
@@ -465,4 +466,11 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       quiet = false;
     },
   };
+}
+
+/** The app's icon beside its name in the header. */
+function appMark(): HTMLElement {
+  const mark = h("span", { class: "mark", "aria-hidden": "true" });
+  mark.innerHTML = APP_MARK;
+  return mark;
 }
