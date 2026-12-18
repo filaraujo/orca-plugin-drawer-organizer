@@ -8,8 +8,8 @@ import { DAY, harness, person } from "./harness.js";
 const ada = person("google", "ada@x.test");
 const text = (name: string, note = "") => JSON.stringify({ schemaVersion: 1, name, note }, null, 2) + "\n";
 
-/** Stands in for the Python plugin's design storage, so a machine can run as Orca's tab. */
-function fakePlugin(now: () => number) {
+/** Stands in for the Python plugin's design storage, so a machine can run as Orca's tab; it holds `room` designs. */
+function fakePlugin(now: () => number, room = Infinity) {
   const files = new Map<string, { text: string; modified: number }>();
   let n = 0;
   return async (msg: Record<string, any>): Promise<unknown> => {
@@ -22,6 +22,7 @@ function fakePlugin(now: () => number) {
         return { id: msg.designId, text: f.text };
       }
       case "writeDesign": {
+        if (!msg.designId && files.size >= room) throw new Error("Too many saved designs");
         const id = msg.designId ?? `p${++n}`;
         files.set(id, { text: msg.text, modified: now() });
         return { id };
@@ -54,14 +55,14 @@ function world() {
   let t = 1_000;
   const now = () => (t += 10);
 
-  async function machine({ orca = false, signIn = true, beforePass }: { orca?: boolean; signIn?: boolean; beforePass?: () => Promise<void> } = {}) {
+  async function machine({ orca = false, room, signIn = true, beforePass }: { orca?: boolean; room?: number; signIn?: boolean; beforePass?: () => Promise<void> } = {}) {
     const data = new Map<string, string>();
     const store = {
       getItem: (k: string) => data.get(k) ?? null,
       setItem: (k: string, v: string) => void data.set(k, v),
       removeItem: (k: string) => void data.delete(k),
     };
-    const host = createWebHost({ store, download() {}, pickFile: async () => null, now, plugin: orca ? fakePlugin(now) : undefined });
+    const host = createWebHost({ store, download() {}, pickFile: async () => null, now, plugin: orca ? fakePlugin(now, room) : undefined });
     const call = (type: string, payload: Record<string, unknown> = {}) => host.handle({ type, ...payload });
     const browser = h.browser();
     /**
@@ -183,45 +184,34 @@ describe("design sync", () => {
     expect(await b.names()).toEqual(["Kitchen"]);
   });
 
-  it("uploads the 20 most recently changed designs on first sign-in and keeps the rest local as Not synced", async () => {
+  it("uploads every design on first sign-in, however many there are (#398)", async () => {
     const w = world();
     const a = await w.machine({ signIn: false });
-    const ids: string[] = [];
-    for (let i = 0; i < 22; i++) ids.push(await a.save(`D${i}`));
+    for (let i = 0; i < 22; i++) await a.save(`D${i}`);
     await a.signIn();
 
-    expect(a.sync.isNotSynced(ids[0])).toBe(true);
-    expect(a.sync.isNotSynced(ids[1])).toBe(true);
-    expect(a.sync.isNotSynced(ids[2])).toBe(false);
-    expect([...a.sync.notSynced()].sort()).toEqual([ids[0], ids[1]].sort());
+    expect([...a.sync.notSynced()]).toEqual([]);
+    expect(a.sync.count).toBe(22);
     const b = await w.machine();
-    expect((await b.list()).length).toBe(20);
-    expect(await b.names()).not.toContain("D0");
+    expect((await b.list()).length).toBe(22);
   });
 
-  it("keeps a 21st design local, and uploads the most recently changed Not synced design when a slot frees up", async () => {
+  it("a plugin that holds fewer designs than the account still pushes its own edits (#398)", async () => {
     const w = world();
     const a = await w.machine();
-    const ids: string[] = [];
-    for (let i = 0; i < 20; i++) ids.push(await a.save(`D${i}`));
+    for (let i = 0; i < 4; i++) await a.save(`D${i}`);
     await a.sync.sync();
-    const older = await a.save("Over 1");
-    const newer = await a.save("Over 2");
-    await a.sync.sync();
-    expect(a.sync.isNotSynced(older)).toBe(true);
-    expect(a.sync.isNotSynced(newer)).toBe(true);
-    expect(a.sync.status).toBe("synced");
 
-    const b = await w.machine();
-    await b.remove(await b.idOf("D5"));
+    const b = await w.machine({ orca: true, room: 2 });
+    expect((await b.list()).length).toBe(2);
+    expect(b.sync.status).toBe("synced");
+    const [mine] = await b.list();
+    await b.save(mine.name, mine.id, "edited on b");
     await b.sync.sync();
+    expect(b.sync.status).toBe("synced");
 
     await a.sync.sync();
-    expect(await a.names()).not.toContain("D5");
-    expect(a.sync.isNotSynced(newer)).toBe(false);
-    expect(a.sync.isNotSynced(older)).toBe(true);
-    await b.sync.sync();
-    expect(await b.names()).toContain("Over 2");
+    expect(await a.read(await a.idOf(mine.name))).toMatchObject({ note: "edited on b" });
   });
 
   describe("turning sync off and on for one design (#379)", () => {
@@ -245,29 +235,6 @@ describe("design sync", () => {
       await a.sync.sync();
       expect(a.sync.count).toBe(1);
       expect(a.sync.isNotSynced(id)).toBe(true);
-    });
-
-    it("stays off when a slot frees: a design never turned off fills it", async () => {
-      const w = world();
-      const a = await w.machine();
-      const ids: string[] = [];
-      for (let i = 0; i < 20; i++) ids.push(await a.save(`D${i}`));
-      await a.sync.sync();
-      const over = await a.save("Over");
-      await a.sync.sync();
-      expect(a.sync.isNotSynced(over)).toBe(true);
-
-      await a.sync.setSyncOn(ids[19], false);
-      expect(a.sync.isNotSynced(over)).toBe(false);
-      expect(a.sync.isNotSynced(ids[19])).toBe(true);
-      expect(a.sync.count).toBe(20);
-
-      const b = await w.machine();
-      await b.remove(await b.idOf("D3"));
-      await b.sync.sync();
-      await a.sync.sync();
-      expect(a.sync.isNotSynced(ids[19])).toBe(true);
-      expect(a.sync.count).toBe(19);
     });
 
     it("on uploads it on the next pass", async () => {
@@ -555,26 +522,25 @@ describe("design sync", () => {
   it("keeps never-synced and unpushed designs on sign-out, marked Not synced, and brings the rest back on sign-in", async () => {
     const w = world();
     const a = await w.machine();
-    for (let i = 0; i < 20; i++) await a.save(`D${i}`);
+    for (let i = 0; i < 5; i++) await a.save(`D${i}`);
     await a.sync.sync();
-    const over = await a.save("Over");
     const edited = await a.idOf("D3");
-    await a.sync.sync();
 
     a.net.offline = true;
+    const fresh = await a.save("New");
     await a.save("D3", edited, "unpushed");
     await a.sync.signOut();
-    expect(await a.names()).toEqual(["D3", "Over"]);
+    expect(await a.names()).toEqual(["D3", "New"]);
     expect(a.sync.status).toBe("signed-out");
-    expect(a.sync.isNotSynced(over)).toBe(true);
+    expect(a.sync.isNotSynced(fresh)).toBe(true);
     expect(a.sync.isNotSynced(edited)).toBe(true);
 
     a.net.offline = false;
     await a.signIn();
-    expect((await a.list()).length).toBe(21);
+    expect((await a.list()).length).toBe(6);
     expect(await a.read(await a.idOf("D3"))).toMatchObject({ note: "unpushed" });
     expect(await a.names()).not.toContain("D3 (conflict)");
-    expect(a.sync.isNotSynced(over)).toBe(true);
+    expect(a.sync.isNotSynced(await a.idOf("New"))).toBe(false);
   });
 
   it("ends the session on the next open when sign-out couldn't reach the server", async () => {
@@ -634,10 +600,10 @@ describe("design sync", () => {
     await a.signIn();
 
     const up = a.events.filter((e) => e.type === "uploading");
-    expect(up[0]).toEqual({ type: "uploading", done: 0, total: 20 });
-    expect(up.at(-1)).toEqual({ type: "uploading", done: 20, total: 20 });
-    expect(up).toHaveLength(21);
-    expect(a.sync.count).toBe(20);
+    expect(up[0]).toEqual({ type: "uploading", done: 0, total: 22 });
+    expect(up.at(-1)).toEqual({ type: "uploading", done: 22, total: 22 });
+    expect(up).toHaveLength(23);
+    expect(a.sync.count).toBe(22);
   });
 
   it("leaves defaults for new designs on the machine", async () => {

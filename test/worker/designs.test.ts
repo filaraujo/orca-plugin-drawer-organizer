@@ -58,16 +58,12 @@ describe("the design store on the Worker", () => {
     expect(await stale.json()).toMatchObject({ rev: 2 });
   });
 
-  it("holds 20 designs per account", async () => {
+  it("holds any number of designs per account (#398)", async () => {
     const { b } = await signedIn();
-    for (let i = 0; i < 20; i++) expect((await put(b, `d${i}`, design(`D${i}`))).status).toBe(200);
-    const full = await put(b, "d20", design("D20"));
-    expect(full.status).toBe(403);
-    expect(await full.json()).toMatchObject({ error: "limit" });
-    expect((await put(b, "d0", design("D0 edited"), 1)).status).toBe(200);
-
-    await b.fetch("/api/designs/d0", { method: "DELETE" });
-    expect((await put(b, "d20", design("D20"))).status).toBe(200);
+    for (let i = 0; i < 30; i++) expect((await put(b, `d${i}`, design(`D${i}`))).status).toBe(200);
+    const res = await (await b.fetch("/api/designs")).json();
+    expect(res.designs).toHaveLength(30);
+    expect(res).not.toHaveProperty("limit");
   });
 
   it("refuses a design over 256 KB or one that isn't a JSON object", async () => {

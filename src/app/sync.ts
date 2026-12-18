@@ -9,7 +9,7 @@ import { accountClient } from "./account.js";
  * 2. remote changes come down; a tombstone deletes the local copy, and so does a tombstone the
  *    server has since purged, when this machine last synced before the purge window (#383);
  * 3. local edits go up, each based on the revision it last saw;
- * 4. designs with no link upload, most recently changed first, until the account is full.
+ * 4. designs with no link upload, most recently changed first.
  *
  * A design the user turned sync off for (#379) leaves the account in step 1, like a delete, and
  * stays on this machine; step 4 skips it until it's turned back on.
@@ -33,11 +33,8 @@ export type SyncEvent =
   | { type: "designs-changed" }
   /** A pull overwrote this local design with the account's copy; an editor showing it should reload it. */
   | { type: "replaced"; id: string }
-  /** Designs with no copy in the account are uploading: `done` of the `total` that fit. */
+  /** Designs with no copy in the account are uploading: `done` of `total`. */
   | { type: "uploading"; done: number; total: number };
-
-/** The most designs an account holds (the Worker refuses more). */
-export const ACCOUNT_LIMIT = 20;
 
 export type HostCall = (type: string, payload?: Record<string, unknown>) => Promise<unknown>;
 
@@ -258,6 +255,7 @@ export function createSync(deps: SyncDeps) {
       changedLocally = true;
     }
     const localBySync = new Map(Object.entries(links).map(([localId, l]) => [l.syncId, localId]));
+    let hostFull = false;
     for (const r of remoteById.values()) {
       const localId = localBySync.get(r.id);
       const link = localId ? links[localId] : undefined;
@@ -272,9 +270,18 @@ export function createSync(deps: SyncDeps) {
         continue;
       }
       if (!localId || !link) {
+        if (hostFull) continue;
         const got = await download(r.id);
         if (!got) continue;
-        const id = await writeLocal(null, got.text);
+        let id: string;
+        try {
+          id = await writeLocal(null, got.text);
+        } catch {
+          // The host refuses more designs (the plugin holds 1000, 200 MB): the account can hold more
+          // since #398. Skip the rest this pass, so it still pushes; the next pass tries again.
+          hostFull = true;
+          continue;
+        }
         links[id] = { syncId: r.id, rev: got.rev, modified: NaN };
         wrote.add(id);
         changedLocally = true;
@@ -325,15 +332,13 @@ export function createSync(deps: SyncDeps) {
       }
     }
 
-    // 4. Upload designs with no copy on the server, most recently changed first, while there's room.
+    // 4. Upload designs with no copy on the server, most recently changed first.
     const unlinked = [...local.values()].filter((d) => (!links[d.id] || links[d.id].rev === 0) && !off.has(d.id)).sort((a, b) => b.modified - a.modified);
     let live = [...remoteById.values()].filter((r) => !r.deleted).length;
-    const total = Math.max(0, Math.min(unlinked.length, ACCOUNT_LIMIT - live));
+    const total = unlinked.length;
     let done = 0;
     if (total) emit({ type: "uploading", done, total });
-    let full = false;
     for (const d of unlinked) {
-      if (full) break;
       // Recorded before sending, and saved even if the pass fails, so a retry reuses the id. `modified`
       // stays the first attempt's until one succeeds: the server may hold that text, and then an edit
       // since is still dirty once the next pass finds it there.
@@ -347,13 +352,9 @@ export function createSync(deps: SyncDeps) {
       } else if (res.status !== 409 && res.status !== 410) {
         // Refused, so nothing reached the server. A 409 or 410 is a copy there, or its tombstone: the next pass finds it.
         delete links[d.id];
-        if (res.status === 403) {
-          full = true;
-          continue;
-        }
         if (res.status === 413) large.add(d.id);
       }
-      if (done < total) emit({ type: "uploading", done: ++done, total });
+      emit({ type: "uploading", done: ++done, total });
     }
     count = live;
 
@@ -488,12 +489,12 @@ export function createSync(deps: SyncDeps) {
       return status;
     },
 
-    /** Designs in the account after the last pass; at `ACCOUNT_LIMIT` a new design stays Not synced. */
+    /** Designs in the account after the last pass. */
     get count(): number {
       return count;
     },
 
-    /** Not synced because it's over 256 KB, rather than for want of room. */
+    /** Not synced because it's over 256 KB. */
     isTooLarge(id: string): boolean {
       return tooLarge.has(id);
     },
@@ -558,7 +559,7 @@ export function createSync(deps: SyncDeps) {
       await running;
     },
 
-    /** Designs on this machine with no copy in the account: over the limit, too large, or kept at sign-out. */
+    /** Designs on this machine with no copy in the account: sync off, too large, not yet uploaded, or kept at sign-out. */
     notSynced(): ReadonlySet<string> {
       return notSynced;
     },
@@ -573,8 +574,8 @@ export function createSync(deps: SyncDeps) {
 
     /**
      * Turns sync off or on for one design (#379), then runs a pass. Off removes it from the account,
-     * so every other machine deletes it, and keeps it here, Not synced; a slot it frees is never
-     * filled by it again until it's turned back on. On uploads it, if there's room.
+     * so every other machine deletes it, and keeps it here, Not synced, until it's turned back on.
+     * On uploads it.
      */
     async setSyncOn(id: string, on: boolean): Promise<void> {
       if (!userId) return;

@@ -1,9 +1,7 @@
 import { sessionUser } from "./auth.js";
 import type { D1Database } from "./store.js";
 
-/** An account holds at most this many designs (tombstones don't count). */
-export const MAX_DESIGNS = 20;
-/** One design's JSON, in UTF-8 bytes. */
+/** One design's JSON, in UTF-8 bytes. An account holds any number of designs. */
 export const MAX_DESIGN_BYTES = 256 * 1024;
 /**
  * How long a tombstone stays before the daily purge drops it (#383, ADR 0030). A machine that
@@ -87,7 +85,6 @@ export async function handleDesigns(request: Request, deps: DesignsDeps): Promis
     // `purgedBefore` may have links to designs deleted, then purged, while it was away.
     const res = json({
       designs: results.map((r) => ({ ...r, deleted: r.deleted === 1 })),
-      limit: MAX_DESIGNS,
       time: now,
       purgedBefore: now - TOMBSTONE_MS,
     });
@@ -142,13 +139,18 @@ export async function handleDesigns(request: Request, deps: DesignsDeps): Promis
   const added = await db
     .prepare(
       `INSERT INTO designs (user_id, id, name, rev, modified, text, deleted, updated_at)
-       SELECT ?, ?, ?, 1, ?, ?, 0, ? WHERE (SELECT COUNT(*) FROM designs WHERE user_id = ? AND deleted = 0) < ?
+       VALUES (?, ?, ?, 1, ?, ?, 0, ?)
        ON CONFLICT DO NOTHING RETURNING rev`,
     )
-    .bind(userId, id, name, modified, text, now, userId, MAX_DESIGNS)
+    .bind(userId, id, name, modified, text, now)
     .first<{ rev: number }>();
   if (added) return json({ rev: added.rev });
   // The same id inserted since the read above: a retried first upload whose first attempt just landed.
-  const raced = await db.prepare("SELECT rev, modified FROM designs WHERE user_id = ? AND id = ?").bind(userId, id).first<{ rev: number; modified: number }>();
-  return raced ? json({ error: "conflict", rev: raced.rev, modified: raced.modified }, 409) : json({ error: "limit", max: MAX_DESIGNS }, 403);
+  const raced = await db
+    .prepare("SELECT rev, modified, deleted FROM designs WHERE user_id = ? AND id = ?")
+    .bind(userId, id)
+    .first<{ rev: number; modified: number; deleted: number }>();
+  if (!raced) return json({ error: "retry" }, 503);
+  if (raced.deleted) return json({ error: "deleted" }, 410);
+  return json({ error: "conflict", rev: raced.rev, modified: raced.modified }, 409);
 }

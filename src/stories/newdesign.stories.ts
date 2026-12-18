@@ -57,10 +57,11 @@ export const BedTooSmall: StoryObj = {
   },
 };
 
-export const AccountFull: StoryObj = {
-  name: "Account full",
-  render: card({ account: fakeAccount({ count: 20 }).state }),
+/** Signed in, whatever the account holds, nothing under Create: there's no cap on designs (#398). */
+export const SignedIn: StoryObj = {
+  name: "Signed in · no note under Create",
+  render: card({ account: fakeAccount({ count: 500 }).state }),
   async play({ canvasElement }) {
-    await expect(canvasElement.querySelector<HTMLElement>(".full-note")?.hidden).toBe(false);
+    await expect(create(canvasElement).nextElementSibling).toBeNull();
   },
 };
