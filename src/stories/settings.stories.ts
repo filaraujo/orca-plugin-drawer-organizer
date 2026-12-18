@@ -12,7 +12,7 @@ export default {
   beforeEach: () => clearBody,
 } satisfies Meta;
 
-/** Home on its Settings tab, showing only its body (the side list and the card), live as it re-renders. */
+/** Home on its Settings tab, showing only its body (the side list and the cards), live as it re-renders. */
 function card(opts: Parameters<typeof mountHome>[0] = {}, page?: "devices") {
   return () => {
     const { root, home } = mountHome(opts);
@@ -105,7 +105,11 @@ export const Defaults: StoryObj = {
   name: "General",
   render: card(),
   async play({ canvasElement }) {
-    await expect([...canvasElement.querySelectorAll(".sec .st")].map((s) => s.textContent)).toEqual(["Printer bed", "Fit and clearance", "Walls", "Dividers", "Finish"]);
+    await expect([...canvasElement.querySelectorAll(".gc .st")].map((s) => s.textContent)).toEqual(["Printer bed", "Fit and clearance", "Walls", "Dividers", "Finish"]);
+    await expect(canvasElement.querySelectorAll(".gc.card"), "one card per section (#382)").toHaveLength(5);
+    await expect([...canvasElement.querySelectorAll(".ph .acts .btn")].map((b) => b.textContent), "the actions sit over the cards").toEqual(["Copy from a design…", "Reset"]);
+    await expect(canvasElement.querySelector(".gc .acts"), "no card holds them").toBeNull();
+    await expect(canvasElement.querySelector(".navlist .sub a.on")?.textContent, "the sub-list marks the card at the top").toBe("Printer bed");
     await expect(canvasElement.querySelector<HTMLButtonElement>(".acts .btn")?.disabled, "no designs to copy from").toBe(true);
   },
 };
