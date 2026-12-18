@@ -25,36 +25,12 @@ jobs:
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
-      branch: ${{ steps.release.outputs.pr && fromJSON(steps.release.outputs.pr).headBranchName }}
     steps:
       - id: release
         uses: googleapis/release-please-action@v5
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-
-  changelog:
-    name: Changelog in house style
-    needs: release-please
-    if: needs.release-please.outputs.branch
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.release-please.outputs.branch }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: node scripts/changelog-style.mjs
-      - name: Push the restyled changelog
-        run: |
-          git diff --quiet && exit 0
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "chore: changelog in house style"
-          git push
 
   # The tag release-please makes with GITHUB_TOKEN fires no workflow, so the draft is built here.
   release:

@@ -4,7 +4,9 @@ import { fileURLToPath } from "node:url";
 
 export function releaseNotes(changelog, version) {
   const lines = changelog.split("\n");
-  const start = lines.findIndex((l) => l.trim() === `## ${version}`);
+  // `## X.Y.Z` up to 0.39.1; release-please writes `## [X.Y.Z](compare-url) (date)`.
+  const heading = (l) => l === `## ${version}` || l.startsWith(`## [${version}](`) || l.startsWith(`## ${version} (`);
+  const start = lines.findIndex((l) => heading(l.trim()));
   if (start < 0) throw new Error(`CHANGELOG.md has no "## ${version}" section`);
   const end = lines.findIndex((l, i) => i > start && l.startsWith("## "));
   return lines.slice(start + 1, end < 0 ? undefined : end).join("\n").trim() + "\n";
