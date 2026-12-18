@@ -83,7 +83,15 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       return b && { name: b.name, resume: () => ((backTo = null), b.resume()) };
     },
   };
-  window.addEventListener("scroll", () => view === "guide" && !root.hidden && markSection(body), { passive: true });
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (root.hidden) return;
+      if (view === "guide") markSection(body);
+      else if (view === "settings") markSettings();
+    },
+    { passive: true },
+  );
   const nav = h("nav");
   const body = h("div", { class: "home-body" });
   root.append(h("header", { class: "home-head" }, h("span", { class: "app" }, appMark(), "Drawer Organizer"), nav, h("span", { class: "ver" }, `v${APP_VERSION}`), deps.account?.header), body);
@@ -390,8 +398,9 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       const pk = controls.some((c) => c instanceof HTMLElement && c.classList.contains("pseg"));
       return h("div", { class: pk ? "r pk" : "r" }, h("span", {}, label), h("div", { class: "c" }, controls));
     };
+    /** One card per section (#382), with its guide link beside the title. */
     const section = (title: string, ...rows: HTMLElement[]) =>
-      h("div", { class: "sec", "data-section": title }, h("div", { class: "sec-h" }, h("span", { class: "st" }, title), sectionHelp(title)), rows);
+      h("section", { class: "card gc", "data-section": title, "aria-label": title }, h("div", { class: "sec-h" }, h("h3", { class: "st" }, title), sectionHelp(title)), rows);
     function sectionHelp(title: string) {
       const a = guideLink(guideDeps, SETTINGS_SECTIONS[title], "gq", icon("help", 14));
       a.setAttribute("aria-label", `${title} in the guide`);
@@ -415,19 +424,19 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       ),
     );
     return h(
-      "section",
-      { class: "card" },
+      "div",
+      { class: "gen" },
       h(
         "div",
-        { class: "head" },
-        h("h2", { class: "h2" }, "General"),
-          h("div", { class: "acts" }, copy, h("button", { type: "button", class: "btn reset", onClick: () => deps.setDefaults(structuredClone(DEFAULTS) as UserDefaults) }, "Reset")),
-        ),
-        section("Printer bed", row("Size", p.bedSize()), row("Margin", p.bedMargin())),
-        section("Fit and clearance", row("Clearance, each side", p.clearance()), row("Seam gap", p.gap())),
-        section("Walls", row("Thickness", p.thickness()), row("Seam walls", p.seamWall()), row("Corner radius", p.corner())),
-        section("Dividers", row("Height", p.dividerHeight()), row("Finger notch", p.notchShape()), row("Notch size", p.notchSize()), row("Junctions", p.junctions())),
-        section("Finish", row("Floor fillet", p.floor()), row("Top edge", p.topEdge())),
+        { class: "ph" },
+        h("div", { class: "t" }, h("h2", { class: "h2" }, "General"), h("span", { class: "s13" }, "Defaults for new designs. Sizes in mm.")),
+        h("div", { class: "acts" }, copy, h("button", { type: "button", class: "btn reset", onClick: () => deps.setDefaults(structuredClone(DEFAULTS) as UserDefaults) }, "Reset")),
+      ),
+      section("Printer bed", row("Size", p.bedSize()), row("Margin", p.bedMargin())),
+      section("Fit and clearance", row("Clearance, each side", p.clearance()), row("Seam gap", p.gap())),
+      section("Walls", row("Thickness", p.thickness()), row("Seam walls", p.seamWall()), row("Corner radius", p.corner())),
+      section("Dividers", row("Height", p.dividerHeight()), row("Finger notch", p.notchShape()), row("Notch size", p.notchSize()), row("Junctions", p.junctions())),
+      section("Finish", row("Floor fillet", p.floor()), row("Top edge", p.topEdge())),
     );
   }
 
@@ -464,7 +473,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       );
     };
     const jump = (title: string) =>
-      h("a", { href: "#", onClick: (e: MouseEvent) => (e.preventDefault(), body.querySelector(`[data-section="${title}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" })) }, title);
+      h("a", { href: "#", "data-section": title, onClick: (e: MouseEvent) => (e.preventDefault(), body.querySelector(`[data-section="${title}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" })) }, title);
     const nav = h(
       "nav",
       { class: "navlist", "aria-label": "Settings pages" },
@@ -492,6 +501,11 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     );
   }
 
+  /** The General sub-list follows the card at the top (#382). */
+  function markSettings() {
+    if (settingsAt === "defaults") markSection(body, ".settings .gc[data-section]", true);
+  }
+
   function render() {
     nav.replaceChildren(tabBtn("designs", "Designs"), tabBtn("settings", "Settings"), tabBtn("guide", "Guide"));
     if (view === "guide") {
@@ -500,6 +514,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     }
     if (view === "settings") {
       body.replaceChildren(settingsView());
+      markSettings();
       return;
     }
     renderDesigns();

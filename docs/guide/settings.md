@@ -1,6 +1,6 @@
 # Settings
 
-Each design has its own settings (editor **Design** tab). **Settings › General** on Home sets the defaults for new designs. Sizes in mm.
+Each design has its own settings (editor **Design** tab). **Settings › General** on Home sets the defaults for new designs. Sizes in mm. Each section below is a card there. **Copy from a design…** takes every section from a saved design, and **Reset** puts every section back to the defaults.
 
 ## Drawer
 

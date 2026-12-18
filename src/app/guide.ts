@@ -132,12 +132,16 @@ export function guideView(deps: GuideDeps, slug: string, anchor: string): HTMLEl
   );
 }
 
-export function markSection(root: HTMLElement) {
-  const heads = [...root.querySelectorAll<HTMLElement>(".prose h2[data-section]")];
+/** Marks the side list's sub-entry for the section at the top: a guide page's headings, or the Settings cards (#382). */
+export function markSection(root: HTMLElement, sections = ".prose h2[data-section]", first = false) {
+  const heads = [...root.querySelectorAll<HTMLElement>(sections)];
   if (!heads.length) return;
-  let at = "";
-  for (const el of heads) if (el.getBoundingClientRect().top <= 80) at = el.dataset.section!;
-  if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) at = heads[heads.length - 1].dataset.section!;
+  let at = first ? heads[0].dataset.section! : "";
+  for (const el of heads) {
+    const r = el.getBoundingClientRect();
+    if (r.height && r.top <= 80) at = el.dataset.section!; // not laid out yet: no height
+  }
+  if (window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) at = heads[heads.length - 1].dataset.section!;
   for (const a of root.querySelectorAll<HTMLAnchorElement>(".navlist .sub a")) a.classList.toggle("on", a.dataset.section === at);
 }
 
