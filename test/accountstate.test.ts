@@ -79,7 +79,7 @@ describe("accountState: the Home header's account and sync status (#323)", () =>
 });
 
 describe("accountState: first sign-in (#323)", () => {
-  it("shows the upload as it goes, then the designs left over the limit until dismissed", () => {
+  it("shows the upload as it goes, then the designs left Not synced until dismissed", () => {
     const { s, sync } = setup();
     s.signedIn(sam, true);
     sync.emit({ type: "status", status: "syncing" });
@@ -115,41 +115,19 @@ describe("accountState: first sign-in (#323)", () => {
   });
 });
 
-describe("accountState: Not synced and account full (#323)", () => {
-  it("the account is full at 20", () => {
-    const { s, sync } = setup();
-    s.signedIn(sam, false);
-    sync.count = 19;
-    sync.emit({ type: "status", status: "synced" });
-    expect(s.view.full).toBe(false);
-    sync.count = 20;
-    sync.emit({ type: "status", status: "synced" });
-    expect(s.view.full).toBe(true);
-  });
-
+describe("accountState: Not synced (#323)", () => {
   it("says why a design is Not synced", () => {
     const { s, sync } = setup();
     sync.held = new Set(["a"]);
     expect(s.notSynced("a")).toBe("Signed out · syncs when you sign in");
     expect(s.notSynced("b")).toBeNull();
     s.signedIn(sam, false);
-    expect(s.notSynced("a")).toBe("Account full · syncs when a slot frees up");
+    expect(s.notSynced("a")).toBe("Not uploaded · tries again on the next pass");
     sync.large = new Set(["b"]);
     expect(s.notSynced("b")).toBe("Over 256 KB · too large to sync");
   });
 
-  it("a Not synced design that uploads once a slot frees up says so, naming the design deleted", () => {
-    const { s, sync, toasts } = setup();
-    s.signedIn(sam, false);
-    sync.held = new Set(["a"]);
-    sync.emit({ type: "status", status: "synced" });
-    s.deleted("Old shelf");
-    sync.emit({ type: "status", status: "syncing" });
-    sync.emit({ type: "synced", id: "a" });
-    expect(toasts).toEqual(["“Spice rack” synced: deleting “Old shelf” freed a slot"]);
-  });
-
-  it("without a delete here, the toast only names the design", () => {
+  it("a Not synced design that uploads later is toasted by name", () => {
     const { s, sync, toasts } = setup();
     s.signedIn(sam, false);
     sync.held = new Set(["a"]);
@@ -189,22 +167,22 @@ describe("accountState: the Sync item in a design's menu (#379)", () => {
     expect(s.syncItem("a")).toEqual({ on: true, blocked: null });
   });
 
-  it("can turn on a design turned off while the account has room", () => {
+  it("can turn on a design turned off, however many designs the account holds", () => {
     const { s, sync } = setup();
     s.signedIn(sam, false);
-    sync.count = 19;
+    sync.count = 500;
     sync.held.add("a");
     sync.off.add("a");
     expect(s.syncItem("a")).toEqual({ on: false, blocked: null });
     expect(s.notSynced("a")).toBe("Sync off · turned off for this design");
   });
 
-  it("can't turn on when the account is full or the design is over 256 KB", () => {
+  it("can't turn on only when the design is over 256 KB", () => {
     const { s, sync } = setup();
     s.signedIn(sam, false);
-    sync.count = 20;
+    sync.count = 500;
     sync.held.add("a");
-    expect(s.syncItem("a")?.blocked).toBe("Account full");
+    expect(s.syncItem("a")?.blocked).toBeNull();
     sync.large.add("b");
     expect(s.syncItem("b")?.blocked).toBe("Over 256 KB");
   });

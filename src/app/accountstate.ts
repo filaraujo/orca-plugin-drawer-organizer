@@ -1,17 +1,15 @@
 import type { Account } from "./account.js";
 import { relativeTime } from "./format.js";
-import { ACCOUNT_LIMIT, type Sync, type SyncStatus } from "./sync.js";
+import type { Sync, SyncStatus } from "./sync.js";
 
-/** What Home's account UI shows (#323): the header avatar, the first sign-in's upload and its result, account full. */
+/** What Home's account UI shows (#323): the header avatar, the first sign-in's upload and its result. */
 export interface AccountView {
   account: Account | null;
   initials: string;
   /** The first sign-in's upload, while it runs. */
   upload: { done: number; total: number } | null;
-  /** After a sign-in that left designs over the limit, until dismissed. */
+  /** After a sign-in that left designs Not synced, until dismissed. */
   result: { synced: number; left: number } | null;
-  /** The account holds `ACCOUNT_LIMIT` designs: a new one stays Not synced. */
-  full: boolean;
 }
 
 type SyncLike = Pick<Sync, "on" | "status" | "count" | "notSynced" | "isNotSynced" | "isTooLarge" | "isSyncOff" | "setSyncOn">;
@@ -28,14 +26,13 @@ export function initials(a: Pick<Account, "name" | "email">): string {
  */
 export function accountState(sync: SyncLike, opts: { now?: () => number; nameOf(id: string): string | undefined; toast(text: string): void }) {
   const now = opts.now ?? Date.now;
-  const view: AccountView = { account: null, initials: "", upload: null, result: null, full: false };
+  const view: AccountView = { account: null, initials: "", upload: null, result: null };
   let status: SyncStatus = sync.status;
   let lastSynced = 0;
-  /** A pass started by a sign-in is running: its upload shows, and its uploads aren't "a slot freed up". */
+  /** A pass started by a sign-in is running: its upload shows, and its uploads aren't toasted. */
   let signingIn = false;
-  /** Designs Not synced at the end of the last pass while signed in: one of these uploading means a slot freed up. */
+  /** Designs Not synced at the end of the last pass while signed in: one of these uploading later is toasted. */
   let heldBack = new Set<string>();
-  let deletedName: string | null = null;
   const listeners = new Set<() => void>();
   const changed = () => listeners.forEach((l) => l());
 
@@ -46,12 +43,10 @@ export function accountState(sync: SyncLike, opts: { now?: () => number; nameOf(
         if (status === "signed-out") {
           view.account = null;
           view.upload = view.result = null;
-          view.full = false;
           signingIn = false;
           heldBack = new Set();
         } else if (status === "synced" || status === "offline") {
           if (status === "synced") lastSynced = now();
-          view.full = view.account !== null && sync.count >= ACCOUNT_LIMIT;
           if (signingIn) {
             signingIn = false;
             view.upload = null;
@@ -59,18 +54,13 @@ export function accountState(sync: SyncLike, opts: { now?: () => number; nameOf(
             if (status === "synced" && left) view.result = { synced: sync.count, left };
           }
           if (view.account) heldBack = new Set(sync.notSynced());
-          deletedName = null;
         }
         break;
       case "uploading":
         if (signingIn) view.upload = { done: e.done, total: e.total };
         break;
       case "synced":
-        if (heldBack.delete(e.id)) {
-          const name = opts.nameOf(e.id) ?? "Design";
-          opts.toast(deletedName ? `“${name}” synced: deleting “${deletedName}” freed a slot` : `“${name}” synced`);
-          deletedName = null;
-        }
+        if (heldBack.delete(e.id)) opts.toast(`“${opts.nameOf(e.id) ?? "Design"}” synced`);
         return;
       case "not-synced":
       case "designs-changed":
@@ -110,7 +100,7 @@ export function accountState(sync: SyncLike, opts: { now?: () => number; nameOf(
       if (sync.isSyncOff(id)) return "Sync off · turned off for this design";
       if (sync.isTooLarge(id)) return "Over 256 KB · too large to sync";
       if (!view.account) return "Signed out · syncs when you sign in";
-      return "Account full · syncs when a slot frees up";
+      return "Not uploaded · tries again on the next pass";
     },
 
     /**
@@ -120,20 +110,12 @@ export function accountState(sync: SyncLike, opts: { now?: () => number; nameOf(
     syncItem(id: string): { on: boolean; blocked: string | null } | null {
       if (!view.account) return null;
       const on = !sync.isNotSynced(id);
-      let blocked: string | null = null;
-      if (!on && sync.isTooLarge(id)) blocked = "Over 256 KB";
-      else if (!on && sync.count >= ACCOUNT_LIMIT) blocked = "Account full";
-      return { on, blocked };
+      return { on, blocked: !on && sync.isTooLarge(id) ? "Over 256 KB" : null };
     },
 
     /** Turns sync on or off for one design; off removes it from the account and the other machines. */
     setSyncOn(id: string, on: boolean): Promise<void> {
       return sync.setSyncOn(id, on);
-    },
-
-    /** The user deleted a design here: if that frees a slot, the toast names it. */
-    deleted(name: string) {
-      deletedName = name;
     },
 
     dismissResult() {

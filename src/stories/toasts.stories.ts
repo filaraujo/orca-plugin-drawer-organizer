@@ -15,11 +15,10 @@ function stack(fill: (toast: (text: string, kind?: ToastKind) => void) => void) 
   };
 }
 
-/** "Cutlery tray" was held back by a full account; a slot frees up and it uploads, as the app toasts it. */
-function synced(before?: (state: ReturnType<typeof fakeAccount>["state"]) => void) {
+/** "Cutlery tray" was Not synced (say, made offline); it uploads later, as the app toasts it. */
+function synced() {
   return stack((toast) => {
-    const { state, emit } = fakeAccount({ count: 20, held: { d1: "not-synced" }, names: { d1: "Cutlery tray" }, toast: (text) => toast(text, "synced") });
-    before?.(state);
+    const { emit } = fakeAccount({ held: { d1: "not-synced" }, names: { d1: "Cutlery tray" }, toast: (text) => toast(text, "synced") });
     emit({ type: "synced", id: "d1" });
   });
 }
@@ -31,14 +30,6 @@ export const Synced: StoryObj = {
     const t = canvasElement.querySelector(".toast.synced");
     await expect(t?.textContent).toBe("“Cutlery tray” synced");
     await expect(t?.querySelector("svg")).not.toBeNull();
-  },
-};
-
-export const FreedSlot: StoryObj = {
-  name: "A design synced · a delete freed a slot",
-  render: synced((state) => state.deleted("Old spice rack")),
-  async play({ canvasElement }) {
-    await expect(canvasElement.querySelector(".toast.synced")?.textContent).toBe("“Cutlery tray” synced: deleting “Old spice rack” freed a slot");
   },
 };
 

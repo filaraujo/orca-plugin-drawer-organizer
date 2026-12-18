@@ -209,8 +209,6 @@ async function main() {
     },
     async remove(id) {
       try {
-        const name = designs.find((d) => d.id === id)?.name;
-        if (name) account?.deleted(name);
         await call("deleteDesign", { designId: id });
         editor.forget(id);
       } catch (e) {

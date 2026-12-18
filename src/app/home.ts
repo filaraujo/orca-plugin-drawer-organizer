@@ -13,7 +13,7 @@ import { EXAMPLE_THUMB, ROW_THUMB, summarize, type DesignSummary } from "./thumb
 import { drawerParams, track } from "./track.js";
 import { designStatus } from "./designstatus.js";
 import type { AccountState } from "./accountstate.js";
-import { confirmSyncOff, designName, fullNote, notSyncedHeading, notSyncedMark, syncMenuItems, syncStrip } from "./accountui.js";
+import { confirmSyncOff, designName, notSyncedHeading, notSyncedMark, syncMenuItems, syncStrip } from "./accountui.js";
 import { APP_VERSION } from "./version.js";
 import { APP_MARK } from "./appmark.js";
 import meta from "./pagemeta.json";
@@ -100,7 +100,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   root.append(h("header", { class: "home-head" }, h("span", { class: "app" }, appMark(), h("span", { class: "name" }, "Drawer Organizer")), nav, h("span", { class: "ver" }, `v${APP_VERSION}`), deps.account?.header), body);
 
   const form = { name: "", w: "", d: "", h: "", bw: "", bd: "" };
-  let fullEl: HTMLElement | undefined;
   const stripSlot = h("div", { class: "strip-slot" });
   let bedTyped = false;
 
@@ -185,7 +184,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       ),
       group("Printer bed", h("div", { class: "dims" }, box("bedW", "W", "Bed width", "bw"), times(), box("bedD", "D", "Bed depth", "bd"), unit()), bedErr),
       create,
-      deps.account && (fullEl = fullNote()),
     );
     refresh();
     refreshAccount(false);
@@ -339,11 +337,10 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   const groupKey = () => (grouped() ? designs.filter((d) => deps.account?.state.notSynced(d.id)).map((d) => d.id).join() : "");
   let drawnGroups = "";
 
-  /** Shows what the account state says: the strip above the list, the note under Create, the rows' marks. */
+  /** Shows what the account state says: the strip above the list, the rows' marks. */
   function refreshAccount(marks = true) {
     const state = deps.account?.state;
     if (!state) return;
-    if (fullEl) fullEl.hidden = !state.view.full;
     const strip = syncStrip(state, showNotSynced);
     if (strip) stripSlot.replaceChildren(strip);
     else stripSlot.replaceChildren();

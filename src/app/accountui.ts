@@ -346,7 +346,7 @@ export function syncStrip(state: AccountState, showThem: () => void): HTMLElemen
       "div",
       { class: "strip", role: "status" },
       h("span", { class: "ok" }, glyph("cloudCheck")),
-      h("span", { class: "grow" }, h("b", {}, `${n(result.synced, "design", "designs")} synced.`), ` ${result.left} ${result.left === 1 ? "stays" : "stay"} on this machine only: an account holds 20.`),
+      h("span", { class: "grow" }, h("b", {}, `${n(result.synced, "design", "designs")} synced.`), ` ${result.left} ${result.left === 1 ? "stays" : "stay"} on this machine only.`),
       h("button", { type: "button", class: "btn sm soft", onClick: showThem }, "Show them"),
       h("button", { type: "button", class: "ib ghost sm", "aria-label": "Dismiss", onClick: () => state.dismissResult() }, glyph("close")),
     );
@@ -354,14 +354,9 @@ export function syncStrip(state: AccountState, showThem: () => void): HTMLElemen
   return null;
 }
 
-/** Under Create when the account is full (Account full · A). */
-export function fullNote(): HTMLElement {
-  return h("p", { class: "muted full-note" }, glyph("offline", 14), h("span", {}, "Your account holds 20 synced designs. A new one stays on this machine until a slot frees up."));
-}
-
 /**
  * "Not synced" on a design row's size line (Design rows · A), with why on hover. Under the Not
- * synced sub-header, `reasonOnly` shows just the reason ("Account full"), as the heading says the rest.
+ * synced sub-header, `reasonOnly` shows just the reason ("Over 256 KB"), as the heading says the rest.
  */
 export function notSyncedMark(why: string, reasonOnly = false): HTMLElement {
   const mark = h("span", { class: "ns", tabindex: "0" }, glyph("offline", 12), reasonOnly ? why.split(" · ")[0] : "Not synced");

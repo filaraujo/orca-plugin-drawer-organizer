@@ -73,11 +73,12 @@ const tipSays = (text: string) =>
     await expect(document.querySelector(".tip")?.textContent).toBe(text);
   };
 
-const full = marked();
-export const NotSyncedFull: StoryObj = {
-  name: "Not synced · account full",
-  render: list(full.designs, full.held),
-  play: tipSays("Account full · syncs when a slot frees up"),
+const pending = marked();
+/** Signed in, not uploaded yet (offline, or before the next pass): any number of designs fit in an account (#398). */
+export const NotSyncedNotUploaded: StoryObj = {
+  name: "Not synced · not uploaded",
+  render: list(pending.designs, pending.held),
+  play: tipSays("Not uploaded · tries again on the next pass"),
 };
 
 const split = (() => {
@@ -94,7 +95,7 @@ export const NotSyncedGroup: StoryObj = {
     const order = [...list.children].map((el) => (el.classList.contains("d-group") ? "—" : el.querySelector(".d-name")?.textContent));
     await expect(order).toEqual(["Cutlery tray", "—", "Bits and drivers", "Big shop wall"]);
     await expect(list.querySelector(".d-group")?.textContent).toBe("Not synced · 2only on this machine");
-    await expect([...list.querySelectorAll(".ns")].map((m) => m.textContent)).toEqual(["Account full", "Over 256 KB"]);
+    await expect([...list.querySelectorAll(".ns")].map((m) => m.textContent)).toEqual(["Not uploaded", "Over 256 KB"]);
   },
 };
 
@@ -190,15 +191,15 @@ export const SyncOff: StoryObj = {
   },
 };
 
-/** Not synced with the account full: Sync is off and greyed, the reason under it. */
+/** Over 256 KB: Sync is off and greyed, the reason under it. */
 export const SyncBlocked: StoryObj = {
-  name: "Row menu · Sync blocked, account full",
-  render: list(full.designs, full.held),
+  name: "Row menu · Sync blocked, over 256 KB",
+  render: list(big.designs, { [big.designs[1].id]: "too-large" }),
   async play({ canvasElement }) {
     const sync = await openMenu(canvasElement, 1);
     await expect(sync.getAttribute("aria-checked")).toBe("false");
     await expect(sync.getAttribute("aria-disabled")).toBe("true");
-    await expect(sync.querySelector("small")?.textContent).toBe("Account full");
+    await expect(sync.querySelector("small")?.textContent).toBe("Over 256 KB");
   },
 };
 
