@@ -1,8 +1,11 @@
-const INK = "#2A3038";
+import { CELL_PALETTE } from "../../src/app/cellcolors.js";
+import { INK, TEAL } from "../../src/app/modelface.js";
+
+// The app's colours: ink outlines, teal marks, compartment tints for the insert and tiles.
 const MUTED = "#7A8491";
 const DRAWER = "#D9CFC2";
-const INSERT = "#9CC0F2";
-const TEAL = "#1F8A84";
+const [GREEN, , BLUE] = CELL_PALETTE.map((c) => c.tint);
+const INSERT = BLUE;
 const FONT = `font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="13"`;
 
 const svg = (w: number, h: number, body: string) =>
@@ -84,10 +87,10 @@ function bed() {
   const sx = 400, sy = 70, gap = 18;
   const right =
     rect(sx, sy, 150, 160, INSERT, 'rx="6"') +
-    rect(sx + 150 + gap, sy, 150, 160, "#9DD3B5", 'rx="6"') +
+    rect(sx + 150 + gap, sy, 150, 160, GREEN, 'rx="6"') +
     dim(sx + 150, sy + 80, sx + 150 + gap, sy + 80, "", 0, 0) +
     guide(sx + 159, sy + 82, sx + 159, sy + 196) +
-    text(sx + 159, sy + 214, "tile gap at a seam", "middle", TEAL) +
+    text(sx + 159, sy + 214, "seam gap", "middle", TEAL) +
     text(sx + 75, sy + 40, "tile A", "middle") +
     text(sx + 243, sy + 40, "tile B", "middle");
   return svg(760, 320, left + right + text(380, 308, "Seen from above. Not to scale.", "middle", MUTED));
