@@ -38,6 +38,16 @@ function fakePlugin(now: () => number) {
   };
 }
 
+/** One lock per machine, shared by its tabs: a Web Lock (Node 22 has none), as `createSync` takes it. */
+function mutex() {
+  let tail: Promise<unknown> = Promise.resolve();
+  return <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = tail.then(fn);
+    tail = next.catch(() => {});
+    return next;
+  };
+}
+
 /** One server, and machines that each have their own host storage, browser cookies and sync engine. */
 function world() {
   const h = harness();
@@ -66,7 +76,8 @@ function world() {
       return res;
     }) as typeof globalThis.fetch;
     const sent: string[] = [];
-    const sync = createSync({ host: (type, payload) => (sent.push(type), call(type, payload)), fetch, storage: store, debounceMs: 0, beforePass });
+    const lock = mutex();
+    const sync = createSync({ host: (type, payload) => (sent.push(type), call(type, payload)), fetch, storage: store, debounceMs: 0, beforePass, lock });
     const events: SyncEvent[] = [];
     sync.on((e) => events.push(e));
 
@@ -111,7 +122,7 @@ function world() {
       },
       /** Another tab of the app on this machine: its own sync engine over the same storage and session. */
       async tab() {
-        const sync = createSync({ host: call, fetch, storage: store, debounceMs: 0 });
+        const sync = createSync({ host: call, fetch, storage: store, debounceMs: 0, lock });
         const me = (await (await browser.fetch("/api/me")).json()) as { account: { id: string } };
         await sync.start(me.account.id);
         return sync;
