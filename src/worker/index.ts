@@ -1,5 +1,5 @@
 import { handleAuth } from "./auth.js";
-import { handleDesigns } from "./designs.js";
+import { handleDesigns, purgeTombstones } from "./designs.js";
 import { oauthProviders, type OAuthEnv } from "./oauth.js";
 import type { D1Database } from "./store.js";
 
@@ -13,5 +13,9 @@ export default {
     const providers = oauthProviders(env, new URL(request.url).origin);
     const deps = { db: env.DB, providers };
     return (await handleAuth(request, deps)) ?? (await handleDesigns(request, deps)) ?? env.ASSETS.fetch(request);
+  },
+  /** The daily cron in `wrangler.jsonc`. */
+  async scheduled(_controller: unknown, env: Env): Promise<void> {
+    await purgeTombstones(env.DB, Date.now());
   },
 };

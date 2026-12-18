@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type Browser, harness, person } from "./harness.js";
+import { purgeTombstones } from "../../src/worker/designs.js";
+import { type Browser, DAY, harness, person } from "./harness.js";
 
 const design = (name: string, extra = "") => JSON.stringify({ name, extra }, null, 2) + "\n";
 
@@ -84,6 +85,41 @@ describe("the design store on the Worker", () => {
     expect(await index(b)).toEqual([{ id: "a", name: "A", rev: 2, modified: 1, deleted: true }]);
     expect((await b.fetch("/api/designs/a")).status).toBe(410);
     expect((await put(b, "a", design("A again"), 2)).status).toBe(410);
+  });
+
+  it("purges tombstones older than 30 days, every account's, and leaves designs alone (#383)", async () => {
+    const { h, b } = await signedIn();
+    const bob = h.browser();
+    await h.signIn(bob, person("github", "bob@x.test"));
+    await put(b, "old", design("Old"));
+    await put(b, "kept", design("Kept"));
+    await put(bob, "bobs", design("Bob's"));
+    await b.fetch("/api/designs/old", { method: "DELETE" });
+    await bob.fetch("/api/designs/bobs", { method: "DELETE" });
+    h.clock.now += 5 * DAY;
+    await put(b, "recent", design("Recent"));
+    await b.fetch("/api/designs/recent", { method: "DELETE" });
+
+    h.clock.now += 26 * DAY;
+    await purgeTombstones(h.db, h.clock.now);
+    expect((await index(b)).map((d) => d.id).sort()).toEqual(["kept", "recent"]);
+    expect(await index(bob)).toEqual([]);
+    expect((await b.fetch("/api/designs/old")).status).toBe(404);
+  });
+
+  it("tells machines where the purge window starts, and changes the ETag when it purges", async () => {
+    const { h, b } = await signedIn();
+    await put(b, "a", design("A"));
+    await b.fetch("/api/designs/a", { method: "DELETE" });
+    const before = await b.fetch("/api/designs");
+    expect(await before.json()).toMatchObject({ time: h.clock.now, purgedBefore: h.clock.now - 30 * DAY });
+    const etag = before.headers.get("ETag")!;
+
+    h.clock.now += 31 * DAY;
+    await purgeTombstones(h.db, h.clock.now);
+    const after = await b.fetch("/api/designs", { headers: { "If-None-Match": etag } });
+    expect(after.status).toBe(200);
+    expect(after.headers.get("ETag")).not.toBe(etag);
   });
 
   it("refuses writes from another site", async () => {
