@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import pkg from "../package.json" with { type: "json" };
 import { BRIDGE_VERSION } from "../src/web/orca.js";
 import { FAVICON, HUB_ICON, TAB_ICON } from "../src/app/appmark.js";
 import { DEFAULT_APP_URL } from "../scripts/app-url.mjs";
+import { GUIDE_FILES, guidePages } from "../scripts/guide-pages.mjs";
 
 const root = join(import.meta.dirname, "..");
 let plugin = "";
@@ -83,8 +84,31 @@ describe("npm run build:web", () => {
 
   it("is one self-contained page", () => {
     const external = [...site.matchAll(/<script[^>]+src="([^"]+)"|<link[^>]+href="([^"]+)"/g)].map((m) => m[1] ?? m[2]);
-    expect(external).toEqual(["/favicon.svg", "/apple-touch-icon.png", "https://www.googletagmanager.com/gtm.js?id=GTM-TJ88VLWQ"]);
+    expect(external).toEqual([DEFAULT_APP_URL, "/favicon.svg", "/apple-touch-icon.png", "https://www.googletagmanager.com/gtm.js?id=GTM-TJ88VLWQ"]);
     expect(site).not.toContain("/*BUNDLE*/");
+  });
+
+  it("gives every guide page its own head and content, ahead of the bundle", () => {
+    const titles = new Set([/<title>(.*?)<\/title>/.exec(site)![1]]);
+    for (const { slug, title } of guidePages(join(root, "docs/guide"))) {
+      const path = slug === "index" ? "guide" : `guide/${slug}`;
+      const html = readFileSync(join(root, `dist/web/${path}.html`), "utf8");
+      const top = html.slice(0, html.indexOf(`<div id="home"`));
+      titles.add(/<title>(.*?)<\/title>/.exec(top)![1]);
+      expect(top).toContain(`<link rel="canonical" href="${DEFAULT_APP_URL}${path}">`);
+      expect(top).toMatch(/<meta name="description" content="[^"]{50,}">/);
+      expect(top).toContain(`<h1>${title}</h1>`);
+      expect(top).not.toContain("data-go=");
+      for (const [, src] of top.matchAll(/<img src="([^"]+)"/g)) expect(existsSync(join(root, "dist/web", src)), src).toBe(true);
+    }
+    expect(titles.size).toBe(GUIDE_FILES.length + 1);
+  });
+
+  it("lists every page in the sitemap, which robots.txt names", () => {
+    const map = readFileSync(join(root, "dist/web/sitemap.xml"), "utf8");
+    const paths = [...map.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1].replace(DEFAULT_APP_URL, ""));
+    expect(paths).toEqual(["", ...GUIDE_FILES.map((f) => (f === "README.md" ? "guide" : `guide/${f.replace(".md", "")}`))]);
+    expect(readFileSync(join(root, "dist/web/robots.txt"), "utf8")).toContain(`Sitemap: ${DEFAULT_APP_URL}sitemap.xml`);
   });
 
   it("serves the icons the pages link, beside the site", () => {
