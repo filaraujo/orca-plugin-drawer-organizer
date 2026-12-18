@@ -69,6 +69,7 @@ function world() {
 
     const m = {
       sync,
+      browser,
       events,
       net,
       requests,
@@ -425,6 +426,78 @@ function openIn(m: { save(name: string, id: string | null, note?: string): Promi
   };
   return e;
 }
+
+describe("signed out from another device (#338)", () => {
+  /** Machine `by` signs `target` out from Settings › Devices. */
+  async function signOutFrom(by: { browser: { fetch(p: string, i?: RequestInit): Promise<Response> } }, target: typeof by) {
+    const id = async (b: typeof by) =>
+      ((await (await b.browser.fetch("/api/sessions")).json()) as { sessions: { id: string; current: boolean }[] }).sessions.find((s) => s.current)!.id;
+    const res = await by.browser.fetch(`/api/sessions/${await id(target)}`, { method: "DELETE" });
+    expect(res.status).toBe(204);
+  }
+
+  async function threeDesigns(a: Awaited<ReturnType<ReturnType<typeof world>["machine"]>>) {
+    const kitchen = await a.save("Kitchen");
+    const desk = await a.save("Desk");
+    await a.sync.sync();
+    a.net.offline = true;
+    await a.save("Desk", desk, "unpushed");
+    const shed = await a.save("Shed");
+    await a.sync.sync();
+    a.net.offline = false;
+    return { kitchen, desk, shed };
+  }
+
+  it("runs the normal sign-out on its next sync, without pushing first", async () => {
+    const w = world();
+    const a = await w.machine();
+    const b = await w.machine();
+    const { desk, shed } = await threeDesigns(a);
+
+    await signOutFrom(b, a);
+    a.requests.length = 0;
+    await a.sync.sync();
+
+    expect(a.requests).toEqual(["GET /api/designs 401"]);
+    expect(a.sync.status).toBe("signed-out");
+    expect(await a.names()).toEqual(["Desk", "Shed"]);
+    expect(a.sync.isNotSynced(desk)).toBe(true);
+    expect(a.sync.isNotSynced(shed)).toBe(true);
+    expect(a.events).toContainEqual({ type: "status", status: "signed-out" });
+    await b.sync.sync();
+    expect(await b.read(await b.idOf("Desk"))).toMatchObject({ note: "" });
+  });
+
+  it("runs it when the app opens and the session is gone", async () => {
+    const w = world();
+    const a = await w.machine();
+    const b = await w.machine();
+    const { desk, shed } = await threeDesigns(a);
+
+    await signOutFrom(b, a);
+    expect(await a.open()).toBe(false);
+    const reopened = createSync({ host: (type, p) => a.call(type, p), fetch: () => Promise.reject(new Error("no requests")), storage: a.store });
+    await reopened.sessionEnded();
+
+    expect(await a.names()).toEqual(["Desk", "Shed"]);
+    expect(reopened.isNotSynced(desk)).toBe(true);
+    expect(reopened.isNotSynced(shed)).toBe(true);
+    expect(reopened.status).toBe("signed-out");
+
+    await a.signIn();
+    expect(await a.read(await a.idOf("Desk"))).toMatchObject({ note: "unpushed" });
+    expect(await a.names()).not.toContain("Desk (conflict)");
+  });
+
+  it("does nothing on open when no account was signed in here", async () => {
+    const w = world();
+    const a = await w.machine({ signIn: false });
+    await a.save("Kitchen");
+    await a.sync.sessionEnded();
+    expect(await a.names()).toEqual(["Kitchen"]);
+    expect(a.sync.isNotSynced(await a.idOf("Kitchen"))).toBe(false);
+  });
+});
 
 describe("pulling while the app is open (#337)", () => {
   it("shows a change made on machine A on machine B without a reopen", async () => {

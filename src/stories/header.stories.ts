@@ -82,6 +82,17 @@ export const Menu: StoryObj = {
   },
 };
 
+export const MenuDevices: StoryObj = {
+  name: "Avatar menu · Devices",
+  render: () =>
+    h("div", { style: "display:flex; justify-content:flex-end; padding:16px 24px; border-bottom:1px solid var(--line)" }, accountHeader(deps(fakeAccount().state, { devices() {} }))),
+  async play({ canvasElement }) {
+    await userEvent.click(avatar(canvasElement));
+    const menu = await waitFor(() => document.querySelector<HTMLElement>(".acct-menu")!);
+    await expect([...menu.querySelectorAll(".mi")].map((m) => m.textContent)).toEqual(["Devices", "Sign out"]);
+  },
+};
+
 export const MenuSigningOut: StoryObj = {
   name: "Avatar menu · signing out",
   render: () => slot(fakeAccount().state, () => new Promise(() => {})),

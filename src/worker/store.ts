@@ -199,6 +199,24 @@ export async function deleteUserSession(db: D1Database, userId: string, id: stri
   return gone !== null;
 }
 
+/** The public id of the session behind a token, or null. */
+export async function sessionIdOf(db: D1Database, token: string): Promise<string | null> {
+  const row = await db
+    .prepare("SELECT id FROM sessions WHERE token_hash = ?")
+    .bind(await sha256(token))
+    .first<{ id: string }>();
+  return row?.id ?? null;
+}
+
+/** Ends every session of the user but `keepId`; how many ended. */
+export async function deleteOtherSessions(db: D1Database, userId: string, keepId: string): Promise<number> {
+  const { results } = await db
+    .prepare("DELETE FROM sessions WHERE user_id = ? AND id != ? RETURNING id")
+    .bind(userId, keepId)
+    .all();
+  return results.length;
+}
+
 export interface NewHandoff {
   id: string;
   secret: string;

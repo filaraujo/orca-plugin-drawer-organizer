@@ -5,7 +5,9 @@ import { guideLink, guidePage, guideView, markSection, scrollToSection } from ".
 import { MEASURE, SETTINGS_SECTIONS, type GuideSpot } from "./guidelinks.js";
 import { estimateTiles, newDesignProblems, type NewDesignField } from "./newdesign.js";
 import { properties } from "./properties.js";
-import type { Route } from "./route.js";
+import type { Route, SettingsPage } from "./route.js";
+import type { Devices } from "./devices.js";
+import { glyph } from "./accountui.js";
 import { TEMPLATES } from "./templates.js";
 import { EXAMPLE_THUMB, ROW_THUMB, summarize, type DesignSummary } from "./thumb.js";
 import { drawerParams, track } from "./track.js";
@@ -41,12 +43,13 @@ export interface HomeDeps {
   href(route: Route): string;
   toast(text: string, kind?: "ok" | "err"): void;
   /** Signed-in accounts and sync (#323): the header's account slot, and the state behind the marks. */
-  account?: { state: AccountState; header: HTMLElement };
+  account?: { state: AccountState; header: HTMLElement; devices?: Devices };
 }
 
 export function createHome(root: HTMLElement, deps: HomeDeps) {
   let view: "designs" | "settings" | "guide" = "designs";
   let guideAt: GuideSpot = { page: "index", anchor: "" };
+  let settingsAt: SettingsPage = "defaults";
   let backTo: BackTo | null = null;
   let designs: SavedDesign[] = [];
   const summaries = new Map<string, { modified: number; s: DesignSummary | null }>();
@@ -67,7 +70,8 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       scrollToSection(body, guideAt.anchor);
       markSection(body);
     } else window.scrollTo(0, 0);
-    if (push) deps.navigate(view === "guide" ? { view: "guide", ...guideAt } : { view: "home" });
+    if (push)
+      deps.navigate(view === "guide" ? { view: "guide", ...guideAt } : view === "settings" ? { view: "settings", page: settingsAt } : { view: "home" });
   }
   const guideDeps = {
     go: (spot: GuideSpot) => go("guide", spot, true),
@@ -321,7 +325,20 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     const at = designsList.querySelector(".d-group") ?? [...rows.values()].find((r) => r.classList.contains("not-synced"));
     at?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
-  deps.account?.state.on(() => view === "designs" && refreshAccount());
+  const devices = deps.account?.devices;
+  const signedIn = () => !!deps.account?.state.view.account;
+  let wasSignedIn = signedIn();
+  deps.account?.state.on(() => {
+    if (view === "designs") refreshAccount();
+    const now = signedIn();
+    if (now === wasSignedIn) return;
+    wasSignedIn = now;
+    devices?.reset();
+    if (view !== "settings") return;
+    if (!now && settingsAt === "devices") go("settings", undefined, false), deps.navigate({ view: "settings", page: (settingsAt = "defaults") });
+    else render();
+  });
+  devices?.on(() => view === "settings" && render());
   function renderDesigns() {
     rows.clear();
     designsList.className = designs.length ? "card d-list" : "";
@@ -374,7 +391,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       return h("div", { class: pk ? "r pk" : "r" }, h("span", {}, label), h("div", { class: "c" }, controls));
     };
     const section = (title: string, ...rows: HTMLElement[]) =>
-      h("div", { class: "sec" }, h("div", { class: "sec-h" }, h("span", { class: "st" }, title), sectionHelp(title)), rows);
+      h("div", { class: "sec", "data-section": title }, h("div", { class: "sec-h" }, h("span", { class: "st" }, title), sectionHelp(title)), rows);
     function sectionHelp(title: string) {
       const a = guideLink(guideDeps, SETTINGS_SECTIONS[title], "gq", icon("help", 14));
       a.setAttribute("aria-label", `${title} in the guide`);
@@ -398,15 +415,12 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       ),
     );
     return h(
-      "div",
-      { class: "settings" },
+      "section",
+      { class: "card" },
       h(
-        "section",
-        { class: "card" },
-        h(
-          "div",
-          { class: "head" },
-          h("h2", { class: "h2" }, "Settings"),
+        "div",
+        { class: "head" },
+        h("h2", { class: "h2" }, "General"),
           h("div", { class: "acts" }, copy, h("button", { type: "button", class: "btn reset", onClick: () => deps.setDefaults(structuredClone(DEFAULTS) as UserDefaults) }, "Reset")),
         ),
         section("Printer bed", row("Size", p.bedSize()), row("Margin", p.bedMargin())),
@@ -414,8 +428,67 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
         section("Walls", row("Thickness", p.thickness()), row("Seam walls", p.seamWall()), row("Corner radius", p.corner())),
         section("Dividers", row("Height", p.dividerHeight()), row("Finger notch", p.notchShape()), row("Notch size", p.notchSize()), row("Junctions", p.junctions())),
         section("Finish", row("Floor fillet", p.floor()), row("Top edge", p.topEdge())),
+    );
+  }
+
+  /** Settings: a side list like the User guide's, with General and, while signed in, Devices (#338). */
+  function settingsView() {
+    const account = deps.account?.state.view.account;
+    const withDevices = !!(devices && account);
+    if (settingsAt === "devices" && !withDevices) settingsAt = "defaults";
+    if (withDevices) devices!.ensure();
+
+    const pick = (page: SettingsPage) => {
+      if (page === settingsAt) return;
+      settingsAt = page;
+      go("settings", undefined, true);
+    };
+    const count = devices?.list?.length;
+    const item = (page: SettingsPage, icon: SVGSVGElement, label: string, extra?: Child) => {
+      const on = page === settingsAt;
+      return h(
+        "a",
+        {
+          class: `nl${on ? " on" : ""}`,
+          href: deps.href({ view: "settings", page }),
+          "aria-current": on ? "page" : undefined,
+          onClick: (e: MouseEvent) => {
+            if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            pick(page);
+          },
+        },
+        icon,
+        label,
+        extra,
+      );
+    };
+    const jump = (title: string) =>
+      h("a", { href: "#", onClick: (e: MouseEvent) => (e.preventDefault(), body.querySelector(`[data-section="${title}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" })) }, title);
+    const nav = h(
+      "nav",
+      { class: "navlist", "aria-label": "Settings pages" },
+      item("defaults", glyph("sliders"), "General"),
+      settingsAt === "defaults" && h("div", { class: "sub" }, Object.keys(SETTINGS_SECTIONS).map(jump)),
+      withDevices && item("devices", glyph("devices"), "Devices", count != null && h("span", { class: "ct" }, String(count))),
+    );
+    const picker = h(
+      "select",
+      { "aria-label": "Settings page", onChange: (e: Event) => pick((e.target as HTMLSelectElement).value as SettingsPage) },
+      h("option", { value: "defaults", selected: settingsAt === "defaults" }, "General"),
+      withDevices && h("option", { value: "devices", selected: settingsAt === "devices" }, "Devices"),
+    );
+    return h(
+      "div",
+      { class: "guide set" },
+      h("aside", { class: "card guide-side" }, h("div", { class: "h" }, "Settings"), nav),
+      h(
+        "div",
+        { class: "settings" },
+        withDevices && h("div", { class: "guide-pick" }, h("div", { class: "sel" }, picker)),
+        settingsAt === "devices" && withDevices ? devices!.card(account!.email) : settings(),
+        h("p", { class: "muted ver" }, `v${APP_VERSION} · `, guideLink(guideDeps, { page: "index", anchor: "" }, "ilink", "User guide")),
       ),
-      h("p", { class: "muted ver" }, `v${APP_VERSION} · `, guideLink(guideDeps, { page: "index", anchor: "" }, "ilink", "User guide")),
     );
   }
 
@@ -426,7 +499,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       return;
     }
     if (view === "settings") {
-      body.replaceChildren(settings());
+      body.replaceChildren(settingsView());
       return;
     }
     renderDesigns();
@@ -465,7 +538,15 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     },
     go(route: Route) {
       if (route.view === "guide") go("guide", { page: route.page, anchor: route.anchor });
-      else go(view === "guide" ? "designs" : view);
+      else if (route.view === "settings") {
+        settingsAt = route.page;
+        go("settings");
+      } else go("designs");
+    },
+    /** Opens Settings › Devices, as the avatar menu's "Devices" does. */
+    openDevices() {
+      settingsAt = "devices";
+      go("settings", undefined, true);
     },
     openGuide(spot: GuideSpot, back?: BackTo) {
       backTo = back ?? null;

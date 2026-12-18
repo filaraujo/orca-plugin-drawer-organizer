@@ -56,4 +56,15 @@ describe("app URLs", () => {
     expect(href("/", { view: "guide", page: "index", anchor: "" })).toBe("/guide");
     expect(href("/", { view: "guide", page: "settings", anchor: "walls" })).toBe("/guide/settings#walls");
   });
+
+  it("reads Settings and its Devices page (#338)", () => {
+    expect(parseUrl("/settings", "")).toEqual({ route: { view: "settings", page: "defaults" }, base: "/", redirect: false });
+    expect(parseUrl("/settings/devices", "")).toEqual({ route: { view: "settings", page: "devices" }, base: "/", redirect: false });
+    expect(parseUrl("/settings/devices/", "").redirect).toBe(true);
+    const p = parseUrl("/tools/drawer/settings/devices", "");
+    expect(p.base).toBe("/tools/drawer/");
+    expect(href(p.base, p.route)).toBe("/tools/drawer/settings/devices");
+    expect(href("/", { view: "settings", page: "defaults" })).toBe("/settings");
+    expect(parseUrl("/settings/other", "")).toEqual({ route: { view: "home" }, base: "/", redirect: true });
+  });
 });

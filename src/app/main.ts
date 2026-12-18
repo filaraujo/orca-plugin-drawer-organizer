@@ -12,6 +12,7 @@ import { createHome, type SavedDesign } from "./home.js";
 import { href, parseUrl, type Route } from "./route.js";
 import { pullWhileOpen } from "./livepull.js";
 import { createSync } from "./sync.js";
+import { createDevices } from "./devices.js";
 import { toastStack } from "./toasts.js";
 import { drawerParams, track } from "./track.js";
 
@@ -151,6 +152,7 @@ async function main() {
     localStorage.setItem(ACCOUNT, JSON.stringify(a));
     account!.signedIn(a, viaSignIn);
   }
+  const devices = sync && account ? createDevices({ client, toast: (text, kind) => toast(text, kind), sessionGone: () => void sync.sync() }) : undefined;
   const header =
     sync && account
       ? accountHeader({
@@ -166,11 +168,15 @@ async function main() {
             void sync.start(a.id, "sign-in");
           },
           signOut: () => sync.signOut(),
+          devices: () => {
+            if (!editorEl.hidden) void editor.flush().then(() => (showHome(), home.openDevices()));
+            else home.openDevices();
+          },
         })
       : undefined;
 
   const home = createHome(homeEl, {
-    account: account && header ? { state: account, header } : undefined,
+    account: account && header ? { state: account, header, devices } : undefined,
     host,
     navigate,
     href: routeHref,
@@ -259,7 +265,11 @@ async function main() {
     sessionStorage.removeItem(SIGNING_IN);
     client.me().then(
       (a) => {
-        if (!a) return void localStorage.removeItem(ACCOUNT);
+        if (!a) {
+          // Signed out from another device, or the session ran out: the normal sign-out's cleanup (#338).
+          localStorage.removeItem(ACCOUNT);
+          return sync.sessionEnded();
+        }
         signedIn(a, viaSignIn);
         return sync.start(a.id, viaSignIn ? "sign-in" : "open");
       },

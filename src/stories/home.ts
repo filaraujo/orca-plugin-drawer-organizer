@@ -3,6 +3,7 @@ import type { AccountState } from "../app/accountstate.js";
 import { accountHeader } from "../app/accountui.js";
 import { h } from "../app/dom.js";
 import { createHome, type SavedDesign } from "../app/home.js";
+import type { Devices } from "../app/devices.js";
 import { TEMPLATES } from "../app/templates.js";
 import { expect, waitFor } from "storybook/test";
 import { deps as accountDeps } from "./account.js";
@@ -35,7 +36,7 @@ export function saved(name: string, design: Design | null, hoursAgo = 2): Saved 
  * Home as the app mounts it, with designs from a fake store instead of the host, and no
  * routing: the tabs switch views in place. `account` adds the header slot and the marks.
  */
-export function mountHome(opts: { designs?: Saved[]; account?: AccountState; host?: boolean; defaults?: Partial<UserDefaults> } = {}) {
+export function mountHome(opts: { designs?: Saved[]; account?: AccountState; devices?: Devices; host?: boolean; defaults?: Partial<UserDefaults> } = {}) {
   const root = h("div", { id: "home" });
   let defaults = { ...structuredClone(DEFAULTS), ...opts.defaults } as UserDefaults;
   const list = opts.designs ?? [];
@@ -60,7 +61,7 @@ export function mountHome(opts: { designs?: Saved[]; account?: AccountState; hos
     navigate() {},
     href: () => "#",
     toast() {},
-    account: opts.account && { state: opts.account, header: accountHeader(accountDeps(opts.account)) },
+    account: opts.account && { state: opts.account, header: accountHeader(accountDeps(opts.account)), devices: opts.devices },
   });
   home.show(list.map(({ id, name, modified }) => ({ id, name, modified })));
   return { root, home };
