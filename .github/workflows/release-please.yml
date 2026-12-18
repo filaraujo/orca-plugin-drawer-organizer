@@ -2,7 +2,7 @@ name: Release PR
 
 # release-please keeps one release PR open on main: the next version in package.json and the
 # lockfile, and the PR titles merged since the last release in CHANGELOG.md. Merging it tags
-# vX.Y.Z and makes a draft release, which the Release workflow then builds and fills in.
+# vX.Y.Z and makes a draft release, which the Release workflow then builds, fills in and publishes.
 
 on:
   push:
@@ -32,7 +32,8 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  # The tag release-please makes with GITHUB_TOKEN fires no workflow, so the draft is built here.
+  # The tag release-please makes with GITHUB_TOKEN fires no workflow, so the draft is built here,
+  # then published with the release app's token, which uploads it to the Plugin Hub.
   release:
     name: Release
     needs: release-please
@@ -42,3 +43,4 @@ jobs:
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.release-please.outputs.tag_name }}
+    secrets: inherit
