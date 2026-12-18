@@ -126,12 +126,9 @@ Use `install-plugin` **or** an install from the hub or from file, not both: each
 
 `package.json`'s version is the only version (see `AGENTS.md` › Version). It is always plain `X.Y.Z`: there are no prereleases, and each release is the tag `vX.Y.Z` on `main`. Releases ship as the plugin file `drawer-organizer_any.py`, published to the OrcaSlicer plugin hub; the app itself ships on every push to `main` (deploy.yml).
 
-1. Merge the PRs. Each `feat`, `fix` or `perf` PR has already bumped the version and added its line to `CHANGELOG.md`.
-2. Tag `main` with that version and push the tag:
-   ```sh
-   v=v$(node -p "require('./package.json').version") && git tag "$v" && git push origin "$v"
-   ```
-3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and drafts a GitHub Release with `drawer-organizer_any.py` attached and that version's `CHANGELOG.md` section as its notes.
+1. Merge the PRs. Their titles say what the next version is: each push to `main` runs the **Release PR** workflow (`release-please.yml`), which keeps one PR, `chore: release X.Y.Z`, open with the bumped `package.json`, lockfile and `CHANGELOG.md` section. From 0.39.1 on, sections are in release-please's format: a compare link and date in the heading, and each entry with its issue, PR and commit links.
+2. Merge the release PR. release-please tags `vX.Y.Z` and makes a draft GitHub Release. That tag, made with `GITHUB_TOKEN`, starts no workflow, so the same run calls the **Release** workflow.
+3. The **Release** workflow checks that the tag is on `main` and matches `package.json`, runs the checks, builds the plugin, and fills the draft with `drawer-organizer_any.py` and that version's `CHANGELOG.md` section as its notes. A `vX.Y.Z` tag pushed by hand still runs it and makes the draft itself.
 4. Publish the draft (on GitHub, or `gh release edit "$v" --draft=false --latest`). That runs the **Publish to the Plugin Hub** workflow (`publish-orcacloud.yml`), which downloads the release's plugin file and uploads it to the plugin hub (Orca Cloud) with the release notes as its changelog, logging `HTTP 201` with the version and its security level.
 
 The hub upload uses [Orca Cloud's GitHub publishing](https://cloud.orcaslicer.com/wiki/#publish-from-github): the workflow proves its identity with a GitHub OIDC token, so there is no secret. Only that workflow gets `id-token: write`, and it installs nothing, so that token never reaches npm. It needs a one-time setup by the plugin's owner:

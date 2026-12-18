@@ -1,8 +1,15 @@
 name: Release
 
+# Runs for a vX.Y.Z tag pushed by hand, and from release-please.yml when its release PR merges.
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_call:
+    inputs:
+      tag:
+        description: The vX.Y.Z tag release-please made
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -13,9 +20,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.TAG }}
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
@@ -28,14 +38,14 @@ jobs:
       - name: Tag is on main
         run: |
           git fetch --no-tags origin main
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::tag $GITHUB_REF_NAME points at a commit that is not on main"; exit 1
+          if ! git merge-base --is-ancestor "$(git rev-parse "$TAG^{commit}")" origin/main; then
+            echo "::error::tag $TAG points at a commit that is not on main"; exit 1
           fi
       - name: Tag matches package.json
         run: |
           version=$(node -p "require('./package.json').version")
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match package.json version $version"; exit 1
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::tag $TAG does not match package.json version $version"; exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - run: npm run typecheck
@@ -46,7 +56,14 @@ jobs:
       - name: Release notes from CHANGELOG.md
         run: node scripts/release-notes.mjs "$VERSION" > notes.md
       # A draft: publishing it by hand fires publish-orcacloud.yml, whose token Orca Cloud accepts.
+      # release-please has already made the draft; a tag pushed by hand has none yet.
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/drawer-organizer/*.py --draft --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/drawer-organizer/*.py --clobber
+            gh release edit "$TAG" --title "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" dist/drawer-organizer/*.py --draft --title "$TAG" --notes-file notes.md --verify-tag
+          fi
