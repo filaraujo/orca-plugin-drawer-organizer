@@ -352,6 +352,35 @@ export function createSync(deps: SyncDeps) {
   }
 
   /**
+   * Sign-out's cleanup on this machine: removes the designs whose copy in the account is current, and
+   * keeps the rest (never synced, too large, or with edits not pushed) marked "Not synced".
+   */
+  async function leave(uid: string | null): Promise<void> {
+    scheduled?.resolve();
+    scheduled = null;
+    userId = null;
+    storage.removeItem(USER_KEY);
+    const kept: string[] = [];
+    const links: Record<string, Link> = {};
+    for (const d of await listLocal()) {
+      const link = state.links[d.id];
+      if (link && link.modified === d.modified && !tooLarge.has(d.id)) await host("deleteDesign", { designId: d.id });
+      else {
+        kept.push(d.id);
+        if (link) links[d.id] = link; // unpushed edits: resume from this revision on the next sign-in
+      }
+    }
+    if (uid) storage.setItem(STATE_KEY(uid), JSON.stringify({ links }));
+    state = { links: {} };
+    tooLarge = new Set();
+    count = 0;
+    storage.setItem(KEPT_KEY, JSON.stringify(kept));
+    setNotSynced(new Set(kept));
+    setStatus("signed-out");
+    emit({ type: "designs-changed" });
+  }
+
+  /**
    * Runs a pass after any running one, and sets the status from how it went. A `background` pass
    * doesn't show "syncing"; when it succeeds it still reports "synced", so "Synced · just now" holds.
    */
@@ -366,9 +395,8 @@ export function createSync(deps: SyncDeps) {
         else setStatus("synced");
       } catch (e) {
         if (e instanceof SignedOut) {
-          userId = null;
-          storage.removeItem(USER_KEY);
-          setStatus("signed-out");
+          // Signed out from another device (#338): no push, it would only get 401 too.
+          await leave(userId);
           return;
         }
         if (!(e instanceof Offline)) console.error("sync:", e);
@@ -480,24 +508,22 @@ export function createSync(deps: SyncDeps) {
       } catch {
         storage.setItem(SIGNOUT_KEY, "1");
       }
-      const kept: string[] = [];
-      const links: Record<string, Link> = {};
-      for (const d of await listLocal()) {
-        const link = state.links[d.id];
-        if (link && link.modified === d.modified && !tooLarge.has(d.id)) await host("deleteDesign", { designId: d.id });
-        else {
-          kept.push(d.id);
-          if (link) links[d.id] = link; // unpushed edits: resume from this revision on the next sign-in
-        }
-      }
-      if (uid) storage.setItem(STATE_KEY(uid), JSON.stringify({ links }));
-      state = { links: {} };
-      tooLarge = new Set();
-      count = 0;
-      storage.setItem(KEPT_KEY, JSON.stringify(kept));
-      setNotSynced(new Set(kept));
-      setStatus("signed-out");
-      emit({ type: "designs-changed" });
+      await leave(uid);
+    },
+
+    /**
+     * The app opened and the server says this machine's session is gone: it was signed out from
+     * another device, or it ran out. Runs sign-out's cleanup for the account last signed in here,
+     * without pushing first. Does nothing when no account was signed in here.
+     */
+    async sessionEnded(): Promise<void> {
+      storage.removeItem(SIGNOUT_KEY);
+      const id = userId ?? storage.getItem(USER_KEY);
+      if (!id) return;
+      clearTimeout(timer);
+      await running;
+      state = readJson<State>(STATE_KEY(id)) ?? { links: {} };
+      await leave(id);
     },
 
     /** Listens for sync events; returns the function that stops listening. */

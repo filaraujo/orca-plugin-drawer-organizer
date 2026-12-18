@@ -1,6 +1,18 @@
-import type { Account, Provider } from "../worker/store.js";
+import type { Account, Provider, SessionInfo } from "../worker/store.js";
 
 export type { Account, Provider };
+
+/** A signed-in device as `/api/sessions` lists it; `current` is the one asking. */
+export interface Session extends SessionInfo {
+  current: boolean;
+}
+
+/** The session behind this request was signed out (here or from another device). */
+export class SessionGone extends Error {
+  constructor() {
+    super("signed out");
+  }
+}
 
 /**
  * The sign-in started from Orca's tab, which can't open the system browser: the person types
@@ -72,6 +84,29 @@ export function accountClient(fetchImpl: Fetch = (...a) => fetch(...a)) {
           }
         },
       };
+    },
+
+    /** The account's signed-in devices, most recently used first. Throws SessionGone on 401. */
+    async sessions(): Promise<Session[]> {
+      const res = await fetchImpl("/api/sessions", { credentials: "same-origin" });
+      if (res.status === 401) throw new SessionGone();
+      if (!res.ok) throw new Error(`sessions: HTTP ${res.status}`);
+      return ((await res.json()) as { sessions: Session[] }).sessions;
+    },
+
+    /** Signs one of the account's other devices out, by its public id. */
+    async endSession(id: string): Promise<void> {
+      const res = await fetchImpl(`/api/sessions/${encodeURIComponent(id)}`, { method: "DELETE", credentials: "same-origin" });
+      if (res.status === 401) throw new SessionGone();
+      if (!res.ok && res.status !== 404) throw new Error(`sign out device: HTTP ${res.status}`);
+    },
+
+    /** Signs out every device but this one; how many were signed out. */
+    async endOtherSessions(): Promise<number> {
+      const res = await fetchImpl("/api/sessions", { method: "DELETE", credentials: "same-origin" });
+      if (res.status === 401) throw new SessionGone();
+      if (!res.ok) throw new Error(`sign out other devices: HTTP ${res.status}`);
+      return ((await res.json()) as { removed: number }).removed;
     },
 
     /** Ends the session on this machine. */

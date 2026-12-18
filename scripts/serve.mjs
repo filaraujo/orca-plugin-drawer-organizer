@@ -20,7 +20,7 @@ createServer(async (req, res) => {
     }
     return;
   }
-  if (path !== "/" && path !== "/index.html" && !/^\/(guide|help)(\/[\w-]*)?\/?$/.test(path)) {
+  if (path !== "/" && path !== "/index.html" && !/^\/(guide|help)(\/[\w-]*)?\/?$/.test(path) && !/^\/settings(\/devices)?\/?$/.test(path)) {
     res.writeHead(404, { "content-type": "text/plain" }).end("Not found");
     return;
   }

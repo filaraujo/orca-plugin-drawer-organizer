@@ -1,26 +1,108 @@
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
-import { clearBody } from "./account.js";
+import type { Session } from "../app/account.js";
+import { createDevices } from "../app/devices.js";
+import { NOW, clearBody, fakeAccount } from "./account.js";
 import { example, mountHome, saved } from "./home.js";
 
-/** The Settings tab's card: the defaults a new design starts from. */
+/** The Settings tab (#338): its side list, the Design defaults card, and Devices while signed in. */
 export default {
-  title: "Settings/Defaults",
+  title: "Settings/Settings",
   tags: ["play"],
   beforeEach: () => clearBody,
 } satisfies Meta;
 
-/** Home on its Settings tab, showing only its body: the card's styles are scoped under `.settings`. */
-function card(opts: Parameters<typeof mountHome>[0] = {}) {
+/** Home on its Settings tab, showing only its body (the side list and the card), live as it re-renders. */
+function card(opts: Parameters<typeof mountHome>[0] = {}, page?: "devices") {
   return () => {
-    const { root } = mountHome(opts);
+    const { root, home } = mountHome(opts);
     [...root.querySelectorAll<HTMLButtonElement>("nav .tab")].find((b) => b.textContent === "Settings")!.click();
-    return root.querySelector<HTMLElement>(".settings")!;
+    if (page) home.openDevices();
+    return root.querySelector<HTMLElement>(".home-body")!; // re-rendered in place as the device list loads
   };
 }
 
+const DAY = 86_400_000;
+const SESSIONS: Session[] = [
+  { id: "mac", label: "OrcaSlicer on macOS", kind: "orca", createdAt: NOW - 44 * DAY, lastUsedAt: NOW, current: true },
+  { id: "win", label: "Chrome on Windows", kind: "browser", createdAt: NOW - 58 * DAY, lastUsedAt: NOW - DAY, current: false },
+  { id: "pc", label: "OrcaSlicer on Windows", kind: "orca", createdAt: NOW - 77 * DAY, lastUsedAt: NOW - 12 * DAY, current: false },
+  { id: "ios", label: "Safari on iOS", kind: "browser", createdAt: NOW - 85 * DAY, lastUsedAt: NOW - 62 * DAY, current: false },
+];
+
+/** Settings › Devices for Sam, against a server that answers with `sessions`. */
+function devicesPage(sessions: Session[] = SESSIONS) {
+  let list = structuredClone(sessions);
+  const devices = createDevices({
+    client: {
+      sessions: async () => list,
+      endSession: async (id) => void (list = list.filter((s) => s.id !== id)),
+      endOtherSessions: async () => {
+        const n = list.filter((s) => !s.current).length;
+        list = list.filter((s) => s.current);
+        return n;
+      },
+    },
+    toast() {},
+    sessionGone() {},
+    now: () => NOW,
+  });
+  return card({ account: fakeAccount().state, devices }, "devices");
+}
+const rows = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(".dv")];
+
+export const Devices: StoryObj = {
+  name: "Devices",
+  render: devicesPage(),
+  async play({ canvasElement }) {
+    await waitFor(() => expect(rows(canvasElement)).toHaveLength(4));
+    await expect(canvasElement.querySelector(".nl.on")?.textContent).toBe("Devices4");
+    await expect(rows(canvasElement)[0].querySelector(".me")?.textContent).toBe("This device");
+    await expect(rows(canvasElement)[0].querySelector("button")).toBeNull();
+    await expect(rows(canvasElement)[1].querySelector(".muted")?.textContent).toBe("Browser · Used yesterday · signed in Nov 18, 2025");
+  },
+};
+
+export const SignOutOne: StoryObj = {
+  name: "Devices · one signed out",
+  render: devicesPage(),
+  async play({ canvasElement }) {
+    await waitFor(() => expect(rows(canvasElement)).toHaveLength(4));
+    await userEvent.click(rows(canvasElement)[1].querySelector("button")!);
+    await waitFor(() => expect(rows(canvasElement).map((r) => r.querySelector("b")!.firstChild!.textContent)).toEqual(["OrcaSlicer on macOS", "OrcaSlicer on Windows", "Safari on iOS"]));
+  },
+};
+
+export const EverywhereElse: StoryObj = {
+  name: "Devices · sign out everywhere else",
+  render: devicesPage(),
+  async play({ canvasElement }) {
+    await waitFor(() => expect(rows(canvasElement)).toHaveLength(4));
+    await userEvent.click(canvasElement.querySelector<HTMLButtonElement>(".head .acts .btn")!);
+    const dlg = await waitFor(() => document.querySelector<HTMLElement>(".scrim .dlg")!);
+    await expect(dlg.querySelector("h3")?.textContent).toBe("Sign out 3 other devices?");
+  },
+};
+
+export const OnlyThisDevice: StoryObj = {
+  name: "Devices · only this one",
+  render: devicesPage(SESSIONS.slice(0, 1)),
+  async play({ canvasElement }) {
+    await waitFor(() => expect(rows(canvasElement)).toHaveLength(1));
+    await expect(canvasElement.querySelector(".head .acts")).toBeNull();
+  },
+};
+
+export const SignedOutList: StoryObj = {
+  name: "Signed out: no Devices",
+  render: card({ account: fakeAccount({ account: null }).state }),
+  async play({ canvasElement }) {
+    await expect([...canvasElement.querySelectorAll(".nl")].map((n) => n.textContent)).toEqual(["Design defaults"]);
+  },
+};
+
 export const Defaults: StoryObj = {
-  name: "Defaults",
+  name: "Design defaults",
   render: card(),
   async play({ canvasElement }) {
     await expect([...canvasElement.querySelectorAll(".sec .st")].map((s) => s.textContent)).toEqual(["Printer bed", "Fit and clearance", "Walls", "Dividers", "Finish"]);

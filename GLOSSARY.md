@@ -114,3 +114,5 @@ _Avoid_: template (code-only name)
 **Conflict copy**: the older of two copies of a design that changed on two machines before syncing, kept as "… (conflict)"; the newer keeps the name.
 
 **Tombstone**: the server's record that a design was deleted, so every machine deletes it too.
+
+**Device**: one signed-in session, named for where it signed in ("OrcaSlicer on macOS", "Chrome on Windows"). Settings › Devices lists them; signing a device out ends its session, and its synced designs leave it the next time it opens.

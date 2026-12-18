@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountClient } from "../../src/app/account.js";
+import { accountClient, SessionGone } from "../../src/app/account.js";
 import { harness, ORIGIN, person } from "./harness.js";
 
 describe("the app's account client against the Worker", () => {
@@ -58,5 +58,24 @@ describe("the app's account client against the Worker", () => {
 
   it("builds a browser sign-in link back to the current page", () => {
     expect(accountClient().signInUrl("microsoft", "/guide/faq")).toBe("/auth/microsoft/start?return=%2Fguide%2Ffaq");
+  });
+
+  it("lists devices and signs them out, here and everywhere else", async () => {
+    const h = harness();
+    const [mac, pc, tab] = [h.browser(), h.browser(), h.browser()];
+    for (const b of [mac, pc, tab]) await h.signIn(b, person("google", "ada@example.com"));
+    const as = (b: typeof mac) => accountClient(((input: RequestInfo | URL, init?: RequestInit) => b.fetch(String(input), init)) as typeof fetch);
+
+    const listed = await as(mac).sessions();
+    expect(listed).toHaveLength(3);
+    expect(listed.filter((s) => s.current)).toHaveLength(1);
+    const pcId = (await as(pc).sessions()).find((s) => s.current)!.id;
+    await as(mac).endSession(pcId);
+    await expect(as(pc).sessions()).rejects.toBeInstanceOf(SessionGone);
+    expect(await as(pc).me()).toBeNull();
+
+    expect(await as(mac).endOtherSessions()).toBe(1);
+    expect(await as(tab).me()).toBeNull();
+    expect(await as(mac).sessions()).toEqual([expect.objectContaining({ current: true })]);
   });
 });

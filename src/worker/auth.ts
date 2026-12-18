@@ -9,17 +9,21 @@ import {
   confirmHandoff,
   createHandoff,
   createSession,
+  deleteOtherSessions,
   deleteSession,
+  deleteUserSession,
   getAccount,
   handoffByCode,
   handoffIsOpen,
   isProvider,
   linkBlocked,
+  listSessions,
   PROVIDERS,
   readSession,
   recordLinkFailure,
   resolveUser,
   SESSION_MS,
+  sessionIdOf,
   type D1Database,
   type Provider,
 } from "./store.js";
@@ -96,9 +100,10 @@ export async function handleAuth(request: Request, deps: AuthDeps): Promise<Resp
 
   if (path === "/privacy" && (method === "GET" || method === "HEAD")) return privacyPage();
   if (path === "/link" && (method === "GET" || method === "HEAD")) return link(request, url, deps, now);
-  if (!path.startsWith("/auth/") && path !== "/api/me") return null;
+  const sessionsPath = path === "/api/sessions" || path.startsWith("/api/sessions/");
+  if (!path.startsWith("/auth/") && path !== "/api/me" && !sessionsPath) return null;
 
-  if (method === "POST" && request.headers.get("Origin") !== url.origin) {
+  if (method !== "GET" && method !== "HEAD" && request.headers.get("Origin") !== url.origin) {
     return json({ error: "cross-origin request" }, 403);
   }
 
@@ -111,6 +116,8 @@ export async function handleAuth(request: Request, deps: AuthDeps): Promise<Resp
     const headers: HeadersInit = session!.renewed ? { "Set-Cookie": setCookie(url, name, token!, SESSION_MS) } : {};
     return json({ account }, 200, headers);
   }
+
+  if (sessionsPath) return sessions(request, url, path, method, db, now);
 
   if (path === "/auth/providers" && method === "GET") {
     return json({ providers: Object.keys(deps.providers) });
@@ -171,6 +178,34 @@ export async function handleAuth(request: Request, deps: AuthDeps): Promise<Resp
   }
 
   return json({ error: "not found" }, 404);
+}
+
+/**
+ * `/api/sessions`: the signed-in user's devices. GET lists them, the caller's own marked `current`;
+ * DELETE `/api/sessions/<id>` ends one of them; DELETE `/api/sessions` ends all but the caller's.
+ */
+async function sessions(request: Request, url: URL, path: string, method: string, db: D1Database, now: number): Promise<Response> {
+  const name = sessionCookieName(url);
+  const token = cookies(request).get(name);
+  const session = token ? await readSession(db, token, now) : null;
+  const currentId = session ? await sessionIdOf(db, token!) : null;
+  if (!session || !currentId) return json({ error: "signed out" }, 401);
+  const { userId } = session;
+
+  if (path === "/api/sessions") {
+    if (method === "GET") {
+      const list = await listSessions(db, userId, now);
+      return json({ sessions: list.map((s) => ({ ...s, current: s.id === currentId })) });
+    }
+    if (method === "DELETE") return json({ removed: await deleteOtherSessions(db, userId, currentId) });
+    return json({ error: "method not allowed" }, 405);
+  }
+
+  const id = decodeURIComponent(path.slice("/api/sessions/".length));
+  if (method !== "DELETE" || !id || id.includes("/")) return json({ error: "not found" }, 404);
+  if (!(await deleteUserSession(db, userId, id))) return json({ error: "not found" }, 404);
+  const headers: HeadersInit = id === currentId ? { "Set-Cookie": setCookie(url, name, "", 0) } : {};
+  return new Response(null, { status: 204, headers });
 }
 
 /** `/link`: the code typed in, through the rate limit, to the providers that carry the handoff on. */
