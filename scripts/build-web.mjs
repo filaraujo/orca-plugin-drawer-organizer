@@ -1,3 +1,4 @@
+import { transformAsync } from "@babel/core";
 import { build } from "esbuild";
 import { copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -11,6 +12,24 @@ const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
 const outDir = join(root, "dist", "web");
 const guide = guidePages(join(root, "docs", "guide"));
 
+// The React Compiler is a Babel plugin (ADR 0031): it memoises the app's components, so they need no memo or useCallback.
+// It keeps the TSX as it is and esbuild compiles that, with the automatic JSX runtime tsconfig.json sets.
+const reactCompiler = {
+  name: "react-compiler",
+  setup(b) {
+    b.onLoad({ filter: /[\\/]src[\\/]app[\\/].*\.tsx$/ }, async ({ path }) => {
+      const { code } = await transformAsync(readFileSync(path, "utf8"), {
+        filename: path,
+        babelrc: false,
+        configFile: false,
+        parserOpts: { plugins: ["jsx", "typescript"] },
+        plugins: ["babel-plugin-react-compiler"],
+      });
+      return { contents: code, loader: "tsx" };
+    });
+  },
+};
+
 const bundle = await build({
   entryPoints: [join(root, "src/web/main.ts")],
   bundle: true,
@@ -21,6 +40,7 @@ const bundle = await build({
   minify: true,
   loader: { ".wasm": "binary" },
   external: ["node:module"],
+  plugins: [reactCompiler],
   define: { __APP_VERSION__: JSON.stringify(version), __GUIDE__: JSON.stringify(guide) },
   logLevel: "warning",
 });

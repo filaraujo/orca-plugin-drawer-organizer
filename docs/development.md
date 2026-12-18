@@ -9,6 +9,7 @@ npm install
 npm test            # vitest: the core in Node (a sample of the randomized sweeps, no time budgets)
 FUZZ_FULL=1 PERF=1 npm test  # the full suite: every sweep at full size, plus the time budgets (nightly.yml runs it)
 npm run typecheck
+npm run lint        # eslint-plugin-react-hooks (and the React Compiler's rules) over the React code: src/app/**/*.tsx, src/stories/**/*.tsx (docs/adr/0031)
 npm run test:host   # Python shim smoke test (stub orca module; PYTHON=… to pick the interpreter)
 npm run build       # → dist/drawer-organizer/drawer-organizer_any.py, the plugin (`-- --app-url <url>` loads the app from elsewhere)
 npm run build:web   # → dist/web/index.html, the app (one file, plus a copy per guide page for search engines; deploy.yml deploys it to Cloudflare Workers from main)
