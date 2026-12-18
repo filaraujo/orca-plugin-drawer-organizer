@@ -84,6 +84,7 @@ import { wallPicture } from "./wallpicture.js";
 import { CANT_BUILD, sizedPieceSides, sizeMarks, sizeRowsOf, typedSize, wallStates } from "./sizerows.js";
 import { dividerFootprint } from "./wallpick.js";
 import { sizeFail, type SizeAxis, type WallSide } from "./resize.js";
+import { createEditorStore, type EditorState, type ExportUi } from "./store.js";
 
 export interface EditorDeps {
   host: boolean;
@@ -93,8 +94,6 @@ export interface EditorDeps {
   openFile(): void;
   duplicate(design: Design): void;
 }
-
-type SplitUi = { axis: Axis; mode: SplitSpec["mode"]; n: string; mm: string; fromEnd: boolean; ratio: string };
 
 export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const nameSlot = h("div", { class: "name-slot" });
@@ -118,52 +117,33 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const inspector = h("aside", { class: "inspector" });
   root.append(h("div", { class: "ed-body" }, h("main", { class: "ed-main" }, planArea, tilesBar), inspector));
 
-  let design: Design | undefined;
-  let result: GenerateResult | undefined;
-  let good: { design: Design; result: GenerateResult } | undefined;
-  let problems: string[] = [];
-  let currentId: string | null = null;
-  let selection: Selection = null;
-  let tab: "sel" | "design" = "sel";
-  let openSec: SectionKey | null = null;
-  let errorSecs = new Set<SectionKey>();
+  const store = createEditorStore();
+  const st = store.get;
+  const set = store.set;
   const lastScoop = { mm: 8 };
-  let picked: string | null = null;
-  let hoverPiece: string | null = null;
-  let fresh = new Set<string>();
-  const inInspector = { mouse: false, focus: false };
-  let split: SplitUi = { axis: "x", mode: "equal", n: "2", mm: "50", fromEnd: false, ratio: "1:1" };
-  let hoverAxis: Axis | null = null;
-  let posError: { id: string; raw: string; text: string } | null = null;
-  let sizeError: { id: string; axis: Axis; raw: string; text: string } | null = null;
-  const wallPick = new Map<string, WallSide>();
-  let renaming = false;
-  const exp = { open: false, picked: null as Set<string> | null, fromTile: false, map: true, mapPref: true, json: false };
+  let errorSecs = new Set<SectionKey>();
 
   const view = createView(planArea, {
     select(sel) {
       if (sel?.kind === "cell") return pickCell(sel.id);
-      selection = sel;
-      posError = sizeError = null;
-      if (sel) tab = "sel";
-      if (picked?.startsWith("piece:")) picked = null;
-      renderPlan();
-      renderInspector();
-      renderTiles();
+      const { picked, tab } = st();
+      set({ selection: sel, posError: null, sizeError: null, tab: sel ? "sel" : tab, picked: picked?.startsWith("piece:") ? null : picked });
     },
     pickCell(id) {
       if (id) pickCell(id);
     },
     dragStart(divider) {
       session.cancel();
+      const { design, good } = st();
       if (!design || !good) return;
-      posError = sizeError = null;
+      set({ posError: null, sizeError: null });
       session.start(wallDragStart(design, divider).drag);
     },
     pieceWallStart(index) {
       session.cancel();
+      const { design, good } = st();
       if (!design || !good || design !== good.design) return;
-      posError = sizeError = null;
+      set({ posError: null, sizeError: null });
       const w = selectedPieceWalls(good.design)[index];
       if (!w) return;
       const piece = pieceWallMemo(good.design, w.ids, w.side);
@@ -184,13 +164,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     plan.setAfterDraw(() => renderBar());
   });
 
-  function apply(candidate: Design, force = true, rough = false, render = true): boolean {
+  function apply(candidate: Design, force = true, rough = false): boolean {
+    let made: { design: Design; result: GenerateResult };
     try {
-      const { design: d, result: r } = lettered(candidate, rough ? planDesign(candidate) : generate(candidate));
-      design = d;
-      result = r;
-      good = { design: d, result: r };
-      problems = [];
+      made = lettered(candidate, rough ? planDesign(candidate) : generate(candidate));
+      const { design: d, result: r } = made;
       view.setModel(
         {
           size: insertSize(d),
@@ -201,34 +179,48 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         },
         !rough,
       );
-      selection = kept(selection, r);
-      if (exp.picked) exp.picked = new Set(r.tiles.filter((t) => exp.picked!.has(t.id)).map((t) => t.id));
     } catch (e) {
       if (!force) return false;
-      design = candidate;
-      result = undefined;
-      problems = e instanceof DesignError ? e.problems : [(e as Error).message];
+      const problems = e instanceof DesignError ? e.problems : [(e as Error).message];
+      set({ design: candidate, result: undefined, problems });
+      scheduleSave();
+      return false;
     }
-    if (render) renderAll();
+    // Outside the try: setting the store draws the Editor, and a drawing error isn't a design problem.
+    const { design: d, result: r } = made;
+    const { selection, exp } = st();
+    const tiles = exp.picked && r.tiles.filter((t) => exp.picked!.has(t.id)).map((t) => t.id);
+    set({
+      design: d,
+      result: r,
+      good: { design: d, result: r },
+      problems: [],
+      selection: kept(selection, r),
+      exp: tiles && tiles.length !== exp.picked!.size ? { ...exp, picked: new Set(tiles) } : exp,
+    });
     scheduleSave();
-    return problems.length === 0;
+    return true;
   }
 
-  function editLayout(layout: LayoutNode, force = true, render = true) {
+  function editLayout(layout: LayoutNode, force = true) {
+    const { design } = st();
     if (!design) return false;
-    stopDrag();
-    flushFormEdit();
-    posError = sizeError = null;
-    const settled = settleLayout(layout, innerRegion(design), design.wall);
-    if (!settled && !force) return false;
-    const ok = apply({ ...design, layout: settled ?? layout }, force, false, render);
-    if (ok || force) commit();
-    return ok;
+    return store.batch(() => {
+      stopDrag();
+      flushFormEdit();
+      set({ posError: null, sizeError: null });
+      const d = st().design!;
+      const settled = settleLayout(layout, innerRegion(d), d.wall);
+      if (!settled && !force) return false;
+      const ok = apply({ ...d, layout: settled ?? layout }, force, false);
+      if (ok || force) commit();
+      return ok;
+    });
   }
 
   let rough = false;
   const session = createPlanSession({
-    design: () => design,
+    design: () => st().design,
     frame(next) {
       const ok = apply(next, false, true);
       if (ok) rough = true;
@@ -237,15 +229,19 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     release(base, next, drag, deltaMm) {
       const wasRough = rough;
       rough = false;
-      const refused = (base.layout !== next || wasRough) && !apply({ ...base, layout: next }, false);
-      if (refused && wasRough) apply(base, false);
-      if (!drag.piece && ((refused && base.layout !== next) || drag.limit)) deps.toast("Can't move it further: a compartment would be under 5 mm.", "err");
-      commit();
+      store.batch(() => {
+        const refused = (base.layout !== next || wasRough) && !apply({ ...base, layout: next }, false);
+        if (refused && wasRough) apply(base, false);
+        if (!drag.piece && ((refused && base.layout !== next) || drag.limit)) deps.toast("Can't move it further: a compartment would be under 5 mm.", "err");
+        commit();
+      });
+      // A tap, not a drag: the design is the same, but the plan and inspector were drawn mid-drag.
       if (deltaMm === 0) setTimeout(() => (renderPlan(), renderInspector()));
     },
   });
   function stopDrag() {
     session.stop();
+    const { design } = st();
     if (rough && design) {
       rough = false;
       apply(design);
@@ -256,6 +252,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let formTimer: number | undefined;
   const refitForm = createDesignRefit();
   function formEdit(change: (d: Design) => void) {
+    const { design } = st();
     if (!design) return;
     draft ??= structuredClone(design);
     change(draft);
@@ -266,32 +263,35 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     clearTimeout(formTimer);
     formTimer = undefined;
     if (!draft) return;
+    const { design } = st();
     const d = design ? refitForm(design, draft) : draft;
     draft = undefined;
-    apply(d);
-    commit();
-    renderDesignLive();
+    store.batch(() => {
+      apply(d);
+      commit();
+    });
   }
 
   const history = createHistory("");
-  const snapshot = () => (design ? serializeDesign(design) : "");
-  function updateUndo() {
-    undoBtn.disabled = !history.canUndo();
-    redoBtn.disabled = !history.canRedo();
-  }
+  const snapshot = () => {
+    const { design } = st();
+    return design ? serializeDesign(design) : "";
+  };
+  const updateUndo = () => set({ canUndo: history.canUndo(), canRedo: history.canRedo() });
   function commit() {
     history.record(snapshot());
     updateUndo();
   }
   function step(direction: "undo" | "redo") {
     if (session.drag) return;
-    flushFormEdit();
-    const text = direction === "undo" ? history.undo() : history.redo();
-    updateUndo();
-    if (text === undefined) return;
-    posError = sizeError = null;
-    apply(loadDesign(text));
-    renderInspector(true);
+    store.batch(() => {
+      flushFormEdit();
+      const text = direction === "undo" ? history.undo() : history.redo();
+      updateUndo();
+      if (text === undefined) return;
+      set((s) => ({ posError: null, sizeError: null, formKey: s.formKey + 1 }));
+      apply(loadDesign(text));
+    });
   }
   undoBtn.addEventListener("click", () => step("undo"));
   redoBtn.addEventListener("click", () => step("redo"));
@@ -299,16 +299,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let lastSaved = "";
   let saveTimer: number | undefined;
   let saving: Promise<void> = Promise.resolve();
-  let saveState: "saved" | "saving" | "failed" | "off" = "saved";
-  function showSaveState(next: typeof saveState) {
-    saveState = next;
-    const bad = next === "failed" || next === "off";
-    savedEl.hidden = next === "saved";
-    if (next === "saving") savedEl.replaceChildren("Saving…");
-    else if (bad) savedEl.replaceChildren(h("span", { class: "tag" }, "Not saved"));
+  function renderSave() {
+    const { save } = st();
+    savedEl.hidden = save === "saved";
+    if (save === "saving") savedEl.replaceChildren("Saving…");
+    else if (save !== "saved") savedEl.replaceChildren(h("span", { class: "tag" }, "Not saved"));
   }
+  const showSaveState = (save: EditorState["save"]) => set({ save });
   function scheduleSave() {
     if (!deps.host) return showSaveState("off");
+    const { design, currentId } = st();
     if (design && serializeDesign(design) === lastSaved && currentId) return;
     showSaveState("saving");
     clearTimeout(saveTimer);
@@ -318,14 +318,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     clearTimeout(saveTimer);
     if (!deps.host) return saving;
     saving = saving.then(async () => {
+      const { design, currentId } = st();
       if (!design) return;
       const text = serializeDesign(design);
       if (text === lastSaved && currentId) return showSaveState("saved");
       try {
         const res = await call<{ id: string }>("writeDesign", { designId: currentId, text });
-        currentId = res.id;
         lastSaved = text;
-        showSaveState("saved");
+        set({ currentId: res.id, save: "saved" });
       } catch (e) {
         showSaveState("failed");
         deps.toast(`Autosave failed: ${(e as Error).message}`, "err");
@@ -338,13 +338,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     flushFormEdit();
     await saveNow();
     closeExport();
-    if (toGuide) deps.openGuide(design?.name ?? "design");
+    if (toGuide) deps.openGuide(st().design?.name ?? "design");
     else deps.goHome();
   }
 
   const nameText = h("span");
   const nameBtn = h("button", { type: "button", class: "fname", "aria-haspopup": "menu", "aria-expanded": "false" }, nameText, icon("chevron", 16));
   function renderName() {
+    const { design, renaming } = st();
     if (!design || renaming) return;
     nameText.textContent = design.name;
     nameBtn.title = design.name;
@@ -363,6 +364,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         menuItem("Duplicate", () => {
           close();
           flushFormEdit();
+          const { design } = st();
           if (design) deps.duplicate(structuredClone(design));
         }),
         menuItem("Open design file…", () => {
@@ -376,21 +378,24 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   });
 
   function rename() {
+    const { design } = st();
     if (!design) return;
-    renaming = true;
+    set({ renaming: true });
     const input = h("input", { class: "fname-input", value: design.name, "aria-label": "Design name" });
     let done = false;
     const finish = (save: boolean, refocus: boolean) => {
       if (done) return;
       done = true;
-      renaming = false;
       const v = input.value.trim();
-      if (save && v && design && v !== design.name) {
-        flushFormEdit();
-        apply({ ...design, name: v });
-        commit();
-      }
-      renderName();
+      store.batch(() => {
+        set({ renaming: false });
+        const { design } = st();
+        if (save && v && design && v !== design.name) {
+          flushFormEdit();
+          apply({ ...st().design!, name: v });
+          commit();
+        }
+      });
       if (refocus) nameBtn.focus();
     };
     input.addEventListener("keydown", (e) => {
@@ -411,21 +416,25 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function splitPreview(d: Design, laid: ReturnType<typeof layoutOf>) {
-    if (!(inInspector.mouse || inInspector.focus) || tab !== "sel" || selection?.kind !== "cell") return null;
+    const { inspecting, tab, selection, hoverAxis, split } = st();
+    if (!inspecting || tab !== "sel" || selection?.kind !== "cell") return null;
     const id = selection.id;
     const c = laid.compartments.find((x) => x.id === id && !x.empty);
     return c ? previewSplit(c, d.wall, hoverAxis ?? split.axis, splitSpec()) : null;
   }
 
   function renderPlan() {
+    const { good } = st();
     if (!good) return plan.clear();
     const { design: d, result: r } = good;
     const laid = laidOf(d);
     const taps = seamTaps();
-    if (selection?.kind === "divider" && selection.stretch && taps) {
-      const keys = selection.stretch.join();
-      if (!taps.get(selection.id)?.some((x) => x.stretch?.join() === keys)) selection = { kind: "divider", id: selection.id };
+    const was = st().selection;
+    if (was?.kind === "divider" && was.stretch && taps) {
+      const keys = was.stretch.join();
+      if (!taps.get(was.id)?.some((x) => x.stretch?.join() === keys)) set({ selection: { kind: "divider", id: was.id } });
     }
+    const { selection } = st();
     const resize = resizeMarks();
     plan.render(
       planInputOf(d, r, selection, {
@@ -447,16 +456,17 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     syncStrip();
   }
 
-  let rowsMemo: { good: NonNullable<typeof good>; selection: Selection; picks: string; probe: boolean; rows: SizeAxis[] } | null = null;
+  let rowsMemo: { good: NonNullable<EditorState["good"]>; selection: Selection; picks: string; probe: boolean; rows: SizeAxis[] } | null = null;
   function sizeRows(): SizeAxis[] {
+    const { good, selection, wallPick } = st();
     if (!good || selection?.kind !== "cell") return [];
     const id = selection.id;
-    const picks = `${wallPick.get(`${id}:x`)}:${wallPick.get(`${id}:y`)}`;
+    const picks = `${wallPick[`${id}:x`]}:${wallPick[`${id}:y`]}`;
     const probe = !session.drag;
     const m = rowsMemo;
     if (m && m.good === good && m.selection === selection && m.picks === picks && m.probe === probe) return m.rows;
     const d = good.design;
-    const rows = sizeRowsOf(d, good.result, selection, (cell, axis) => wallPick.get(`${cell}:${axis}`), {
+    const rows = sizeRowsOf(d, good.result, selection, (cell, axis) => wallPick[`${cell}:${axis}`], {
       pieceWall: (ids, side) => pieceWallMemo(d, ids, side),
     });
     rowsMemo = { good, selection, picks, probe, rows };
@@ -465,6 +475,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   let pieceWallCache: { layout: LayoutNode; key: string; walls: Map<string, PieceWallDrag | null> } | null = null;
   function pieceWallMemo(d: Design, ids: readonly string[], side: PieceSide): PieceWallDrag | null {
+    const { good } = st();
     if (!good || good.design !== d) return null;
     const dividers = good.result.layout.dividers;
     const probe = !session.drag;
@@ -476,12 +487,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return memo.get(wall)!;
   }
 
-  const resizeMarks = () => (tab === "sel" ? sizeMarks(sizeRows()) : null);
+  const resizeMarks = () => (st().tab === "sel" ? sizeMarks(sizeRows()) : null);
 
   function pieces() {
+    const { good } = st();
     return good ? derived(good.design, good.result).pieces : [];
   }
   function selectedPieceWalls(d: Design): PieceWall[] {
+    const { good, tab, selection } = st();
     if (!good || good.design !== d) return [];
     let sizing: PieceSide[] | undefined;
     const on = (side: PieceSide) => (sizing ??= tab === "sel" ? sizedPieceSides(sizeRows()) : []).some((x) => x.axis === side.axis && x.high === side.high);
@@ -489,14 +502,19 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function seamTaps(): Map<string, SeamTapTarget[]> | undefined {
+    const { good, design } = st();
     if (!good || !design || design !== good.design) return undefined;
     return session.seamTaps(good.design, good.result);
   }
 
-  const withPiece = (sel: Selection): Selection => (good ? withPieceNow(good.design, good.result, sel) : sel);
+  const withPiece = (sel: Selection): Selection => {
+    const { good } = st();
+    return good ? withPieceNow(good.design, good.result, sel) : sel;
+  };
 
   function syncStrip() {
     renderHighlight();
+    const { picked } = st();
     for (const el of tilesBar.querySelectorAll<HTMLElement>(".titem.cell, .titem[data-key^='piece:']")) {
       const yes = !!el.dataset.key && el.dataset.key === picked;
       el.classList.toggle("on", yes);
@@ -505,41 +523,34 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function applyFix(p: BarProblem, item: BarItem) {
+    const { design, result } = st();
     if (!design || !result) return;
-    picked = null;
-    selection = null;
     const before = new Set(result.layout.compartments.map((c) => c.id));
-    if (!editLayout(p.fix!())) return;
-    const now = stripItems(design, result, problems).filter(
-      (i): i is Extract<BarItem, { kind: "piece" }> =>
-        i.kind === "piece" && i.ids.some((id) => (item.kind === "piece" && item.ids.includes(id)) || !before.has(id)),
-    );
-    if (now.length > 1) {
-      fresh = new Set(now.map((i) => i.key));
-      renderTiles();
-    }
+    const now = store.batch(() => {
+      set({ picked: null, selection: null });
+      if (!editLayout(p.fix!())) return null;
+      const { design, result, problems } = st();
+      const now = stripItems(design!, result, problems).filter(
+        (i): i is Extract<BarItem, { kind: "piece" }> =>
+          i.kind === "piece" && i.ids.some((id) => (item.kind === "piece" && item.ids.includes(id)) || !before.has(id)),
+      );
+      if (now.length > 1) set({ fresh: new Set(now.map((i) => i.key)) });
+      return now;
+    });
+    if (!now) return;
     if (p.done) deps.toast(now.length > 1 ? `${p.done} · now ${now.map((i) => i.name).join(" and ")}` : p.done, "ok");
   }
 
-  function pick(key: string | null) {
-    picked = key;
-    renderTiles();
-    syncStrip();
-  }
+  const pick = (key: string | null) => set({ picked: key });
 
   function pickCell(id: string) {
+    const { design, result, problems } = st();
     selectCell({ kind: "cell", id }, design ? planPick(stripItems(design, result, problems), id) : null);
   }
 
   function selectCell(sel: Selection, key: string | null) {
-    selection = sel;
-    posError = sizeError = null;
-    tab = "sel";
-    picked = key;
     pickedNow();
-    renderPlan();
-    renderInspector(true);
-    renderTiles();
+    set({ selection: sel, posError: null, sizeError: null, tab: "sel", picked: key });
   }
 
   let justPicked = false;
@@ -549,6 +560,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function renderHighlight() {
+    const { good, selection, hoverPiece, picked } = st();
     if (!good) return;
     const cells = good.result.layout.compartments;
     const all = pieces();
@@ -572,7 +584,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const sizeEl = (item: BarItem & { dims: Dim[] }, cls: string, unit = "") =>
     h("span", { class: cls }, item.dims.flatMap((x, k) => [k ? " × " : "", x.big ? h("b", {}, x.text) : x.text]), unit);
 
-  function itemEl(item: BarItem) {
+  function itemEl(item: BarItem, picked: string | null, fresh: ReadonlySet<string>) {
     const bad = item.problems.length > 0;
     const cell = item.kind === "piece";
     const on = picked === item.key;
@@ -596,7 +608,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           "aria-expanded": String(picked === item.key),
           "aria-label": `${nameOf(item)}${bad ? ", has a problem" : ""}`,
           onClick: () => {
-            if (picked === item.key) pick(null);
+            if (st().picked === item.key) pick(null);
             else {
               pickedNow();
               pick(item.key);
@@ -607,14 +619,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       ),
     );
     if (cell) {
-      el.addEventListener("mouseenter", () => {
-        hoverPiece = item.id;
-        renderHighlight();
-      });
-      el.addEventListener("mouseleave", () => {
-        hoverPiece = null;
-        renderHighlight();
-      });
+      el.addEventListener("mouseenter", () => set({ hoverPiece: item.id }));
+      el.addEventListener("mouseleave", () => set({ hoverPiece: null }));
     }
     return el;
   }
@@ -670,33 +676,38 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function renderTiles() {
-    renderHighlight();
-    if (!design) return tilesBar.replaceChildren();
+    const { design, result, problems, fresh } = st();
+    if (!design) return (renderHighlight(), tilesBar.replaceChildren());
     const focused = tilesBar.contains(document.activeElement) ? (document.activeElement!.closest(".titem")?.getAttribute("data-key") ?? "") : null;
     const items = stripItems(design, result, problems);
-    if (picked && !items.some((i) => i.key === picked)) picked = null;
-    if (hoverPiece && !items.some((i) => i.kind === "piece" && i.id === hoverPiece)) hoverPiece = null;
-    const els = items.map(itemEl);
-    fresh = new Set();
+    const { picked, hoverPiece } = st();
+    set({
+      picked: picked && !items.some((i) => i.key === picked) ? null : picked,
+      hoverPiece: hoverPiece && !items.some((i) => i.kind === "piece" && i.id === hoverPiece) ? null : hoverPiece,
+      fresh: fresh.size ? new Set() : fresh,
+    });
+    renderHighlight();
+    const els = items.map((i) => itemEl(i, st().picked, fresh));
     tilesBar.replaceChildren(...els);
-    const k = items.findIndex((i) => i.key === picked);
+    const k = items.findIndex((i) => i.key === st().picked);
     const pop = k >= 0 ? popoverEl(items[k], els[k]) : null;
     if (focused === null) return;
     const target = pop ? (pop.querySelector<HTMLElement>(".btn.fix") ?? pop.querySelector<HTMLElement>(".tpop-x")) : els[items.findIndex((i) => i.key === focused)]?.querySelector<HTMLElement>(".ti-main");
     target?.focus();
   }
 
-  window.addEventListener("resize", () => picked && renderTiles());
+  // The popover is placed from the bar's layout, so it moves when the window does.
+  window.addEventListener("resize", () => st().picked && renderTiles());
 
   document.addEventListener("click", (e) => {
-    if (picked && !justPicked && !(e.target as Element).closest?.(".titem, .tpop")) pick(null);
+    if (st().picked && !justPicked && !(e.target as Element).closest?.(".titem, .tpop")) pick(null);
   });
 
+  const inInspector = { mouse: false, focus: false };
   const trackInspector = (type: string, key: keyof typeof inInspector, on: (e: Event) => boolean) =>
     inspector.addEventListener(type, (e) => {
-      const was = inInspector.mouse || inInspector.focus;
       inInspector[key] = on(e);
-      if (was !== (inInspector.mouse || inInspector.focus)) renderPlan();
+      set({ inspecting: inInspector.mouse || inInspector.focus });
     });
   trackInspector("mouseenter", "mouse", () => true);
   trackInspector("mouseleave", "mouse", () => false);
@@ -726,13 +737,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   document.addEventListener("pointercancel", release, true);
   window.addEventListener("blur", release);
 
+  /** Draws the inspector from the store; the Design tab's form is kept, only its live parts updated, unless `rebuildDesign`. */
   function renderInspector(rebuildDesign = false) {
     if (pressing) {
       waiting = { rebuildDesign: rebuildDesign || !!waiting?.rebuildDesign };
+      if (st().tab === "design") renderDesignLive();
       return;
     }
-    hoverAxis = null;
+    set({ hoverAxis: null });
     trayHeld = false;
+    const { tab, selection } = st();
     tabs.replaceChildren(
       seg(
         [
@@ -740,11 +754,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           { value: "design", label: "Design" },
         ],
         tab,
-        (v) => {
-          tab = v as typeof tab;
-          renderInspector(true);
-          renderPlan();
-        },
+        (v) => set({ tab: v as EditorState["tab"] }),
         "seg tabs",
       ),
     );
@@ -762,6 +772,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function selectionTab(): HTMLElement {
+    const { design, good, selection } = st();
     if (!design || !good) return h("div");
     const r = good.result;
     if (selection?.kind === "cell") {
@@ -781,38 +792,42 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return drawerPanel();
   }
 
-  const pieceColor = (id: string) => (good ? derived(good.design, good.result).colors.get(id)?.solid : undefined) ?? "#ccc";
+  /** The design that built and its result; only called where the plan or inspector shows them. */
+  const built = () => st().good!;
+  const pieceColor = (id: string) => {
+    const { good } = st();
+    return (good ? derived(good.design, good.result).colors.get(id)?.solid : undefined) ?? "#ccc";
+  };
 
   function act(next: LayoutNode | null, then?: () => Selection) {
-    if (!next || !design) return;
-    if (!editLayout(next, false, false)) {
-      deps.toast("That change can't be built.", "err");
-      return;
-    }
-    if (then) selection = then();
-    renderAll();
+    if (!next || !st().design) return;
+    store.batch(() => {
+      if (!editLayout(next, false)) return deps.toast("That change can't be built.", "err");
+      if (then) set({ selection: then() });
+    });
   }
 
-  const wired = ({ next, then, ...a }: PlanAction): Action => ({ ...a, run: () => act(next(), then && (() => then(good!.result))) });
-  const joinAction = (v: GeneratedDivider) => wired(joinPlanAction(good!.design, good!.result, v));
-  const seamMergeAction = (v: GeneratedDivider) => seamMergeActions(good!.design, good!.result, v).map(wired);
-  const makeSeamAction = (v: GeneratedDivider | null) => wired(makeSeamPlanAction(good!.design, good!.result, v, selection));
-  const gapActions = (id: string) => planActions(good!.design, good!.result, { kind: "gap", id }).map(wired);
+  const wired = ({ next, then, ...a }: PlanAction): Action => ({ ...a, run: () => act(next(), then && (() => then(built().result))) });
+  const joinAction = (v: GeneratedDivider) => wired(joinPlanAction(built().design, built().result, v));
+  const seamMergeAction = (v: GeneratedDivider) => seamMergeActions(built().design, built().result, v).map(wired);
+  const makeSeamAction = (v: GeneratedDivider | null) => wired(makeSeamPlanAction(built().design, built().result, v, st().selection));
+  const gapActions = (id: string) => planActions(built().design, built().result, { kind: "gap", id }).map(wired);
 
   function actions(): Action[] {
+    const { good, design, selection } = st();
     if (!good || !design || design !== good.design) return [];
     return session.actions(good.design, good.result, selection, wired);
   }
 
   const pill = h("div", { class: "abar lv-over", role: "toolbar", "aria-label": "Actions", hidden: true });
   function renderBar() {
-    placeBar(pill, plan, planArea, actions, !view.editable() || tab !== "sel");
+    placeBar(pill, plan, planArea, actions, !view.editable() || st().tab !== "sel");
   }
 
   function drawerPanel(): HTMLElement {
-    const d = good!.design;
+    const d = built().design;
     const all = pieces();
-    const colors = derived(d, good!.result).colors;
+    const colors = derived(d, built().result).colors;
     return h(
       "div",
       { class: "selp" },
@@ -836,9 +851,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   function seamPanel(v: GeneratedDivider): HTMLElement {
-    const d = good!.design;
+    const d = built().design;
     const laid = laidOf(d);
     const all = pieces();
+    const { selection } = st();
     const stretch = selection?.kind === "divider" ? selection.stretch : undefined;
     const side = (k: 0 | 1) => {
       const segs = laid.segments.filter((x) => x.dividerId === v.id && (!stretch || stretch.includes(segmentKey(x.cells))));
@@ -858,13 +874,13 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       "div",
       { class: "selp" },
       panelHead("Seam", [side(0), h("span", { class: "sep" }, "|"), side(1)], ["Two walls back to back"], [clearBtn()]),
-      section("Pieces", null, actionTray(stretch ? [wired(stretchJoinPlanAction(d, good!.result, v, stretch))] : [joinAction(v), ...seamMergeAction(v)])),
+      section("Pieces", null, actionTray(stretch ? [wired(stretchJoinPlanAction(d, built().result, v, stretch))] : [joinAction(v), ...seamMergeAction(v)])),
       notchSection(v, stretch),
     );
   }
 
   function notchSection(v: GeneratedDivider, stretch?: readonly string[]): HTMLElement {
-    const d = good!.design;
+    const d = built().design;
     const placed = stretch ? v.notches.find((n) => n.on?.some((k) => stretch.includes(k))) : v.notches.find((n) => !n.on);
     const override = stretch ? stretchNotchOn(d, stretch) : v.notch;
     const en = placed?.notch;
@@ -883,14 +899,15 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       ],
       override ? "centre" : "none",
       (x) => {
+        const { design } = st();
         if (!design) return;
-        if (stretch) {
+        if (!stretch) return void editLayout(setNotch(design.layout, v.id, x === "centre" ? {} : undefined), true);
+        store.batch(() => {
           stopDrag();
           flushFormEdit();
-          apply(setStretchNotch(design, stretch, x === "centre" ? {} : undefined), true);
+          apply(setStretchNotch(st().design!, stretch, x === "centre" ? {} : undefined), true);
           commit();
-        } else editLayout(setNotch(design.layout, v.id, x === "centre" ? {} : undefined), true);
-        renderInspector();
+        });
       },
     );
     return section("Finger notch", null, pick, shape || (override ? notchOffNote(v, stretch) : null));
@@ -919,22 +936,19 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   const clearBtn = () =>
     h("button", { type: "button", class: "ib hb", "aria-label": "Clear selection", title: "Clear selection · Esc", onClick: () => plan && clearSelection() }, icon("close", 16));
-  function clearSelection() {
-    selection = null;
-    renderPlan();
-    renderInspector();
-  }
+  const clearSelection = () => set({ selection: null });
 
   const parseNum = (raw: string) => (raw.trim() === "" ? NaN : Number(raw.trim().replace(",", ".")));
 
   function splitSpec(): SplitSpec {
+    const { split } = st();
     if (split.mode === "equal") return { mode: "equal", n: parseNum(split.n) };
     if (split.mode === "mm") return { mode: "mm", mm: parseNum(split.mm), fromEnd: split.fromEnd };
     return { mode: "ratio", text: split.ratio };
   }
 
   function tileTag(x: number, y: number): Child {
-    const r = good!.result;
+    const r = built().result;
     if (r.tiles.length < 2) return null;
     const id = tileAt(r, x, y);
     if (!id || !r.tiles.some((t) => t.id === id)) return null;
@@ -961,46 +975,46 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const showErr = (el: HTMLElement, text: string) => ((el.textContent = text), (el.hidden = !text));
 
   function compartmentPanel(c: Rect & { id: string }, raw: Rect): HTMLElement {
-    const d = design!;
-    if (split.mode === "ratio") split = { ...split, mode: "equal" };
-    const len = () => (split.axis === "x" ? raw.w : raw.d);
+    const d = st().design!;
+    if (st().split.mode === "ratio") set((s) => ({ split: { ...s.split, mode: "equal" } }));
+    const split = st().split;
+    const len = () => (st().split.axis === "x" ? raw.w : raw.d);
     const err = errLine();
     const doSplit = h("button", { type: "button", class: "spl" }, "Split");
     let sync: (p: SplitPlan) => void = () => {};
-
-    const refresh = () => {
+    /** Typing in the split fields: the store redraws the plan's preview, this panel shows the parts and any error. */
+    const typed = (patch: Partial<EditorState["split"]>) => {
+      set((s) => ({ split: { ...s.split, ...patch } }));
+      showPlan();
+    };
+    const showPlan = () => {
       const p = planSplit(len(), d.wall, splitSpec());
       showErr(err, p.error ?? "");
       doSplit.disabled = !!p.error;
       sync(p);
-      renderPlan();
     };
-    const rerender = () => (renderInspector(), renderPlan());
 
     doSplit.addEventListener("click", () => {
+      const { design, result: before } = st();
       if (!design) return;
-      const next = splitBy(design, c.id, split.axis, splitSpec(), raw).next();
+      const next = splitBy(design, c.id, st().split.axis, splitSpec(), raw).next();
       if (!next) return;
-      const before = result;
-      if (editLayout(next)) {
-        selection = splitSelection(before, result);
-        renderPlan();
-        renderInspector();
-      }
+      store.batch(() => {
+        if (editLayout(next)) set({ selection: splitSelection(before, st().result) });
+      });
     });
 
     let controls: Child[];
     if (split.mode === "equal") {
-      const f = dimField({ prefix: "÷", label: "Parts", value: split.n, readout: "", onInput: (v) => ((split.n = v), refresh()) });
+      const f = dimField({ prefix: "÷", label: "Parts", value: split.n, readout: "", onInput: (n) => typed({ n }) });
       f.el.classList.add("w-count");
       f.input.addEventListener("keydown", (e) => {
         if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
         e.preventDefault();
-        const n = Math.round(parseNum(split.n));
-        const next = Number.isFinite(n) ? n + (e.key === "ArrowUp" ? 1 : -1) : MIN_PARTS;
-        split.n = String(Math.min(MAX_PARTS, Math.max(MIN_PARTS, next)));
-        f.input.value = split.n;
-        refresh();
+        const n = Math.round(parseNum(st().split.n));
+        const next = String(Math.min(MAX_PARTS, Math.max(MIN_PARTS, Number.isFinite(n) ? n + (e.key === "ArrowUp" ? 1 : -1) : MIN_PARTS)));
+        f.input.value = next;
+        typed({ n: next });
       });
       const ro = f.el.querySelector(".ro")!;
       sync = (p) => {
@@ -1011,25 +1025,22 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     } else if (split.mode === "mm") {
       const [a, b] = split.axis === "x" ? ["L", "R"] : ["F", "B"];
       const [na, nb] = split.axis === "x" ? ["Left part", "Right part"] : ["Front part", "Back part"];
-      const typing = (fromEnd: boolean) => (v: string) => {
-        split.mm = v;
-        split.fromEnd = fromEnd;
-        refresh();
-      };
+      const typing = (fromEnd: boolean) => (mm: string) => typed({ mm, fromEnd });
       const first = dimField({ prefix: a, unit: "mm", label: na, value: split.fromEnd ? "" : split.mm, placeholder: "—", onInput: typing(false) });
       const second = dimField({ prefix: b, unit: "mm", label: nb, value: split.fromEnd ? split.mm : "", placeholder: "—", onInput: typing(true) });
       first.el.classList.add("w-part");
       second.el.classList.add("w-part");
       sync = (p) => {
-        const [typed, other] = split.fromEnd ? [second, first] : [first, second];
+        const { fromEnd } = st().split;
+        const [typed, other] = fromEnd ? [second, first] : [first, second];
         typed.el.classList.toggle("err", !!p.error);
         other.el.classList.remove("err");
-        other.input.value = p.error ? "" : mm(split.fromEnd ? p.parts[0] : p.parts[1]);
+        other.input.value = p.error ? "" : mm(fromEnd ? p.parts[0] : p.parts[1]);
       };
       controls = [first.el, second.el];
     } else {
       const [ra = "", rb = ""] = split.ratio.split(":");
-      const typing = () => ((split.ratio = `${fa.input.value}:${fb.input.value}`), refresh());
+      const typing = () => typed({ ratio: `${fa.input.value}:${fb.input.value}` });
       const fa = dimField({ label: "Ratio, first part", value: ra.trim(), onInput: typing });
       const fb = dimField({ label: "Ratio, second part", value: rb.trim(), onInput: typing });
       fa.el.classList.add("w-ratio");
@@ -1060,12 +1071,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
               { value: "y", label: "Rows", glyph: (on) => glyph("rows", on) },
             ],
             split.axis,
-            (v) => ((split.axis = v as Axis), rerender()),
-            (v) => {
-              if (hoverAxis === v) return;
-              hoverAxis = v as Axis | null;
-              renderPlan();
-            },
+            (v) => set((s) => ({ split: { ...s.split, axis: v as Axis } })),
+            (v) => set({ hoverAxis: v as Axis | null }),
           ),
         ),
         ctlRow(
@@ -1076,7 +1083,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
               { value: "mm", label: "By size" },
             ],
             current: split.mode,
-            onPick: (v) => ((split.mode = v), rerender()),
+            onPick: (v) => set((s) => ({ split: { ...s.split, mode: v } })),
           }),
         ),
         ctlRow(controls, doSplit),
@@ -1084,24 +1091,24 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       ),
       section("Piece", null, pieceRow(c.id)),
     );
-    refreshLater(refresh);
+    queueMicrotask(showPlan);
     return panelEl;
   }
 
   function sizeSection(id: string, raw: Rect): HTMLElement | null {
     const rows = sizeRows();
     if (!rows.length) return null;
-    const d = good!.design;
+    const d = built().design;
     const pic = wallPicture(
       {
-        fill: derived(d, good!.result).colors.get(id)?.tint ?? "#fff",
+        fill: derived(d, built().result).colors.get(id)?.tint ?? "#fff",
         walls: wallStates(d, id, rows),
       },
       (key) => {
-        wallPick.set(`${id}:${key[0]}`, Number(key[1]) as WallSide);
-        if (sizeError?.id === id && sizeError.axis === key[0]) sizeError = null;
-        renderInspector();
-        renderPlan();
+        set((s) => ({
+          wallPick: { ...s.wallPick, [`${id}:${key[0]}`]: Number(key[1]) as WallSide },
+          sizeError: s.sizeError?.id === id && s.sizeError.axis === key[0] ? null : s.sizeError,
+        }));
         panel.querySelector<SVGElement>(`.wpic .zone[data-wall="${key}"]`)?.focus();
       },
     );
@@ -1114,6 +1121,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   function sizeRow(id: string, raw: Rect, row: SizeAxis): Child[] {
     const width = row.axis === "x";
+    const { sizeError } = st();
     const typed = sizeError?.id === id && sizeError.axis === row.axis ? sizeError : null;
     const err = errLine(typed?.text);
     const shown = mm(row.size);
@@ -1123,20 +1131,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       label: width ? "Width" : "Depth",
       value: typed?.raw ?? shown,
       onChange: (rawText) => {
+        const { design, good } = st();
         if (!design || !good) return;
         const base = good.design;
         const out = typedSize(base, row, id, rawText, (ids, side) => pieceWallMemo(base, ids, side));
         const fail = "fail" in out ? out.fail : editLayout(out.layout, false) ? null : sizeFail("range", CANT_BUILD);
-        if (fail) {
-          sizeError = { id, axis: row.axis, raw: rawText, text: fail.text };
-          showErr(err, sizeError.text);
-          f.el.classList.add("err");
-          if (fail.toast) deps.toast(fail.toast, "err");
-          return;
-        }
-        sizeError = null;
-        renderInspector();
-        renderPlan();
+        if (!fail) return;
+        set({ sizeError: { id, axis: row.axis, raw: rawText, text: fail.text } });
+        showErr(err, fail.text);
+        f.el.classList.add("err");
+        if (fail.toast) deps.toast(fail.toast, "err");
       },
     });
     f.el.classList.add("w-size");
@@ -1155,15 +1159,15 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       f.input.dispatchEvent(new Event("input"));
       f.el.classList.remove("err");
       showErr(err, "");
-      if (sizeError?.id === id && sizeError.axis === row.axis) sizeError = null;
+      const typed = st().sizeError;
+      if (typed?.id === id && typed.axis === row.axis) set({ sizeError: null });
     });
     return [ctlRow(f.el), err];
   }
 
-  const refreshLater = (fn: () => void) => queueMicrotask(fn);
-
   function dividerPanel(v: GeneratedDivider): HTMLElement {
-    const d = design!;
+    const { posError } = st();
+    const d = st().design!;
     const vertical = v.axis === "x";
     const length = vertical ? v.d : v.w;
 
@@ -1175,19 +1179,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       unit: "mm",
       value: typedPos?.raw ?? mm(v.u),
       onChange: (raw) => {
+        const { design } = st();
         if (!design) return;
         const n = parseNum(raw);
         const at: Position = { mm: n };
-        if (!Number.isFinite(n) || !editLayout(moveDivider(design.layout, v.id, at), false)) {
-          const range = dividerRange(good!.design.layout, good!.result.layout.dividers, v.id);
-          const text = !range ? "Between its neighbours." : `Between ${mm(range.min)} and ${mm(range.max)} mm.`;
-          posError = { id: v.id, raw, text };
-          showErr(posErr, text);
-          pos.el.classList.add("err");
-          return;
-        }
-        posError = sizeError = null;
-        renderInspector();
+        if (Number.isFinite(n) && editLayout(moveDivider(design.layout, v.id, at), false)) return;
+        const range = dividerRange(built().design.layout, built().result.layout.dividers, v.id);
+        const text = !range ? "Between its neighbours." : `Between ${mm(range.min)} and ${mm(range.max)} mm.`;
+        set({ posError: { id: v.id, raw, text } });
+        showErr(posErr, text);
+        pos.el.classList.add("err");
       },
     });
     pos.el.classList.add("w-wide");
@@ -1205,9 +1206,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       ],
       heightNow,
       (v) => {
-        if (!design) return;
-        editLayout(setHeight(design.layout, v === "full" ? undefined : low));
-        renderInspector();
+        const { design } = st();
+        if (design) editLayout(setHeight(design.layout, v === "full" ? undefined : low));
       },
     );
     const customNote = heightNow === "custom" && h("p", { class: "why" }, `Custom · ${mm(v.height!)} mm`);
@@ -1227,10 +1227,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   let trayMemo: { key: string; acts: Action[] } | null = null;
   let trayHeld = false;
   function dividerActions(v: GeneratedDivider): Action[] {
-    const key = JSON.stringify([v.id, selection]);
+    const key = JSON.stringify([v.id, st().selection]);
     trayHeld = !!session.drag && trayMemo?.key === key;
     if (trayHeld) return trayMemo!.acts;
-    const acts = [wired(mergePlanAction(good!.design, v)), wired(separatePlanAction(good!.design, good!.result, v))];
+    const acts = [wired(mergePlanAction(built().design, v)), wired(separatePlanAction(built().design, built().result, v))];
     trayMemo = { key, acts };
     return acts;
   }
@@ -1244,8 +1244,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     ["finish", "Finish"],
   ];
 
-  function toggleSection(key: SectionKey) {
-    openSec = openSec === key ? null : key;
+  const toggleSection = (key: SectionKey) => set((s) => ({ openSec: s.openSec === key ? null : key }));
+  function showOpenSec() {
+    const { openSec } = st();
     for (const el of panel.querySelectorAll<HTMLElement>(".dsec")) {
       const open = el.dataset.sec === openSec;
       el.classList.toggle("open", open);
@@ -1254,12 +1255,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     }
   }
 
+  const redrawForm = () => set((s) => ({ formKey: s.formKey + 1 }));
+
   function designTab(): HTMLElement {
+    const { design, problems, openSec: was } = st();
     const d = draft ?? design!;
     if (d.scoop > 0) lastScoop.mm = d.scoop;
     const bad = new Set([...fieldErrors(problems).keys()].map(sectionOf));
     const fresh = SECTIONS.find(([k]) => bad.has(k) && !errorSecs.has(k))?.[0];
-    if (fresh && !(openSec && bad.has(openSec))) openSec = fresh;
+    if (fresh && !(was && bad.has(was))) set({ openSec: fresh });
+    const { openSec } = st();
     errorSecs = bad;
     const p = properties<Design>({
       values: d,
@@ -1267,11 +1272,13 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       pick(change) {
         formEdit(change);
         clearTimeout(formTimer);
-        renderInspector(true);
+        redrawForm();
         const run = () => {
           if (!draft) return;
-          flushFormEdit();
-          renderInspector(true);
+          store.batch(() => {
+            flushFormEdit();
+            redrawForm();
+          });
         };
         formTimer = window.setTimeout(run, 100);
         requestAnimationFrame(() => {
@@ -1325,6 +1332,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       sec("finish", sub("Floor"), line(p.floor()), sub("Top edge"), line(p.topEdge())),
     );
     designTabLive = () => {
+      const { design, problems } = st();
       const cur = draft ?? design;
       if (!cur) return;
       for (const [key, sum] of sums) sum.textContent = summary(key, cur);
@@ -1345,20 +1353,13 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return el;
   }
 
-  function openExport(picked: Set<string> | null) {
-    exp.open = true;
-    exp.picked = picked;
-    exp.fromTile = picked !== null;
-    exp.map = exp.fromTile ? false : exp.mapPref;
-    renderExport();
-  }
-  function closeExport() {
-    exp.open = false;
-    renderExport();
-  }
-  exportBtn.addEventListener("click", () => (exp.open ? closeExport() : openExport(null)));
+  const setExp = (patch: Partial<ExportUi>) => set((s) => ({ exp: { ...s.exp, ...patch } }));
+  const openExport = (picked: Set<string> | null) => setExp({ open: true, picked, fromTile: picked !== null, map: picked !== null ? false : st().exp.mapPref });
+  const closeExport = () => setExp({ open: false });
+  exportBtn.addEventListener("click", () => (st().exp.open ? closeExport() : openExport(null)));
 
   function renderExport() {
+    const { exp, design, result } = st();
     exportPop.hidden = !exp.open;
     exportBtn.setAttribute("aria-expanded", String(exp.open));
     if (!exp.open) return exportPop.replaceChildren();
@@ -1366,7 +1367,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const multi = ids.length > 1;
     const sum = exportSummary({ tiles: ids, picked: exp.picked, map: exp.map, json: exp.json });
     const all = allOrNone(ids, exp.picked);
-    const changed = () => renderExport();
     exportPop.replaceChildren(
       ...h(
         "div",
@@ -1378,8 +1378,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         h(
           "div",
           { class: "xp-sec" },
-          h("div", { class: "xp-h" }, "Tiles", h("button", { type: "button", class: "xp-link", onClick: () => ((exp.picked = all.next), changed()) }, all.label)),
-          h("div", { class: "xp-planw" }, miniPlanView(miniPlan(design, result), exp.picked, (next) => ((exp.picked = next), changed()))),
+          h("div", { class: "xp-h" }, "Tiles", h("button", { type: "button", class: "xp-link", onClick: () => setExp({ picked: all.next }) }, all.label)),
+          h("div", { class: "xp-planw" }, miniPlanView(miniPlan(design, result), exp.picked, (picked) => setExp({ picked }))),
         ),
       h(
         "div",
@@ -1387,9 +1387,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         h("div", { class: "xp-h" }, "Also save"),
         pictureToggles([
           ...(multi
-            ? [{ label: "Assembly map", picture: icon("grid", 20, 1.8), on: exp.map, onToggle: (v: boolean) => ((exp.map = v), exp.fromTile || (exp.mapPref = v), changed()) }]
+            ? [{ label: "Assembly map", picture: icon("grid", 20, 1.8), on: exp.map, onToggle: (map: boolean) => setExp({ map, mapPref: exp.fromTile ? exp.mapPref : map }) }]
             : []),
-          { label: "Design file", picture: icon("file", 20, 1.8), on: exp.json, onToggle: (v: boolean) => ((exp.json = v), changed()) },
+          { label: "Design file", picture: icon("file", 20, 1.8), on: exp.json, onToggle: (json: boolean) => setExp({ json }) },
         ]),
       ),
       h(
@@ -1408,10 +1408,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   async function runExport() {
-    if (!design || !result) return;
+    if (!st().design || !st().result) return;
     if (!deps.host) return deps.toast("Export needs a host", "err");
     flushFormEdit();
     await saveNow();
+    const { design, result, exp } = st();
+    if (!design || !result) return;
     const tiles = result.tiles;
     const insert = { w: Math.max(...tiles.map((t) => t.footprint.x + t.footprint.w)), d: Math.max(...tiles.map((t) => t.footprint.y + t.footprint.d)) };
     const files = exportFiles({
@@ -1442,6 +1444,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   document.addEventListener("keydown", (e) => {
+    const { design, picked, exp, selection } = st();
     if (root.hidden || !design) return;
     if (e.key === "F1") {
       e.preventDefault();
@@ -1470,18 +1473,31 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     }
   });
 
-  function renderAll() {
-    renderName();
-    renderPlan();
-    renderInspector();
-    renderTiles();
-    if (exp.open) renderExport();
-  }
+  // Each part of the Editor draws again when the state it shows changes, in this order.
+  store.subscribe((s, p) => {
+    const changed = (...keys: (keyof EditorState)[]) => keys.some((k) => s[k] !== p[k]);
+    const model = changed("design", "result", "good", "problems");
+    const tabChanged = changed("tab");
+    if (model || changed("renaming")) renderName();
+    if (changed("canUndo", "canRedo")) {
+      undoBtn.disabled = !s.canUndo;
+      redoBtn.disabled = !s.canRedo;
+    }
+    if (changed("save")) renderSave();
+    if (model || tabChanged || changed("selection", "split", "hoverAxis", "inspecting", "wallPick")) renderPlan();
+    else if (changed("picked")) syncStrip();
+    else if (changed("hoverPiece")) renderHighlight();
+    const splitUi = s.split.axis !== p.split.axis || s.split.mode !== p.split.mode;
+    if (model || tabChanged || splitUi || changed("selection", "wallPick", "formKey")) renderInspector(tabChanged || changed("formKey"));
+    else if (changed("openSec")) showOpenSec();
+    if (model || changed("picked")) renderTiles();
+    if (changed("exp") || (model && s.exp.open)) renderExport();
+  });
 
   return {
     /** Shows the saved copy of the open design again, keeping the view: sync pulled a newer one (#323). */
     reload(d: Design) {
-      this.open(d, currentId, true);
+      this.open(d, st().currentId, true);
     },
     open(d: Design, id: string | null, keepView = false) {
       stopDrag();
@@ -1489,40 +1505,44 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       formTimer = undefined;
       draft = undefined;
       clearTimeout(saveTimer);
-      currentId = id;
-      selection = null;
-      tab = "sel";
-      openSec = null;
       errorSecs = new Set();
-      hoverPiece = null;
-      picked = null;
-      posError = sizeError = null;
-      wallPick.clear();
-      renaming = false;
-      exp.open = false;
-      exp.picked = null;
-      good = undefined;
-      apply(d);
-      if (!good) view.clearModel();
-      renderInspector(true);
-      history.reset(snapshot());
-      updateUndo();
-      clearTimeout(saveTimer);
-      lastSaved = id ? snapshot() : "";
-      if (!deps.host) showSaveState("off");
-      else if (id) showSaveState("saved");
-      else void saveNow();
+      store.batch(() => {
+        set((s) => ({
+          currentId: id,
+          selection: null,
+          tab: "sel",
+          formKey: s.formKey + 1,
+          openSec: null,
+          hoverPiece: null,
+          picked: null,
+          posError: null,
+          sizeError: null,
+          wallPick: {},
+          renaming: false,
+          exp: { ...s.exp, open: false, picked: null },
+          good: undefined,
+        }));
+        apply(d);
+        if (!st().good) view.clearModel();
+        history.reset(snapshot());
+        updateUndo();
+        clearTimeout(saveTimer);
+        lastSaved = id ? snapshot() : "";
+        if (!deps.host) showSaveState("off");
+        else if (id) showSaveState("saved");
+        else void saveNow();
+      });
       if (!keepView) view.resetZoom();
     },
     async flush() {
       flushFormEdit();
       await saveNow();
     },
-    currentId: () => currentId,
+    currentId: () => st().currentId,
     forget(id: string) {
-      if (id !== currentId) return;
+      if (id !== st().currentId) return;
       clearTimeout(saveTimer);
-      currentId = null;
+      set({ currentId: null });
       lastSaved = "";
     },
   };
