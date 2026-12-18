@@ -2,6 +2,26 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## [0.41.0](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.40.0...v0.41.0) (2026-12-18)
+
+
+### Features
+
+* new designs fit the drawer with 2 mm side clearance and none on top ([#368](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/368)) ([c86eb0d](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/c86eb0d05826d7b5db0130e9e9324bd660236868))
+* **settings:** rename the gap between tiles setting to seam gap ([#349](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/349)) ([#371](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/371)) ([ab2f51a](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/ab2f51ab46246b1ccd8a8537f5eaf3cf43ecac0d))
+
+
+### Bug Fixes
+
+* **generator:** a notch lip runs into the wall top with no ledge ([#363](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/363)) ([#365](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/365)) ([3094041](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/3094041db27a68488af750fd1859f97190a28823))
+* **generator:** leave out notches a butting divider would block ([#302](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/302)) ([#375](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/375)) ([4e4c3be](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/4e4c3bed5741e4e39f5cbe31e3bf0955728496d5))
+* **plan:** join on a seam stretch works after a wall push ([#347](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/347)) ([#376](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/376)) ([bc61c7c](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/bc61c7cb0d7ab5fde34310536ec5b690e024a070))
+
+
+### Reverts
+
+* hub listing pictures load from raw GitHub again ([#364](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/364)) ([#366](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/366)) ([69bdb25](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/69bdb25664967c4ee2ce9a54649077ceeca28057))
+
 ## [0.40.0](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.39.1...v0.40.0) (2026-12-18)
 
 
