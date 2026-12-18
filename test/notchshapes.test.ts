@@ -125,15 +125,15 @@ describe("notch shapes on a divider", () => {
   });
 });
 
-describe("a notch over a T", () => {
-  it("leaves the divider standing against it alone, tiles closed", () => {
+describe("a notch beside a T", () => {
+  it("is cut whole, leaving the divider standing just past it alone, tiles closed", () => {
     for (const shape of NOTCH_SHAPES) {
       for (const lip of [0, 3]) {
         for (const junction of ["none", "round"] as const) {
-          const d = tee({ shape, lip }, 70, junction);
+          const d = tee({ shape, lip }, 88, junction);
           const after = tiles(d);
           expect(after.every((s) => s.closed), `${shape} lip ${lip} ${junction}`).toBe(true);
-          const removed = volume(tee(undefined, 70, junction)) - after.reduce((a, s) => a + s.volume, 0);
+          const removed = volume(tee(undefined, 88, junction)) - after.reduce((a, s) => a + s.volume, 0);
           const ratio = removed / (T * edgeArea(notchEdge(shape, 25, 24, lip)));
           expect(ratio).toBeGreaterThan(0.9);
           expect(ratio).toBeLessThan(junction === "none" ? 1.01 : 1.1);

@@ -155,9 +155,37 @@ export function stretchSpan(on: readonly string[], segments: readonly WallSegmen
   return { dividerId: segs[0].dividerId, from: Math.min(...segs.map((s) => s.from)), to: Math.max(...segs.map((s) => s.to)) };
 }
 
-export function notchesAt(d: Design, laid: { dividers: readonly DividerBox[]; segments: readonly WallSegment[] }): Map<string, NotchAt[]> {
-  const out = new Map<string, NotchAt[]>();
-  const add = (id: string, n: NotchAt) => out.set(id, [...(out.get(id) ?? []), n]);
+export interface NotchesAt {
+  placed: Map<string, NotchAt[]>;
+  /** Notches left out because another divider meets theirs inside the notch (a T). */
+  off: Map<string, NotchAt[]>;
+}
+
+/** Spans along `v` where another divider meets it, widened to the doubled walls of a seam. */
+function tJoints(v: DividerBox, dividers: readonly DividerBox[], widen: (id: string) => number): [number, number][] {
+  const [a0, a1] = v.axis === "x" ? [v.x, v.x + v.w] : [v.y, v.y + v.d];
+  return dividers.flatMap((r) => {
+    if (r.axis === v.axis) return [];
+    const [r0, r1, b0, b1] = r.axis === "x" ? [r.y, r.y + r.d, r.x, r.x + r.w] : [r.x, r.x + r.w, r.y, r.y + r.d];
+    if (r1 < a0 - 1e-6 || r0 > a1 + 1e-6) return [];
+    const w = widen(r.id);
+    return [[b0 - w, b1 + w] as [number, number]];
+  });
+}
+
+export function notchesAt(d: Design, laid: { dividers: readonly DividerBox[]; segments: readonly WallSegment[] }, seams: ReadonlySet<string> = new Set()): NotchesAt {
+  const placed = new Map<string, NotchAt[]>();
+  const off = new Map<string, NotchAt[]>();
+  const byId = new Map(laid.dividers.map((v) => [v.id, v]));
+  const share = Math.max(0, seamShare(d));
+  const widen = (id: string) => (seams.has(id) ? share : 0);
+  const add = (id: string, n: NotchAt) => {
+    const v = byId.get(id)!;
+    const half = notchSpan(dividerNotch(d, dividerHeight(d, v.height), n.notch)!) / 2;
+    const hit = tJoints(v, laid.dividers, widen).some(([b0, b1]) => Math.min(b1, n.along + half) - Math.max(b0, n.along - half) > 1e-6);
+    const into = hit ? off : placed;
+    into.set(id, [...(into.get(id) ?? []), n]);
+  };
   for (const v of laid.dividers) {
     if (!v.notch) continue;
     const [s0, s1] = v.axis === "x" ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
@@ -167,7 +195,7 @@ export function notchesAt(d: Design, laid: { dividers: readonly DividerBox[]; se
     const span = stretchSpan(on, laid.segments);
     if (span) add(span.dividerId, { along: (span.from + span.to) / 2, notch, length: span.to - span.from, on });
   }
-  return out;
+  return { placed, off };
 }
 
 export const stretchNotchOn = (d: Design, keys: readonly string[]): StretchNotch | undefined => d.stretchNotches?.find((n) => n.on.some((k) => keys.includes(k)));

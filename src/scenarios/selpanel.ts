@@ -1,6 +1,7 @@
 import { stretchNotchOn, type Axis, type Design, type GenerateResult, type Rect } from "../core/index.js";
 import { dimField, glyphSeg, h, selectField, seg, type Child } from "../app/dom.js";
 import { mm } from "../app/format.js";
+import { notchOffNote } from "../app/notchnote.js";
 import { glyph } from "../app/glyphs.js";
 import type { Selection } from "../app/plan.js";
 import { laidOf } from "../app/plansession.js";
@@ -127,7 +128,7 @@ function notchSection(input: SelectionPanelInput, id: string, stretch: readonly 
     set ? "centre" : "none",
     (x) => on.notch(id, x === "centre", stretch),
   );
-  return section("Finger notch", pick);
+  return section("Finger notch", pick, set ? notchOffNote(v, stretch) : null);
 }
 
 export function selectionPanel(input: SelectionPanelInput, on: SelectionPanelEvents): HTMLElement {

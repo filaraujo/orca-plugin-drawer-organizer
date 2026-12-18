@@ -28,7 +28,7 @@ import { seamJoin } from "../app/seamjoin.js";
 import { letterMap, printedPieces } from "../app/tilebar.js";
 import type { Selection } from "../app/plan.js";
 
-export type Rung = "splits" | "merges" | "seams" | "pieces" | "older" | "hard" | "examples" | "size";
+export type Rung = "splits" | "merges" | "seams" | "pieces" | "older" | "hard" | "examples" | "size" | "notches";
 
 export interface Expect {
   pieces?: number;

@@ -39,6 +39,7 @@ import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from 
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { drawerParams, track } from "./track.js";
 import { mm } from "./format.js";
+import { notchOffNote } from "./notchnote.js";
 import type { SeamTapTarget, Selection } from "./plan.js";
 import {
   createPlanSession,
@@ -892,7 +893,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         renderInspector();
       },
     );
-    return section("Finger notch", null, pick, shape);
+    return section("Finger notch", null, pick, shape || (override ? notchOffNote(v, stretch) : null));
   }
 
   function autoSeamPanel(v: GeneratedDivider | null): HTMLElement {
