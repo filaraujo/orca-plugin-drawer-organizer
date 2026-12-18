@@ -11,6 +11,7 @@ import { EDITOR_HELP } from "./guidelinks.js";
 import { followPulls } from "./followpulls.js";
 import { createHome, type SavedDesign } from "./home.js";
 import { href, parseUrl, type Route } from "./route.js";
+import { pullWhileOpen } from "./livepull.js";
 import { createSync } from "./sync.js";
 import { drawerParams, track } from "./track.js";
 
@@ -257,6 +258,7 @@ async function main() {
       });
     });
     window.addEventListener("online", () => void sync.sync());
+    pullWhileOpen(() => sync.poll());
     const viaSignIn = sessionStorage.getItem(SIGNING_IN) !== null;
     sessionStorage.removeItem(SIGNING_IN);
     client.me().then(

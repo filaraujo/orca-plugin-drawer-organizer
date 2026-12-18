@@ -57,11 +57,23 @@ export async function handleDesigns(request: Request, deps: DesignsDeps): Promis
 
   if (!id) {
     if (method !== "GET") return json({ error: "not found" }, 404);
+    // Every write adds a row or bumps a `rev`, so the row count and the sum of revisions change
+    // with any change to the index: an unchanged account costs this one small query and a 304 (#337).
+    const marker = await db
+      .prepare("SELECT COUNT(*) AS n, COALESCE(SUM(rev), 0) AS s FROM designs WHERE user_id = ?")
+      .bind(userId)
+      .first<{ n: number; s: number }>();
+    const etag = `"${marker?.n ?? 0}-${marker?.s ?? 0}"`;
+    if (request.headers.get("If-None-Match") === etag) {
+      return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "no-store" } });
+    }
     const { results } = await db
       .prepare("SELECT id, name, rev, modified, deleted FROM designs WHERE user_id = ? ORDER BY modified DESC, id")
       .bind(userId)
       .all<Omit<DesignEntry, "deleted"> & { deleted: number }>();
-    return json({ designs: results.map((r) => ({ ...r, deleted: r.deleted === 1 })), limit: MAX_DESIGNS });
+    const res = json({ designs: results.map((r) => ({ ...r, deleted: r.deleted === 1 })), limit: MAX_DESIGNS });
+    res.headers.set("ETag", etag);
+    return res;
   }
   if (!ID.test(id)) return json({ error: "bad id" }, 400);
 
