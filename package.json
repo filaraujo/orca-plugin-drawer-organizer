@@ -19,7 +19,7 @@
     "icons": "node scripts/icons.mjs",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "lint": "eslint --max-warnings 0 src/app \"src/stories/**/*.tsx\""
+    "lint": "eslint --max-warnings 0 --no-error-on-unmatched-pattern src/app \"src/stories/**/*.tsx\""
   },
   "repository": {
     "type": "git",
