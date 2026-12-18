@@ -5,13 +5,13 @@ import { execFileSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { APP_MARK, HUB_ICON } from "../src/app/appmark.ts";
+import { FAVICON, HUB_ICON } from "../src/app/appmark.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const assets = join(root, "assets");
   writeFileSync(join(assets, "icon.svg"), HUB_ICON);
-  writeFileSync(join(assets, "favicon.svg"), APP_MARK);
+  writeFileSync(join(assets, "favicon.svg"), FAVICON);
   const chrome = [
     process.env.CHROME,
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
