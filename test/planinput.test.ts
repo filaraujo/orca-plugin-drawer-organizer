@@ -32,8 +32,12 @@ describe("planInput (#236)", () => {
   });
 });
 
+// Built as the file opens, like test/scenarios.test.ts: building every scenario
+// takes seconds under CI load, past the per-test timeout.
+const all = scenarios();
+
 describe("scenarios", () => {
   it("have unique ids", () => {
-    expect(new Set(scenarios().map((s) => s.id)).size).toBe(scenarios().length);
+    expect(new Set(all.map((s) => s.id)).size).toBe(all.length);
   });
 });

@@ -61,7 +61,7 @@ describe("persistence", () => {
     expect(d.dividerDrop).toBe(0);
     expect(generate(d).layout.dividers).toEqual([]);
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
-    expect(generate(d).layout.dividers[0].effectiveHeight).toBe(48);
+    expect(generate(d).layout.dividers[0].effectiveHeight).toBe(50);
   });
 
   it("loads a v1 file written before junction finishes existed with square junctions", () => {

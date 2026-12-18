@@ -4,6 +4,7 @@ export function testDesign(name: string, drawer: Design["drawer"], bed: Design["
   const d = newDesign(name, drawer, bed);
   d.wall = 1.6;
   d.floor = 1.2;
+  d.clearance = { x: 1, y: 1.5, z: 2 };
   d.defaultNotch = { width: 25, depthRatio: 0.5, shape: "cove", lip: 3 };
   return d;
 }
