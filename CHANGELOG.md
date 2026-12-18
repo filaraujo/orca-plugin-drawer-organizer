@@ -2,6 +2,14 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## [0.40.0](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.39.1...v0.40.0) (2026-12-18)
+
+
+### Features
+
+* one drawer icon for Orca's tab, the hub, the site and its header ([#358](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/358)) ([f4e4bf3](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/f4e4bf392f6e1125b1611d8504ed590004351c36))
+* pull other machines' edits while the app is open ([#337](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/337)) ([#359](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/359)) ([543d4c2](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/543d4c2bb93ebeac9c3835f2d0cfe5f31b20b665))
+
 ## 0.39.1
 
 ### Bug Fixes
