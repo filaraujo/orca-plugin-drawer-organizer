@@ -24,6 +24,12 @@ beforeAll(async () => {
 const T = 1.6;
 const tiles = (d: Design) => generate(d).tiles.map((t) => readStl(t.stl));
 const volume = (d: Design) => tiles(d).reduce((a, s) => a + s.volume, 0);
+const facets = (stl: Uint8Array) => {
+  const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+  return Array.from({ length: view.getUint32(80, true) }, (_, t) =>
+    [0, 1, 2].map((i) => [0, 1, 2].map((k) => view.getFloat32(84 + t * 50 + 12 + i * 12 + k * 4, true))),
+  );
+};
 const edgeArea = (edge: [number, number][]) => {
   let a = 0;
   for (let i = 0; i < edge.length - 1; i++) a += ((edge[i + 1][0] - edge[i][0]) * (edge[i][1] + edge[i + 1][1])) / 2;
@@ -60,6 +66,16 @@ describe("notch profiles", () => {
     expect(Math.max(...lipped.map(([, d]) => d))).toBeCloseTo(20, 2);
     expect(edgeArea(notchEdge("u", 25, 24, 3))).toBeGreaterThan(edgeArea(notchEdge("u", 25, 24, 0)));
   });
+
+  it("start and end above the wall top, so the cut leaves no ledge there (#363)", () => {
+    for (const shape of NOTCH_SHAPES) {
+      for (const lip of [0, 3]) {
+        const edge = notchEdge(shape, 30, 20, lip);
+        expect(edge[0][1]).toBeLessThan(0);
+        expect(edge[edge.length - 1][1]).toBeLessThan(0);
+      }
+    }
+  });
 });
 
 describe("notch shapes on a divider", () => {
@@ -76,6 +92,23 @@ describe("notch shapes on a divider", () => {
       });
     }
   }
+
+  it("runs a lip into the wall top with no ledge across the wall (#363)", () => {
+    for (const shape of NOTCH_SHAPES) {
+      const d = tee({ shape, lip: 3 }, 10);
+      for (const t of generate(d).tiles) {
+        const top = readStl(t.stl).bbox.max[2];
+        const ledges = facets(t.stl).filter(([a, b, c]) => {
+          const zs = [a[2], b[2], c[2]];
+          const [u, v] = [b.map((x, k) => x - a[k]), c.map((x, k) => x - a[k])];
+          const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+          const across = Math.abs(n[1]) > 0.9 * Math.hypot(...n);
+          return across && Math.min(...zs) > top - 0.05 && Math.max(...zs) > top - 1e-4;
+        });
+        expect(ledges).toEqual([]);
+      }
+    }
+  });
 
   it("cuts both walls of a seam, tiles closed", () => {
     for (const shape of NOTCH_SHAPES) {
