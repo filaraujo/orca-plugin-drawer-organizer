@@ -410,7 +410,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       h(
         "div",
         { class: "head" },
-        h("h2", { class: "h2" }, "Design defaults"),
+        h("h2", { class: "h2" }, "General"),
           h("div", { class: "acts" }, copy, h("button", { type: "button", class: "btn reset", onClick: () => deps.setDefaults(structuredClone(DEFAULTS) as UserDefaults) }, "Reset")),
         ),
         section("Printer bed", row("Size", p.bedSize()), row("Margin", p.bedMargin())),
@@ -421,7 +421,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     );
   }
 
-  /** Settings: a side list like the User guide's, with Design defaults and, while signed in, Devices (#338). */
+  /** Settings: a side list like the User guide's, with General and, while signed in, Devices (#338). */
   function settingsView() {
     const account = deps.account?.state.view.account;
     const withDevices = !!(devices && account);

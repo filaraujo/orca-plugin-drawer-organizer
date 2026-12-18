@@ -5,7 +5,7 @@ import { createDevices } from "../app/devices.js";
 import { NOW, clearBody, fakeAccount } from "./account.js";
 import { example, mountHome, saved } from "./home.js";
 
-/** The Settings tab (#338): its side list, the Design defaults card, and Devices while signed in. */
+/** The Settings tab (#338): its side list, the General card, and Devices while signed in. */
 export default {
   title: "Settings/Settings",
   tags: ["play"],
@@ -102,7 +102,7 @@ export const SignedOutList: StoryObj = {
 };
 
 export const Defaults: StoryObj = {
-  name: "Design defaults",
+  name: "General",
   render: card(),
   async play({ canvasElement }) {
     await expect([...canvasElement.querySelectorAll(".sec .st")].map((s) => s.textContent)).toEqual(["Printer bed", "Fit and clearance", "Walls", "Dividers", "Finish"]);
