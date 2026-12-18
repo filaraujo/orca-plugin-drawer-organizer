@@ -1,7 +1,30 @@
 import { example } from "./examples.js";
-import { join, mergeAcross, seamMode, separate, splitEqual, tap, tray, withTaps, type Scenario } from "./scenario.js";
+import type { Design, LayoutNode } from "../core/index.js";
+
+type Split = Extract<LayoutNode, { kind: "split" }>;
+import { edit, enable, join, mergeAcross, push, seamMode, separate, splitEqual, splitMm, tap, tray, withTaps, type Scenario } from "./scenario.js";
 
 export const backStretch = ["c4|c7", "c5|c8"];
+export const frontStretch = ["c1|c2"];
+
+/**
+ * The wanted Join on the front stretch, built by hand (#347): the left box's column wall cut at the row wall,
+ * the front half a plain divider, the back half kept a seam so the plan doesn't join the back two too.
+ */
+function joinFront(d: Design): Design {
+  const root = d.layout as Split;
+  const box = root.children[0] as Split;
+  const [column] = box.dividers;
+  const [row] = (box.children[0] as Split).dividers;
+  const pair = (low: string, high: string, id: string, seam: "on" | "off"): Split => ({
+    kind: "split",
+    axis: "x",
+    dividers: [{ ...column, id, seam }],
+    children: [{ kind: "cell", id: low }, { kind: "cell", id: high }],
+  });
+  const left: Split = { kind: "split", axis: "y", dividers: [{ ...row, id: "d3", seam: "on" }], children: [pair("c1", "c2", "d1", "off"), pair("c4", "c5", "d5", "on")] };
+  return edit(d, { ...root, children: [left, root.children[1]] });
+}
 
 export function seams(): Scenario[] {
   const cols3 = splitEqual(tray(240, 180), "c1", "x", 3);
@@ -13,6 +36,9 @@ export function seams(): Scenario[] {
   const cutlery = example("Cutlery tray");
   const spiceParted = separate(spice, "d5");
   const spiceD = separate(spice, "d7");
+  const grid = splitMm(splitMm(splitEqual(tray(300, 300), "c1", "x", 3), "c1", "y", 120), "c2", "y", 120);
+  const pushed = push(enable(grid, "d2"), "c1", "right", -10);
+  const frontJoined = joinFront(pushed);
 
   return [
     {
@@ -109,6 +135,21 @@ export function seams(): Scenario[] {
         { label: "Spice rows", design: spice },
         tap("Select the middle seam between C and D: that stretch", { kind: "divider", id: "d1", stretch: backStretch }),
         { label: "Join C and D", design: mergeAcross(spice, "d1", backStretch), expect: { pieces: 3, sameColour: [["c4", "c5", "c7", "c8"], ["c1", "c3"], ["c2", "c6"]], distinctColour: [["c1", "c2", "c4"]], warnings: 1 } },
+      ]),
+    },
+    {
+      id: "join-stretch-free",
+      rung: "seams",
+      title: "Join on a stretch after a wall push",
+      check: [
+        "Three columns, the left two in two rows (front 120 mm), a seam between columns 2 and 3; front-left's right wall pushed 10 mm, so the layout is free; column 3 deeper than the bed, cut by a floor seam",
+        "The seam between columns 1 and 2 parts four pieces: the stretch between the front two is selected on its own",
+        "Join: the front two one piece, one colour, no wall seam between them; the back two and column 3 don't change (#347)",
+      ],
+      steps: withTaps([
+        { label: "3 columns, a wall pushed", design: pushed, expect: { pieces: 5, warnings: "oversize", distinctColour: [["c1", "c2", "c4", "c5"]] } },
+        tap("Select the seam between the front two: that stretch", { kind: "divider", id: "d1", stretch: frontStretch }),
+        { label: "Join the front two", design: frontJoined, expect: { pieces: 4, warnings: "oversize", sameColour: [["c1", "c2"]], distinctColour: [["c1", "c4", "c5"]] } },
       ]),
     },
     {

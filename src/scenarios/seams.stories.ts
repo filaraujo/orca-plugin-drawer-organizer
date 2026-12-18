@@ -3,7 +3,7 @@ import { expect } from "storybook/test";
 import { layoutOf } from "../core/index.js";
 import { liveOf } from "./live.js";
 import { press, refused, sized, sizeOf, tapSeam, tapWall, typeField } from "./play.js";
-import { backStretch } from "./seams.js";
+import { backStretch, frontStretch } from "./seams.js";
 import { drawActual, play } from "./story.js";
 
 export default { title: "Plan/3 Seams", tags: ["play"] } satisfies Meta;
@@ -103,6 +103,19 @@ export const JoinAutoStretch: StoryObj = {
     await reach(start, undefined, () => expect(seamOn(root, "d1")).toBe("auto"));
     await reach(stretch, () => tapSeam(root, "d1", backStretch));
     await reach(joined, () => join(root), () => joinedBehind(root));
+  }),
+};
+
+export const JoinStretchFree: StoryObj = {
+  name: "Join on a stretch after a wall push",
+  render: draw("join-stretch-free"),
+  play: play("join-stretch-free", async (root, [start, stretch, joined], reach) => {
+    await reach(start, undefined, () => expect(seamBetween(root, "c1", "c2")).toBe(true));
+    await reach(stretch, () => tapSeam(root, "d1", frontStretch));
+    await reach(joined, () => join(root), async () => {
+      await expect(seamBetween(root, "c1", "c2")).toBe(false);
+      await expect(seamBetween(root, "c4", "c5")).toBe(true);
+    });
   }),
 };
 
