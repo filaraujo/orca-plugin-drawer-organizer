@@ -146,7 +146,7 @@ If a **Publish to the Plugin Hub** run started by `release: published` gets HTTP
 
 The hub listing's icon is `assets/icon-512.png` (512×512 PNG), set by hand in the hub's **Edit plugin**. `npm run icons` writes it, and the site's favicon (`assets/favicon.svg`, which `build:web` copies to `dist/web` with the PNG as `apple-touch-icon.png`), from the one drawing in `src/app/appmark.ts`; Orca's tab icon and the Home header use it too.
 
-The listing's description is `assets/hub/description.md`, pasted by hand into **Edit plugin** too; its pictures load from `main`. `npm run hub-images` redraws them: the 3D ones (`hero.png`, `bed.png`) with the guide's renderer, the screens (`home.png`, `editor.png`) from the real app in Playwright's Chromium. Screens differ by a few pixels across machines, so CI doesn't check them; redraw after a UI change they show.
+The listing's description is `assets/hub/description.md`, pasted by hand into **Edit plugin** too; its pictures load from the site (`build:web` copies them to `/hub/`), so they change when `main` deploys. `npm run hub-images` redraws them: the 3D ones (`hero.png`, `bed.png`) with the guide's renderer, the screens (`home.png`, `editor.png`) from the real app in Playwright's Chromium. Screens differ by a few pixels across machines, so CI doesn't check them; redraw after a UI change they show.
 
 CI also builds the plugin on every PR and push and uploads it as the `drawer-organizer` workflow artifact.
 
