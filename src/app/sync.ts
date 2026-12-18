@@ -76,7 +76,11 @@ interface RemoteDesign {
   deleted: boolean;
 }
 
-/** A local design that has a copy on the server: its id there, the revision and local `modified` at the last sync. */
+/**
+ * A local design that has a copy on the server: its id there, the revision and local `modified` at the
+ * last sync. `rev` 0 is a first upload sent with no reply yet (#395): the next pass finds it on the
+ * server under that id, or sends it again under the same id, so a lost reply can't make two copies.
+ */
 interface Link {
   syncId: string;
   rev: number;
@@ -246,7 +250,7 @@ export function createSync(deps: SyncDeps) {
     // Otherwise, or when edited, it uploads again as new.
     const away = got.purgedBefore !== undefined && (state.synced ?? 0) < got.purgedBefore;
     for (const [localId, link] of Object.entries(links)) {
-      if (remoteById.has(link.syncId)) continue;
+      if (remoteById.has(link.syncId) || link.rev === 0) continue;
       delete links[localId];
       if (!away || dirty(link, local.get(localId))) continue;
       await host("deleteDesign", { designId: localId });
@@ -276,6 +280,10 @@ export function createSync(deps: SyncDeps) {
         changedLocally = true;
         continue;
       }
+      if (link.rev === 0) {
+        link.rev = 1; // this machine's own first upload, whose reply was lost
+        emit({ type: "synced", id: localId });
+      }
       if (r.rev === link.rev) continue;
       if (dirty(link, local.get(localId))) {
         await conflict(localId, link, r, local.get(localId)!, wrote);
@@ -295,7 +303,7 @@ export function createSync(deps: SyncDeps) {
     const large = new Set<string>();
     for (const [localId, link] of Object.entries(links)) {
       const d = local.get(localId);
-      if (!dirty(link, d)) continue;
+      if (link.rev === 0 || !dirty(link, d)) continue;
       let res = await upload(link.syncId, await readLocal(localId), link.rev, d!.modified);
       if (res.status === 409) {
         const r = (await res.json()) as { rev: number; modified: number };
@@ -318,8 +326,7 @@ export function createSync(deps: SyncDeps) {
     }
 
     // 4. Upload designs with no copy on the server, most recently changed first, while there's room.
-    const linked = new Set(Object.keys(links));
-    const unlinked = [...local.values()].filter((d) => !linked.has(d.id) && !off.has(d.id)).sort((a, b) => b.modified - a.modified);
+    const unlinked = [...local.values()].filter((d) => (!links[d.id] || links[d.id].rev === 0) && !off.has(d.id)).sort((a, b) => b.modified - a.modified);
     let live = [...remoteById.values()].filter((r) => !r.deleted).length;
     const total = Math.max(0, Math.min(unlinked.length, ACCOUNT_LIMIT - live));
     let done = 0;
@@ -327,18 +334,21 @@ export function createSync(deps: SyncDeps) {
     let full = false;
     for (const d of unlinked) {
       if (full) break;
-      const id = syncId();
-      const res = await upload(id, await readLocal(d.id), 0, d.modified);
+      // Recorded before sending, and saved even if the pass fails, so a retry reuses the id.
+      const link = (links[d.id] = { syncId: links[d.id]?.syncId ?? syncId(), rev: 0, modified: d.modified });
+      const res = await upload(link.syncId, await readLocal(d.id), 0, d.modified);
       if (res.ok) {
         pushed = true;
-        links[d.id] = { syncId: id, rev: ((await res.json()) as { rev: number }).rev, modified: d.modified };
+        link.rev = ((await res.json()) as { rev: number }).rev;
         live++;
         emit({ type: "synced", id: d.id });
-      } else if (res.status === 403) {
-        full = true;
-        continue;
-      } else if (res.status === 413) {
-        large.add(d.id);
+      } else if (res.status !== 409) {
+        delete links[d.id]; // refused, so nothing reached the server; a 409 is a copy there the next pass finds
+        if (res.status === 403) {
+          full = true;
+          continue;
+        }
+        if (res.status === 413) large.add(d.id);
       }
       if (done < total) emit({ type: "uploading", done: ++done, total });
     }
@@ -347,7 +357,7 @@ export function createSync(deps: SyncDeps) {
     if (got.time !== undefined) state.synced = got.time;
     save();
     tooLarge = large;
-    setNotSynced(new Set([...local.keys()].filter((id) => !links[id] || large.has(id))));
+    setNotSynced(new Set([...local.keys()].filter((id) => !links[id] || links[id].rev === 0 || large.has(id))));
     if (changedLocally) emit({ type: "designs-changed" });
     if (!pushed) etag = got.etag;
   }
@@ -409,7 +419,7 @@ export function createSync(deps: SyncDeps) {
       const links: Record<string, Link> = {};
       for (const d of await listLocal()) {
         const link = state.links[d.id];
-        if (link && link.modified === d.modified && !tooLarge.has(d.id)) await host("deleteDesign", { designId: d.id });
+        if (link && link.rev > 0 && link.modified === d.modified && !tooLarge.has(d.id)) await host("deleteDesign", { designId: d.id });
         else {
           kept.push(d.id);
           if (link) links[d.id] = link; // unpushed edits: resume from this revision on the next sign-in

@@ -64,14 +64,22 @@ function world() {
     const host = createWebHost({ store, download() {}, pickFile: async () => null, now, plugin: orca ? fakePlugin(now) : undefined });
     const call = (type: string, payload: Record<string, unknown> = {}) => host.handle({ type, ...payload });
     const browser = h.browser();
-    /** `putsLeft`: the network drops after this many more uploads. */
-    const net: { offline: boolean; putsLeft?: number } = { offline: false };
+    /**
+     * `putsLeft`: the network drops after this many more uploads. `loseReply`: the next upload
+     * reaches the server, then the network drops before its reply arrives.
+     */
+    const net: { offline: boolean; putsLeft?: number; loseReply?: boolean } = { offline: false };
     /** What the engine asked the server, as "GET /api/designs 304". */
     const requests: string[] = [];
     const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "PUT" && net.putsLeft !== undefined && net.putsLeft-- <= 0) net.offline = true;
       if (net.offline) throw new TypeError("Failed to fetch");
       const res = await browser.fetch(String(input), init);
+      if (init?.method === "PUT" && net.loseReply) {
+        net.loseReply = false;
+        net.offline = true;
+        throw new TypeError("Failed to fetch");
+      }
       requests.push(`${init?.method ?? "GET"} ${String(input)} ${res.status}`);
       return res;
     }) as typeof globalThis.fetch;
@@ -410,6 +418,50 @@ describe("design sync", () => {
 
     const b = await w.machine();
     expect(await b.names()).toEqual(["Desk", "Kitchen"]);
+  });
+
+  it("uploads a new design once when the reply to its upload was lost (#395)", async () => {
+    const w = world();
+    const a = await w.machine();
+    await a.save("Kitchen");
+    a.net.loseReply = true;
+    await a.sync.sync();
+    expect(a.sync.status).toBe("offline");
+    a.net.offline = false;
+    await a.sync.sync();
+
+    const b = await w.machine();
+    for (const m of [a, b]) expect(await m.names()).toEqual(["Kitchen"]);
+    expect(a.sync.isNotSynced(await a.idOf("Kitchen"))).toBe(false);
+  });
+
+  it("pushes an edit made after the reply to a new design's upload was lost (#395)", async () => {
+    const w = world();
+    const a = await w.machine();
+    const id = await a.save("Kitchen");
+    a.net.loseReply = true;
+    await a.sync.sync();
+    a.net.offline = false;
+    await a.save("Kitchen", id, "edited");
+    await a.sync.sync();
+
+    const b = await w.machine();
+    for (const m of [a, b]) {
+      expect(await m.names()).toEqual(["Kitchen"]);
+      expect(await m.read(await m.idOf("Kitchen"))).toMatchObject({ note: "edited" });
+    }
+  });
+
+  it("keeps a design at an offline sign-out when the reply to its upload was lost (#395)", async () => {
+    const w = world();
+    const a = await w.machine();
+    const id = await a.save("Kitchen");
+    a.net.loseReply = true;
+    await a.sync.sync();
+    await a.sync.signOut();
+
+    expect(await a.names()).toEqual(["Kitchen"]);
+    expect(a.sync.isNotSynced(id)).toBe(true);
   });
 
   it("keeps the local copy under its name when it is the newer one", async () => {
