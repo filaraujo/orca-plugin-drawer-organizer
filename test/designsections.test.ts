@@ -13,8 +13,8 @@ describe("summary", () => {
     expect(summary("bed", make())).toBe("256 × 256 · 5");
   });
 
-  it("clearance: X, Y, top and the gap between tiles", () => {
-    expect(summary("clearance", make())).toBe("1 · 1.5 · 2 · gap 0.2");
+  it("clearance: X, Y, top and the seam gap", () => {
+    expect(summary("clearance", make())).toBe("1 · 1.5 · 2 · seam gap 0.2");
   });
 
   it("walls: wall / floor thickness and corner radius", () => {

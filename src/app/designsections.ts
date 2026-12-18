@@ -56,7 +56,7 @@ export function summary(key: SectionKey, d: Design): string {
     case "bed":
       return `${n(d.bed.w)} × ${n(d.bed.d)} · ${n(d.bedMargin)}`;
     case "clearance":
-      return `${n(d.clearance.x)} · ${n(d.clearance.y)} · ${n(d.clearance.z)} · gap ${n(d.tileGap)}`;
+      return `${n(d.clearance.x)} · ${n(d.clearance.y)} · ${n(d.clearance.z)} · seam gap ${n(d.tileGap)}`;
     case "walls":
       return join([`${n(d.wall)} / ${n(d.floor)}`, d.seamWall === "half" && "half seams", `R${n(d.cornerRadius)}`]);
     case "dividers":

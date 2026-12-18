@@ -69,7 +69,7 @@ export function properties<T extends UserDefaults>(host: PropertyHost<T>) {
       box("clearance.y", "Clearance Y", d.clearance.y, (x, v) => (x.clearance.y = v), { pre: "Y", unit: "mm" }),
       box("clearance.z", "Clearance top", d.clearance.z, (x, v) => (x.clearance.z = v), { pre: "Top", unit: "mm" }),
     ],
-    gap: (): Child[] => [box("tileGap", "Gap between tiles", d.tileGap, (x, v) => (x.tileGap = v), { own: "Gap", unit: "mm" })],
+    gap: (): Child[] => [box("tileGap", "Seam gap", d.tileGap, (x, v) => (x.tileGap = v), { own: "Gap", unit: "mm" })],
     thickness: (): Child[] => [
       box("wall", "Wall", d.wall, (x, v) => (x.wall = v), { pre: "Wall" }),
       box("floor", "Floor", d.floor, (x, v) => (x.floor = v), { pre: "Floor" }),

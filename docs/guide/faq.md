@@ -30,7 +30,7 @@ Problems turn a card red in the strip under the plan; click it to read them. **F
 
 ## Fit
 
-**Too tight?** Raise **Clearance X** and **Y**. **Tiles bind?** Raise **Gap between tiles**. **Gap at the top?** That's **Clearance top**.
+**Too tight?** Raise **Clearance X** and **Y**. **Tiles bind?** Raise **Seam gap**. **Gap at the top?** That's **Clearance top**.
 
 ## Designs
 

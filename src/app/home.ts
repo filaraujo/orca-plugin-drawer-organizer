@@ -400,7 +400,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
           h("div", { class: "acts" }, copy, h("button", { type: "button", class: "btn reset", onClick: () => deps.setDefaults(structuredClone(DEFAULTS) as UserDefaults) }, "Reset")),
         ),
         section("Printer bed", row("Size", p.bedSize()), row("Margin", p.bedMargin())),
-        section("Fit and clearance", row("Clearance, each side", p.clearance()), row("Gap between tiles", p.gap())),
+        section("Fit and clearance", row("Clearance, each side", p.clearance()), row("Seam gap", p.gap())),
         section("Walls", row("Thickness", p.thickness()), row("Seam walls", p.seamWall()), row("Corner radius", p.corner())),
         section("Dividers", row("Height", p.dividerHeight()), row("Finger notch", p.notchShape()), row("Notch size", p.notchSize()), row("Junctions", p.junctions())),
         section("Finish", row("Floor fillet", p.floor()), row("Top edge", p.topEdge())),
