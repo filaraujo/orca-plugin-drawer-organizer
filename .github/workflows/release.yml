@@ -55,7 +55,6 @@ jobs:
           PYTHON: python
       - name: Release notes from CHANGELOG.md
         run: node scripts/release-notes.mjs "$VERSION" > notes.md
-      # A draft: publishing it by hand fires publish-orcacloud.yml, whose token Orca Cloud accepts.
       # release-please has already made the draft; a tag pushed by hand has none yet.
       - name: Draft the release
         env:
@@ -67,3 +66,15 @@ jobs:
           else
             gh release create "$TAG" dist/drawer-organizer/*.py --draft --title "$TAG" --notes-file notes.md --verify-tag
           fi
+      # Orca Cloud takes the upload only from a `release: published` run (publish-orcacloud.yml), and
+      # an edit made with GITHUB_TOKEN fires no workflow, so the draft is published with the
+      # RELEASE_TOKEN PAT. Without it the draft stays for the owner to publish by hand.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::RELEASE_TOKEN is not set; publish the $TAG draft by hand to upload it to the Plugin Hub"
+            exit 0
+          fi
+          gh release edit "$TAG" --draft=false --latest
