@@ -115,14 +115,14 @@ export function accountState(sync: SyncLike, opts: { now?: () => number; nameOf(
 
     /**
      * The Sync item in a design's menu (#379), or null when signed out: checked when the design is in
-     * the account, with why it can't be turned on when it can't.
+     * the account, with why it can't be turned on when it can't (FINAL · Sync toggle: the reason alone).
      */
     syncItem(id: string): { on: boolean; blocked: string | null } | null {
       if (!view.account) return null;
       const on = !sync.isNotSynced(id);
       let blocked: string | null = null;
-      if (!on && sync.isTooLarge(id)) blocked = "Over 256 KB · too large to sync";
-      else if (!on && sync.count >= ACCOUNT_LIMIT) blocked = "Account full · turn sync off on another design to free a slot";
+      if (!on && sync.isTooLarge(id)) blocked = "Over 256 KB";
+      else if (!on && sync.count >= ACCOUNT_LIMIT) blocked = "Account full";
       return { on, blocked };
     },
 

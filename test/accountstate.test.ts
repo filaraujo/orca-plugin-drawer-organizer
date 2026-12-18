@@ -204,9 +204,9 @@ describe("accountState: the Sync item in a design's menu (#379)", () => {
     s.signedIn(sam, false);
     sync.count = 20;
     sync.held.add("a");
-    expect(s.syncItem("a")?.blocked).toBe("Account full · turn sync off on another design to free a slot");
+    expect(s.syncItem("a")?.blocked).toBe("Account full");
     sync.large.add("b");
-    expect(s.syncItem("b")?.blocked).toBe("Over 256 KB · too large to sync");
+    expect(s.syncItem("b")?.blocked).toBe("Over 256 KB");
   });
 
   it("passes the toggle to sync", async () => {

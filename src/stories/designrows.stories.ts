@@ -156,38 +156,41 @@ export const NoDesigns: StoryObj = {
 };
 
 const menuItems = () => [...document.querySelectorAll<HTMLElement>(".menu .mi")];
+const label = (m: HTMLElement) => m.querySelector(".sw-l")?.firstChild?.textContent ?? m.textContent;
 const openMenu = async (root: HTMLElement, i = 0) => {
   await rowsDrawn(root);
   await userEvent.click(row(root, i).querySelector<HTMLElement>(".d-more")!);
-  return waitFor(() => menuItems().find((m) => m.textContent === "Sync")!);
+  return waitFor(() => menuItems().find((m) => label(m) === "Sync")!);
 };
 
-/** Signed in, a synced design's menu has Sync, checked (#379). */
+/** Signed in, a synced design's menu has Sync, a switch set apart by separators, on (FINAL · Sync toggle, #379). */
 export const SyncMenu: StoryObj = {
   name: "Row menu · Sync on",
   render: list(plain(), {}),
   async play({ canvasElement }) {
     const sync = await openMenu(canvasElement);
-    await expect(menuItems().map((m) => m.textContent)).toEqual(["Rename", "Duplicate", "Sync", "Delete"]);
+    await expect(menuItems().map(label)).toEqual(["Rename", "Duplicate", "Sync", "Delete"]);
+    await expect(document.querySelectorAll(".menu .sep").length).toBe(2);
     await expect(sync.getAttribute("aria-checked")).toBe("true");
+    await expect(sync.querySelector(".sw.on")).not.toBeNull();
   },
 };
 
-/** Turning sync off asks first; on confirm the design moves to the Not synced group as Sync off. */
+/** Turning sync off asks first, naming the design; on confirm it moves to the Not synced group as Sync off. */
 export const SyncOff: StoryObj = {
   name: "Row menu · turn Sync off",
   render: list(plain(), {}),
   async play({ canvasElement }) {
     await userEvent.click(await openMenu(canvasElement));
     const dlg = await waitFor(() => document.querySelector<HTMLElement>(".dlg")!);
-    await expect(dlg.querySelector("h3")?.textContent).toBe("Remove from your other machines?");
-    await userEvent.click([...dlg.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent === "Turn sync off")!);
+    await expect(dlg.querySelector("h3")?.textContent).toBe("Stop syncing “Cutlery tray”?");
+    await userEvent.click([...dlg.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent === "Stop syncing")!);
     await waitFor(() => expect(canvasElement.querySelector(".d-group")).not.toBeNull());
     await expect(canvasElement.querySelector(".ns")?.textContent).toBe("Sync off");
   },
 };
 
-/** Not synced with the account full: Sync is unchecked and disabled, with why. */
+/** Not synced with the account full: Sync is off and greyed, the reason under it. */
 export const SyncBlocked: StoryObj = {
   name: "Row menu · Sync blocked, account full",
   render: list(full.designs, full.held),
@@ -195,8 +198,7 @@ export const SyncBlocked: StoryObj = {
     const sync = await openMenu(canvasElement, 1);
     await expect(sync.getAttribute("aria-checked")).toBe("false");
     await expect(sync.getAttribute("aria-disabled")).toBe("true");
-    await userEvent.hover(sync);
-    await expect(document.querySelector(".tip")?.textContent).toBe("Account full · turn sync off on another design to free a slot");
+    await expect(sync.querySelector("small")?.textContent).toBe("Account full");
   },
 };
 
@@ -208,5 +210,6 @@ export const SyncSignedOut: StoryObj = {
     await rowsDrawn(canvasElement);
     await userEvent.click(row(canvasElement).querySelector<HTMLElement>(".d-more")!);
     await waitFor(() => expect(menuItems().map((m) => m.textContent)).toEqual(["Rename", "Duplicate", "Delete"]));
+    await expect(document.querySelector(".menu .sep")).toBeNull();
   },
 };
