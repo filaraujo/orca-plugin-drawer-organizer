@@ -9,7 +9,7 @@ export const NOW = Date.UTC(2026, 0, 15, 12);
 export const SAM: Account = { id: "u1", email: "sam@example.com", name: "Sam Rivera", picture: null, providers: ["google"] };
 
 /** A design id the fake sync holds back from the account, and why. */
-export type Held = "too-large" | "not-synced";
+export type Held = "too-large" | "not-synced" | "sync-off";
 
 /**
  * The account state the app builds, fed by a fake sync engine instead of the Worker: `status`
@@ -30,6 +30,12 @@ export function fakeAccount(
     notSynced: () => new Set(Object.keys(held)),
     isNotSynced: (id: string) => id in held,
     isTooLarge: (id: string) => held[id] === "too-large",
+    isSyncOff: (id: string) => held[id] === "sync-off",
+    async setSyncOn(id: string, on: boolean) {
+      if (on) delete held[id];
+      else held[id] = "sync-off";
+      emit({ type: "not-synced", ids: Object.keys(held) });
+    },
   };
   const state = accountState(sync, { now: () => NOW, nameOf: (id) => opts.names?.[id], toast: opts.toast ?? (() => {}) });
   const emit = (e: SyncEvent) => listeners.forEach((l) => l(e));

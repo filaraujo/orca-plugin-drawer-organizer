@@ -196,6 +196,94 @@ describe("design sync", () => {
     expect(await b.names()).toContain("Over 2");
   });
 
+  describe("turning sync off and on for one design (#379)", () => {
+    it("off removes it from the account and every other machine, and keeps it here, Not synced", async () => {
+      const w = world();
+      const a = await w.machine();
+      const id = await a.save("Kitchen");
+      await a.save("Desk");
+      await a.sync.sync();
+      const b = await w.machine();
+      expect(await b.names()).toEqual(["Desk", "Kitchen"]);
+
+      await a.sync.setSyncOn(id, false);
+      expect(await a.names()).toEqual(["Desk", "Kitchen"]);
+      expect(a.sync.isSyncOff(id)).toBe(true);
+      expect(a.sync.isNotSynced(id)).toBe(true);
+      expect(a.sync.count).toBe(1);
+
+      await b.sync.sync();
+      expect(await b.names()).toEqual(["Desk"]);
+      await a.sync.sync();
+      expect(a.sync.count).toBe(1);
+      expect(a.sync.isNotSynced(id)).toBe(true);
+    });
+
+    it("stays off when a slot frees: a design never turned off fills it", async () => {
+      const w = world();
+      const a = await w.machine();
+      const ids: string[] = [];
+      for (let i = 0; i < 20; i++) ids.push(await a.save(`D${i}`));
+      await a.sync.sync();
+      const over = await a.save("Over");
+      await a.sync.sync();
+      expect(a.sync.isNotSynced(over)).toBe(true);
+
+      await a.sync.setSyncOn(ids[19], false);
+      expect(a.sync.isNotSynced(over)).toBe(false);
+      expect(a.sync.isNotSynced(ids[19])).toBe(true);
+      expect(a.sync.count).toBe(20);
+
+      const b = await w.machine();
+      await b.remove(await b.idOf("D3"));
+      await b.sync.sync();
+      await a.sync.sync();
+      expect(a.sync.isNotSynced(ids[19])).toBe(true);
+      expect(a.sync.count).toBe(19);
+    });
+
+    it("on uploads it on the next pass", async () => {
+      const w = world();
+      const a = await w.machine();
+      const id = await a.save("Kitchen");
+      await a.sync.sync();
+      await a.sync.setSyncOn(id, false);
+      await a.sync.setSyncOn(id, true);
+      expect(a.sync.isSyncOff(id)).toBe(false);
+      expect(a.sync.isNotSynced(id)).toBe(false);
+      const b = await w.machine();
+      expect(await b.names()).toEqual(["Kitchen"]);
+    });
+
+    it("off while offline leaves the account once back", async () => {
+      const w = world();
+      const a = await w.machine();
+      const id = await a.save("Kitchen");
+      await a.sync.sync();
+      a.net.offline = true;
+      await a.sync.setSyncOn(id, false);
+      expect(a.sync.isNotSynced(id)).toBe(true);
+      a.net.offline = false;
+      await a.sync.sync();
+      const b = await w.machine();
+      expect(await b.names()).toEqual([]);
+      expect(await a.names()).toEqual(["Kitchen"]);
+    });
+
+    it("is remembered across a reopen and a sign-out", async () => {
+      const w = world();
+      const a = await w.machine();
+      const id = await a.save("Kitchen");
+      await a.sync.sync();
+      await a.sync.setSyncOn(id, false);
+      await a.sync.signOut();
+      expect(await a.names()).toEqual(["Kitchen"]);
+      await a.signIn();
+      expect(a.sync.isSyncOff(id)).toBe(true);
+      expect((await w.machine()).sync.count).toBe(0);
+    });
+  });
+
   it("keeps both copies when a design changed on two machines; the newer keeps the name", async () => {
     const w = world();
     const a = await w.machine();

@@ -14,7 +14,7 @@ export interface AccountView {
   full: boolean;
 }
 
-type SyncLike = Pick<Sync, "on" | "status" | "count" | "notSynced" | "isNotSynced" | "isTooLarge">;
+type SyncLike = Pick<Sync, "on" | "status" | "count" | "notSynced" | "isNotSynced" | "isTooLarge" | "isSyncOff" | "setSyncOn">;
 
 export function initials(a: Pick<Account, "name" | "email">): string {
   const words = (a.name ?? "").trim().split(/\s+/).filter(Boolean);
@@ -107,9 +107,28 @@ export function accountState(sync: SyncLike, opts: { now?: () => number; nameOf(
     /** Why a design is Not synced, for the tooltip on its mark, or null when it's synced. */
     notSynced(id: string): string | null {
       if (!sync.isNotSynced(id)) return null;
+      if (sync.isSyncOff(id)) return "Sync off · turned off for this design";
       if (sync.isTooLarge(id)) return "Over 256 KB · too large to sync";
       if (!view.account) return "Signed out · syncs when you sign in";
       return "Account full · syncs when a slot frees up";
+    },
+
+    /**
+     * The Sync item in a design's menu (#379), or null when signed out: checked when the design is in
+     * the account, with why it can't be turned on when it can't.
+     */
+    syncItem(id: string): { on: boolean; blocked: string | null } | null {
+      if (!view.account) return null;
+      const on = !sync.isNotSynced(id);
+      let blocked: string | null = null;
+      if (!on && sync.isTooLarge(id)) blocked = "Over 256 KB · too large to sync";
+      else if (!on && sync.count >= ACCOUNT_LIMIT) blocked = "Account full · turn sync off on another design to free a slot";
+      return { on, blocked };
+    },
+
+    /** Turns sync on or off for one design; off removes it from the account and the other machines. */
+    setSyncOn(id: string, on: boolean): Promise<void> {
+      return sync.setSyncOn(id, on);
     },
 
     /** The user deleted a design here: if that frees a slot, the toast names it. */

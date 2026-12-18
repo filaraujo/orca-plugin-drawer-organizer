@@ -19,6 +19,12 @@ function fakeSync() {
     notSynced: () => f.held as ReadonlySet<string>,
     isNotSynced: (id: string) => f.held.has(id) || f.large.has(id),
     isTooLarge: (id: string) => f.large.has(id),
+    off: new Set<string>(),
+    isSyncOff: (id: string) => f.off.has(id),
+    turned: [] as [string, boolean][],
+    async setSyncOn(id: string, on: boolean) {
+      f.turned.push([id, on]);
+    },
     emit(e: SyncEvent) {
       if (e.type === "status") f.status = e.status;
       listeners.forEach((l) => l(e));
@@ -168,5 +174,45 @@ describe("accountState: Not synced and account full (#323)", () => {
     const before = changes();
     sync.emit({ type: "not-synced", ids: ["a"] });
     expect(changes()).toBeGreaterThan(before);
+  });
+});
+
+describe("accountState: the Sync item in a design's menu (#379)", () => {
+  it("is not there signed out", () => {
+    const { s } = setup();
+    expect(s.syncItem("a")).toBeNull();
+  });
+
+  it("is checked for a synced design, and can be turned off", () => {
+    const { s } = setup();
+    s.signedIn(sam, false);
+    expect(s.syncItem("a")).toEqual({ on: true, blocked: null });
+  });
+
+  it("can turn on a design turned off while the account has room", () => {
+    const { s, sync } = setup();
+    s.signedIn(sam, false);
+    sync.count = 19;
+    sync.held.add("a");
+    sync.off.add("a");
+    expect(s.syncItem("a")).toEqual({ on: false, blocked: null });
+    expect(s.notSynced("a")).toBe("Sync off · turned off for this design");
+  });
+
+  it("can't turn on when the account is full or the design is over 256 KB", () => {
+    const { s, sync } = setup();
+    s.signedIn(sam, false);
+    sync.count = 20;
+    sync.held.add("a");
+    expect(s.syncItem("a")?.blocked).toBe("Account full · turn sync off on another design to free a slot");
+    sync.large.add("b");
+    expect(s.syncItem("b")?.blocked).toBe("Over 256 KB · too large to sync");
+  });
+
+  it("passes the toggle to sync", async () => {
+    const { s, sync } = setup();
+    s.signedIn(sam, false);
+    await s.setSyncOn("a", false);
+    expect(sync.turned).toEqual([["a", false]]);
   });
 });

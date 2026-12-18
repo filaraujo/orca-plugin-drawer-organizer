@@ -13,7 +13,7 @@ import { EXAMPLE_THUMB, ROW_THUMB, summarize, type DesignSummary } from "./thumb
 import { drawerParams, track } from "./track.js";
 import { designStatus } from "./designstatus.js";
 import type { AccountState } from "./accountstate.js";
-import { designName, fullNote, notSyncedHeading, notSyncedMark, syncStrip } from "./accountui.js";
+import { confirmSyncOff, designName, fullNote, notSyncedHeading, notSyncedMark, syncMenuItem, syncStrip } from "./accountui.js";
 import { APP_VERSION } from "./version.js";
 import { APP_MARK } from "./appmark.js";
 
@@ -246,6 +246,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
           renderDesigns();
         }),
         menuItem("Duplicate", () => (close(), deps.duplicate(d.id))),
+        ...syncItem(d.id, close),
         menuItem(
           armed ? "Confirm delete" : "Delete",
           () => {
@@ -301,6 +302,18 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     });
     rows.set(d.id, row);
     return row;
+  }
+
+  /** The Sync toggle (#379); off asks first, since the design leaves every other machine. */
+  function syncItem(id: string, close: () => void) {
+    const state = deps.account?.state;
+    const item = state?.syncItem(id);
+    if (!state || !item) return [];
+    return [syncMenuItem(item, () => {
+      close();
+      if (item.on) confirmSyncOff(() => void state.setSyncOn(id, false));
+      else void state.setSyncOn(id, true);
+    })];
   }
 
   const designsList = h("div");

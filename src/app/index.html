@@ -65,6 +65,10 @@
   .mi:hover { background:#F1F3F5; }
   .mi.danger { color:var(--warn-ink); }
   .mi.armed { color:#fff; background:#B4400E; font-weight:600; }
+  .mi.chk { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .mi.chk .tick { display:inline-flex; width:14px; color:var(--accent); }
+  .mi.chk.off { color:var(--muted2); cursor:default; }
+  .mi.chk.off:hover { background:transparent; }
   .toasts { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); display:flex; flex-direction:column; gap:8px; z-index:100; pointer-events:none; }
   .toast { padding:9px 14px; border-radius:9px; background:var(--ink); color:#fff; font-size:13px; box-shadow:var(--shadow); max-width:70vw; word-break:break-word; }
   .toast.err { background:#9A3412; }

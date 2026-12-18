@@ -2,7 +2,7 @@ import type { Account, Provider, accountClient } from "./account.js";
 import type { Handoff } from "./account.js";
 import { copyText } from "./clipboard.js";
 import type { AccountState } from "./accountstate.js";
-import { h, popMenu, s } from "./dom.js";
+import { h, icon, popMenu, s } from "./dom.js";
 import type { SyncStatus } from "./sync.js";
 
 /** The account UI from the locked artboard "FINAL · Accounts" (#330, #323). */
@@ -367,6 +367,44 @@ export function notSyncedMark(why: string, reasonOnly = false): HTMLElement {
   const mark = h("span", { class: "ns", tabindex: "0" }, glyph("offline", 12), reasonOnly ? why.split(" · ")[0] : "Not synced");
   tip(mark, () => why);
   return mark;
+}
+
+/** The Sync item in a design's ⋯ menu (#379): checked when the design is in the account. */
+export function syncMenuItem(item: { on: boolean; blocked: string | null }, toggle: () => void): HTMLElement {
+  const off = !item.on && !!item.blocked;
+  const el = h(
+    "button",
+    { type: "button", class: `mi chk${off ? " off" : ""}`, role: "menuitemcheckbox", "aria-checked": String(item.on), "aria-disabled": off ? "true" : undefined, onClick: () => off || toggle() },
+    "Sync",
+    h("span", { class: "tick" }, item.on && icon("check", 14, 2.4)),
+  );
+  if (off) tip(el, () => item.blocked);
+  return el;
+}
+
+/** Asks before turning sync off for a design: it leaves every other machine (#379). */
+export function confirmSyncOff(ok: () => void) {
+  const dlg = h("div", { class: "dlg", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "so-confirm-h" });
+  const dim = h("div", { class: "scrim" }, dlg);
+  const close = () => {
+    dim.remove();
+    document.removeEventListener("keydown", esc, true);
+  };
+  const esc = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    close();
+  };
+  dim.addEventListener("pointerdown", (e) => e.target === dim && close());
+  document.addEventListener("keydown", esc, true);
+  const go = h("button", { type: "button", class: "btn pri", onClick: () => (close(), ok()) }, "Turn sync off");
+  dlg.replaceChildren(
+    h("h3", { id: "so-confirm-h" }, "Remove from your other machines?"),
+    h("span", { class: "s13" }, "It stays on this one."),
+    h("div", { class: "dlg-acts end" }, h("button", { type: "button", class: "btn ghost", onClick: close }, "Cancel"), go),
+  );
+  document.body.append(dim);
+  go.focus();
 }
 
 /** The sub-header over the Not synced group (FINAL · Home groups, #378). */
