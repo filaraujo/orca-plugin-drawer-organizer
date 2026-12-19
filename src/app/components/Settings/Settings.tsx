@@ -261,7 +261,7 @@ function nodes(children: Child[]): (Node | string)[] {
   return children.flatMap((c) => (Array.isArray(c) ? nodes(c) : c === null || c === undefined || c === false ? [] : [c instanceof Node ? c : String(c)]));
 }
 
-/** `guideLink()` from `guide.ts`, as a component: opens the guide in the app, or in a new tab as a plain link would. */
+/** A guide link, as `GuideLink` in `components/GuideLink`: opens the guide in the app, or in a new tab as a plain link would. */
 function GuideLink({ guide, spot, className, label, children }: { guide: GuideNav; spot: GuideSpot; className: string; label?: string; children: ReactNode }) {
   const href = guide.href(spot);
   const take = (e: MouseEvent) => {

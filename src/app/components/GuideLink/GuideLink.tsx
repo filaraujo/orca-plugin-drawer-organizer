@@ -7,16 +7,46 @@ export interface GuideNav {
   href(spot: GuideSpot): string;
 }
 
-/** `guideLink()` from `guide.ts`, as a component: a real link the app takes over on a plain click. */
-export function GuideLink({ nav, spot, className, label, children }: { nav: GuideNav; spot: GuideSpot; className?: string; label?: string; children: ReactNode }) {
-  const href = nav.href(spot);
-  const take = (e: React.MouseEvent) => {
-    if (e.button > 1 || !appTakesClick(e.nativeEvent, href)) return;
-    e.preventDefault();
-    nav.go(spot);
-  };
+/** A click on a link to `spot`: the app takes a plain one and opens the spot in place; a modified or middle click is the browser's (ADR 0014). */
+export function takeGuideClick(e: React.MouseEvent, nav: GuideNav, spot: GuideSpot) {
+  if (e.button > 1 || !appTakesClick(e.nativeEvent, nav.href(spot))) return;
+  e.preventDefault();
+  nav.go(spot);
+}
+
+/**
+ * A real link to a guide spot that the app takes over on a plain click. `current` marks the page shown;
+ * `section` names the heading it goes to, for `markSection`.
+ */
+export function GuideLink({
+  nav,
+  spot,
+  className,
+  label,
+  current,
+  section,
+  children,
+}: {
+  nav: GuideNav;
+  spot: GuideSpot;
+  className?: string;
+  label?: string;
+  current?: boolean;
+  section?: string;
+  children: ReactNode;
+}) {
+  const take = (e: React.MouseEvent) => takeGuideClick(e, nav, spot);
   return (
-    <a className={className || undefined} href={href} aria-label={label} title={label} onClick={take} onAuxClick={take}>
+    <a
+      className={className || undefined}
+      href={nav.href(spot)}
+      aria-label={label}
+      title={label}
+      aria-current={current ? "page" : undefined}
+      data-section={section}
+      onClick={take}
+      onAuxClick={take}
+    >
       {children}
     </a>
   );

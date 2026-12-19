@@ -1,20 +1,29 @@
 import type { Meta, StoryObj } from "@storybook/html-vite";
+import { useState } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { expect, userEvent, waitFor } from "storybook/test";
+import { Guide } from "../app/components/Guide/Guide.js";
 import type { GuideSpot } from "../app/guidelinks.js";
-import { mountHome } from "./home.js";
 
-/** The Guide tab: the real guide view Home shows, with the pages built from `docs/guide`. */
+/** The Guide tab: the guide view Home shows, with the pages built from `docs/guide`. */
 export default { title: "Guide/Pages", tags: ["play"] } satisfies Meta;
 
-/**
- * Home's body opened on a guide spot, still live: the side list, picker and pager links move
- * between pages in place. `back` names the design the guide was opened from.
- */
+/** The guide on `start`, still live: the side list, picker and pager links move between pages in place. */
+function Live({ start, back }: { start: GuideSpot; back?: string }) {
+  const [at, setAt] = useState(start);
+  const deps = { go: setAt, href: () => "#", toast() {}, designs() {} };
+  return <Guide deps={deps} slug={at.page} back={back ? { name: back, resume() {} } : null} path={`/guide/${at.page}`} />;
+}
+
+/** Home's body opened on a guide spot. `back` names the design the guide was opened from. */
 function guide(spot: GuideSpot, back?: string) {
   return () => {
-    const { root, home } = mountHome();
-    home.openGuide(spot, back ? { name: back, resume() {} } : undefined);
-    return root.querySelector<HTMLElement>(".home-body")!;
+    const el = document.createElement("div");
+    el.className = "home-body";
+    const root = createRoot(el);
+    flushSync(() => root.render(<Live start={spot} back={back} />)); // drawn before `play` reads it
+    return el;
   };
 }
 

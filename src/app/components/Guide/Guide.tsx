@@ -1,0 +1,169 @@
+import type { KeyboardEvent, MouseEvent } from "react";
+import { copyText } from "../../clipboard.js";
+import type { GuideDeps } from "../../guide.js";
+import { GUIDE, type GuidePage } from "../../guidecontent.js";
+import type { GuideSpot } from "../../guidelinks.js";
+import { GuideLink, takeGuideClick } from "../GuideLink/GuideLink.js";
+import { Icon } from "../Icon/Icon.js";
+
+/** The design the guide was opened from, with the way back to it. */
+export interface GuideBack {
+  name: string;
+  resume(): void;
+}
+
+const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+
+/** The page's HTML with an address on each link to another guide spot, so it opens in a new tab like any link. */
+const withHrefs = (html: string, href: (spot: GuideSpot) => string) =>
+  html.replace(/<a data-go="([^"]*)" data-anchor="([^"]*)">/g, (_, page: string, anchor: string) => `<a href="${attr(href({ page, anchor }))}" data-go="${page}" data-anchor="${anchor}">`);
+
+/**
+ * The Guide tab: the side list of pages (a picker on narrow windows), the page, and the pager.
+ * `back` names the design the guide was opened from; `path` is the address shown for a page that doesn't exist.
+ */
+export function Guide({ deps, slug, back, path }: { deps: GuideDeps; slug: string; back: GuideBack | null; path: string }) {
+  const page = GUIDE.find((p) => p.slug === slug);
+
+  const backBtn = back && (
+    <button type="button" className="btn guide-back" title={`Back to ${back.name}`} onClick={() => back.resume()}>
+      <Icon name="back" size={16} />
+      <span>{`Back to ${back.name}`}</span>
+    </button>
+  );
+
+  const side = (
+    <aside className="card guide-side">
+      {backBtn}
+      <div className="h">User guide</div>
+      <nav className="navlist" aria-label="Guide pages">
+        {GUIDE.map((p, j) => (
+          <GuidePageItem key={p.slug} deps={deps} page={p} n={j} on={p === page} />
+        ))}
+      </nav>
+    </aside>
+  );
+
+  const pick = (
+    <div className="guide-pick">
+      {backBtn}
+      <div className="sel">
+        <select aria-label="Guide page" value={page ? page.slug : ""} onChange={(e) => deps.go({ page: e.target.value, anchor: "" })}>
+          {!page && (
+            <option value="" disabled>
+              Pick a page
+            </option>
+          )}
+          {GUIDE.map((p, j) => (
+            <option key={p.slug} value={p.slug}>
+              {j ? `${j}. ${p.title}` : p.title}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+
+  if (!page) {
+    return (
+      <div className="guide">
+        {side}
+        <div className="card guide-main">
+          {pick}
+          <div className="guide-none">
+            <h1>There's no guide page here</h1>
+            <p>
+              <code>{path}</code>
+            </p>
+            <div className="acts">
+              <GuideLink nav={deps} spot={{ page: "index", anchor: "" }} className="btn pri">
+                Go to the overview
+              </GuideLink>
+              <button type="button" className="btn" onClick={() => deps.designs()}>
+                Back to designs
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  const i = GUIDE.indexOf(page);
+
+  /** A link inside the page's HTML to another guide spot. */
+  const goIn = (e: MouseEvent) => {
+    const a = (e.target as Element).closest<HTMLAnchorElement>("a[data-go]");
+    if (!a) return;
+    takeGuideClick(e, deps, { page: a.dataset.go!, anchor: a.dataset.anchor ?? "" });
+  };
+  /** An address outside the app: copied, since the app can't open it. */
+  const copy = async (el: HTMLElement) => {
+    const url = el.dataset.copy!;
+    if (await copyText(url)) deps.toast(`Copied ${new URL(url).host}, paste it in your web browser.`);
+    else deps.toast(`Couldn't copy: type ${url} in your web browser.`);
+  };
+  const click = (e: MouseEvent) => {
+    goIn(e);
+    const ext = (e.target as Element).closest<HTMLElement>(".ext");
+    if (ext) void copy(ext);
+  };
+  const key = (e: KeyboardEvent) => {
+    const ext = (e.target as Element).closest<HTMLElement>(".ext");
+    if (ext && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      void copy(ext);
+    }
+  };
+
+  return (
+    <div className="guide">
+      {side}
+      <div className="card guide-main">
+        {pick}
+        <article className="prose">
+          <div className="lead">{i ? `Part ${i} of ${GUIDE.length - 1}` : "User guide"}</div>
+          <h1>{page.title}</h1>
+          <div onClick={click} onAuxClick={goIn} onKeyDown={key} dangerouslySetInnerHTML={{ __html: withHrefs(page.html, deps.href) }} />
+        </article>
+        <nav className="pager" aria-label="Previous and next page">
+          <Pager deps={deps} page={GUIDE[i - 1]} dir="prev" />
+          <Pager deps={deps} page={GUIDE[i + 1]} dir="next" />
+        </nav>
+      </div>
+    </div>
+  );
+}
+
+/** A page in the side list, with its sections under it while it's open. */
+function GuidePageItem({ deps, page, n, on }: { deps: GuideDeps; page: GuidePage; n: number; on: boolean }) {
+  const item = (
+    <GuideLink nav={deps} spot={{ page: page.slug, anchor: "" }} className={`nl${on ? " on" : ""}`} current={on}>
+      <span className="n">{n ? String(n) : "·"}</span>
+      {page.title}
+    </GuideLink>
+  );
+  if (!on || !page.heads.length) return item;
+  return (
+    <>
+      {item}
+      <div className="sub">
+        {page.heads.map(([id, t]) => (
+          // The `on` mark is `markSection`'s: it follows the section at the top as the page scrolls.
+          <GuideLink key={id} nav={deps} spot={{ page: page.slug, anchor: id }} section={id}>
+            {t}
+          </GuideLink>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Pager({ deps, page, dir }: { deps: GuideDeps; page: GuidePage | undefined; dir: "prev" | "next" }) {
+  if (!page) return <span className="pg blank" aria-hidden="true" />;
+  return (
+    <GuideLink nav={deps} spot={{ page: page.slug, anchor: "" }} className={`pg ${dir}`}>
+      <span className="k">{dir === "prev" ? "← Previous" : "Next →"}</span>
+      <span className="t">{page.title}</span>
+    </GuideLink>
+  );
+}
