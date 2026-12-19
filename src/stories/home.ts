@@ -2,7 +2,7 @@ import { DEFAULTS, loadDesign, type Design, type UserDefaults } from "../core/in
 import type { AccountState } from "../app/accountstate.js";
 import { createElement } from "react";
 import { h } from "../app/dom.js";
-import { HomePage } from "../app/components/Home/Home.js";
+import { HomeScreen } from "../app/components/Home/Home.js";
 import { createHome, type SavedDesign } from "../app/home.js";
 import { createRouter } from "../app/router.js";
 import { mount } from "./mount.js";
@@ -66,7 +66,7 @@ export function mountHome(opts: { designs?: Saved[]; account?: AccountState; dev
     account: opts.account && { state: opts.account, ui: accountDeps(opts.account), devices: opts.devices },
   });
   home.show(list.map(({ id, name, modified }) => ({ id, name, modified })));
-  const root = mount(createElement(HomePage, { home }));
+  const root = mount(createElement(HomeScreen, { home }));
   return { root, home };
 }
 
