@@ -27,6 +27,7 @@ export {
   splitAt,
   stretchNotchOn,
   stretchSpan,
+  stretchSpans,
   validateDesign,
   type Design,
   type NotchAt,

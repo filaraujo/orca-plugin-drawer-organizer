@@ -9,7 +9,7 @@ import {
   setNotch,
   setStretchNotch,
   stretchNotchOn,
-  stretchSpan,
+  stretchSpans,
   type Axis,
   type Design,
   type GeneratedDivider,
@@ -189,9 +189,9 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
     const laid = laidOf(at);
     const box = laid.dividers.find((x) => x.id === v.id);
     if (!box) return {};
-    const span = stretch ? stretchSpan(stretch, laid.segments) : null;
-    if (stretch && !span) return {};
-    const length = span ? span.to - span.from : box.axis === "x" ? box.d : box.w;
+    const spans = stretch ? stretchSpans(stretch, laid.segments) : [];
+    if (stretch && !spans.length) return {};
+    const length = stretch ? Math.min(...spans.map((s) => s.to - s.from)) : box.axis === "x" ? box.d : box.w;
     return fittedNotch(at, dividerHeight(at, box.height), length);
   };
   const pick = (x: "none" | "centre") => {
@@ -265,6 +265,8 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
           <b>{NOTCH_NAMES[en.shape]}</b>
           {`, R ${mm(en.lip)} · ${override?.shape !== undefined || override?.lip !== undefined ? "this divider's own" : "set in Design"}`}
         </p>
+      ) : override && stretch && !stretchSpans(stretch, laidOf(d).segments).length ? (
+        <p className="why">Left out: every compartment here would take two notches, one per compartment across the seam.</p>
       ) : (
         override && notchLeftOut(v, stretch) && <p className="why">Left out: another divider meets this one where the notch would go.</p>
       )}

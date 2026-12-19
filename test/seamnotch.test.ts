@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { DesignError, generate, initGeometry, layoutOf, loadDesign, serializeDesign, setStretchNotch, stretchNotchOn, validateDesign, type Design } from "../src/core/index.js";
+import { DesignError, generate, initGeometry, layoutOf, loadDesign, serializeDesign, setStretchNotch, stretchNotchOn, stretchSpans, validateDesign, type Design } from "../src/core/index.js";
+import { segmentKey, type WallSegment } from "../src/core/segments.js";
 import { example } from "../src/scenarios/examples.js";
 import { readStl } from "./stl-reader.js";
 
@@ -20,7 +21,7 @@ function middle(d: Design, keys: string[]): number {
 }
 
 describe("stretch notches (#306)", () => {
-  it("the seams round a crossing each take a notch in their own middle, cut in both walls; one whose middle is the crossing is left out", () => {
+  it("the seams round a crossing each take a notch in their own middle, cut in both walls; one where a compartment would take two takes none", () => {
     let d = example("Bits and drivers");
     const volumes = [volume(d)];
     for (const keys of [AB, DE, AD, BE]) {
@@ -35,7 +36,7 @@ describe("stretch notches (#306)", () => {
     expect(g.tiles.every((t) => readStl(t.stl).closed)).toBe(true);
     const placed = g.layout.dividers.flatMap((v) => v.notches.map((n) => ({ ...n, id: v.id })));
     expect(placed).toHaveLength(3);
-    expect(g.layout.dividers.flatMap((v) => v.notchesOff ?? [])).toEqual([{ on: AD }]);
+    expect(g.layout.dividers.flatMap((v) => v.notchesOff ?? [])).toEqual([]);
     for (const keys of [AB, DE, BE]) {
       const n = placed.find((x) => x.on?.join() === keys.join())!;
       expect(n.along).toBeCloseTo(middle(d, keys), 6);
@@ -66,6 +67,37 @@ describe("stretch notches (#306)", () => {
     const gone = { ...d, stretchNotches: [{ on: ["zz|zz"] }] };
     expect(generate(gone).layout.dividers.every((v) => !v.notches.length)).toBe(true);
     expect(() => validateDesign({ ...d, stretchNotches: [{ on: [] }] })).toThrow(DesignError);
-    expect(() => validateDesign({ ...d, stretchNotches: [{ on: AB, width: 500 }] })).toThrow(/stretch notch c7\|c2 .* narrower than the stretch/);
+    expect(() => validateDesign({ ...d, stretchNotches: [{ on: AB, width: 500 }] })).toThrow(/stretch notch c7\|c2 .* narrower than the compartment/);
+  });
+});
+
+describe("stretch notches, one per compartment (#455)", () => {
+  /** A seam on `d1` from 0 to 300 with B's dividers at `b` above it and A's at `a` below. */
+  function seam(b: number[], a: number[]): WallSegment[] {
+    const ends = (cuts: number[]) => [0, ...cuts, 300];
+    const cellAt = (side: string, cuts: number[], x: number) => `${side}${ends(cuts).findIndex((e, i, all) => x >= e && x < all[i + 1]) + 1}`;
+    const xs = [...new Set(ends([...b, ...a]))].sort((p, q) => p - q);
+    return xs.slice(0, -1).map((from, i) => {
+      const to = xs[i + 1];
+      const mid = (from + to) / 2;
+      return { dividerId: "d1", axis: "x", cells: [cellAt("b", b, mid), cellAt("a", a, mid)], from, to, rect: { x: from, y: 0, w: to - from, d: 2 } };
+    });
+  }
+  const all = (segs: WallSegment[]) => segs.map((s) => segmentKey(s.cells));
+  const mids = (segs: WallSegment[]) => stretchSpans(all(segs), segs).map((s) => (s.from + s.to) / 2);
+
+  it("lined-up dividers: a notch in the middle of each compartment", () => {
+    expect(mids(seam([100, 200], [100, 200]))).toEqual([50, 150, 250]);
+  });
+
+  it("offset dividers: a compartment that would take two notches takes none", () => {
+    expect(mids(seam([100, 200], [150]))).toEqual([50, 250]);
+    expect(mids(seam([100], [150]))).toEqual([50, 225]);
+    expect(mids(seam([100, 200], []))).toEqual([]);
+  });
+
+  it("only the stretch's own segments", () => {
+    const segs = seam([100, 200], [100, 200]);
+    expect(stretchSpans(all(segs).slice(1), segs).map((s) => s.from)).toEqual([100, 200]);
   });
 });
