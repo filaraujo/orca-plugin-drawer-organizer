@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import { allOrNone, exportSummary, isOn, MINI_PLAN, miniPlan, toggleTile } from "./exportpop.js";
 import { INK, TEAL } from "./modelface.js";
 import { useStore, type EditorStore, type ExportUi } from "./store.js";
@@ -5,11 +6,14 @@ import { Icon, PictureToggles } from "./ui.js";
 
 const OFF = { fill: "#F7F8FA", ink: "#C3C9D0", id: "#8A939E" };
 
-/** The Export popover's content, drawn while `exp.open`; the Editor shows and hides the popover around it. */
-export function ExportPopover({ store, onExport }: { store: EditorStore; onExport: () => void }) {
+/** The Export popover's content, drawn while `exp.open`. `show` shows or hides the popover around it in the same commit, so it never shows empty. */
+export function ExportPopover({ store, show, onExport }: { store: EditorStore; show: (open: boolean) => void; onExport: () => void }) {
   const exp = useStore(store, (s) => s.exp);
   const design = useStore(store, (s) => s.design);
   const result = useStore(store, (s) => s.result);
+  useLayoutEffect(() => {
+    show(exp.open);
+  }, [show, exp.open]);
   if (!exp.open) return null;
 
   const setExp = (patch: Partial<ExportUi>) => store.set((s) => ({ exp: { ...s.exp, ...patch } }));

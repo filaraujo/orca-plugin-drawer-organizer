@@ -1359,7 +1359,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const openExport = (picked: Set<string> | null) => setExp({ open: true, picked, fromTile: picked !== null, map: picked !== null ? false : st().exp.mapPref });
   const closeExport = () => setExp({ open: false });
   exportBtn.addEventListener("click", () => (st().exp.open ? closeExport() : openExport(null)));
-  createRoot(exportPop).render(createElement(ExportPopover, { store, onExport: () => void runExport() }));
+  createRoot(exportPop).render(
+    createElement(ExportPopover, {
+      store,
+      show: (open) => {
+        exportPop.hidden = !open;
+        exportBtn.setAttribute("aria-expanded", String(open));
+      },
+      onExport: () => void runExport(),
+    }),
+  );
 
   async function runExport() {
     if (!st().design || !st().result) return;
@@ -1445,10 +1454,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (model || tabChanged || splitUi || changed("selection", "wallPick", "formKey")) renderInspector(tabChanged || changed("formKey"));
     else if (changed("openSec")) showOpenSec();
     if (model || changed("picked")) renderTiles();
-    if (s.exp.open !== p.exp.open) {
-      exportPop.hidden = !s.exp.open;
-      exportBtn.setAttribute("aria-expanded", String(s.exp.open));
-    }
   });
 
   return {
