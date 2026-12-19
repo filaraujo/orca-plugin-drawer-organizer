@@ -99,13 +99,13 @@ export const WallNotchSize: StoryObj = {
     await userEvent.clear(w);
     await userEvent.type(w, "25{enter}");
     w.blur();
-    await waitFor(() => expect(notchField(canvasElement, "width").className).toContain("own"));
+    await waitFor(() => expect(notchField(canvasElement, "width").hasAttribute("data-own")).toBe(true));
     await expect(notchField(canvasElement, "width").value).toBe("25");
     const reset = [...canvasElement.querySelectorAll<HTMLButtonElement>(".insp-panel button")].find((b) => b.textContent === "Reset");
     await expect(reset).toBeTruthy();
     await userEvent.click(reset!);
     await waitFor(() => expect(notchField(canvasElement, "width").value).toBe("50"));
-    await expect(notchField(canvasElement, "width").className).not.toContain("own");
+    await expect(notchField(canvasElement, "width").hasAttribute("data-own")).toBe(false);
     const wide = notchField(canvasElement, "width");
     await userEvent.clear(wide);
     await userEvent.type(wide, "500{enter}");
@@ -160,6 +160,6 @@ export const FieldError: StoryObj = {
     await userEvent.clear(margin);
     await userEvent.type(margin, "200");
     await userEvent.tab();
-    await waitFor(() => expect(section(ctx.canvasElement, "bed").querySelector(".errt:not([hidden])")?.textContent).toBe("Leaves no usable bed"), { timeout: 3000 });
+    await waitFor(() => expect(section(ctx.canvasElement, "bed").querySelector("[data-error]:not([hidden])")?.textContent).toBe("Leaves no usable bed"), { timeout: 3000 });
   },
 };

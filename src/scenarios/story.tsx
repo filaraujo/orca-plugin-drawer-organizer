@@ -26,7 +26,7 @@ function Actual({ id, hint, options }: { id: string; hint: string; options?: Liv
         </figure>
       </div>
       <div className="sc-check">
-        <p className="h">Check</p>
+        <p className="text-12 font-semibold tracking-[.04em] uppercase text-muted">Check</p>
         <ul>
           {s.check.map((c, i) => (
             <li key={i}>{c}</li>

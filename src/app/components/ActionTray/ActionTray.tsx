@@ -15,13 +15,13 @@ export function ActionTray({ actions }: { actions: readonly Action[] }) {
             onClick={() => a.run()}
           >
             <span className="inline-flex h-16 w-22 flex-none [&_svg]:h-16 [&_svg]:w-22" aria-hidden="true" style={a.turn ? { transform: `rotate(${a.turn}deg)` } : undefined} dangerouslySetInnerHTML={{ __html: ACTION_ICONS[a.icon] }} />
-            {a.dot && <span className="dot" style={{ background: a.dot }} />}
+            {a.dot && <span className="inline-block h-9 w-9 flex-none rounded-3" style={{ background: a.dot }} />}
             {a.label}
           </button>
         ))}
       </div>
       {whys.map((w) => (
-        <p key={w} className="why">
+        <p key={w} className="mt-6 text-[12.5px] text-muted">
           {w}
         </p>
       ))}

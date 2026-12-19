@@ -1,11 +1,10 @@
 /*
- * The app's styles (ADR 0033): Tailwind with preflight, the theme over tokens.css, then the CSS still to
- * move to utilities in @layer components, so a utility beats it whatever its specificity.
+ * The app's styles (ADR 0033): Tailwind with preflight and the theme over tokens.css. Components style
+ * themselves with utilities; the shared primitives are components in components/ui.
  * main.ts and Storybook's preview.ts import this first.
  */
 @import "tailwindcss";
 @import "./tokens.css";
-@import "./global.css" layer(components);
 
 /* tokens.css is the one place a colour is set; the theme only names them. No default palette. */
 @theme inline {
@@ -42,6 +41,8 @@
   --color-warn-tint: var(--warn-tint);
   --color-bad: var(--bad);
   --color-bad-ink: var(--bad-ink);
+  /* No default shadows; the reset comes before shadow-card, so the scale's block below keeps it. */
+  --shadow-*: initial;
   --shadow-card: var(--shadow);
 }
 
@@ -80,7 +81,6 @@
   --radius-16: 16px;
   --radius-22: 22px;
   --radius-28: 28px;
-  --shadow-*: initial;
   --shadow-menu: 0 2px 8px rgba(20,25,30,.08);
   --shadow-pop: 0 4px 16px rgba(20,25,30,.10);
   --shadow-seg: 0 1px 2px rgba(0,0,0,.14);

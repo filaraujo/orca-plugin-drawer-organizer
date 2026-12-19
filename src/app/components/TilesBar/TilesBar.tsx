@@ -176,7 +176,7 @@ function Popover({ ref, item, onClose, onFix }: { ref: Ref<HTMLDivElement>; item
         ) : (
           <>
             {facts ? (
-              <span className="sw h-14 w-14 flex-none rounded-4 shadow-[inset_0_0_0_1px_rgba(0,0,0,.12)]" style={{ background: facts.color.solid }} />
+              <span className="h-14 w-14 flex-none rounded-4 shadow-[inset_0_0_0_1px_rgba(0,0,0,.12)]" style={{ background: facts.color.solid }} />
             ) : (
               <Model item={item} box={{ w: 40, h: 30 }} />
             )}
@@ -184,7 +184,7 @@ function Popover({ ref, item, onClose, onFix }: { ref: Ref<HTMLDivElement>; item
             <Size dims={item.dims} className="text-muted2 tabular-nums" unit=" mm" />
           </>
         )}
-        <span className="grow" />
+        <span className="min-w-0 flex-1" />
         <button
           type="button"
           className="inline-flex h-28 w-28 flex-none cursor-pointer items-center justify-center rounded-6 border-0 bg-white p-0 text-muted2 touch:min-h-44 touch:min-w-44"
@@ -206,7 +206,7 @@ function Popover({ ref, item, onClose, onFix }: { ref: Ref<HTMLDivElement>; item
             {p.fix && (
               <button
                 type="button"
-                className="btn h-40 min-w-64 border-[#F0B66A] bg-[#FFFBF5] text-13 font-semibold text-[#7A3A06] touch:h-auto touch:min-h-44"
+                className="inline-flex items-center justify-center gap-8 h-40 min-w-64 px-14 rounded-8 border border-[#F0B66A] bg-[#FFFBF5] text-13 font-semibold whitespace-nowrap text-[#7A3A06] cursor-pointer touch:h-auto touch:min-h-44"
                 data-fix
                 onClick={() => onFix(p)}
               >

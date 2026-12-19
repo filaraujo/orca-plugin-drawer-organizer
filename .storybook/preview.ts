@@ -1,5 +1,5 @@
 import type { Preview } from "@storybook/react-vite";
-// The app's styles first, as src/app/main.ts has them; components bring their own CSS (#424).
+// The app's styles first, as src/app/main.ts has them (ADR 0033).
 import "../src/app/app.css";
 import wasmUrl from "manifold-3d/manifold.wasm?url";
 import { initGeometry } from "../src/core/index.js";

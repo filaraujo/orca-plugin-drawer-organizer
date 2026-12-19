@@ -5,9 +5,10 @@ import { createPortal } from "react-dom";
 import type { AccountUiDeps } from "../../accountui.js";
 import type { SyncStatus } from "../../sync.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
-import { Menu } from "../Menu/Menu.js";
+import { Menu, MenuItem, MenuSep } from "../Menu/Menu.js";
 import { SignInScrim } from "../SignInDialog/SignInDialog.js";
 import { cx } from "../../cx.js";
+import { Button } from "../ui/Button.js";
 import { hideTip, tipProps } from "./tip.js";
 
 /** The account UI from the locked artboard "FINAL · Accounts" (#330, #323). */
@@ -58,9 +59,9 @@ export function AccountSlot({ deps }: { deps: AccountUiDeps }) {
         <Avatar key={account.id} deps={deps} account={account} initials={initials} status={status} />
       ) : (
         <div className="flex items-center">
-          <button type="button" className="btn h-40 border-0 rounded-7 bg-soft hover:bg-soft-hover" onClick={() => setSigningIn(true)}>
+          <Button variant="soft" size="dialog" onClick={() => setSigningIn(true)}>
             Sign in
-          </button>
+          </Button>
         </div>
       )}
       {dialog}
@@ -113,32 +114,32 @@ function Face({ initials, picture }: { initials: string; picture?: string | null
   );
 }
 
-/** A menu item with its icon, in the account menu. */
-const MI = "mi flex items-center gap-10 h-34 py-0 px-10 [&_svg]:flex-none [&_svg]:text-muted2";
+/** An account menu item's icon. */
+const MI = "[&_svg]:flex-none [&_svg]:text-muted2";
 
 function AccountMenu({ anchor, account, initials, deps, onClose }: { anchor: HTMLElement; account: Account; initials: string; deps: AccountUiDeps; onClose: () => void }) {
   const [leaving, setLeaving] = useState(false);
   const st = deps.state.status();
   return (
-    <Menu anchor={anchor} className="w-300 p-6 shadow-[0_6px_20px_rgba(20,25,30,.12)]" width={300} onClose={onClose}>
+    <Menu anchor={anchor} roomy width={300} onClose={onClose}>
       <div className="flex items-center gap-10 py-8 px-10">
         <span className={AV} aria-hidden="true">
           <Face initials={initials} picture={account.picture} />
         </span>
         <span className="flex flex-col min-w-0">
           <span className="text-14 font-semibold">{account.name ?? account.email}</span>
-          <span className="muted overflow-hidden text-ellipsis whitespace-nowrap">{account.email}</span>
+          <span className="overflow-hidden text-12 text-ellipsis whitespace-nowrap text-muted">{account.email}</span>
         </span>
       </div>
-      <div className="sep" />
+      <MenuSep />
       <div className={cx("flex items-center gap-10 h-34 px-10 text-13 text-muted2 [&_svg]:flex-none", st.status === "synced" ? "[&_svg]:text-accent" : "[&_svg]:text-muted")} data-status={st.status}>
         <AccountGlyph name={st.status === "synced" ? "cloudCheck" : st.status === "offline" ? "offline" : "syncing"} />
         {st.menu}
       </div>
-      <div className="sep" />
+      <MenuSep />
       {deps.devices && (
-        <button
-          type="button"
+        <MenuItem
+          layout="account"
           className={MI}
           role="menuitem"
           onClick={() => {
@@ -148,10 +149,10 @@ function AccountMenu({ anchor, account, initials, deps, onClose }: { anchor: HTM
         >
           <AccountGlyph name="devices" />
           Devices
-        </button>
+        </MenuItem>
       )}
-      <button
-        type="button"
+      <MenuItem
+        layout="account"
         className={MI}
         role="menuitem"
         disabled={leaving}
@@ -165,7 +166,7 @@ function AccountMenu({ anchor, account, initials, deps, onClose }: { anchor: HTM
         }}
       >
         {leaving ? "Signing out…" : "Sign out"}
-      </button>
+      </MenuItem>
     </Menu>
   );
 }

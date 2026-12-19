@@ -1,4 +1,4 @@
-// The app's styles come first (Tailwind, the tokens, the shared rules); each component imports its own CSS after them (ADR 0033).
+// The app's styles come first: Tailwind, with its theme over the tokens (ADR 0033). Only the Guide's prose brings CSS of its own.
 import "./app.css";
 import wasmUrl from "manifold-3d/manifold.wasm?url";
 import { DEFAULTS, initGeometry, loadDefaults, openDesign, serializeDesign, type Design, type UserDefaults } from "../core/index.js";

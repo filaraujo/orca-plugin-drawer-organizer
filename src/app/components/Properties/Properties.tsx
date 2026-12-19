@@ -3,7 +3,9 @@ import { JUNCTION_STYLES, NOTCH_SHAPES, SEAM_WALLS, type JunctionStyle, type Not
 import type { FieldKey } from "../../designsections.js";
 import type { GlyphName } from "../../glyphs.js";
 import { NOTCH_NAMES, type PropertyHost } from "../../properties.js";
-import { DimField, GlyphSeg, Picture } from "../Controls/Controls.js";
+import { Picture } from "../Controls/Controls.js";
+import { DimField } from "../ui/Dim.js";
+import { GlyphSeg } from "../ui/Seg.js";
 
 const EDGE_GLYPHS: Record<JunctionStyle, GlyphName> = { none: "edgeFlat", chamfer: "edgeChamfer", round: "edgeRound" };
 const JUNCTION_GLYPHS: Record<JunctionStyle, GlyphName> = { none: "junctionNone", chamfer: "junctionChamfer", round: "junctionRound" };
@@ -35,7 +37,7 @@ export function Line({ rows, errs }: { rows: Row[]; errs: Map<FieldKey, string> 
       {rows.map((r, i) => (
         <Fragment key={i}>{r.node}</Fragment>
       ))}
-      <p className="errt flex-[1_1_100%]" hidden={!text}>
+      <p className="flex-[1_1_100%] text-12 text-warn-ink" hidden={!text} data-error="">
         {text}
       </p>
     </div>
@@ -125,8 +127,8 @@ export function propertyRows<T extends UserDefaults>(host: PropertyHost<T> & { e
       node: (
         <>
           {box("cornerRadius", "Corner radius", d.cornerRadius, (x, v) => (x.cornerRadius = v), { own: "R", unit: "mm" })}
-          {/* `pic` stays as Settings' hook: it adds a margin there. */}
-          <span className="pic flex h-40 w-56 flex-none items-center justify-center text-muted">
+          {/* `data-pic` is Settings' hook: it adds a margin there. */}
+          <span data-pic="" className="flex h-40 w-56 flex-none items-center justify-center text-muted">
             <Picture name="corner" />
           </span>
         </>

@@ -26,7 +26,7 @@ export const Uploading: StoryObj = {
   name: "Uploading",
   render: strip({}, (emit) => emit({ type: "uploading", done: 7, total: 12 })),
   async play({ canvasElement }) {
-    await expect(canvasElement.querySelector(".strip.up")?.textContent).toContain("7 of 12");
+    await expect(canvasElement.querySelector("[role=status]")?.textContent).toContain("7 of 12");
   },
 };
 
@@ -34,8 +34,8 @@ export const Result: StoryObj = {
   name: "Result · some left on this machine",
   render: strip(over(4), (emit) => emit({ type: "status", status: "synced" })),
   async play({ canvasElement }) {
-    await expect(canvasElement.querySelector(".strip")?.textContent).toContain("20 designs synced. 4 stay on this machine only.");
-    await expect(canvasElement.querySelector(".strip")?.textContent).not.toContain("holds");
+    await expect(canvasElement.querySelector("[role=status]")?.textContent).toContain("20 designs synced. 4 stay on this machine only.");
+    await expect(canvasElement.querySelector("[role=status]")?.textContent).not.toContain("holds");
   },
 };
 
@@ -43,7 +43,7 @@ export const ResultOne: StoryObj = {
   name: "Result · one left on this machine",
   render: strip(over(1), (emit) => emit({ type: "status", status: "synced" })),
   async play({ canvasElement }) {
-    await expect(canvasElement.querySelector(".strip")?.textContent).toContain("1 stays on this machine only");
+    await expect(canvasElement.querySelector("[role=status]")?.textContent).toContain("1 stays on this machine only");
   },
 };
 
@@ -51,6 +51,6 @@ export const AllSynced: StoryObj = {
   name: "All synced · no strip",
   render: strip({}, (emit) => emit({ type: "status", status: "synced" }), 6),
   async play({ canvasElement }) {
-    await expect(canvasElement.querySelector(".strip")).toBeNull();
+    await expect(canvasElement.querySelector("[role=status]")).toBeNull();
   },
 };

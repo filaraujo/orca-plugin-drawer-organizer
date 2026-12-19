@@ -27,5 +27,5 @@ export function toastStack(opts: { lifetime?: (kind: ToastKind) => number } = {}
 /** The stack's live region. */
 export function ToastsView({ stack }: { stack: ToastStack }) {
   const toasts = useStore(stack.store, (s) => s.toasts);
-  return createElement("div", { className: "toasts", "aria-live": "polite" }, createElement(Toasts, { toasts }));
+  return createElement(Toasts, { toasts });
 }

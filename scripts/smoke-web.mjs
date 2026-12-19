@@ -123,7 +123,7 @@ function drive() {
     out.intro = !!document.querySelector("#home h1");
     out.version = [...document.querySelectorAll("#home > header span")].find((s) => /^v\d/.test(s.textContent))?.textContent;
     out.thumbs = [...document.querySelectorAll('button[aria-label^="Start from "] svg')].map((svg) => compartments(svg, svg.querySelectorAll("[data-cell]"), "data-cell", 8, 2, svg.querySelectorAll("[data-tile]")));
-    document.querySelector(".btn.open").click();
+    [...document.querySelectorAll("button")].find((b) => b.textContent.includes("Open design file")).click();
     out.openInput = !!document.querySelector('input[type="file"]');
     await new Promise((r) => setTimeout(r, 50));
     window.dispatchEvent(new Event("focus"));
@@ -145,15 +145,15 @@ function drive() {
     };
     out.bigOne = planCells();
     document.querySelector("svg[data-plan] rect[data-cell]").dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await until(() => document.querySelector(".insp-panel .pseg"));
-    [...document.querySelectorAll(".insp-panel .pseg button")].find((b) => b.textContent.includes("Columns")).click();
+    await until(() => document.querySelector(".insp-panel [data-glyph-seg]"));
+    [...document.querySelectorAll(".insp-panel [data-glyph-seg] button")].find((b) => b.textContent.includes("Columns")).click();
     [...document.querySelectorAll(".insp-panel button")].find((b) => b.textContent === "Split").click();
     await until(() => new Set([...document.querySelectorAll("svg[data-plan] rect[data-cell]")].map((e) => e.getAttribute("data-cell"))).size === 2);
     document.querySelector('svg[data-plan] rect[data-cell][data-cell="c1"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await until(() => document.querySelector("svg[data-plan] rect[data-cell][data-selected]"));
     out.bigTwo = planCells();
     out.size = {
-      rows: [...document.querySelectorAll(".insp-panel .dim input")].map((i) => i.getAttribute("aria-label")).filter((l) => l === "Width" || l === "Depth"),
+      rows: [...document.querySelectorAll(".insp-panel label input")].map((i) => i.getAttribute("aria-label")).filter((l) => l === "Width" || l === "Depth"),
       picture: [...document.querySelectorAll(".insp-panel svg[aria-label=\"Wall that moves\"] line.moving")].map((l) => l.getAttribute("data-wall")).join(),
       moving: document.querySelectorAll("svg[data-plan] .moving").length,
       hatched: document.querySelectorAll("svg[data-plan] .resized").length,
@@ -272,7 +272,7 @@ function drive() {
     const cells = [...document.querySelectorAll("svg[data-plan] rect[data-cell]")];
     const area = (e) => e.width.baseVal.value * e.height.baseVal.value;
     cells.reduce((a, b) => (area(b) > area(a) ? b : a)).dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await until(() => document.querySelector(".insp-panel .pseg"));
+    await until(() => document.querySelector(".insp-panel [data-glyph-seg]"));
     document.querySelector("[data-inspector]").dispatchEvent(new MouseEvent("mouseenter"));
     const lines = () => [...document.querySelectorAll('line[stroke-dasharray="6 4"]')];
     const way = () => {
@@ -280,7 +280,7 @@ function drive() {
       if (!l) return "none";
       return l.getAttribute("x1") === l.getAttribute("x2") ? "columns" : l.getAttribute("y1") === l.getAttribute("y2") ? "rows" : "slanted";
     };
-    const segBtn = (name) => [...document.querySelectorAll(".insp-panel .pseg button")].find((b) => b.textContent.includes(name));
+    const segBtn = (name) => [...document.querySelectorAll(".insp-panel [data-glyph-seg] button")].find((b) => b.textContent.includes(name));
     // The pointer comes from outside the page; React hears enter and leave from over and out.
     const hover = (el, on) => el.dispatchEvent(new PointerEvent(on ? "pointerover" : "pointerout", { bubbles: true }));
     const shown = async () => (await tick(), way());
@@ -297,15 +297,15 @@ function drive() {
     const exportToggle = () => [...document.querySelectorAll("button[aria-expanded]")].find((b) => b.textContent.trim() === "Export");
     await until(() => exportToggle());
     exportToggle().click();
-    const exportGo = '[role="dialog"][aria-label="Export"] .btn.pri';
+    const exportGo = '[role="dialog"][aria-label="Export"] > button:last-child';
     await until(() => document.querySelector(`${exportGo}:not(:disabled)`));
     const xp = [...document.querySelectorAll("[data-mini-plan]")].find((e) => e.getClientRects().length);
     out.miniTiles = xp?.querySelectorAll(":scope > button").length;
     out.mini = xp && compartments(xp, xp.querySelectorAll(":scope > button [data-cell]"), "data-cell", 12, 20, xp.querySelectorAll(":scope > button"));
     document.querySelector(exportGo).click();
     await until(() => downloads.length > 0);
-    await until(() => document.querySelector(".toast.ok"));
-    out.toasts = [...document.querySelectorAll(".toast")].map((t) => t.textContent);
+    await until(() => document.querySelector('[data-toast="ok"]'));
+    out.toasts = [...document.querySelectorAll("[data-toast]")].map((t) => t.textContent);
     document.querySelector('button[aria-label="User guide"]').click();
     await until(() => document.querySelector(".prose h1"));
     const title = () => document.querySelector(".prose h1").textContent;
@@ -320,7 +320,7 @@ function drive() {
   })()
     .catch((e) => out.errors.push(e.message))
     .finally(() => {
-      out.errors.push(...[...document.querySelectorAll(".toast.err")].map((t) => t.textContent));
+      out.errors.push(...[...document.querySelectorAll('[data-toast="err"]')].map((t) => t.textContent));
       done();
     });
 }

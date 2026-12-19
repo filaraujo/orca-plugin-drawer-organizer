@@ -17,7 +17,7 @@ function Live({ start, back }: { start: GuideSpot; back?: string }) {
 /** Home's body opened on a guide spot. `back` names the design the guide was opened from. */
 function guide(spot: GuideSpot, back?: string) {
   return () => (
-    <div className="home-body">
+    <div className="flex-1">
       <Live start={spot} back={back} />
     </div>
   );
@@ -29,7 +29,7 @@ const page = (slug: string, title: string, lead: string): StoryObj => ({
   async play({ canvasElement }) {
     await expect(canvasElement.querySelector(".prose h1")?.textContent).toBe(title);
     await expect(canvasElement.querySelector(".prose .lead")?.textContent).toBe(lead);
-    await expect(canvasElement.querySelector(".navlist .nl.on")?.getAttribute("aria-current")).toBe("page");
+    await expect(canvasElement.querySelector('[aria-label="Guide pages"] a[aria-current="page"]')).not.toBeNull();
   },
 });
 
@@ -45,7 +45,7 @@ export const Section: StoryObj = {
   name: "Settings · Walls section",
   render: guide({ page: "settings", anchor: "walls" }),
   async play({ canvasElement }) {
-    await expect([...canvasElement.querySelectorAll(".navlist .sub a")].map((a) => a.textContent)).toContain("Walls");
+    await expect([...canvasElement.querySelectorAll("nav a[data-section]")].map((a) => a.textContent)).toContain("Walls");
     await expect(canvasElement.querySelector(".prose [data-section='walls']")).not.toBeNull();
   },
 };

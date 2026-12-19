@@ -42,6 +42,6 @@ export const NameMenu: StoryObj = {
   async play({ canvasElement }) {
     const name = await waitFor(() => canvasElement.querySelector<HTMLElement>('button[aria-haspopup="menu"][title="Cutlery tray"]')!);
     await userEvent.click(name);
-    await waitFor(() => expect(document.querySelector(".menu")).not.toBeNull());
+    await waitFor(() => expect(document.querySelector("[role=menu]")).not.toBeNull());
   },
 };

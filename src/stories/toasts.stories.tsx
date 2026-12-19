@@ -13,15 +13,13 @@ function stack(fill: (toast: (text: string, kind?: ToastKind) => void) => void) 
     const toasts: Toast[] = [];
     fill((text, kind = "ok") => toasts.push({ id: toasts.length, text, kind }));
     return (
-      <div className="toasts" aria-live="polite">
-        <Toasts toasts={toasts} />
-      </div>
+      <Toasts toasts={toasts} />
     );
   };
 }
 
 /** The first toast of `kind`, once it is drawn. */
-const drawn = (canvas: HTMLElement, kind: ToastKind) => waitFor(() => canvas.querySelector(`.toast.${kind}`) ?? Promise.reject(new Error(`no .toast.${kind}`)));
+const drawn = (canvas: HTMLElement, kind: ToastKind) => waitFor(() => canvas.querySelector(`[data-toast="${kind}"]`) ?? Promise.reject(new Error(`no ${kind} toast`)));
 
 /** "Cutlery tray" was Not synced (say, made offline); it uploads later, as the app toasts it. */
 function synced() {
@@ -74,9 +72,8 @@ export const Stacked: StoryObj = {
     );
   },
   async play({ canvasElement }) {
-    const stack = canvasElement.querySelector(".toasts");
-    await expect(stack?.getAttribute("aria-live")).toBe("polite");
-    await waitFor(() => expect([...canvasElement.querySelectorAll(".toast")].map((t) => t.className)).toEqual(["toast synced", "toast ok", "toast err"]));
+    await waitFor(() => expect([...canvasElement.querySelectorAll<HTMLElement>("[data-toast]")].map((t) => t.dataset.toast)).toEqual(["synced", "ok", "err"]));
+    await expect(canvasElement.querySelector("[data-toast]")?.parentElement?.getAttribute("aria-live")).toBe("polite");
   },
 };
 
@@ -96,8 +93,8 @@ export const GoesAway: StoryObj = {
   },
   async play({ canvasElement }) {
     await drawn(canvasElement, "err");
-    await waitFor(() => expect(canvasElement.querySelector(".toast.ok")).toBeNull());
-    await expect(canvasElement.querySelector(".toast.err")).not.toBeNull();
-    await waitFor(() => expect(canvasElement.querySelector(".toast")).toBeNull());
+    await waitFor(() => expect(canvasElement.querySelector('[data-toast="ok"]')).toBeNull());
+    await expect(canvasElement.querySelector('[data-toast="err"]')).not.toBeNull();
+    await waitFor(() => expect(canvasElement.querySelector("[data-toast]")).toBeNull());
   },
 };

@@ -1,5 +1,5 @@
 import type { Axis, Design, GenerateResult } from "../core/index.js";
-import { DimField } from "../app/components/Controls/Controls.js";
+import { DimField } from "../app/components/ui/Dim.js";
 import { WallPicture } from "../app/components/WallPicture/WallPicture.js";
 import { mm } from "../app/format.js";
 import { derived } from "../app/plansession.js";
@@ -37,14 +37,14 @@ export function SizePanel({ input, on }: { input: SizePanelInput; on: SizePanelE
   );
   if (!id || !rows.length) {
     return (
-      <section className="flex flex-col border-t border-line-soft pt-12 pb-8 [&_.pseg_button]:w-auto [&_.pseg_button]:min-w-0 [&_.pseg_button]:flex-1 sc-size">
+      <section className="flex flex-col border-t border-line-soft pt-12 pb-8 [&_[data-glyph-seg]_button]:w-auto [&_[data-glyph-seg]_button]:min-w-0 [&_[data-glyph-seg]_button]:flex-1 sc-size">
         {head}
         <p className="pb-8 text-13 text-muted">{!id ? "Select a compartment." : "No Size section: none of its walls can move."}</p>
       </section>
     );
   }
   return (
-    <section className="flex flex-col border-t border-line-soft pt-12 pb-8 [&_.pseg_button]:w-auto [&_.pseg_button]:min-w-0 [&_.pseg_button]:flex-1 sc-size">
+    <section className="flex flex-col border-t border-line-soft pt-12 pb-8 [&_[data-glyph-seg]_button]:w-auto [&_[data-glyph-seg]_button]:min-w-0 [&_[data-glyph-seg]_button]:flex-1 sc-size">
       {head}
       <div className="flex items-start gap-12">
         <div className="flex flex-none flex-col">
@@ -65,7 +65,7 @@ export function SizePanel({ input, on }: { input: SizePanelInput; on: SizePanelE
                   onCommit={(raw) => on.type(row.axis, raw)}
                 />
               </div>,
-              <p key={`${row.axis}-err`} className="errt -mt-6 mb-4" hidden={!typed}>
+              <p key={`${row.axis}-err`} className="-mt-6 mb-4 text-12 text-warn-ink" hidden={!typed} data-error="">
                 {typed?.text ?? ""}
               </p>,
             ];

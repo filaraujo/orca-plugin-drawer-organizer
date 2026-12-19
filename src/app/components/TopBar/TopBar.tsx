@@ -2,11 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cx } from "../../cx.js";
 import { useStore, type EditorStore } from "../../store.js";
 import { Icon } from "../Icon/Icon.js";
-import { Menu } from "../Menu/Menu.js";
+import { Menu, MenuItem } from "../Menu/Menu.js";
 
-/** A floating bar; `lv-over` tells the plan's view to leave pointer events over it alone. */
+/** A floating bar; its `data-lv-over` tells the plan's view to leave pointer events over it alone. */
 const PANEL =
-  "lv-over absolute top-12 z-5 flex h-48 cursor-default items-center gap-2 rounded-10 border border-line bg-white p-4 shadow-menu [&_button:focus-visible]:outline-2 [&_button:focus-visible]:-outline-offset-2 [&_button:focus-visible]:outline-accent";
+  "absolute top-12 z-5 flex h-48 cursor-default items-center gap-2 rounded-10 border border-line bg-white p-4 shadow-menu [&_button:focus-visible]:outline-2 [&_button:focus-visible]:-outline-offset-2 [&_button:focus-visible]:outline-accent";
 /** A bar's icon button; its colour is set beside it. */
 const FB =
   "inline-flex h-40 w-40 flex-none cursor-pointer items-center justify-center rounded-7 border-0 bg-transparent p-0 hover:not-disabled:bg-soft disabled:cursor-default disabled:opacity-35";
@@ -51,7 +51,7 @@ export function TopBar({ store, on }: { store: EditorStore; on: TopBarEvents }) 
 
   return (
     <>
-      <div className={cx(PANEL, "left-12 max-w-[calc(100%-260px)]")}>
+      <div className={cx(PANEL, "left-12 max-w-[calc(100%-260px)]")} data-lv-over="">
         <button type="button" className={cx(FB, "text-muted2")} aria-label="Designs" title="Designs" onClick={() => on.back()}>
           <Icon name="back" size={20} />
         </button>
@@ -77,7 +77,7 @@ export function TopBar({ store, on }: { store: EditorStore; on: TopBarEvents }) 
           {save === "saving" ? "Saving…" : save !== "saved" && <span className="inline-flex h-24 items-center rounded-6 bg-warn-tint px-8 font-semibold text-warn-ink">Not saved</span>}
         </span>
       </div>
-      <div className={cx(PANEL, "right-12")}>
+      <div className={cx(PANEL, "right-12")} data-lv-over="">
         <button type="button" className={cx(FB, "text-ink2")} aria-label="User guide" title="User guide (F1)" onClick={() => on.guide()}>
           <Icon name="help" size={18} />
         </button>
@@ -98,9 +98,7 @@ export function TopBar({ store, on }: { store: EditorStore; on: TopBarEvents }) 
       </div>
       {menu && (
         <Menu anchor={menu} align="left" gap={8} onClose={() => setMenu(null)}>
-          <button
-            type="button"
-            className="mi"
+          <MenuItem
             role="menuitem"
             onClick={() => {
               setMenu(null);
@@ -108,10 +106,8 @@ export function TopBar({ store, on }: { store: EditorStore; on: TopBarEvents }) 
             }}
           >
             Rename
-          </button>
-          <button
-            type="button"
-            className="mi"
+          </MenuItem>
+          <MenuItem
             role="menuitem"
             onClick={() => {
               setMenu(null);
@@ -119,10 +115,8 @@ export function TopBar({ store, on }: { store: EditorStore; on: TopBarEvents }) 
             }}
           >
             Duplicate
-          </button>
-          <button
-            type="button"
-            className="mi"
+          </MenuItem>
+          <MenuItem
             role="menuitem"
             onClick={() => {
               setMenu(null);
@@ -130,7 +124,7 @@ export function TopBar({ store, on }: { store: EditorStore; on: TopBarEvents }) 
             }}
           >
             Open design file…
-          </button>
+          </MenuItem>
         </Menu>
       )}
     </>

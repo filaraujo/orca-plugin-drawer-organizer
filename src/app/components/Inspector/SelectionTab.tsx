@@ -31,7 +31,8 @@ import { useStore, type EditorState } from "../../store.js";
 import { pieceOf } from "../../tilebar.js";
 import { cx } from "../../cx.js";
 import { ActionTray } from "../ActionTray/ActionTray.js";
-import { DimField, GlyphSeg, Seg, SelectField } from "../Controls/Controls.js";
+import { DimField, SelectField } from "../ui/Dim.js";
+import { GlyphSeg, Seg } from "../ui/Seg.js";
 import { WallPicture } from "../WallPicture/WallPicture.js";
 import { EmptyName, ErrLine, PanelHead, PieceName, PieceRow, Section, joined, type Built, type InspectorProps } from "./Inspector.js";
 
@@ -63,7 +64,7 @@ const PANEL = "flex flex-col gap-12";
 /** A row of fields and buttons in a section. */
 const ROW = "flex min-h-48 items-center gap-6";
 /** A section's own buttons, under its title. */
-const SECTION_SEG = "seg mt-2 mb-6 [&_button]:h-40";
+const SECTION_SEG = "mt-2 mb-6";
 
 const mmTitle = (text: ReactNode) => (
   <>
@@ -242,7 +243,7 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
       defaultValue={typed?.field === f ? typed.raw : shown}
       placeholder={f === "width" ? mm(d.defaultNotch.width) : mm(d.defaultNotch.depthRatio * 100)}
       err={typed?.field === f}
-      inputClassName={override?.[f] !== undefined ? "own" : undefined}
+      own={override?.[f] !== undefined}
       title={override?.[f] !== undefined ? `Design: ${f === "width" ? `${mm(d.defaultNotch.width)} mm` : `${mm(d.defaultNotch.depthRatio * 100)} %`}` : undefined}
       onCommit={type(f)}
       onKeyDown={escape(shown)}
@@ -256,6 +257,7 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
           { value: "centre", label: "Centre" },
         ]}
         current={override ? "centre" : "none"}
+        size="tall"
         className={SECTION_SEG}
         onPick={pick}
       />
@@ -264,7 +266,7 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
           {field("width", "W", "Notch width", "mm", mm(width))}
           {field("depthRatio", "D", "Notch depth", "%", mm(depth))}
           {own && (
-            <button type="button" className="btn h-40 cursor-pointer rounded-9 border-0 bg-soft px-12 text-13 font-medium whitespace-nowrap text-ink hover:bg-line-soft touch:h-auto touch:min-h-44" title={`Back to Design: ${mm(d.defaultNotch.width)} mm × ${mm(d.defaultNotch.depthRatio * 100)} %`} onClick={useDesign}>
+            <button type="button" className="inline-flex items-center justify-center gap-8 h-40 cursor-pointer rounded-9 border-0 bg-soft px-12 text-13 font-medium whitespace-nowrap text-ink hover:bg-line-soft touch:h-auto touch:min-h-44" title={`Back to Design: ${mm(d.defaultNotch.width)} mm × ${mm(d.defaultNotch.depthRatio * 100)} %`} onClick={useDesign}>
               Reset
             </button>
           )}
@@ -272,12 +274,12 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
       )}
       <ErrLine text={typed?.text} />
       {en && (
-        <p className="why">
+        <p className="mt-6 text-[12.5px] text-muted">
           <b>{NOTCH_NAMES[en.shape]}</b>
           {`, R ${mm(en.lip)} · ${override?.shape !== undefined || override?.lip !== undefined ? "this divider's own" : "set in Design"}`}
         </p>
       )}
-      {note && <p className="why">{note}</p>}
+      {note && <p className="mt-6 text-[12.5px] text-muted">{note}</p>}
     </Section>
   );
 }
@@ -296,7 +298,7 @@ function AutoSeamPanel({ v, ...p }: PanelProps & { v: GeneratedDivider | null })
       )}
       <Section title="Seam">
         <ActionTray actions={[api.wire(makeSeamAction(d, r, v, selection))]} />
-        <p className="why">It becomes a normal seam.</p>
+        <p className="mt-6 text-[12.5px] text-muted">It becomes a normal seam.</p>
       </Section>
       {v && <NotchSection {...p} v={v} />}
     </div>
@@ -491,7 +493,7 @@ function SizeRow({ store, api, id, raw, row }: InspectorProps & { id: string; ra
           defaultValue={value}
           err={!!typed}
           title={shrunk ? `${mm(before)} mm before the seam wall` : undefined}
-          inputClassName={shrunk ? "max-w-full flex-none border-b-[1.5px] border-dotted border-current pb-1" : undefined}
+          narrow={shrunk}
           inputStyle={shrunk ? { width: `${Math.max(2, value.length) + 0.5}ch` } : undefined}
           onInput={shrunk ? (_, el) => fit(el) : undefined}
           onCommit={commit}
@@ -568,10 +570,11 @@ function DividerPanel({ v, ...p }: PanelProps & { v: GeneratedDivider }) {
             { value: "low", label: `Low · ${mm(low)} mm` },
           ]}
           current={heightNow}
+          size="tall"
           className={SECTION_SEG}
           onPick={setHeight}
         />
-        {heightNow === "custom" && <p className="why">{`Custom · ${mm(v.height!)} mm`}</p>}
+        {heightNow === "custom" && <p className="mt-6 text-[12.5px] text-muted">{`Custom · ${mm(v.height!)} mm`}</p>}
       </Section>
       <NotchSection {...p} v={v} />
       <Section title="Divider">

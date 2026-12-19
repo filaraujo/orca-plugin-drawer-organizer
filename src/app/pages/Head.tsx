@@ -1,3 +1,5 @@
+import { Card } from "../components/ui/Card.js";
+import { NavList, navItemClass } from "../components/ui/NavList.js";
 import type { PageMeta } from "./meta.js";
 
 /**
@@ -44,20 +46,20 @@ export function HomeStatic({ heading, intro, pages }: { heading: string; intro: 
   return (
     <noscript>
       <div className="flex items-start gap-28 p-28 max-w-1180 mx-auto max-laptop:p-20">
-        <div className="card flex-1 min-w-0 px-40 py-30 max-w-820 max-laptop:p-24">
+        <Card className="flex-1 min-w-0 px-40 py-30 max-w-820 max-laptop:p-24">
           <article className="prose">
             <h1>{heading}</h1>
             <p>{intro}</p>
             <p>The app needs JavaScript. The user guide doesn&apos;t:</p>
-            <nav className="navlist" aria-label="Guide pages">
+            <NavList label="Guide pages">
               {pages.map((p) => (
-                <a key={p.slug} className="nl" href={`/${p.slug === "index" ? "guide" : `guide/${p.slug}`}`}>
+                <a key={p.slug} className={navItemClass(false)} href={`/${p.slug === "index" ? "guide" : `guide/${p.slug}`}`}>
                   {p.title}
                 </a>
               ))}
-            </nav>
+            </NavList>
           </article>
-        </div>
+        </Card>
       </div>
     </noscript>
   );

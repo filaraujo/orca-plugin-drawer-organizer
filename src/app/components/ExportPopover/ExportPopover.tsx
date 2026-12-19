@@ -4,6 +4,7 @@ import { allOrNone, exportSummary, isOn, MINI_PLAN, miniPlan, toggleTile } from 
 import { INK, TEAL } from "../../modelface.js";
 import { useStore, type EditorStore, type ExportUi } from "../../store.js";
 import { Icon } from "../Icon/Icon.js";
+import { IconButton } from "../ui/Button.js";
 
 const HEAD = "flex min-h-20 items-center justify-between text-12 font-semibold text-muted";
 
@@ -32,10 +33,10 @@ export function ExportPopover({ store, show, onExport }: { store: EditorStore; s
   return (
     <>
       <div className="flex min-h-24 items-center justify-between">
-        <span className="st">{sum.title}</span>
-        <button type="button" className="ib ghost sm text-muted2" aria-label="Close" onClick={() => setExp({ open: false })}>
+        <span className="text-14 font-semibold">{sum.title}</span>
+        <IconButton className="h-26 w-26 rounded-8 border border-transparent bg-transparent text-muted2" aria-label="Close" onClick={() => setExp({ open: false })}>
           <Icon name="close" size={14} />
-        </button>
+        </IconButton>
       </div>
       {multi && design && result && (
         <div className="flex flex-col gap-6">
@@ -61,7 +62,7 @@ export function ExportPopover({ store, show, onExport }: { store: EditorStore; s
           ]}
         />
       </div>
-      <button type="button" className="btn pri h-40 w-full rounded-7 font-semibold" disabled={!result || sum.disabled} onClick={onExport}>
+      <button type="button" className="inline-flex items-center justify-center gap-8 h-40 w-full px-14 rounded-7 border border-accent bg-accent text-14 font-semibold text-white whitespace-nowrap cursor-pointer touch:min-h-44" disabled={!result || sum.disabled} onClick={onExport}>
         <Icon name="download" size={16} strokeWidth={2.2} />
         {sum.button}
       </button>
@@ -118,14 +119,20 @@ function MiniPlan({ plan, picked, onPick }: { plan: ReturnType<typeof miniPlan>;
 /** Buttons with a picture, each on or off by itself. */
 function PictureToggles({ options }: { options: { label: string; picture: ReactNode; on: boolean; onToggle: (on: boolean) => void }[] }) {
   return (
-    <div className="pseg" role="group">
+    <div className="flex gap-3 rounded-8 bg-soft p-3" role="group">
       {options.map((o) => (
         <button
           key={o.label}
           type="button"
-          className={cx("w-auto min-w-0 flex-1 gap-3", o.on ? "on [&_span]:font-semibold [&_svg]:text-accent" : "[&_svg]:text-[#8A939E]")} aria-pressed={o.on} onClick={() => o.onToggle(!o.on)}>
+          className={cx(
+            "flex h-58 w-auto min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-3 rounded-6 border-0 bg-white p-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent touch:min-h-44",
+            o.on ? "text-accent-ink shadow-seg [&_svg]:text-accent" : "text-muted2 [&_svg]:text-[#8A939E]",
+          )}
+          aria-pressed={o.on}
+          onClick={() => o.onToggle(!o.on)}
+        >
           {o.picture}
-          <span>{o.label}</span>
+          <span className={cx("text-11", o.on ? "font-semibold" : "font-medium")}>{o.label}</span>
         </button>
       ))}
     </div>

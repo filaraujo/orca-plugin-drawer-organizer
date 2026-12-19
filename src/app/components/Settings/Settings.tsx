@@ -10,7 +10,11 @@ import { cx } from "../../cx.js";
 import { DevicesCard } from "../Devices/DevicesCard.js";
 import { FRAME, PICK, SIDE, SIDE_HEAD } from "../Guide/Guide.js";
 import { Icon } from "../Icon/Icon.js";
-import { Menu } from "../Menu/Menu.js";
+import { Button } from "../ui/Button.js";
+import { Card } from "../ui/Card.js";
+import { NAV_SUB_LINK, NavList, NavSub, navItemClass } from "../ui/NavList.js";
+import { Select } from "../ui/Select.js";
+import { Menu, MenuItem } from "../Menu/Menu.js";
 import { propertyRows, type Row as PropertyRow } from "../Properties/Properties.js";
 
 /** Where the guide links go: Home's guide view, at `href` when opened in a new tab. */
@@ -59,7 +63,7 @@ export function Settings(props: SettingsProps) {
     const on = p === page;
     return (
       <a
-        className={`nl${on ? " on" : ""}`}
+        className={navItemClass(on)}
         href={props.href(p)}
         aria-current={on ? "page" : undefined}
         onClick={(e) => {
@@ -77,30 +81,27 @@ export function Settings(props: SettingsProps) {
 
   return (
     <div className={cx(FRAME, "max-phone:p-12")}>
-      <aside className={SIDE}>
+      <Card as="aside" className={SIDE}>
         <div className={SIDE_HEAD}>Settings</div>
-        <nav className="navlist" aria-label="Settings pages">
+        <NavList label="Settings pages">
           {item("defaults", "sliders", "General")}
           {page === "defaults" && <Jumps cards={cards} />}
-          {devices && item("devices", "devices", "Devices", list && <span className="ct">{String(list.length)}</span>)}
-        </nav>
-      </aside>
-      {/* `settings` stays as a hook for global.css's `.settings .dim`. */}
-      <div ref={cards} className="settings flex-1 min-w-0 max-w-680">
+          {devices && item("devices", "devices", "Devices", list && <span className="ml-auto text-12 font-medium text-muted tabular-nums">{String(list.length)}</span>)}
+        </NavList>
+      </Card>
+      <div ref={cards} className="flex-1 min-w-0 max-w-680">
         {devices && (
           <div className={PICK}>
-            <div className="sel">
-              <select aria-label="Settings page" value={page} onChange={(e) => pick(e.target.value as SettingsPage)}>
-                <option value="defaults">General</option>
-                <option value="devices">Devices</option>
-              </select>
-            </div>
+            <Select label="Settings page" value={page} onChange={(e) => pick(e.target.value as SettingsPage)}>
+              <option value="defaults">General</option>
+              <option value="devices">Devices</option>
+            </Select>
           </div>
         )}
         {page === "devices" && devices ? <DevicesCard devices={devices.devices} email={devices.email} /> : <General {...props} />}
-        <p className="muted mt-12 text-center tabular-nums">
+        <p className="mt-12 text-center text-12 text-muted tabular-nums">
           {`v${APP_VERSION} · `}
-          <GuideLink guide={props.guide} spot={{ page: "index", anchor: "" }} className="ilink">
+          <GuideLink guide={props.guide} spot={{ page: "index", anchor: "" }} className="inline-flex cursor-pointer items-center gap-4 text-12 font-semibold text-accent-ink no-underline hover:underline">
             User guide
           </GuideLink>
         </p>
@@ -127,13 +128,13 @@ function Jumps({ cards }: { cards: RefObject<HTMLDivElement | null> }) {
     cards.current?.querySelector(`[data-section="${title}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   return (
-    <div className="sub">
+    <NavSub>
       {SECTIONS.map((title) => (
-        <a key={title} href="#" data-section={title} className={at === title ? "on" : undefined} onClick={(e) => jump(e, title)}>
+        <a key={title} href="#" data-section={title} data-on={at === title ? "" : undefined} className={NAV_SUB_LINK} onClick={(e) => jump(e, title)}>
           {title}
         </a>
       ))}
-    </div>
+    </NavSub>
   );
 }
 
@@ -163,7 +164,7 @@ function General({ defaults, onType, onPick, lastScoop, designs, onCopy, onReset
     };
   }, [defaults, onType, onPick, lastScoop, formKey]);
   const section = (title: string, children: ReactNode) => (
-    <section className="card flex flex-col gap-0 pt-16 px-24 pb-10 scroll-mt-16 max-phone:px-16" data-section={title} aria-label={title}>
+    <Card as="section" className="flex flex-col gap-0 pt-16 px-24 pb-10 scroll-mt-16 max-phone:px-16" data-section={title} aria-label={title}>
       <div className="flex items-center gap-2 min-h-32 pb-6">
         <h3 className="text-15 font-semibold text-ink">{title}</h3>
         <GuideLink
@@ -175,21 +176,21 @@ function General({ defaults, onType, onPick, lastScoop, designs, onCopy, onReset
         </GuideLink>
       </div>
       {children}
-    </section>
+    </Card>
   );
 
   return (
     <div className="flex flex-col gap-16">
       <div className="flex items-center justify-between flex-wrap gap-12 pt-4 px-2">
         <div className="flex flex-col gap-2">
-          <h2 className="h2">General</h2>
-          <span className="s13">Defaults for new designs. Sizes in mm.</span>
+          <h2 className="text-20 font-semibold">General</h2>
+          <span className="text-13 text-muted2">Defaults for new designs. Sizes in mm.</span>
         </div>
         <div className="flex gap-8">
-          <button type="button" className="btn h-40 rounded-9" disabled={!designs.length} onClick={(e) => setMenu(menu ? null : e.currentTarget)}>
+          <Button size="tall" disabled={!designs.length} onClick={(e) => setMenu(menu ? null : e.currentTarget)}>
             Copy from a design…
-          </button>
-          <button type="button" className="btn h-40 rounded-9 text-warn-ink" onClick={onReset}>
+          </Button>
+          <button type="button" className="inline-flex items-center justify-center gap-8 h-40 px-14 rounded-9 border border-line2 bg-white text-14 font-medium text-warn-ink whitespace-nowrap cursor-pointer touch:min-h-44" onClick={onReset}>
             Reset
           </button>
         </div>
@@ -197,10 +198,8 @@ function General({ defaults, onType, onPick, lastScoop, designs, onCopy, onReset
       {menu && (
         <Menu anchor={menu} onClose={() => setMenu(null)}>
           {designs.map((d) => (
-            <button
+            <MenuItem
               key={d.id}
-              type="button"
-              className="mi"
               role="menuitem"
               onClick={() => {
                 setMenu(null);
@@ -208,7 +207,7 @@ function General({ defaults, onType, onPick, lastScoop, designs, onCopy, onReset
               }}
             >
               {d.name}
-            </button>
+            </MenuItem>
           ))}
         </Menu>
       )}
@@ -256,15 +255,16 @@ function General({ defaults, onType, onPick, lastScoop, designs, onCopy, onReset
 
 const NO_ERRORS = new Map<never, string>();
 
-/** A row's controls, as Properties draws them (picture buttons `.pseg`, size fields `.dim`, pictures `.pic`), spaced for Settings. */
+/** A row's controls, as Properties draws them (glyph buttons `[data-glyph-seg]`, 96px size fields `[data-field]`, pictures `[data-pic]`), spaced for Settings. */
 const CONTROLS = cx(
   "flex flex-wrap items-center gap-6",
-  "[&>.pseg]:my-2 [&_.pseg+.dim]:ml-4 [&_.pseg.sm_button]:w-auto [&_.pseg.sm_button]:px-12 [&_.pseg.sm_button]:py-0 [&_.pic]:ml-10",
+  "[&_[data-field]]:w-96 [&_[data-field]]:flex-none",
+  "[&>[data-glyph-seg]]:my-2 [&_[data-glyph-seg]+[data-field]]:ml-4 [&_[data-glyph-seg]_button]:w-auto [&_[data-glyph-seg]_button]:px-12 [&_[data-glyph-seg]_button]:py-0 [&_[data-pic]]:ml-10",
   // Phones: each label above its controls, which get the card's full width.
-  "max-phone:[&_.dim]:flex-[1_1_96px] max-phone:[&_.dim]:max-w-120 max-phone:[&_.pseg+.dim]:ml-0 max-phone:[&_.pseg]:flex-wrap",
+  "max-phone:[&_[data-field]]:flex-[1_1_96px] max-phone:[&_[data-field]]:max-w-120 max-phone:[&_[data-glyph-seg]+[data-field]]:ml-0 max-phone:[&_[data-glyph-seg]]:flex-wrap",
 );
 
-/** One labelled row (the controls are Properties'); a row that starts with picture buttons (`.pseg`) gets the `pk` layout. */
+/** One labelled row (the controls are Properties'); a row that starts with glyph buttons gets the `pk` layout. */
 function Row({ label, controls, pk = false }: { label: string; controls: PropertyRow; pk?: boolean }) {
   return (
     <div

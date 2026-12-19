@@ -31,8 +31,8 @@ const CTL_R = 16;
 const PANELS_BOTTOM = 60;
 const PAD = { l: 52, r: 100, t: PANELS_BOTTOM + Math.ceil(TAB_OUT / Math.SQRT2) + CTL_R + 8, b: 52 };
 
-/** What floats over the view and keeps the wheel and pinch to itself (`.lv-over`: the top bar's panels, until they take the attribute). */
-const OVER_ONLY = "[data-lv-over], .lv-over";
+/** What floats over the view and keeps the wheel and pinch to itself. */
+const OVER_ONLY = "[data-lv-over]";
 /** That and the view's own controls and Legend, which keep presses to themselves too. */
 const OVER = `[data-lv-ctl], ${OVER_ONLY}`;
 

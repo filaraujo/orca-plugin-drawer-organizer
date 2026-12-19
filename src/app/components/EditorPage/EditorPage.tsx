@@ -25,7 +25,13 @@ export function EditorPage({ editor, hidden = false }: { editor: Editor; hidden?
             <div className="contents" data-ed-bars="">
               {parts.bars}
             </div>
-            <div className="popover export" data-lv-over="" role="dialog" aria-label="Export" hidden={!exportOpen}>
+            <div
+              className="absolute top-66 right-12 z-20 flex w-340 cursor-default flex-col gap-14 rounded-12 border border-line bg-white px-16 pt-14 pb-16 shadow-pop"
+              data-lv-over=""
+              role="dialog"
+              aria-label="Export"
+              hidden={!exportOpen}
+            >
               {parts.exportPopover(showExport)}
             </div>
           </LiveView>

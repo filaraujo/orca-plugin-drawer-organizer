@@ -146,12 +146,12 @@ describe("npm run build:web", () => {
       expect(top).toContain(`<h1>${title}</h1>`);
     }
     const settings = ahead(builtPage("settings"));
-    expect(settings).toContain(`<h2 class="h2">General</h2>`);
+    expect(settings).toMatch(/<h2 class="[^"]*">General<\/h2>/);
     for (const section of ["Printer bed", "Fit and clearance", "Walls", "Dividers", "Finish"]) expect(settings).toContain(`aria-label="${section}"`);
     expect(settings).not.toContain(`>Devices<`);
     const devices = ahead(builtPage("settings/devices"));
-    expect(devices).toContain(`<h2 class="h2">Devices</h2>`);
-    expect(devices).toMatch(/<a class="nl on" href="\/settings\/devices" aria-current="page">/);
+    expect(devices).toMatch(/<h2 class="[^"]*">Devices<\/h2>/);
+    expect(devices).toMatch(/<a class="[^"]*" href="\/settings\/devices" aria-current="page">/);
   });
 
   it("lists every page in the sitemap, which robots.txt names", () => {

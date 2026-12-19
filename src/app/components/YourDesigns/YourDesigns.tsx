@@ -12,7 +12,8 @@ import { hideTip, tipProps } from "../AccountSlot/tip.js";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 import { size } from "../Examples/Examples.js";
 import { Icon } from "../Icon/Icon.js";
-import { Menu } from "../Menu/Menu.js";
+import { Menu, MenuItem, MenuSep, Switch } from "../Menu/Menu.js";
+import { Button, IconButton } from "../ui/Button.js";
 import { Dots, MoveMenu, ProjectsColumn, type ProjectActions } from "../Projects/Projects.js";
 
 /** A design's plan and status once read; `s` is null when its file can't be read. */
@@ -133,7 +134,7 @@ export function YourDesigns({
   const listEl = (
     <div
       ref={list}
-      className={on ? "ml-180 min-h-300 overflow-hidden max-phone:ml-0 max-phone:min-h-0" : designs.length ? "card overflow-hidden" : undefined}
+      className={on ? "ml-180 min-h-300 overflow-hidden max-phone:ml-0 max-phone:min-h-0" : designs.length ? "overflow-hidden rounded-14 border border-line bg-panel" : undefined}
       data-list=""
     >
       {rows}
@@ -141,18 +142,18 @@ export function YourDesigns({
   );
 
   return (
-    <section className="col gap14" data-designs="">
-      <div className="row">
-        <h2 className="h2">Your designs</h2>
-        <button type="button" className="btn open" disabled={!host} onClick={() => actions.openFile()}>
+    <section className="flex flex-col gap-14" data-designs="">
+      <div className="flex items-center justify-between gap-12">
+        <h2 className="text-20 font-semibold">Your designs</h2>
+        <Button variant="soft" size="tall" disabled={!host} onClick={() => actions.openFile()}>
           <Icon name="folder" />
           Open design file…
-        </button>
+        </Button>
       </div>
       <div className="flex flex-col" hidden={!strip}>
         {strip && <SyncStrip view={strip} onShow={showNotSynced} onDismiss={() => account?.dismissResult()} />}
       </div>
-      <div className={on ? "card relative overflow-hidden" : undefined} data-projects-card={on ? "" : undefined}>
+      <div className={on ? "relative overflow-hidden rounded-14 border border-line bg-panel" : undefined} data-projects-card={on ? "" : undefined}>
         {on && (
           <div className="contents">
             <ProjectsColumn store={store} actions={projectActions} />
@@ -184,7 +185,7 @@ export function YourDesigns({
             void account.setSyncOn(stopping.id, false);
           }}
         >
-          <span className="s13">
+          <span className="text-13 text-muted2">
             {projectName(account.projectOf(stopping.id))
               ? `It leaves ${projectName(account.projectOf(stopping.id))} and will only be available on this device.`
               : "It leaves your other machines and stays on this one."}
@@ -281,9 +282,9 @@ function DesignRow({
         )}
       </div>
       <span className="w-96 flex-none text-right text-12 whitespace-nowrap text-muted" data-date="">{relativeTime(d.modified)}</span>
-      <button type="button" className="ib ghost h-32 w-32 opacity-55 hover:opacity-100" data-more="" aria-label={`More actions for ${d.name}`} onClick={(e) => onMore(e.currentTarget)}>
+      <IconButton className="h-32 w-32 rounded-8 border border-transparent bg-transparent text-ink2 opacity-55 hover:opacity-100" data-more="" aria-label={`More actions for ${d.name}`} onClick={(e) => onMore(e.currentTarget)}>
         <Dots size={18} />
-      </button>
+      </IconButton>
     </div>
   );
 }
@@ -380,9 +381,7 @@ function RowMenu({
 
   return (
     <Menu anchor={anchor} onClose={onClose}>
-      <button
-        type="button"
-        className="mi"
+      <MenuItem
         role="menuitem"
         onClick={() => {
           onClose();
@@ -390,10 +389,8 @@ function RowMenu({
         }}
       >
         Rename
-      </button>
-      <button
-        type="button"
-        className="mi"
+      </MenuItem>
+      <MenuItem
         role="menuitem"
         onClick={() => {
           onClose();
@@ -401,21 +398,25 @@ function RowMenu({
         }}
       >
         Duplicate
-      </button>
+      </MenuItem>
       {/* Move to project (#399), with the projects in a submenu beside it. A design that can't sync (over 256 KB) has it greyed. */}
       {move &&
         (move.blocked ? (
-          <button type="button" className="mi sw-mi off" role="menuitem" aria-disabled="true">
+          <MenuItem tone="off" layout="switch" role="menuitem" aria-disabled="true">
             Move to project
-          </button>
+          </MenuItem>
         ) : (
-          <button
-            type="button"
-            className="mi flex items-center justify-between aria-expanded:bg-soft [&_svg]:flex-none [&_svg]:[transform:rotate(-90deg)] [&_svg]:text-muted"
-            role="menuitem" aria-haspopup="menu" aria-expanded={!!sub} onClick={(e) => sub || setSub(e.currentTarget)}>
+          <MenuItem
+            layout="split"
+            className="aria-expanded:bg-soft [&_svg]:flex-none [&_svg]:[transform:rotate(-90deg)] [&_svg]:text-muted"
+            role="menuitem"
+            aria-haspopup="menu"
+            aria-expanded={!!sub}
+            onClick={(e) => sub || setSub(e.currentTarget)}
+          >
             Move to project
             <Icon name="chevron" size={12} strokeWidth={2.2} />
-          </button>
+          </MenuItem>
         ))}
       {sub && move && account && (
         <MoveMenu
@@ -436,10 +437,10 @@ function RowMenu({
       {/* The Sync toggle (#379), set apart by separators; off asks first, since the design leaves every other machine. */}
       {sync && account && (
         <>
-          <div className="sep" />
-          <button
-            type="button"
-            className={`mi sw-mi${syncOff ? " off" : ""}`}
+          <MenuSep />
+          <MenuItem
+            tone={syncOff ? "off" : "plain"}
+            layout="switch"
             role="menuitemcheckbox"
             aria-checked={sync.on}
             aria-disabled={syncOff ? "true" : undefined}
@@ -450,18 +451,17 @@ function RowMenu({
               else void account.setSyncOn(d.id, true);
             }}
           >
-            <span className="sw-l">
+            <span className="flex flex-col gap-2">
               Sync
-              {syncOff && <small>{sync.blocked}</small>}
+              {syncOff && <small className="text-12 text-muted">{sync.blocked}</small>}
             </span>
-            <span className={`sw${sync.on ? " on" : ""}`} aria-hidden="true" />
-          </button>
-          <div className="sep" />
+            <Switch on={sync.on} off={syncOff} />
+          </MenuItem>
+          <MenuSep />
         </>
       )}
-      <button
-        type="button"
-        className={armed ? "mi danger armed" : "mi danger"}
+      <MenuItem
+        tone={armed ? "armed" : "danger"}
         role="menuitem"
         onClick={() => {
           if (!armed) return setArmed(true);
@@ -470,7 +470,7 @@ function RowMenu({
         }}
       >
         {armed ? "Confirm delete" : "Delete"}
-      </button>
+      </MenuItem>
     </Menu>
   );
 }
@@ -480,14 +480,14 @@ export function SyncStrip({ view, onShow, onDismiss }: { view: StripView; onShow
   const { upload, result } = view;
   if (upload) {
     return (
-      <div className="strip up" role="status">
+      <div className="flex rounded-10 border border-line bg-white px-14 py-12 text-14 flex-col items-stretch gap-10" role="status">
         <div className="flex items-center gap-10">
-          <span className="ok">
+          <span className="flex flex-none text-accent">
             <AccountGlyph name="syncing" />
           </span>
-          <span className="strong">Uploading your designs</span>
-          <span className="grow" />
-          <span className="muted">{`${upload.done} of ${upload.total}`}</span>
+          <span className="font-medium">Uploading your designs</span>
+          <span className="min-w-0 flex-1" />
+          <span className="text-12 text-muted">{`${upload.done} of ${upload.total}`}</span>
         </div>
         <div className="h-6 overflow-hidden rounded-3 bg-line">
           <span className="block h-6 rounded-3 bg-accent [transition:width_.3s]" style={{ width: `${upload.total ? (100 * upload.done) / upload.total : 0}%` }} />
@@ -498,20 +498,20 @@ export function SyncStrip({ view, onShow, onDismiss }: { view: StripView; onShow
   if (!result) return null;
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
   return (
-    <div className="strip" role="status">
-      <span className="ok">
+    <div className="flex rounded-10 border border-line bg-white px-14 py-12 text-14 items-center gap-12" role="status">
+      <span className="flex flex-none text-accent">
         <AccountGlyph name="cloudCheck" />
       </span>
-      <span className="grow">
-        <b>{`${n(result.synced, "design", "designs")} synced.`}</b>
+      <span className="min-w-0 flex-1">
+        <b className="font-semibold">{`${n(result.synced, "design", "designs")} synced.`}</b>
         {` ${result.left} ${result.left === 1 ? "stays" : "stay"} on this machine only.`}
       </span>
-      <button type="button" className="btn sm soft" onClick={onShow}>
+      <Button variant="soft" size="strip" onClick={onShow}>
         Show them
-      </button>
-      <button type="button" className="ib ghost sm" aria-label="Dismiss" onClick={onDismiss}>
+      </Button>
+      <IconButton variant="close" aria-label="Dismiss" onClick={onDismiss}>
         <AccountGlyph name="close" />
-      </button>
+      </IconButton>
     </div>
   );
 }

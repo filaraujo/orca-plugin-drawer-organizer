@@ -5,6 +5,8 @@ import { estimateTiles, newDesignProblems, type NewDesignField } from "../../new
 import { drawerParams, track } from "../../track.js";
 import { GuideLink, type GuideNav } from "../GuideLink/GuideLink.js";
 import { Icon } from "../Icon/Icon.js";
+import { Card } from "../ui/Card.js";
+import { DimField } from "../ui/Dim.js";
 
 type Prop = "name" | "w" | "d" | "h" | "bw" | "bd";
 export type NewDesignForm = Record<Prop, string>;
@@ -54,15 +56,15 @@ export function NewDesignCard({ defaults, guide, onCreate }: { defaults: UserDef
   }
 
   return (
-    <section className="card flex max-w-400 flex-[1_1_340px] flex-col gap-20 p-22" aria-label="New design">
-      <Group label={<span className="gl">Name</span>}>
-        <DimField className="name" label="Name" value={form.name} placeholder="New design" numeric={false} onInput={(raw) => type("name", raw)} />
+    <Card as="section" className="flex max-w-400 flex-[1_1_340px] flex-col gap-20 p-22" aria-label="New design">
+      <Group label={<span className="text-12 font-semibold text-muted">Name</span>}>
+        <DimField large label="Name" value={form.name} placeholder="New design" numeric={false} onInput={(raw) => type("name", raw)} />
       </Group>
       <Group
         label={
-          <div className="gl">
+          <div className="flex items-center justify-between gap-8 text-12 font-semibold text-muted">
             <span>Drawer, inside</span>
-            <GuideLink nav={guide} spot={MEASURE} className="ilink">
+            <GuideLink nav={guide} spot={MEASURE} className="inline-flex cursor-pointer items-center gap-4 text-12 font-semibold text-accent-ink no-underline hover:underline">
               <Icon name="help" size={14} />
               How to measure
             </GuideLink>
@@ -77,18 +79,18 @@ export function NewDesignCard({ defaults, guide, onCreate }: { defaults: UserDef
           {box("h", "H", "Drawer height", "h")}
           <span className="text-12 text-muted">mm</span>
         </div>
-        <p className="errt" hidden={!drawerMsgs.length}>
+        <p className="text-12 text-warn-ink" data-error="" hidden={!drawerMsgs.length}>
           {drawerMsgs.join(" ")}
         </p>
       </Group>
-      <Group label={<span className="gl">Printer bed</span>}>
+      <Group label={<span className="text-12 font-semibold text-muted">Printer bed</span>}>
         <div className="flex items-center gap-6">
           {box("bedW", "W", "Bed width", "bw")}
           {times}
           {box("bedD", "D", "Bed depth", "bd")}
           <span className="text-12 text-muted">mm</span>
         </div>
-        <p className="errt" hidden={!bedMsg}>
+        <p className="text-12 text-warn-ink" data-error="" hidden={!bedMsg}>
           {bedMsg ?? ""}
         </p>
       </Group>
@@ -101,7 +103,7 @@ export function NewDesignCard({ defaults, guide, onCreate }: { defaults: UserDef
         <span>Create</span>
         <span className="text-14 font-medium opacity-85 group-disabled:hidden">{valid ? `≈ ${n} tile${n === 1 ? "" : "s"}` : ""}</span>
       </button>
-    </section>
+    </Card>
   );
 }
 
@@ -111,37 +113,5 @@ function Group({ label, children }: { label: ReactNode; children: ReactNode }) {
       {label}
       {children}
     </div>
-  );
-}
-
-/** A text box with its prefix, red when `err`. */
-export function DimField({
-  prefix,
-  label,
-  value,
-  placeholder = "",
-  numeric = true,
-  err = false,
-  className,
-  onInput,
-}: {
-  prefix?: string;
-  label: string;
-  value: string;
-  placeholder?: string;
-  numeric?: boolean;
-  err?: boolean;
-  className?: string;
-  onInput: (raw: string) => void;
-}) {
-  return (
-    <label className={["dim", className, err && "err"].filter(Boolean).join(" ")}>
-      {prefix && (
-        <span className="pre" aria-hidden="true">
-          {prefix}
-        </span>
-      )}
-      <input type="text" value={value} placeholder={placeholder} aria-label={label} inputMode={numeric ? "decimal" : undefined} autoComplete="off" onChange={(e) => onInput(e.currentTarget.value)} />
-    </label>
   );
 }

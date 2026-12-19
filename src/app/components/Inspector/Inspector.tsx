@@ -7,8 +7,9 @@ import type { Selection } from "../../plan.js";
 import type { SizeAxis } from "../../resize.js";
 import { useStore, type EditorState, type EditorStore } from "../../store.js";
 import { cx } from "../../cx.js";
-import { Seg } from "../Controls/Controls.js";
+import { Seg } from "../ui/Seg.js";
 import { Icon } from "../Icon/Icon.js";
+import { IconButton } from "../ui/Button.js";
 import { DesignTab } from "./DesignTab.js";
 import { SelectionTab } from "./SelectionTab.js";
 
@@ -54,7 +55,7 @@ export function Inspector({ store, api }: InspectorProps) {
           ]}
           current={tab}
           onPick={(v) => store.set({ tab: v })}
-          className="seg box-border h-40 gap-3 rounded-8 bg-soft p-3 touch:h-auto [&_button]:h-34 [&_button]:rounded-6 touch:[&_button]:h-auto touch:[&_button]:min-h-44"
+          size="tab"
         />
       </div>
       <div className="insp-panel">{tab === "design" ? <DesignTab store={store} api={api} /> : <SelectionTab store={store} api={api} />}</div>
@@ -78,15 +79,15 @@ export function PanelHead({ kind, title, sub, onClear }: { kind: string; title: 
 
 function ClearButton({ onClear }: { onClear: () => void }) {
   return (
-    <button type="button" className="ib h-32 w-32 rounded-7 border-0 bg-transparent text-muted2 hover:enabled:bg-soft disabled:cursor-default disabled:opacity-35 touch:min-h-44 touch:min-w-44" aria-label="Clear selection" title="Clear selection · Esc" onClick={onClear}>
+    <IconButton className="h-32 w-32 rounded-7 border-0 bg-transparent text-muted2 hover:enabled:bg-soft disabled:cursor-default disabled:opacity-35 touch:min-h-44 touch:min-w-44" aria-label="Clear selection" title="Clear selection · Esc" onClick={onClear}>
       <Icon name="close" size={16} />
-    </button>
+    </IconButton>
   );
 }
 
 export function Section({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <section className="flex flex-col border-t border-line-soft pt-12 pb-8 [&_.pseg_button]:w-auto [&_.pseg_button]:min-w-0 [&_.pseg_button]:flex-1">
+    <section className="flex flex-col border-t border-line-soft pt-12 pb-8 [&_[data-glyph-seg]_button]:w-auto [&_[data-glyph-seg]_button]:min-w-0 [&_[data-glyph-seg]_button]:flex-1">
       <div className="flex min-h-28 items-center justify-between pb-4 text-12 font-semibold text-muted">
         <span>{title}</span>
       </div>
@@ -96,7 +97,7 @@ export function Section({ title, children }: { title: string; children?: ReactNo
 }
 
 export const ErrLine = ({ text = "" }: { text?: string }) => (
-  <p className="errt -mt-6 mb-4" hidden={!text}>
+  <p className="-mt-6 mb-4 text-12 text-warn-ink" hidden={!text} data-error="">
     {text}
   </p>
 );

@@ -34,7 +34,7 @@ export function DesignTab({ store, api }: InspectorProps) {
   const sec = (key: SectionKey, body: ReactNode) => {
     const open = openSec === key;
     return (
-      // A section with problems takes global.css's `.bad` look (it had that class): its text in bold, in the warning colour.
+      // A section with problems has its text in bold, in the warning colour.
       <section className={cx("border-b border-line-soft", bad.has(key) && "text-13 font-semibold text-warn-ink")} data-sec={key}>
         <button
           type="button"
@@ -48,7 +48,7 @@ export function DesignTab({ store, api }: InspectorProps) {
           <Icon name="chevron" size={16} />
         </button>
         <div
-          className="flex flex-col gap-10 pb-16 [&_.dim]:flex-[1_1_0] [&_.dim:only-of-type]:flex-[0_0_calc(50%-3px)] [&_.pseg]:my-6 [&_.pseg]:flex-[1_1_100%] [&_.pseg_button]:w-auto [&_.pseg_button]:min-w-0 [&_.pseg_button]:flex-1"
+          className="flex flex-col gap-10 pb-16 [&_[data-field]]:flex-[1_1_0] [&_[data-field]:only-of-type]:flex-[0_0_calc(50%-3px)] [&_[data-glyph-seg]]:my-6 [&_[data-glyph-seg]]:flex-[1_1_100%] [&_[data-glyph-seg]_button]:w-auto [&_[data-glyph-seg]_button]:min-w-0 [&_[data-glyph-seg]_button]:flex-1"
           id={`dsec-${key}`}
           hidden={!open}
         >

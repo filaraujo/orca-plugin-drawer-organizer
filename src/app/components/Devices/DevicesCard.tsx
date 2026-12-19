@@ -4,9 +4,10 @@ import { kindWord, signedInWords, usedWords, type Devices } from "../../devices.
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 import { cx } from "../../cx.js";
+import { Button } from "../ui/Button.js";
+import { Card } from "../ui/Card.js";
 
-/** The small "Sign out" and "Try again" buttons, and the line between rows and messages. */
-const SM = "btn soft sm h-32 px-12 rounded-7 self-center";
+/** The line between rows and messages. */
 const ROW_LINE = "border-t border-line-faint";
 const MSG = cx("flex items-center justify-between gap-12 min-h-64 text-13 text-muted2", ROW_LINE);
 
@@ -17,34 +18,34 @@ export function DevicesCard({ devices, email }: { devices: Devices; email: strin
   const others = list?.filter((s) => !s.current).length ?? 0;
 
   return (
-    <section className="card pt-20 px-26 pb-12">
+    <Card as="section" className="pt-20 px-26 pb-12">
       <div className="flex items-center justify-between gap-12 pb-14">
-        <h2 className="h2">Devices</h2>
+        <h2 className="text-20 font-semibold">Devices</h2>
         {others > 0 && (
           <div className="flex gap-8">
-            <button type="button" className="btn h-40 rounded-9" onClick={() => setAsking(true)}>
+            <Button size="tall" onClick={() => setAsking(true)}>
               Sign out everywhere else
-            </button>
+            </Button>
           </div>
         )}
       </div>
-      <p className="s13 mb-14 leading-19">{`Where you’re signed in as ${email}. A device you sign out loses access now, and its synced designs leave it the next time it opens.`}</p>
+      <p className="mb-14 text-13 leading-19 text-muted2">{`Where you’re signed in as ${email}. A device you sign out loses access now, and its synced designs leave it the next time it opens.`}</p>
       <div className="flex flex-col">
         {list ? (
           list.map((s) => <Row key={s.id} s={s} busy={busy.has(s.id)} now={devices.now()} onEnd={() => void devices.end(s)} />)
         ) : failed ? (
           <div className={MSG}>
             <span>Couldn’t load your devices. Check your connection.</span>
-            <button type="button" className={SM} onClick={() => void devices.load()}>
+            <Button variant="soft" size="strip" onClick={() => void devices.load()}>
               Try again
-            </button>
+            </Button>
           </div>
         ) : (
           <div className={MSG}>Loading devices…</div>
         )}
       </div>
       {asking && others > 0 && <ConfirmOthers n={others} endOthers={devices.endOthers} onClose={() => setAsking(false)} />}
-    </section>
+    </Card>
   );
 }
 
@@ -59,12 +60,12 @@ function Row({ s, busy, now, onEnd }: { s: Session; busy: boolean; now: number; 
           {s.label}
           {s.current && <span className="inline-flex items-center h-20 px-7 ml-8 rounded-10 bg-accent-bg2 text-accent-ink text-11 font-semibold align-middle">This device</span>}
         </b>
-        <span className="muted">{`${kindWord(s)} · ${usedWords(s, now)} · ${signedInWords(s.createdAt, now)}`}</span>
+        <span className="text-12 text-muted">{`${kindWord(s)} · ${usedWords(s, now)} · ${signedInWords(s.createdAt, now)}`}</span>
       </span>
       {!s.current && (
-        <button type="button" className={SM} disabled={busy} aria-label={`Sign out ${s.label}`} onClick={onEnd}>
+        <Button variant="soft" size="strip" disabled={busy} aria-label={`Sign out ${s.label}`} onClick={onEnd}>
           Sign out
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -86,7 +87,7 @@ function ConfirmOthers({ n, endOthers, onClose }: { n: number; endOthers: () => 
       }}
       onCancel={onClose}
     >
-      <span className="s13">
+      <span className="text-13 text-muted2">
         {`${n === 1 ? "It loses" : "They lose"} access to your account now. ${n === 1 ? "Its synced designs leave it the next time it opens" : "Their synced designs leave them the next time each one opens"}. This device stays signed in.`}
       </span>
     </ConfirmDialog>

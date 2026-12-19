@@ -93,5 +93,5 @@ export function floating(design: Design, selectors: string[], size = { w: 900, h
 
 /** Story cleanup for an editor part: anything it left on the page's body. */
 export const editorCleanup = () => () => {
-  for (const el of document.body.querySelectorAll(":scope > .scrim, :scope > .menu, :scope > [role=tooltip]")) el.remove();
+  for (const el of document.body.querySelectorAll(":scope > [data-scrim], :scope > [role=menu], :scope > [role=tooltip]")) el.remove();
 };

@@ -15,8 +15,8 @@ const exampleSummaries = () => (summaries ??= TEMPLATES.map((t) => summarize(loa
 export function Examples({ onCreate }: { onCreate: (d: Design) => void }) {
   const s = exampleSummaries();
   return (
-    <section className="col gap14">
-      <h2 className="h2">Start from an example</h2>
+    <section className="flex flex-col gap-14">
+      <h2 className="text-20 font-semibold">Start from an example</h2>
       <div className="grid grid-cols-[repeat(5,minmax(0,1fr))] gap-12">
         {TEMPLATES.map((t, i) => (
           <ExampleCard key={t.name} name={t.name} text={t.text} summary={s[i]} onCreate={onCreate} />

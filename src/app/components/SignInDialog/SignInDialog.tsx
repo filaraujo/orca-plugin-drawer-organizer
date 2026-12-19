@@ -2,6 +2,8 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Reac
 import type { Account, Handoff, Provider, accountClient } from "../../account.js";
 import { copyText } from "../../clipboard.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
+import { Button, IconButton } from "../ui/Button.js";
+import { Dialog, DialogActions, DialogTitle, Scrim } from "../ui/Dialog.js";
 
 const PROVIDERS: { id: Provider; label: string; mark: string }[] = [
   { id: "google", label: "Google", mark: "G" },
@@ -46,17 +48,17 @@ export function SignInScrim(props: SignInProps) {
     return () => document.removeEventListener("keydown", esc, true);
   }, [close]);
   return (
-    <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
+    <Scrim onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <SignInDialog {...props} />
-    </div>
+    </Scrim>
   );
 }
 
 function CloseButton({ close }: { close(): void }) {
   return (
-    <button type="button" className="ib ghost" aria-label="Close" onClick={close}>
+    <IconButton variant="close" aria-label="Close" onClick={close}>
       <AccountGlyph name="close" />
-    </button>
+    </IconButton>
   );
 }
 
@@ -78,12 +80,12 @@ function Providers({ client, signInHere, close }: SignInProps) {
   // The server's list can leave out the button that had focus.
   useEffect(() => first.current?.focus(), [available]);
   return (
-    <div className="dlg" role="dialog" aria-modal="true" aria-labelledby="signin-h">
+    <Dialog labelledBy="signin-h">
       <div className="flex items-center justify-between">
-        <h3 id="signin-h">Sign in</h3>
+        <DialogTitle id="signin-h">Sign in</DialogTitle>
         <CloseButton close={close} />
       </div>
-      <span className="s13">Your designs follow you to every machine you sign in on.</span>
+      <span className="text-13 text-muted2">Your designs follow you to every machine you sign in on.</span>
       <div className="flex flex-col gap-8" data-providers="">
         {list.length ? (
           list.map((p, i) => (
@@ -93,16 +95,16 @@ function Providers({ client, signInHere, close }: SignInProps) {
             </button>
           ))
         ) : (
-          <span className="s13">Sign-in isn’t set up on this server.</span>
+          <span className="text-13 text-muted2">Sign-in isn’t set up on this server.</span>
         )}
       </div>
-      <span className="muted">
+      <span className="text-12 text-muted">
         We store your email, name and designs.{" "}
-        <a href="/privacy" target="_blank" rel="noopener">
+        <a className="text-accent hover:text-[#075E56]" href="/privacy" target="_blank" rel="noopener">
           Privacy
         </a>
       </span>
-    </div>
+    </Dialog>
   );
 }
 
@@ -137,40 +139,40 @@ function OrcaCode({ client, signedIn, close }: SignInProps) {
 
   if (step.at === "starting") {
     return (
-      <div className="dlg wait" role="dialog" aria-modal="true" aria-labelledby="signin-h">
+      <Dialog labelledBy="signin-h" wait>
         <span className="flex text-accent animate-spin motion-reduce:[animation-duration:3s]">
           <AccountGlyph name="spinner" size={32} />
         </span>
-        <h3 id="signin-h">Sign in</h3>
-        <span className="s13">Getting a code…</span>
-      </div>
+        <DialogTitle id="signin-h">Sign in</DialogTitle>
+        <span className="text-13 text-muted2">Getting a code…</span>
+      </Dialog>
     );
   }
   const cancel = (
-    <button type="button" className="btn ghost" onClick={close}>
+    <Button variant="ghost" size="dialog" onClick={close}>
       Cancel
-    </button>
+    </Button>
   );
   if (step.at === "failed") {
     return (
-      <div className="dlg" role="dialog" aria-modal="true" aria-labelledby="signin-h">
+      <Dialog labelledBy="signin-h">
         <div className="flex items-center justify-between">
-          <h3 id="signin-h">Sign in</h3>
+          <DialogTitle id="signin-h">Sign in</DialogTitle>
           <CloseButton close={close} />
         </div>
-        <div className="err" role="alert">
+        <div className="flex min-h-40 items-center rounded-7 bg-warn-tint px-12 py-8 text-13 font-medium text-warn-ink shadow-[inset_0_0_0_1px_var(--warn)]" role="alert">
           {step.message}
         </div>
-        <div className="dlg-acts">
-          <button type="button" className="btn soft" onClick={() => {
+        <DialogActions>
+          <Button variant="soft" size="dialog" onClick={() => {
               setStep({ at: "starting" });
               setAttempt((n) => n + 1);
             }}>
             Try again
-          </button>
+          </Button>
           {cancel}
-        </div>
-      </div>
+        </DialogActions>
+      </Dialog>
     );
   }
   return <Waiting handoff={step.handoff} cancel={cancel} />;
@@ -182,23 +184,23 @@ function Waiting({ handoff, cancel }: { handoff: Handoff; cancel: ReactNode }) {
   const copy = useRef<HTMLButtonElement>(null);
   useEffect(() => copy.current?.focus(), []);
   return (
-    <div className="dlg wait" role="dialog" aria-modal="true" aria-labelledby="signin-h">
+    <Dialog labelledBy="signin-h" wait>
       <span className="flex text-accent animate-spin motion-reduce:[animation-duration:3s]">
         <AccountGlyph name="spinner" size={32} />
       </span>
-      <h3 id="signin-h">Sign in in your browser</h3>
-      <span className="s13">
+      <DialogTitle id="signin-h">Sign in in your browser</DialogTitle>
+      <span className="text-13 text-muted2">
         Open <b className="text-ink font-semibold select-all" data-link="">{handoff.page}</b> in your browser and enter
       </span>
       <b className="text-ink tabular-nums text-32 font-semibold tracking-[.18em] font-mono select-all" aria-label={`Code ${handoff.code.split("").join(" ")}`}>
         {handoff.code}
       </b>
-      <span className="muted">Sign in there and this tab finishes by itself.</span>
-      <div className="dlg-acts">
-        <button
+      <span className="text-12 text-muted">Sign in there and this tab finishes by itself.</span>
+      <DialogActions>
+        <Button
           ref={copy}
-          type="button"
-          className="btn soft"
+          variant="soft"
+          size="dialog"
           onClick={async () => {
             const ok = await copyText(handoff.url);
             setCopied(ok ? "Link copied. Paste it in your browser." : `Couldn’t copy. Type ${handoff.page} instead.`);
@@ -206,12 +208,12 @@ function Waiting({ handoff, cancel }: { handoff: Handoff; cancel: ReactNode }) {
         >
           <AccountGlyph name="copy" />
           Copy link
-        </button>
+        </Button>
         {cancel}
-      </div>
-      <span className="muted" role="status">
+      </DialogActions>
+      <span className="text-12 text-muted" role="status">
         {copied}
       </span>
-    </div>
+    </Dialog>
   );
 }

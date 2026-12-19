@@ -4,7 +4,8 @@ import { useStore } from "../../store.js";
 import type { Project } from "../../sync.js";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 import { Icon } from "../Icon/Icon.js";
-import { Menu } from "../Menu/Menu.js";
+import { IconButton } from "../ui/Button.js";
+import { Menu, MenuItem, MenuSep } from "../Menu/Menu.js";
 import { cx } from "../../cx.js";
 
 /** What the projects column does through the account (#399). */
@@ -76,15 +77,14 @@ export function ProjectsColumn({ store, actions }: { store: HomeStore; actions: 
           ) : (
             <div key={p.id} className="group/pj relative flex-none">
               <Entry label={p.name} n={n.get(p.id) ?? 0} on={picked === p.id} project onClick={() => store.set({ picked: p.id })} />
-              <button
-                type="button"
-                className="ib ghost absolute top-6 right-6 h-22 w-22 rounded-5 text-muted opacity-0 group-hover/pj:opacity-100 hover:bg-[#DDE1E6] hover:text-ink focus-visible:opacity-100 aria-expanded:bg-[#DDE1E6] aria-expanded:text-ink aria-expanded:opacity-100"
+              <IconButton
+                className="absolute top-6 right-6 h-22 w-22 rounded-5 border border-transparent bg-transparent text-muted opacity-0 group-hover/pj:opacity-100 hover:bg-[#DDE1E6] hover:text-ink focus-visible:opacity-100 aria-expanded:bg-[#DDE1E6] aria-expanded:text-ink aria-expanded:opacity-100"
                 aria-label={`${p.name} actions`}
                 aria-expanded={menu?.project.id === p.id}
                 onClick={(e) => setMenu(menu?.project.id === p.id ? null : { project: p, anchor: e.currentTarget })}
               >
                 <Dots />
-              </button>
+              </IconButton>
             </div>
           ),
         )}
@@ -99,9 +99,7 @@ export function ProjectsColumn({ store, actions }: { store: HomeStore; actions: 
       )}
       {menu && (
         <Menu anchor={menu.anchor} align="left" width={170} onClose={() => setMenu(null)}>
-          <button
-            type="button"
-            className="mi"
+          <MenuItem
             role="menuitem"
             onClick={() => {
               setMenu(null);
@@ -109,11 +107,10 @@ export function ProjectsColumn({ store, actions }: { store: HomeStore; actions: 
             }}
           >
             Rename
-          </button>
-          <div className="sep" />
-          <button
-            type="button"
-            className="mi danger"
+          </MenuItem>
+          <MenuSep />
+          <MenuItem
+            tone="danger"
             role="menuitem"
             onClick={() => {
               setMenu(null);
@@ -121,7 +118,7 @@ export function ProjectsColumn({ store, actions }: { store: HomeStore; actions: 
             }}
           >
             Delete project…
-          </button>
+          </MenuItem>
         </Menu>
       )}
       {deleting && <DeleteProject project={deleting.project} designs={deleting.designs} onOk={() => void remove(deleting.project)} onCancel={() => setDeleting(null)} />}
@@ -198,7 +195,7 @@ function DeleteProject({ project, designs, onOk, onCancel }: { project: Project;
     <ConfirmDialog title={`Delete “${project.name}”?`} action="Delete" danger onOk={onOk} onCancel={onCancel}>
       {designs.length > 0 && (
         <>
-          <span className="s13">Its {them} are deleted on every device.</span>
+          <span className="text-13 text-muted2">Its {them} are deleted on every device.</span>
           <ul className="m-0 max-h-160 overflow-y-auto pl-18 text-13 leading-20 text-ink">
             {designs.map((d, i) => (
               <li key={i}>{d}</li>
@@ -230,21 +227,21 @@ export function MoveMenu({
   onClose: () => void;
 }) {
   const radio = (key: string, label: string, on: boolean, project: string | null) => (
-    <button key={key} type="button" className="mi flex items-center gap-10" role="menuitemradio" aria-checked={on} onClick={() => onPick(project)}>
+    <MenuItem key={key} layout="row" role="menuitemradio" aria-checked={on} onClick={() => onPick(project)}>
       <span className="flex w-14 flex-none text-accent">{on && <Icon name="check" size={14} strokeWidth={2.4} />}</span>
       {label}
-    </button>
+    </MenuItem>
   );
   return (
     <Menu anchor={anchor} beside onClose={onClose}>
       {radio("none", "No project", current === null, null)}
-      <div className="sep" />
+      <MenuSep />
       {projects.map((p) => radio(p.id, p.name, current === p.id, p.id))}
-      {projects.length > 0 && <div className="sep" />}
-      <button type="button" className="mi flex items-center gap-10" role="menuitem" onClick={onNew}>
+      {projects.length > 0 && <MenuSep />}
+      <MenuItem layout="row" role="menuitem" onClick={onNew}>
         <span className="flex w-14 flex-none text-accent" />
         New project…
-      </button>
+      </MenuItem>
     </Menu>
   );
 }

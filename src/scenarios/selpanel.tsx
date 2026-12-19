@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { stretchNotchOn, type Axis, type Design, type GenerateResult, type Rect } from "../core/index.js";
-import { DimField, GlyphSeg, Seg, SelectField } from "../app/components/Controls/Controls.js";
+import { DimField, SelectField } from "../app/components/ui/Dim.js";
+import { GlyphSeg, Seg } from "../app/components/ui/Seg.js";
 import { mm } from "../app/format.js";
 import { notchNote } from "../app/notchnote.js";
 import type { Selection } from "../app/plan.js";
@@ -37,7 +38,7 @@ export const specOf = (s: SplitUi): SplitSpec => (s.mode === "equal" ? { mode: "
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col border-t border-line-soft pt-12 pb-8 [&_.pseg_button]:w-auto [&_.pseg_button]:min-w-0 [&_.pseg_button]:flex-1">
+    <section className="flex flex-col border-t border-line-soft pt-12 pb-8 [&_[data-glyph-seg]_button]:w-auto [&_[data-glyph-seg]_button]:min-w-0 [&_[data-glyph-seg]_button]:flex-1">
       <div className="flex min-h-28 items-center justify-between pb-4 text-12 font-semibold text-muted">
         <span>{title}</span>
       </div>
@@ -108,7 +109,7 @@ function SplitSection({ input, id, on }: { input: SelectionPanelInput; id: strin
           Split
         </button>
       </div>
-      <p className="errt -mt-6 mb-4" hidden={!p.error}>
+      <p className="-mt-6 mb-4 text-12 text-warn-ink" hidden={!p.error} data-error="">
         {p.error ?? ""}
       </p>
     </Section>
@@ -128,10 +129,11 @@ function NotchSection({ input, id, stretch, on }: { input: SelectionPanelInput; 
           { value: "centre", label: "Centre" },
         ]}
         current={set ? "centre" : "none"}
-        className="seg mt-2 mb-6 [&_button]:h-40"
+        size="tall"
+        className="mt-2 mb-6"
         onPick={(x) => on.notch(id, x === "centre", stretch)}
       />
-      {set && note && <p className="why">{note}</p>}
+      {set && note && <p className="mt-6 text-[12.5px] text-muted">{note}</p>}
     </Section>
   );
 }
