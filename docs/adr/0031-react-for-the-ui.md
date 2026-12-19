@@ -1,6 +1,6 @@
 # React for the UI
 
-Status: proposed. Amends 0019, 0029. Issue: #397.
+Status: accepted. Amends 0019, 0029. Issue: #397.
 
 ## Context
 
