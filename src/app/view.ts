@@ -50,8 +50,6 @@ export interface PlanView {
   hover: Rect | null;
   /** The Legend row under the pointer. */
   highlight: MarkKind | null;
-  /** Bumped to draw the plan again when what it shows changed outside the stores (a tap on a wall, no drag). */
-  rev: number;
 }
 
 const sameFrame = (a: PlanFrame, b: PlanFrame) =>
@@ -117,7 +115,7 @@ export function createView(events: ViewEvents) {
   let host: HTMLElement | null = null;
   const overlay = createStore<ViewOverlay>(OFF);
   const legend = createStore<{ marks: MarkKind[] }>({ marks: [] });
-  const planView: Store<PlanView> = createStore<PlanView>({ frame: undefined, labelOpacity: 1, hover: null, highlight: null, rev: 0 });
+  const planView: Store<PlanView> = createStore<PlanView>({ frame: undefined, labelOpacity: 1, hover: null, highlight: null });
   const highlightKind = (kind: MarkKind | null) => planView.set({ highlight: kind });
   const planMarks = (kinds: MarkKind[]) => {
     if (kinds.join() !== legend.get().marks.join()) legend.set({ marks: kinds });
@@ -441,8 +439,6 @@ export function createView(events: ViewEvents) {
     plan: {
       view: planView,
       marks: planMarks,
-      /** Draws the plan again: what it shows changed outside the stores. */
-      redraw: () => planView.set((v) => ({ rev: v.rev + 1 })),
     },
     setModel(next: ViewModel, meshes = true) {
       model = next;

@@ -5,13 +5,13 @@ import type { PlanView } from "../../view.js";
 import { Plan } from "./Plan.js";
 
 /** The Editor state the plan is drawn from. */
-export type PlanState = Pick<EditorState, "good" | "design" | "selection" | "tab" | "split" | "hoverAxis" | "inspecting" | "wallPick">;
+export type PlanState = Pick<EditorState, "good" | "design" | "selection" | "tab" | "split" | "hoverAxis" | "inspecting" | "wallPick" | "dragging">;
 
 export interface EditorPlanProps {
   store: EditorStore;
   view: Store<PlanView>;
-  /** The plan's input from the Editor state: `undefined` while no design has built. */
-  input(s: PlanState, rev: number): PlanInput | undefined;
+  /** The plan's input from the Editor state, and nothing else: `undefined` while no design has built. */
+  input(s: PlanState): PlanInput | undefined;
   events: PlanEvents;
   handle: PlanHandle;
   onDrawn(): void;
@@ -28,12 +28,12 @@ export function EditorPlan({ store, view, input, events, handle, onDrawn, onMark
   const hoverAxis = useStore(store, (s) => s.hoverAxis);
   const inspecting = useStore(store, (s) => s.inspecting);
   const wallPick = useStore(store, (s) => s.wallPick);
+  const dragging = useStore(store, (s) => s.dragging);
   const frame = useStore(view, (v) => v.frame);
   const labelOpacity = useStore(view, (v) => v.labelOpacity);
   const hover = useStore(view, (v) => v.hover);
   const highlight = useStore(view, (v) => v.highlight);
-  const rev = useStore(view, (v) => v.rev);
-  const shown = input({ good, design, selection, tab, split, hoverAxis, inspecting, wallPick }, rev);
+  const shown = input({ good, design, selection, tab, split, hoverAxis, inspecting, wallPick, dragging });
   return (
     <Plan
       input={shown}

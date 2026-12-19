@@ -124,9 +124,10 @@ export function createEditor(deps: EditorDeps) {
       const { design, good } = st();
       if (!design || !good || design !== good.design) return;
       set({ posError: null, sizeError: null });
-      const w = selectedPieceWalls(good.design)[index];
+      const now = st();
+      const w = selectedPieceWalls(now)[index];
       if (!w) return;
-      const piece = pieceWallMemo(good.design, w.ids, w.side);
+      const piece = pieceWallMemo(good, w.ids, w.side, !now.dragging);
       if (piece) startDrag({ layout: good.design.layout, piece, limit: false });
     },
     drag: (delta, done, snapped) => {
@@ -216,8 +217,6 @@ export function createEditor(deps: EditorDeps) {
         if (!drag.piece && ((refused && base.layout !== next) || drag.limit)) deps.toast("Can't move it further: a compartment would be under 5 mm.", "err");
         commit();
       });
-      // A tap, not a drag: the design is the same, but the plan was drawn mid-drag.
-      if (deltaMm === 0) setTimeout(() => view.plan.redraw());
     },
   });
   function startDrag(drag: Parameters<typeof session.start>[0]) {
@@ -321,29 +320,29 @@ export function createEditor(deps: EditorDeps) {
     else deps.goHome();
   }
 
-  function splitPreview(d: Design, laid: ReturnType<typeof layoutOf>) {
-    const { inspecting, tab, selection, hoverAxis, split } = st();
+  function splitPreview({ inspecting, tab, selection, hoverAxis, split }: PlanState, d: Design, laid: ReturnType<typeof layoutOf>) {
     if (!inspecting || tab !== "sel" || selection?.kind !== "cell") return null;
     const id = selection.id;
     const c = laid.compartments.find((x) => x.id === id && !x.empty);
     return c ? previewSplit(c, d.wall, hoverAxis ?? split.axis, splitSpecOf(split)) : null;
   }
 
-  /** The plan's input, drawn by `EditorPlan` from the state it reads from the store. */
-  function planInput({ good, selection }: PlanState): PlanInput | undefined {
+  /** The plan's input, from the state `EditorPlan` read from the store and nothing else. */
+  function planInput(s: PlanState): PlanInput | undefined {
+    const { good, selection } = s;
     if (!good) return undefined;
     const { design: d, result: r } = good;
     return planInputOf(d, r, selection, {
-      preview: splitPreview(d, laidOf(d)),
-      resize: resizeMarks(),
-      pieceWalls: selectedPieceWalls(d).map((w) => w.mark),
-      seamTaps: seamTaps() ?? new Map(),
+      preview: splitPreview(s, d, laidOf(d)),
+      resize: resizeMarks(s),
+      pieceWalls: selectedPieceWalls(s).map((w) => w.mark),
+      seamTaps: seamTaps(s) ?? new Map(),
     });
   }
 
   /** A seam stretch stays selected only while the seam still has it. */
   function keepStretch() {
-    const taps = seamTaps();
+    const taps = seamTaps(st());
     const was = st().selection;
     if (was?.kind === "divider" && was.stretch && taps) {
       const keys = was.stretch.join();
@@ -377,22 +376,16 @@ export function createEditor(deps: EditorDeps) {
     const probe = !dragging;
     const m = rowsMemo;
     if (m && m.good === good && m.selection === selection && m.picks === picks && m.probe === probe) return m.rows;
-    const d = good.design;
-    const rows = sizeRowsOf(d, good.result, selection, (cell, axis) => wallPick[`${cell}:${axis}`], {
-      pieceWall: (ids, side) => pieceWallMemo(d, ids, side, probe),
+    const rows = sizeRowsOf(good.design, good.result, selection, (cell, axis) => wallPick[`${cell}:${axis}`], {
+      pieceWall: (ids, side) => pieceWallMemo(good, ids, side, probe),
     });
     rowsMemo = { good, selection, picks, probe, rows };
     return rows;
   }
-  const sizeRows = () => {
-    const { good, selection, wallPick, dragging } = st();
-    return rowsFor(good, selection, wallPick, dragging);
-  };
-
   let pieceWallCache: { layout: LayoutNode; key: string; walls: Map<string, PieceWallDrag | null> } | null = null;
-  function pieceWallMemo(d: Design, ids: readonly string[], side: PieceSide, probe = !st().dragging): PieceWallDrag | null {
-    const { good } = st();
-    if (!good || good.design !== d) return null;
+  /** How far a wall of the piece `ids` goes; `probe` off (mid-drag) doesn't try it. */
+  function pieceWallMemo(good: Built, ids: readonly string[], side: PieceSide, probe: boolean): PieceWallDrag | null {
+    const d = good.design;
     const dividers = good.result.layout.dividers;
     const key = JSON.stringify([innerRegion(d), d.wall, tileSeamIds(dividers), probe]);
     if (pieceWallCache?.layout !== d.layout || pieceWallCache.key !== key) pieceWallCache = { layout: d.layout, key, walls: new Map() };
@@ -405,16 +398,19 @@ export function createEditor(deps: EditorDeps) {
   const resizeMarks = (s: ViewSelectionState = st()) =>
     s.tab === "sel" ? sizeMarks(rowsFor(s.good, s.selection, s.wallPick, s.dragging)) : null;
 
-  function selectedPieceWalls(d: Design): PieceWall[] {
-    const { good, tab, selection } = st();
-    if (!good || good.design !== d) return [];
+  function selectedPieceWalls({ good, tab, selection, wallPick, dragging }: ViewSelectionState): PieceWall[] {
+    if (!good) return [];
     let sizing: PieceSide[] | undefined;
-    const on = (side: PieceSide) => (sizing ??= tab === "sel" ? sizedPieceSides(sizeRows()) : []).some((x) => x.axis === side.axis && x.high === side.high);
-    return pieceWalls(d, good.result, selection, on);
+    const on = (side: PieceSide) =>
+      (sizing ??= tab === "sel" ? sizedPieceSides(rowsFor(good, selection, wallPick, dragging)) : []).some((x) => x.axis === side.axis && x.high === side.high);
+    return pieceWalls(good.design, good.result, selection, on);
   }
 
-  function seamTaps(): Map<string, SeamTapTarget[]> | undefined {
-    const { good, design } = st();
+  /**
+   * The seams' tap targets; mid-drag (`dragging`, while the session has its drag), the ones from
+   * before it, so the plan draws them again once `dragging` ends.
+   */
+  function seamTaps({ good, design }: Pick<EditorState, "good" | "design" | "dragging">): Map<string, SeamTapTarget[]> | undefined {
     if (!good || !design || design !== good.design) return undefined;
     return session.seamTaps(good.design, good.result);
   }
@@ -578,7 +574,10 @@ export function createEditor(deps: EditorDeps) {
         wire: wired,
         dividerActions,
         sizeRows: rowsFor,
-        pieceWall: (d, ids, side) => pieceWallMemo(d, ids, side),
+        pieceWall: (d, ids, side) => {
+          const { good, dragging } = st();
+          return good?.design === d ? pieceWallMemo(good, ids, side, !dragging) : null;
+        },
         formEdit,
         formPick,
         lastScoop,
