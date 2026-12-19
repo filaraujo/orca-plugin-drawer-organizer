@@ -12,6 +12,7 @@ export function Menu({
   children,
   align,
   width,
+  gap,
   beside = false,
   className,
 }: {
@@ -20,6 +21,7 @@ export function Menu({
   children: ReactNode;
   align?: "left" | "right";
   width?: number;
+  gap?: number;
   beside?: boolean;
   /** Classes besides `menu`, as `popMenu()`'s `cls`. */
   className?: string;
@@ -31,12 +33,12 @@ export function Menu({
     const el = box.current;
     if (!el) return;
     const parent = beside ? (anchor.closest(".menu")?.getBoundingClientRect() ?? null) : null;
-    const spot = menuSpot(anchor.getBoundingClientRect(), parent, el.offsetHeight, { align, width, beside }, { w: window.innerWidth, h: window.innerHeight });
+    const spot = menuSpot(anchor.getBoundingClientRect(), parent, el.offsetHeight, { align, width, gap, beside }, { w: window.innerWidth, h: window.innerHeight });
     el.style.top = `${spot.top}px`;
     el.style.left = `${spot.left}px`;
     anchor.setAttribute("aria-expanded", "true");
     return () => anchor.setAttribute("aria-expanded", "false");
-  }, [anchor, align, width, beside]);
+  }, [anchor, align, width, gap, beside]);
 
   useEffect(() => {
     const outside = (e: PointerEvent) => {

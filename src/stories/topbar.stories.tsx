@@ -6,7 +6,7 @@ import { example } from "./home.js";
 /** The bars floating at the top of the plan: back, the design's name and save state; guide, undo, redo, Export. */
 export default { title: "Editor/Top bar", tags: ["play"], beforeEach: editorCleanup } satisfies Meta;
 
-const bars = (root: HTMLElement) => floating(root, [".fpanel.left", ".fpanel.right"], { w: 900, h: 72 });
+const bars = (root: HTMLElement) => floating(root, [".ed-bars"], { w: 900, h: 72 });
 const undo = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('button[aria-label="Undo"]')!;
 
 export const Fresh: StoryObj = {
