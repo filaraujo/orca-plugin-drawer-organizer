@@ -1,3 +1,4 @@
+@layer components {
 .d-list { overflow:hidden; }
 .d-row { display:flex; align-items:center; gap:14px; height:76px; padding:0 8px 0 10px; cursor:pointer; }
 .d-row + .d-row { border-top:1px solid #EEF0F3; }
@@ -41,3 +42,4 @@ input.d-name { width:calc(100% + 8px); background:#F1F3F5; cursor:text; }
 .d-group:first-child { border-top:0; }
 .d-group svg { flex:none; }
 .d-group .hint { font-weight:400; color:var(--muted); }
+}

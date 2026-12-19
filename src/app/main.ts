@@ -1,6 +1,5 @@
-// The app's tokens and shared rules come first; each component imports its own CSS after them (#424).
-import "./tokens.css";
-import "./global.css";
+// The app's styles come first (Tailwind, the tokens, the shared rules); each component imports its own CSS after them (ADR 0033).
+import "./app.css";
 import wasmUrl from "manifold-3d/manifold.wasm?url";
 import { DEFAULTS, initGeometry, loadDefaults, openDesign, serializeDesign, type Design, type UserDefaults } from "../core/index.js";
 import { hasOrca } from "../web/orca.js";

@@ -1,3 +1,4 @@
+@layer components {
 /* Accounts (#323), from the artboard "FINAL · Accounts". */
 .acct { display:flex; align-items:center; }
 .btn.signin { height:40px; border:0; border-radius:7px; background:#F1F3F5; }
@@ -21,3 +22,4 @@ button.av:hover, button.av[aria-expanded="true"] { box-shadow:0 0 0 3px #EEF0F3;
 .acct-status.synced svg { color:var(--accent); }
 .acct-menu .mi { display:flex; align-items:center; gap:10px; height:34px; padding:0 10px; }
 .acct-menu .mi svg { flex:none; color:var(--muted2); }
+}

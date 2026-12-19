@@ -1,3 +1,4 @@
+@layer components {
 .card.new { flex:1 1 340px; max-width:400px; padding:22px; display:flex; flex-direction:column; gap:20px; }
 .grp { display:flex; flex-direction:column; gap:6px; }
 .dims { display:flex; align-items:center; gap:6px; }
@@ -8,3 +9,4 @@
 .create .est { font-size:14px; font-weight:500; opacity:.85; }
 .create:disabled { justify-content:center; }
 .create:disabled .est { display:none; }
+}

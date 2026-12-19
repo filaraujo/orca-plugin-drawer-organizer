@@ -1,0 +1,111 @@
+/*
+ * The app's styles (ADR 0033): Tailwind with preflight, the theme over tokens.css, then the CSS still to
+ * move to utilities in @layer components, so a utility beats it whatever its specificity.
+ * main.ts and Storybook's preview.ts import this first.
+ */
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./global.css" layer(components);
+
+/* tokens.css is the one place a colour is set; the theme only names them. No default palette. */
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-white: var(--white);
+  --color-ink: var(--ink);
+  --color-ink2: var(--ink2);
+  --color-muted: var(--muted);
+  --color-muted2: var(--muted2);
+  --color-muted3: var(--muted3);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-line2: var(--line2);
+  --color-line-faint: var(--line-faint);
+  --color-line-soft: var(--line-soft);
+  --color-line-strong: var(--line-strong);
+  --color-soft: var(--soft);
+  --color-soft-hover: var(--soft-hover);
+  --color-soft-alt: var(--soft-alt);
+  --color-ground-soft: var(--ground-soft);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-bg: var(--accent-bg);
+  --color-accent-bg2: var(--accent-bg2);
+  --color-accent-muted: var(--accent-muted);
+  --color-warn: var(--warn);
+  --color-warn-ink: var(--warn-ink);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-tint: var(--warn-tint);
+  --color-bad: var(--bad);
+  --color-bad-ink: var(--bad-ink);
+  --shadow-card: var(--shadow);
+}
+
+/* The app's own scale, in px: p-14 is 14px, text-13 is 13px, rounded-7 is 7px. */
+@theme {
+  --spacing: 1px;
+  --font-sans: Inter, system-ui, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --text-*: initial;
+  --text-10: 10px;
+  --text-11: 11px;
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-14: 14px;
+  --text-15: 15px;
+  --text-16: 16px;
+  --text-17: 17px;
+  --text-18: 18px;
+  --text-20: 20px;
+  --text-24: 24px;
+  --text-28: 28px;
+  --text-32: 32px;
+  --radius-*: initial;
+  --radius-2: 2px;
+  --radius-3: 3px;
+  --radius-4: 4px;
+  --radius-5: 5px;
+  --radius-6: 6px;
+  --radius-7: 7px;
+  --radius-8: 8px;
+  --radius-9: 9px;
+  --radius-10: 10px;
+  --radius-12: 12px;
+  --radius-14: 14px;
+  --radius-15: 15px;
+  --radius-16: 16px;
+  --radius-22: 22px;
+  --radius-28: 28px;
+  --shadow-*: initial;
+  --shadow-menu: 0 2px 8px rgba(20,25,30,.08);
+  --shadow-pop: 0 4px 16px rgba(20,25,30,.10);
+  --shadow-seg: 0 1px 2px rgba(0,0,0,.14);
+  --shadow-dlg: 0 18px 48px rgba(20,25,30,.24);
+  /* The app's widths, as max-width media: max-phone:, max-tablet:, max-laptop:. */
+  --breakpoint-*: initial;
+  --breakpoint-phone: 600px;
+  --breakpoint-tablet: 760px;
+  --breakpoint-laptop: 940px;
+}
+
+/* A phone width or a touch screen: targets grow to 44px. */
+@custom-variant touch (@media (max-width:759.98px), (pointer:coarse));
+/* Plain :hover, as the CSS had it (Tailwind's own skips devices that can't hover). */
+@custom-variant hover (&:hover);
+
+@layer base {
+  html, body { height:100%; }
+  body { margin:0; font:14px Inter, system-ui, "Segoe UI", sans-serif; color:var(--ink); background:var(--ground); }
+  button, input { color:var(--ink); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  /* What preflight takes away that the app relies on: underlined links and bulleted lists, unless a rule says otherwise. */
+  a { text-decoration:underline; }
+  ul { list-style:disc; }
+  ol { list-style:decimal; }
+  [hidden] { display:none !important; }
+  #app { display:contents; }
+  #home, #static { min-height:100%; display:flex; flex-direction:column; background:var(--ground); }
+}

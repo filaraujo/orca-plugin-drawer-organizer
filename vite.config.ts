@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import babel from "@rolldown/plugin-babel";
+import tailwindcss from "@tailwindcss/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig, type UserConfig } from "vite";
 import pkg from "./package.json" with { type: "json" };
@@ -10,11 +11,11 @@ export const GUIDE_DIR = join(root, "docs", "guide");
 
 /**
  * What every build of the app shares (ADR 0032), Storybook's too: React components go through the
- * React Compiler (ADR 0031), Home shows the version and the Guide its pages. `imageUrl` names a guide
+ * React Compiler (ADR 0031), the CSS through Tailwind (ADR 0033), Home shows the version and the Guide its pages. `imageUrl` names a guide
  * picture by its URL; without one the pictures are inlined.
  */
 export const appShared = (imageUrl?: (src: string) => string): UserConfig => ({
-  plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
+  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
   define: { __APP_VERSION__: JSON.stringify(pkg.version), __GUIDE__: JSON.stringify(guidePages(GUIDE_DIR, imageUrl)) },
 });
 

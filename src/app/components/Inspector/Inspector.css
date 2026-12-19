@@ -1,3 +1,4 @@
+@layer components {
 .seg.tabs { height:40px; padding:3px; gap:3px; background:#F1F3F5; border-radius:8px; box-sizing:border-box; }
 .seg.tabs button { height:34px; border-radius:6px; }
 .selp { display:flex; flex-direction:column; gap:12px; }
@@ -80,4 +81,5 @@
   .spl { min-height:44px; height:auto; }
   .srow .btn.lineup { min-height:44px; height:auto; }
   .ib.hb, .ib.hb.sm { min-width:44px; min-height:44px; }
+}
 }

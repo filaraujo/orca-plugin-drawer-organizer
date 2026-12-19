@@ -1,3 +1,4 @@
+@layer components {
 .titem { position:relative; flex:none; min-width:88px; height:88px; }
 .ti-main { width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:6px 4px; border:0; border-radius:7px; background:#F1F3F5; color:var(--ink); cursor:pointer; }
 .ti-pic { height:40px; display:flex; align-items:center; justify-content:center; flex:none; }
@@ -35,4 +36,5 @@
 @media (max-width:759.98px), (pointer:coarse) {
   .btn.fix { min-height:44px; height:auto; }
   .tpop-x { min-width:44px; min-height:44px; }
+}
 }

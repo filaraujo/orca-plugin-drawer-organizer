@@ -1,3 +1,4 @@
+@layer components {
 .dim .ro { flex:none; font-size:12px; color:#8A929C; font-variant-numeric:tabular-nums; }
 .selw { position:relative; flex:1; min-width:0; }
 .dim.sel { width:100%; justify-content:space-between; border:0; font-size:14px; font-weight:500; color:var(--ink); cursor:pointer; }
@@ -9,4 +10,5 @@
 @media (max-width:759.98px), (pointer:coarse) {
   .dim.sel, .selw .dim { min-height:44px; height:auto; }
   .smi { min-width:44px; min-height:44px; }
+}
 }

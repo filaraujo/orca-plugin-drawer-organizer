@@ -1,3 +1,4 @@
+@layer components {
 .guide { display:flex; gap:28px; padding:28px; max-width:1180px; margin:0 auto; align-items:flex-start; }
 .guide-side { flex:none; width:240px; padding:10px; position:sticky; top:28px; }
 .guide-side > .h { padding:6px 10px 8px; }
@@ -55,3 +56,4 @@
 .pg .k { font-size:12px; color:var(--muted); }
 .pg .t { font-size:14px; font-weight:600; color:var(--accent-ink); }
 .pg.blank { visibility:hidden; }
+}

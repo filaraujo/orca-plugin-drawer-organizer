@@ -1,3 +1,4 @@
+@layer components {
 .lv-marks .strip, .plan .strip { fill:#EEF1F4; }
 .plan .strip-corner { fill:#E3E6EA; }
 .lv-marks .strip-t, .plan .strip-t { font-size:11px; font-weight:600; fill:var(--muted2); dominant-baseline:central; }
@@ -42,3 +43,4 @@
 .plan .gap:hover { stroke:var(--accent); stroke-width:2; }
 .plan .gap-t { font-size:11px; font-weight:500; fill:#5B6470; text-anchor:middle; paint-order:stroke; stroke:#F4F5F7; stroke-width:4px; pointer-events:none; }
 .plan .drag-tag text { font-size:11.5px; font-weight:600; }
+}

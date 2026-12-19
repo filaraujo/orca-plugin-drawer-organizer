@@ -1,3 +1,4 @@
+@layer components {
 .fpanel { position:absolute; top:12px; z-index:5; display:flex; align-items:center; gap:2px; height:48px; padding:4px; background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 2px 8px rgba(20,25,30,.08); cursor:default; }
 .fpanel.left { left:12px; max-width:calc(100% - 260px); }
 .fpanel.right { right:12px; }
@@ -17,3 +18,4 @@
 .saved { flex:none; display:inline-flex; align-items:center; padding:0 8px 0 2px; font-size:12px; color:var(--muted); white-space:nowrap; }
 .saved .tag { display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:6px; background:#FFF1EA; font-weight:600; color:var(--warn-ink); }
 .fexport { display:inline-flex; align-items:center; gap:8px; flex:none; height:40px; padding:0 16px; border:0; border-radius:7px; background:var(--accent); color:#fff; font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap; }
+}
