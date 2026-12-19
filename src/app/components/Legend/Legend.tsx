@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { MARK_NAMES, SWATCH_COLORS, type MarkKind } from "../../legend.js";
 import { Icon } from "../Icon/Icon.js";
 
@@ -13,7 +13,7 @@ export function Legend({ marks, highlight }: { marks: MarkKind[]; highlight: (ki
   const button = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     const outside = (e: Event) => {
       const t = e.target as Node;

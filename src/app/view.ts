@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { capture, h, icon, s } from "./dom.js";
 import { Legend } from "./components/Legend/Legend.js";
 import { mm } from "./format.js";
-import { type MarkKind } from "./legend.js";
+import type { MarkKind } from "./legend.js";
 import { EXPLODE_MM, explodeLayout, type Exploded } from "./pieces.js";
 import { DRAWER_SELECTOR, STRIP_GAP, STRIP_PX, createPlan, type PlanEvents } from "./plan.js";
 import { NO_SHAPE, createPreview, type PreviewSelection, type PreviewShape, type PreviewTile } from "./preview.js";
@@ -61,12 +61,12 @@ export function createView(host: HTMLElement, events: ViewEvents) {
   const highlightKind = (kind: MarkKind | null) => plan.setHighlight(kind);
   let shownMarks: MarkKind[] = [];
   const showMarks = (kinds: MarkKind[]) => legend.render(createElement(Legend, { marks: kinds, highlight: highlightKind }));
-  showMarks(shownMarks);
   const plan = createPlan(planLayer, events, (kinds) => {
     if (kinds.join() === shownMarks.join()) return;
     shownMarks = kinds;
     showMarks(kinds);
   });
+  if (!shownMarks.length) showMarks(shownMarks);
   const preview = createPreview(modelLayer);
   const state = createViewState();
 
