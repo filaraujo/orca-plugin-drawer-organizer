@@ -74,6 +74,7 @@ export function HomeScreen({ hidden = false }: { hidden?: boolean }) {
           {...home.settings}
           page={page.page === "devices" && withDevices ? "devices" : "defaults"}
           defaults={s.defaults}
+          formKey={s.settingsKey}
           designs={s.designs}
           devices={withDevices ? { devices: devices!, email: s.account!.email } : null}
         />

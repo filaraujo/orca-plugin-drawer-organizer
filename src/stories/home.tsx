@@ -39,16 +39,12 @@ export function saved(name: string, design: Design | null, hoursAgo = 2): Saved 
  * in memory: the tabs switch views in place. `account` adds the header slot and the marks.
  */
 export function storyHome(opts: { designs?: Saved[]; account?: AccountState; devices?: Devices; host?: boolean; intro?: boolean; defaults?: Partial<UserDefaults> } = {}) {
-  let defaults = { ...structuredClone(DEFAULTS), ...opts.defaults } as UserDefaults;
   const list = opts.designs ?? [];
   const home = createHome({
     host: opts.host ?? true,
     intro: opts.intro ?? false,
-    defaults: () => defaults,
-    setDefaults(d) {
-      defaults = d;
-      home.defaultsChanged();
-    },
+    list: async () => list.map(({ id, name, modified }) => ({ id, name, modified })),
+    saveDefaults() {},
     create() {},
     open() {},
     openFile() {},
@@ -57,14 +53,15 @@ export function storyHome(opts: { designs?: Saved[]; account?: AccountState; dev
       if (!d) throw new Error("can't read");
       return structuredClone(d);
     },
-    rename() {},
-    duplicate() {},
-    remove() {},
+    rename: async () => {},
+    duplicate: async () => {},
+    remove: async () => {},
     router: createRouter(false),
     toast() {},
     account: opts.account && { state: opts.account, ui: accountDeps(opts.account), devices: opts.devices },
   });
-  home.show(list.map(({ id, name, modified }) => ({ id, name, modified })));
+  if (opts.defaults) home.defaultsLoaded({ ...structuredClone(DEFAULTS), ...opts.defaults } as UserDefaults);
+  void home.reloadDesigns();
   return home;
 }
 
