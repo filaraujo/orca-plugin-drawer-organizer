@@ -7,6 +7,8 @@ import { BRIDGE_VERSION } from "../src/web/orca.js";
 import { FAVICON, HUB_ICON, TAB_ICON } from "../src/app/appmark.js";
 import { DEFAULT_APP_URL } from "../scripts/app-url.mjs";
 import { GUIDE_FILES, guidePages } from "../scripts/guide-pages.mjs";
+import { pageMeta } from "../src/app/pages/meta.js";
+import { parseUrl } from "../src/app/route.js";
 
 const root = join(import.meta.dirname, "..");
 let plugin = "";
@@ -88,26 +90,53 @@ describe("npm run build:web", () => {
     expect(site).not.toContain("/*BUNDLE*/");
   });
 
-  it("gives every guide page its own head and content, ahead of the bundle", () => {
-    const titles = new Set([/<title>(.*?)<\/title>/.exec(site)![1]]);
-    for (const { slug, title } of guidePages(join(root, "docs/guide"))) {
-      const path = slug === "index" ? "guide" : `guide/${slug}`;
-      const html = readFileSync(join(root, `dist/web/${path}.html`), "utf8");
-      const top = html.slice(0, html.indexOf(`<div id="home"`));
-      titles.add(/<title>(.*?)<\/title>/.exec(top)![1]);
-      expect(top).toContain(`<link rel="canonical" href="${DEFAULT_APP_URL}${path}">`);
-      expect(top).toMatch(/<meta name="description" content="[^"]{50,}">/);
-      expect(top).toContain(`<h1>${title}</h1>`);
-      expect(top).not.toContain("data-go=");
+  /** Every route route.ts knows, as its built page's path: Home, each guide page, Settings and Settings › Devices. */
+  const guidePaths = GUIDE_FILES.map((f) => (f === "README.md" ? "guide" : `guide/${f.replace(".md", "")}`));
+  const landing = ["", ...guidePaths, "settings", "settings/devices"];
+  const builtPage = (path: string) => readFileSync(join(root, `dist/web/${path || "index"}.html`), "utf8");
+  const ahead = (html: string) => html.slice(0, html.indexOf(`<div id="home"`));
+
+  it("gives every route a page of its own: its head from pagemeta.json and its content, ahead of the bundle", () => {
+    const titles = new Set<string>();
+    for (const path of landing) {
+      const top = ahead(builtPage(path));
+      const route = parseUrl(`/${path}`, "").route;
+      const { title, description } = pageMeta(route);
+      const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+      expect(top, path).toContain(`<title>${esc(title)}</title>`);
+      expect(top, path).toContain(`<meta name="description" content="${esc(description)}">`);
+      expect(description.length, path).toBeGreaterThanOrEqual(50);
+      expect(top, path).toContain(`<link rel="canonical" href="${DEFAULT_APP_URL}${path}">`);
+      expect(top.match(/<link rel="canonical"/g), path).toHaveLength(1);
+      titles.add(title);
+      if (!path) continue;
+      // The header and body as the app draws them, with the route's tab on.
+      expect(top, path).toContain(`<div id="static"><header class="home-head">`);
+      expect(top, path).toMatch(new RegExp(`class="tab on" aria-current="true">${route.view === "guide" ? "Guide" : "Settings"}<`));
       for (const [, src] of top.matchAll(/<img src="([^"]+)"/g)) expect(existsSync(join(root, "dist/web", src)), src).toBe(true);
+      for (const [a] of top.matchAll(/<a [^>]*>/g)) expect(a, path).toMatch(/ href="[^"]+"/);
     }
-    expect(titles.size).toBe(GUIDE_FILES.length + 1);
+    expect(titles.size).toBe(landing.length);
+  });
+
+  it("draws each guide page's content and Settings' pages statically", () => {
+    for (const { slug, title } of guidePages(join(root, "docs/guide"))) {
+      const top = ahead(builtPage(slug === "index" ? "guide" : `guide/${slug}`));
+      expect(top).toContain(`<h1>${title}</h1>`);
+    }
+    const settings = ahead(builtPage("settings"));
+    expect(settings).toContain(`<h2 class="h2">General</h2>`);
+    for (const section of ["Printer bed", "Fit and clearance", "Walls", "Dividers", "Finish"]) expect(settings).toContain(`aria-label="${section}"`);
+    expect(settings).not.toContain(`>Devices<`);
+    const devices = ahead(builtPage("settings/devices"));
+    expect(devices).toContain(`<h2 class="h2">Devices</h2>`);
+    expect(devices).toMatch(/<a class="nl on" href="\/settings\/devices" aria-current="page">/);
   });
 
   it("lists every page in the sitemap, which robots.txt names", () => {
     const map = readFileSync(join(root, "dist/web/sitemap.xml"), "utf8");
     const paths = [...map.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1].replace(DEFAULT_APP_URL, ""));
-    expect(paths).toEqual(["", ...GUIDE_FILES.map((f) => (f === "README.md" ? "guide" : `guide/${f.replace(".md", "")}`))]);
+    expect(paths).toEqual(landing);
     expect(readFileSync(join(root, "dist/web/robots.txt"), "utf8")).toContain(`Sitemap: ${DEFAULT_APP_URL}sitemap.xml`);
   });
 

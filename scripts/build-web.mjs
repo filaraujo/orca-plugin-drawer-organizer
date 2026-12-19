@@ -1,11 +1,12 @@
 import { build } from "esbuild";
 import { copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_APP_URL } from "./app-url.mjs";
 import { guidePages } from "./guide-pages.mjs";
 import { reactCompiler } from "./react-compiler.mjs";
-import { guidePath, guideStatic, headTags, homeStatic, robots, sitemap } from "./seo.mjs";
+import { headTags, homeStatic, robots, sitemap } from "./seo.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
@@ -35,8 +36,27 @@ const render = (head, content) =>
     .replace("<!--HEAD-->", () => head)
     .replace("<!--STATIC-->", () => content)
     .replace("/*BUNDLE*/", () => js);
-const meta = JSON.parse(readFileSync(join(root, "src/app/pagemeta.json"), "utf8"));
 const linked = guidePages(join(root, "docs", "guide"), (src) => `/guide/${src}`);
+
+// Every route is a page a visitor can land on (#397): src/app/pages renders each one's content as the
+// app draws it, with its title and description from pagemeta.json. Built for Node, react and the rest
+// left to node_modules, then imported.
+const prerenderFile = join(root, "node_modules", ".cache", "build-web", "prerender.mjs");
+await build({
+  entryPoints: [join(root, "src/app/pages/prerender.tsx")],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  target: "node20",
+  packages: "external",
+  loader: { ".wasm": "binary" },
+  outfile: prerenderFile,
+  define: { __APP_VERSION__: JSON.stringify(version), __GUIDE__: JSON.stringify(linked) },
+  logLevel: "warning",
+});
+const { landingPages } = await import(`${pathToFileURL(prerenderFile).href}?${Date.now()}`);
+const pages = landingPages();
+const meta = JSON.parse(readFileSync(join(root, "src/app/pagemeta.json"), "utf8"));
 const page = render(headTags(meta.home, "", DEFAULT_APP_URL), homeStatic(meta.home, linked));
 
 const worker = await build({
@@ -55,16 +75,16 @@ writeFileSync(join(workerDir, "index.js"), worker.outputFiles[0].text);
 
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, "index.html"), page);
-// Each guide page is the same app with its own <head> and content, so it can be found and previewed
-// on its own; Workers assets serve guide.html at /guide and guide/faq.html at /guide/faq.
-mkdirSync(join(outDir, "guide"), { recursive: true });
-for (const p of linked) {
-  const path = guidePath(p.slug);
-  writeFileSync(join(outDir, `${path}.html`), render(headTags(meta.guide[p.slug], path, DEFAULT_APP_URL), guideStatic(p, linked)));
+// Every other route is the same app with its own <head> and content, so it can be found and previewed
+// on its own; Workers assets serve guide.html at /guide, guide/faq.html at /guide/faq and
+// settings/devices.html at /settings/devices.
+for (const p of pages.filter((p) => p.path)) {
+  mkdirSync(dirname(join(outDir, p.path)), { recursive: true });
+  writeFileSync(join(outDir, `${p.path}.html`), render(headTags(p.meta, p.path, DEFAULT_APP_URL), p.html));
 }
 cpSync(join(root, "docs/guide/img"), join(outDir, "guide/img"), { recursive: true });
 copyFileSync(join(root, "assets/og.png"), join(outDir, "og.png"));
-writeFileSync(join(outDir, "sitemap.xml"), sitemap(["", ...linked.map((p) => guidePath(p.slug))], DEFAULT_APP_URL));
+writeFileSync(join(outDir, "sitemap.xml"), sitemap(pages.map((p) => p.path), DEFAULT_APP_URL));
 writeFileSync(join(outDir, "robots.txt"), robots(DEFAULT_APP_URL));
 // The site's icons (npm run icons draws them), linked from every page's <head>.
 copyFileSync(join(root, "assets/favicon.svg"), join(outDir, "favicon.svg"));
