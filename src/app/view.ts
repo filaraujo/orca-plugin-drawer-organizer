@@ -303,8 +303,9 @@ export function createView(events: ViewEvents) {
   const hostEvents = {
     pointerDown(e: PointerEvent) {
       clickable = false;
-      if (e.button !== 0 || !model) return;
       const target = e.target as Element;
+      // React also brings presses in a menu portaled out of the view (the name menu): not the view's.
+      if (e.button !== 0 || !model || !host?.contains(target)) return;
       if (target.closest(OVER)) return;
       if (state.editable() && target.closest(DRAWER_SELECTOR)) return;
       state.orbitStart(e.clientX, e.clientY);
@@ -321,7 +322,7 @@ export function createView(events: ViewEvents) {
     pointerUp: endOrbit,
     pointerCancel: endOrbit,
     click(e: MouseEvent) {
-      if (!clickable || !model || !cam || !host) return;
+      if (!clickable || !model || !cam || !host?.contains(e.target as Node)) return;
       clickable = false;
       const r = host.getBoundingClientRect();
       const p = unproject(cam, [e.clientX - r.left, e.clientY - r.top], model.shape.floor);
@@ -472,7 +473,7 @@ export function createView(events: ViewEvents) {
       exploded = null;
       preview.set({ model: EMPTY_MODEL, frame: null });
       planView.set({ frame: undefined });
-      overlay.set((o) => ({ ...OFF, planTransform: o.planTransform, opacity: o.opacity }));
+      overlay.set((o) => ({ ...OFF, planTransform: o.planTransform }));
     },
     editable: () => state.editable(),
     resetZoom() {

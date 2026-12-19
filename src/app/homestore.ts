@@ -8,7 +8,7 @@ export interface Naming {
 }
 
 /**
- * What Home's projects (#399) share between its `h()` list and the React column (docs/adr/0031).
+ * What Home's projects (#399) share between its list and its column (docs/adr/0031).
  * Home fills `projects`, `placed` and `count` from the account state; the column sets `picked`
  * and `naming`, and the list follows `picked`.
  */

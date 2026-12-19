@@ -34,7 +34,7 @@ export function LiveView({ view, plan, children }: { view: View; plan: ReactNode
       <div className="lv-plan" style={{ transform: o.planTransform }}>
         {plan}
       </div>
-      <div className="lv-model" style={o.on ? { opacity: o.opacity } : undefined}>
+      <div className="lv-model" style={{ opacity: o.opacity }}>
         <Preview3D store={view.preview} />
       </div>
       <svg className="lv-marks" aria-hidden="true" style={o.on ? { opacity: o.opacity } : undefined}>

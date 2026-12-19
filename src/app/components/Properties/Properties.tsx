@@ -39,8 +39,7 @@ export function Line({ rows, errs }: { rows: Row[]; errs: Map<FieldKey, string> 
 }
 
 /**
- * `properties()` from `properties.ts` (still Settings' until it moves), as rows of React
- * controls. Its fields aren't controlled: they show `values` when drawn, and again when
+ * The design properties (Settings' defaults, the Design tab), as rows of React controls. Its fields aren't controlled: they show `values` when drawn, and again when
  * `formKey` changes; the buttons stay, so a click on one isn't lost to a redraw.
  */
 export function propertyRows<T extends UserDefaults>(host: PropertyHost<T> & { errs: Map<FieldKey, string>; formKey?: number }) {
