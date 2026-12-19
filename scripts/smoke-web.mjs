@@ -255,6 +255,8 @@ function drive() {
     out.pieces = [];
     for (const b of document.querySelectorAll(".tilesbar .titem.cell .ti-main")) {
       b.click();
+      // The bar is React: the popover draws a microtask after the click.
+      await until(() => document.querySelector(".tpop b")?.textContent === b.querySelector(".ti-id")?.textContent, 2000).catch(() => {});
       out.pieces.push([b.querySelector(".ti-id")?.textContent, document.querySelector(".tpop b")?.textContent, document.querySelectorAll("svg.plan rect.cmp.selected").length]);
     }
     out.cellIds = [...new Set([...document.querySelectorAll("svg.plan rect.cmp")].map((e) => e.getAttribute("data-cell")))].sort();
