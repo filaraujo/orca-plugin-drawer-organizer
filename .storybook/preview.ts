@@ -1,4 +1,4 @@
-import type { Preview } from "@storybook/html-vite";
+import type { Preview } from "@storybook/react-vite";
 import wasmUrl from "manifold-3d/manifold.wasm?url";
 import { initGeometry } from "../src/core/index.js";
 

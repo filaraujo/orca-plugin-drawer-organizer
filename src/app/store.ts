@@ -6,7 +6,7 @@ import type { WallSide } from "./resize.js";
 import type { SplitSpec } from "./split.js";
 
 /**
- * State with `subscribe`, the one bridge between React and the `h()` code still to move
+ * State with `subscribe`, the bridge between React and the code that edits it outside React
  * (docs/adr/0031). A change makes a new state object, never edits the old one; listeners
  * hear `(next, prev)` once per change, or once per `batch`, and compare fields to see what
  * changed. A `set` from inside a listener is heard after the current round, with the state

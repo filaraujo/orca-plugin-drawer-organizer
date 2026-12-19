@@ -3,7 +3,7 @@ import { glyphMarkup, type GlyphName } from "../../glyphs.js";
 import { pictureMarkup, type PictureName } from "../../pictures.js";
 import { Icon } from "../Icon/Icon.js";
 
-/** `seg()` from `dom.ts`: buttons, one of them on. */
+/** Buttons, one of them on. */
 export function Seg<T extends string>({ options, current, onPick, className = "seg" }: { options: { value: T; label: ReactNode }[]; current: T; onPick: (v: T) => void; className?: string }) {
   return (
     <div className={className} role="group">
@@ -16,17 +16,17 @@ export function Seg<T extends string>({ options, current, onPick, className = "s
   );
 }
 
-/** `glyph()` from `glyphs.ts`, as a component. */
+/** A glyph of `glyphs.ts`, drawn on or off. */
 export function Glyph({ name, on }: { name: GlyphName; on: boolean }) {
   return <svg width={24} height={17} viewBox="0 0 64 44" className="gl" aria-hidden="true" dangerouslySetInnerHTML={{ __html: glyphMarkup(name, on) }} />;
 }
 
-/** `picture()` from `pictures.ts`, as a component. */
+/** A picture of `pictures.ts`. */
 export function Picture({ name, width = 48, height = 36 }: { name: PictureName; width?: number; height?: number }) {
   return <svg width={width} height={height} viewBox="0 0 48 36" aria-hidden="true" dangerouslySetInnerHTML={{ __html: pictureMarkup(name) }} />;
 }
 
-/** `glyphSeg()` from `dom.ts`: buttons with a glyph each; `onHover` hears the one under the pointer. */
+/** Buttons with a glyph each, one of them on; `onHover` hears the one under the pointer. */
 export function GlyphSeg<T extends string>({
   options,
   current,
@@ -59,7 +59,7 @@ export function GlyphSeg<T extends string>({
 }
 
 /**
- * `dimField()` from `dom.ts`: a text field with a prefix, a unit and a readout. Give `value` to
+ * A text field with a prefix, a unit and a readout. Give `value` to
  * control it, or `defaultValue` (and a `key` to draw it again). `onInput` hears each keystroke,
  * `onCommit` the field's `change` (Enter, or leaving it changed).
  */
@@ -146,7 +146,7 @@ export function DimField({
   );
 }
 
-/** `selectField()` from `dom.ts`: a field that opens a menu of its options. */
+/** A field that opens a menu of its options. */
 export function SelectField<T extends string>({ label, options, current, onPick }: { label: string; options: { value: T; label: string }[]; current: T; onPick: (v: T) => void }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);

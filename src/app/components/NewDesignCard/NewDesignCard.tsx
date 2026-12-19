@@ -109,7 +109,7 @@ function Group({ label, children }: { label: ReactNode; children: ReactNode }) {
   );
 }
 
-/** `dimField()` from `dom.ts`, as a component: a text box with its prefix, red when `err`. */
+/** A text box with its prefix, red when `err`. */
 export function DimField({
   prefix,
   label,

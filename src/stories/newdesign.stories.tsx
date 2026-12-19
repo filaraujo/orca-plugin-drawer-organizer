@@ -1,12 +1,12 @@
-import type { Meta, StoryObj } from "@storybook/html-vite";
+import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent } from "storybook/test";
 import { fakeAccount } from "./account.js";
-import { mountHome, part } from "./home.js";
+import { HomePart, storyHome } from "./home.js";
 
 /** Home's New design card: name, the drawer's inside size, the printer bed, Create. */
 export default { title: "Home/New design card", tags: ["play"] } satisfies Meta;
 
-const card = (opts?: Parameters<typeof mountHome>[0]) => () => part(mountHome(opts).root, ".card.new");
+const card = (opts?: Parameters<typeof storyHome>[0]) => () => <HomePart home={storyHome(opts)} selector=".card.new" />;
 const field = (root: HTMLElement, label: string) => root.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
 const create = (root: HTMLElement) => root.querySelector<HTMLButtonElement>("button.create")!;
 

@@ -1,9 +1,9 @@
-import type { Meta, StoryObj } from "@storybook/html-vite";
+import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
 import type { Session } from "../app/account.js";
 import { createDevices } from "../app/devices.js";
 import { NOW, clearBody, fakeAccount } from "./account.js";
-import { example, mountHome, saved } from "./home.js";
+import { example, HomeStory, saved, storyHome } from "./home.js";
 
 /** The Settings tab (#338): its side list, the General card, and Devices while signed in. */
 export default {
@@ -13,14 +13,16 @@ export default {
 } satisfies Meta;
 
 /** Home on its Settings tab, showing only its body (the side list and the cards), live as it re-renders. */
-function card(opts: Parameters<typeof mountHome>[0] = {}, page?: "devices") {
+function card(opts: Parameters<typeof storyHome>[0] = {}, page?: "devices") {
   return () => {
-    const { root, home } = mountHome(opts);
-    [...root.querySelectorAll<HTMLButtonElement>("nav .tab")].find((b) => b.textContent === "Settings")!.click();
-    if (page) home.openDevices();
-    // Home stays around its body, as React handles events at its root (docs/adr/0031); the header is hidden.
-    root.querySelector<HTMLElement>(".home-head")!.style.display = "none";
-    return root;
+    const home = storyHome(opts);
+    const settings = (root: HTMLElement) => {
+      [...root.querySelectorAll<HTMLButtonElement>("nav .tab")].find((b) => b.textContent === "Settings")!.click();
+      if (page) home.openDevices();
+      // Home stays around its body, as React handles events at its root (docs/adr/0031); the header is hidden.
+      root.querySelector<HTMLElement>(".home-head")!.style.display = "none";
+    };
+    return <HomeStory home={home} then={settings} />;
   };
 }
 

@@ -1,7 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/html-vite";
+import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
 import { expect, userEvent, waitFor } from "storybook/test";
 import { Guide } from "../app/components/Guide/Guide.js";
 import type { GuideSpot } from "../app/guidelinks.js";
@@ -18,13 +16,11 @@ function Live({ start, back }: { start: GuideSpot; back?: string }) {
 
 /** Home's body opened on a guide spot. `back` names the design the guide was opened from. */
 function guide(spot: GuideSpot, back?: string) {
-  return () => {
-    const el = document.createElement("div");
-    el.className = "home-body";
-    const root = createRoot(el);
-    flushSync(() => root.render(<Live start={spot} back={back} />)); // drawn before `play` reads it
-    return el;
-  };
+  return () => (
+    <div className="home-body">
+      <Live start={spot} back={back} />
+    </div>
+  );
 }
 
 const page = (slug: string, title: string, lead: string): StoryObj => ({

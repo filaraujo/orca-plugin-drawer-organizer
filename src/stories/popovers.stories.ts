@@ -1,13 +1,13 @@
-import type { Meta, StoryObj } from "@storybook/html-vite";
+import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
-import { editorCleanup, floating, offstageEditor } from "./editor.js";
+import { editorCleanup, floating } from "./editor.js";
 import { bedTooSmall, example } from "./home.js";
 
 /** The editor's popovers over the plan: Export from the top bar, the Legend from its corner button. */
 export default { title: "Dialogs/Editor popovers", tags: ["play"], beforeEach: editorCleanup } satisfies Meta;
 
-const exportOf = (design = example("Cutlery tray")) => () => floating(offstageEditor(design), [".ed-bars", ".popover.export"]);
-const legendOf = (design = example("Cutlery tray")) => () => floating(offstageEditor(design), [".lv-legendbox"], { w: 420, h: 300 });
+const exportOf = (design = example("Cutlery tray")) => () => floating(design, [".ed-bars", ".popover.export"]);
+const legendOf = (design = example("Cutlery tray")) => () => floating(design, [".lv-legendbox"], { w: 420, h: 300 });
 
 async function openExport(root: HTMLElement) {
   await userEvent.click(root.querySelector<HTMLButtonElement>(".fexport")!);

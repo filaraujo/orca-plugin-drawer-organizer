@@ -1,4 +1,3 @@
-import { s } from "./dom.js";
 import { INK, TEAL } from "./modelface.js";
 
 export type WallKey = "x0" | "x1" | "y0" | "y1";
@@ -59,71 +58,4 @@ export function pictureShapes(input: WallPictureInput): PictureShapes {
       return { key: k, x1, y1, x2, y2, state: input.walls[k] };
     }),
   };
-}
-
-/** The picture as DOM, for the scenarios' size panel (`src/scenarios`); the inspector draws `WallPicture`. */
-export function wallPicture(input: WallPictureInput, onPick: (key: WallKey) => void): SVGSVGElement {
-  const m = pictureShapes(input);
-  const svg = s("svg", {
-    class: "wpic",
-    width: PICTURE_SIZE.w,
-    height: PICTURE_SIZE.h,
-    viewBox: `0 0 ${PICTURE_SIZE.w} ${PICTURE_SIZE.h}`,
-    role: "radiogroup",
-    "aria-label": "Wall that moves",
-  });
-  svg.append(
-    s(
-      "defs",
-      {},
-      s(
-        "pattern",
-        { id: "wp-hatch", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" },
-        s("line", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: TEAL, "stroke-opacity": 0.35, "stroke-width": 2.5 }),
-      ),
-    ),
-    s("rect", { x: m.box.x, y: m.box.y, width: m.box.w, height: m.box.h, fill: input.fill }),
-  );
-  for (const b of m.bands) svg.append(s("rect", { x: b.x, y: b.y, width: b.w, height: b.h, fill: b.hatched ? "url(#wp-hatch)" : "#F4F5F7", "data-band": b.key }));
-  for (const z of m.zones) {
-    const g = s(
-      "g",
-      {
-        class: `zone${z.on ? " on" : ""}`,
-        role: "radio",
-        tabindex: 0,
-        "aria-checked": String(z.on),
-        "aria-label": `${WALL_NAMES[z.key]} wall`,
-        "data-wall": z.key,
-      },
-      s("title", {}, z.on ? `${WALL_NAMES[z.key]} wall moves` : `Move the ${WALL_NAMES[z.key].toLowerCase()} wall instead`),
-      s("polygon", { class: "fill", points: z.points.map((p) => p.join(",")).join(" "), stroke: "#fff", "stroke-width": 1.5 }),
-      s("path", { class: "chev", d: z.chevron, fill: "none", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }),
-    );
-    g.addEventListener("click", () => !z.on && onPick(z.key));
-    g.addEventListener("keydown", (e) => {
-      if (e.key !== " " && e.key !== "Enter") return;
-      e.preventDefault();
-      if (!z.on) onPick(z.key);
-    });
-    svg.append(g);
-  }
-  for (const w of m.walls) {
-    svg.append(
-      s("line", {
-        x1: w.x1,
-        y1: w.y1,
-        x2: w.x2,
-        y2: w.y2,
-        stroke: w.state === "moving" ? TEAL : INK,
-        "stroke-width": STROKE[w.state],
-        "stroke-linecap": "square",
-        "pointer-events": "none",
-        "data-wall": w.key,
-        "data-state": w.state,
-        class: `wall ${w.state}`,
-      }),
-    );
-  }
-  return svg;
 }

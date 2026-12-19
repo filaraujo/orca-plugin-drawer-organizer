@@ -222,7 +222,7 @@ export function MoveMenu({
   );
 }
 
-/** `dots()` from `dom.ts`: the ⋯ of a More button. */
+/** The ⋯ of a More button. */
 export function Dots({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

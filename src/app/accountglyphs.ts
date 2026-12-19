@@ -1,4 +1,4 @@
-/** The icons of the locked artboard "FINAL · Accounts" (#330, #323), on a 16-unit grid: `glyph()` in `accountui.ts` and `<AccountGlyph>` draw them. */
+/** The icons of the locked artboard "FINAL · Accounts" (#330, #323), on a 16-unit grid: `<AccountGlyph>` draws them. */
 export const GLYPHS = {
   check: '<path d="M3.5 8.5l3 3 6-7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
   syncing:

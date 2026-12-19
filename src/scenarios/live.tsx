@@ -1,24 +1,22 @@
 import { planDesign, innerRegion, insertSize, loadDesign, setNotch, setStretchNotch, settleLayout, type Axis, type Design, type GenerateResult, type LayoutNode } from "../core/index.js";
-import { h } from "../app/dom.js";
-import { createElement } from "react";
+import { useState } from "react";
 import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
 import type { Action, BarAt } from "../app/actionbar.js";
 import { ActionBar } from "../app/components/ActionBar/ActionBar.js";
-import { createStore } from "../app/store.js";
+import { Plan } from "../app/components/Plan/Plan.js";
+import { createStore, useStore } from "../app/store.js";
 import { PAD as STEP_PAD, planScale } from "./draw.js";
 import { printedPieceWall, type PieceWallDrag } from "../app/dragstart.js";
-import { type PlanEvents, type PlanFrame, type Selection } from "../app/plan.js";
+import { planHandle, type PlanEvents, type PlanFrame, type PlanInput, type Selection } from "../app/plan.js";
 import { splitBy, splitSelection, type PlanAction } from "../app/planactions.js";
-import { mountPlan } from "./mountplan.js";
 import { barAt, createPlanSession, kept, lettered, pieceWalls, planInputOf } from "../app/plansession.js";
 import { explodeLayout } from "../app/pieces.js";
 import { wallDragStart } from "../app/walldrag.js";
 import type { SizeAxis, WallSide } from "../app/resize.js";
 import { CANT_BUILD, sizedPieceSides, sizeMarks, sizeRowsOf, typedSize, type SizeProbes } from "../app/sizerows.js";
-import { sizePanel, type SizeError } from "./sizepanel.js";
+import { SizePanel, type SizeError, type SizePanelInput } from "./sizepanel.js";
 import { createDesignRefit } from "../app/designform.js";
-import { selectionPanel, splitUi, type SelectionPanelEvents } from "./selpanel.js";
+import { SelectionPanel, splitUi, type SelectionPanelEvents, type SelectionPanelInput, type SplitUi } from "./selpanel.js";
 
 export const BAR_ROOM = 52;
 const PAD = { ...STEP_PAD, t: STEP_PAD.t + BAR_ROOM };
@@ -57,7 +55,43 @@ function built(design: Design): { design: Design; result: GenerateResult } | nul
   }
 }
 
-export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement {
+/** What the live plan draws: the plan, and the panels beside it. */
+interface Drawn {
+  frame: PlanFrame;
+  input: PlanInput;
+  selPanel: SelectionPanelInput;
+  sizePanel: SizePanelInput | null;
+}
+
+/** A scenario's plan, editable as in the app, from `start`, with the Selection panel (and the Size section with `size`). */
+export function LivePlan({ start, options = {} }: { start: Design; options?: LiveOptions }) {
+  const [live] = useState(() => createLive(start, options));
+  const drawn = useStore(live.drawn, (s) => s.now);
+  if (!drawn) return null;
+  return (
+    <div
+      className="sc-live"
+      ref={live.setHost}
+    >
+      <div className="sc-plan" style={{ width: drawn.frame.width, height: drawn.frame.height }}>
+        <Plan input={drawn.input} frame={drawn.frame} events={live.events} handle={live.handle} onDrawn={live.drawnPlan} />
+      </div>
+      <div style={{ display: "contents" }}>
+        <ActionBar at={live.bar} />
+      </div>
+      {drawn.sizePanel && (
+        <div className="sc-sizes">
+          <SizePanel input={drawn.sizePanel} on={live.sizeEvents} />
+        </div>
+      )}
+      <div className="sc-panel">
+        <SelectionPanel input={drawn.selPanel} on={live.panelEvents} />
+      </div>
+    </div>
+  );
+}
+
+function createLive(start: Design, options: LiveOptions) {
   const first = built(start);
   if (!first) throw new Error("the first step doesn't build");
   let { design, result } = first;
@@ -67,15 +101,12 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
 
   const size = insertSize(design);
   const k = planScale(size);
-  const host = h("div", { class: "sc-live" });
-  const planEl = h("div", { class: "sc-plan" });
-  const barBox = h("div", { style: "display:contents" });
   const bar = createStore<{ bar: BarAt | null }>({ bar: null });
-  flushSync(() => createRoot(barBox).render(createElement(ActionBar, { at: bar })));
-  host.append(planEl, barBox);
-  const sizeEl = options.size ? host.appendChild(h("div", { class: "sc-sizes" })) : null;
-  const selEl = host.appendChild(h("div", { class: "sc-panel" }));
-  const split = splitUi();
+  const drawn = createStore<{ now: Drawn | null }>({ now: null });
+  const handle = planHandle();
+  let host: HTMLElement | null = null;
+  const sizeOn = !!options.size;
+  let split: SplitUi = splitUi();
   const picks = new Map<string, WallSide>();
   let sizeError: SizeError | null = null;
   const probed = new WeakMap<Design, Map<string, unknown>>();
@@ -90,7 +121,7 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
       memo<PieceWallDrag | null>(`piece ${[...ids].sort().join(",")}:${side.axis}:${side.high}:${probe}`, () => printedPieceWall(design, result.layout.dividers, ids, side, probe)),
   });
   function sizeRows(): SizeAxis[] {
-    if (!sizeEl) return [];
+    if (!sizeOn) return [];
     return memo(`rows ${JSON.stringify(selection)} ${[...picks].join()} ${!session.drag}`, () => sizeRowsOf(design, result, selection, (id, axis) => picks.get(`${id}:${axis}`), probes()));
   }
 
@@ -116,7 +147,10 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
   }
 
   const panelEvents: SelectionPanelEvents = {
-    rerender: () => render(),
+    splitUi(patch) {
+      split = { ...split, ...patch };
+      render();
+    },
     split(id, axis, spec, raw) {
       const before = result;
       edit(splitBy(design, id, axis, spec, raw).next(), (after) => splitSelection(before, after));
@@ -145,11 +179,10 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
     },
   });
 
-  let framed: GenerateResult | null = null;
+  let framed: { result: GenerateResult; frame: PlanFrame } | null = null;
   function render() {
-    if (framed !== result) {
-      framed = result;
-      plan.setFrame({ ...frame, exploded: explodeLayout(result.tiles.map((t) => ({ id: t.id, ...t.footprint })), size, design.tileGap, 0) });
+    if (framed?.result !== result) {
+      framed = { result, frame: { ...frame, exploded: explodeLayout(result.tiles.map((t) => ({ id: t.id, ...t.footprint })), size, design.tileGap, 0) } };
     }
     const rows = sizeRows();
     const sized = sizedPieceSides(rows);
@@ -157,11 +190,17 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
     const extras = {
       seamTaps: session.seamTaps(design, result),
       pieceWalls: pieceWalls(design, result, selection, on).map((w) => w.mark),
-      ...(sizeEl && { resize: sizeMarks(rows) }),
+      ...(sizeOn && { resize: sizeMarks(rows) }),
     };
-    plan.render(planInputOf(design, result, selection, extras));
-    selEl.replaceChildren(selectionPanel({ design, result, selection, split }, panelEvents));
-    if (sizeEl) sizeEl.replaceChildren(sizePanel({ design, result, id: selection?.kind === "cell" ? selection.id : null, rows, error: sizeError }, { pick, type: typeSize }));
+    const now: Drawn = {
+      frame: framed.frame,
+      input: planInputOf(design, result, selection, extras),
+      selPanel: { design, result, selection, split },
+      sizePanel: sizeOn ? { design, result, id: selection?.kind === "cell" ? selection.id : null, rows, error: sizeError } : null,
+    };
+    // Drawn before it returns, as the app's edits are: a play reads the plan right after.
+    if (drawn.get().now) flushSync(() => drawn.set({ now }));
+    else drawn.set({ now });
   }
 
   function pick(key: `${Axis}${WallSide}`) {
@@ -203,7 +242,6 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
     outerWall() {},
   };
 
-  const plan = mountPlan(planEl, events, () => flushSync(() => bar.set({ bar: barAt(plan.handle, host, () => session.actions(design, result, selection, wire)) })));
   const frame: Omit<PlanFrame, "exploded"> = {
     width: Math.ceil(PAD.l + size.w * k + PAD.r),
     height: Math.ceil(PAD.t + size.d * k + PAD.b),
@@ -212,11 +250,9 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
     oy: PAD.t + size.d * k,
     editable: true,
   };
-  planEl.style.width = `${frame.width}px`;
-  planEl.style.height = `${frame.height}px`;
   render();
 
-  lives.set(host, {
+  const api: Live = {
     get design() {
       return design;
     },
@@ -272,6 +308,24 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
       show(first);
       render();
     },
-  });
-  return host;
+  };
+
+  return {
+    api,
+    drawn,
+    bar,
+    handle,
+    events,
+    panelEvents,
+    sizeEvents: { pick, type: typeSize },
+    /** The live plan's element: `liveOf` finds it there, and the action bar is placed in it. */
+    setHost(el: HTMLElement | null) {
+      host = el;
+      if (el) lives.set(el, api);
+    },
+    /** After each draw of the plan: the action bar over the selection. */
+    drawnPlan() {
+      bar.set({ bar: host && barAt(handle, host, () => session.actions(design, result, selection, wire)) });
+    },
+  };
 }

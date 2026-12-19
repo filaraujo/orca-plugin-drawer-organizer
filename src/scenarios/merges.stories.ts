@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/html-vite";
+import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 import { liveOf } from "./live.js";
 import { press, refused, sized, sizeOf, tapCell, tapSeam, tapWall } from "./play.js";

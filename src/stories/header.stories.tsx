@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/html-vite";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { CSSProperties } from "react";
 import { expect, userEvent, waitFor } from "storybook/test";
 import type { Account } from "../app/account.js";
 import type { AccountState } from "../app/accountstate.js";
 import { AccountSlot } from "../app/components/AccountSlot/AccountSlot.js";
 import type { SyncStatus } from "../app/sync.js";
 import { SAM, clearBody, deps, fakeAccount } from "./account.js";
-import { mount } from "./mount.js";
 
 /** Home's header account slot (#323): "Sign in", or the avatar with its status dot, tooltip and menu. */
 export default {
@@ -14,10 +14,14 @@ export default {
   beforeEach: () => clearBody,
 } satisfies Meta;
 
-const BAR = "display:flex; justify-content:flex-end; padding:16px 24px; border-bottom:1px solid var(--line)";
+const BAR: CSSProperties = { display: "flex", justifyContent: "flex-end", padding: "16px 24px", borderBottom: "1px solid var(--line)" };
 /** The slot at the right of a header bar, as Home places it. */
-function slot(state: AccountState, signOut?: () => Promise<void>): HTMLElement {
-  return mount(<AccountSlot deps={deps(state, signOut && { signOut })} />, BAR);
+function slot(state: AccountState, signOut?: () => Promise<void>) {
+  return (
+    <div style={BAR}>
+      <AccountSlot deps={deps(state, signOut && { signOut })} />
+    </div>
+  );
 }
 const signedIn = (status: SyncStatus, account: Account = SAM) => () => slot(fakeAccount({ status, account }).state);
 const avatar = (root: HTMLElement) => root.querySelector<HTMLButtonElement>("button.av")!;
@@ -85,7 +89,11 @@ export const Menu: StoryObj = {
 
 export const MenuDevices: StoryObj = {
   name: "Avatar menu · Devices",
-  render: () => mount(<AccountSlot deps={deps(fakeAccount().state, { devices() {} })} />, BAR),
+  render: () => (
+    <div style={BAR}>
+      <AccountSlot deps={deps(fakeAccount().state, { devices() {} })} />
+    </div>
+  ),
   async play({ canvasElement }) {
     await userEvent.click(avatar(canvasElement));
     const menu = await waitFor(() => document.querySelector<HTMLElement>(".acct-menu")!);

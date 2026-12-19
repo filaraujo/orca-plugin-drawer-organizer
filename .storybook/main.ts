@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import babel from "@rolldown/plugin-babel";
-import type { StorybookConfig } from "@storybook/html-vite";
+import type { StorybookConfig } from "@storybook/react-vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import pkg from "../package.json" with { type: "json" };
 import { guidePages } from "../scripts/guide-pages.mjs";
@@ -25,7 +25,9 @@ const config: StorybookConfig = {
   stories: ["../src/scenarios/*.stories.@(ts|tsx)", "../src/stories/*.stories.@(ts|tsx)"],
   // Screens in the app's order, then by title: "Plan/1 Splits" before "Plan/2 Merges". Stories keep their file's order.
   storySorts: [{ order: ["Home", "Editor", "Plan", "Settings", "Guide", "Dialogs"], method: "alphabetical" }],
-  framework: { name: "@storybook/html-vite", options: {} },
+  framework: { name: "@storybook/react-vite", options: {} },
+  // No docs pages: no prop tables to build.
+  typescript: { reactDocgen: false },
   previewHead: (head) => `${head}${appStyle}${scenarioStyle}`,
   core: { disableTelemetry: true },
   // What the web build bakes in (scripts/build-web.mjs): Home shows the version, the Guide its pages,

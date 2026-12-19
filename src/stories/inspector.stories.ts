@@ -1,21 +1,18 @@
-import type { Meta, StoryObj } from "@storybook/html-vite";
+import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
 import { newDesign, setNotch, splitCell } from "../core/index.js";
 import { clearBody } from "./account.js";
-import { clearOffstage, editorPart, offstageEditor, tapCompartment, tapLine } from "./editor.js";
+import { editorPart, tapCompartment, tapLine } from "./editor.js";
 import { example } from "./home.js";
 
 /** The editor's inspector: the Selection tab for what's tapped on the plan, the Design tab's sections. */
 export default {
   title: "Editor/Inspector",
   tags: ["play"],
-  beforeEach: () => () => {
-    clearOffstage();
-    clearBody();
-  },
+  beforeEach: () => clearBody,
 } satisfies Meta;
 
-const inspector = () => editorPart(offstageEditor(example("Cutlery tray")), "aside.inspector", "340px", true);
+const inspector = () => editorPart(example("Cutlery tray"), "aside.inspector", "340px", true);
 const head = (root: HTMLElement) => root.querySelector(".insp-panel")?.textContent ?? "";
 /** The inspector's `label` tab, once React has drawn it. */
 const tab = (root: HTMLElement, label: string) =>
@@ -64,7 +61,7 @@ function notchOnTee() {
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
   d.layout = splitCell(d.layout, "c2", "y", [{ mm: 60 }]);
   d.layout = setNotch(d.layout, "d1", {});
-  return editorPart(offstageEditor(d), "aside.inspector", "340px", true);
+  return editorPart(d, "aside.inspector", "340px", true);
 }
 
 export const WallNotchLeftOut: StoryObj = {
