@@ -6,7 +6,7 @@ import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 
 /** Settings › Devices, from the locked artboard "FINAL · Settings · Devices" (#338): the card for the account `email`. */
 export function DevicesCard({ devices, email }: { devices: Devices; email: string }) {
-  const { list, failed, busy } = useSyncExternalStore(devices.on, devices.view);
+  const { list, failed, busy } = useSyncExternalStore(devices.on, devices.view, devices.view);
   const [asking, setAsking] = useState(false);
   const others = list?.filter((s) => !s.current).length ?? 0;
 

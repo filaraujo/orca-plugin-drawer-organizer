@@ -1,9 +1,7 @@
 // What search engines and link previews read, made at build time (scripts/build-web.mjs): each page's
-// <head> tags, its content as plain HTML ahead of the bundle, the sitemap and robots.txt.
+// <head> tags, Home's content for readers without the app, the sitemap and robots.txt. The other
+// pages' content is src/app/pages, rendered from the app's own components.
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-/** A page's path on the site, as src/app/route.ts writes it. */
-export const guidePath = (slug) => (slug === "index" ? "guide" : `guide/${slug}`);
 
 export function headTags({ title, description }, path, siteUrl) {
   const url = esc(new URL(path, siteUrl).href);
@@ -40,8 +38,8 @@ export function headTags({ title, description }, path, siteUrl) {
   return tags.join("\n");
 }
 
-const guideNav = (pages, current) =>
-  pages.map((p) => `<a class="nl${p.slug === current ? " on" : ""}" href="/${guidePath(p.slug)}">${esc(p.title)}</a>`).join("\n");
+const guideNav = (pages) =>
+  pages.map((p) => `<a class="nl" href="/${p.slug === "index" ? "guide" : `guide/${p.slug}`}">${esc(p.title)}</a>`).join("\n");
 
 /** Home draws nothing without its script, so this is for readers that don't run it. */
 export const homeStatic = ({ heading, intro }, pages) => `<noscript>
@@ -50,21 +48,10 @@ export const homeStatic = ({ heading, intro }, pages) => `<noscript>
 <p>${esc(intro)}</p>
 <p>The app needs JavaScript. The user guide doesn't:</p>
 <nav class="navlist" aria-label="Guide pages">
-${guideNav(pages, null)}
+${guideNav(pages)}
 </nav>
 </article></div></div>
 </noscript>`;
-
-/** The guide page as the app draws it; src/app/main.ts removes it once the app is up. */
-export const guideStatic = (page, pages) => `<div id="static" class="guide">
-<aside class="card guide-side"><div class="h">User guide</div><nav class="navlist" aria-label="Guide pages">
-${guideNav(pages, page.slug)}
-</nav></aside>
-<div class="card guide-main"><article class="prose">
-<h1>${esc(page.title)}</h1>
-${page.html.replace(/<a data-go="([^"]*)" data-anchor="([^"]*)">/g, (_, slug, anchor) => `<a href="/${guidePath(slug)}${anchor ? `#${anchor}` : ""}">`)}
-</article></div>
-</div>`;
 
 export const sitemap = (paths, siteUrl) => `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

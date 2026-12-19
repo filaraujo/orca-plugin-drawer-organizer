@@ -46,7 +46,9 @@ const unsubscribed = () => () => {};
 /** Settings (#338): a side list like the User guide's, with General and, while signed in, Devices. */
 export function Settings(props: SettingsProps) {
   const { page, devices } = props;
-  const { list } = useSyncExternalStore(devices?.devices.on ?? unsubscribed, devices?.devices.view ?? noDevices);
+  // The same view when built ahead of the app (src/app/pages), so the page's static HTML matches.
+  const view = devices?.devices.view ?? noDevices;
+  const { list } = useSyncExternalStore(devices?.devices.on ?? unsubscribed, view, view);
   const cards = useRef<HTMLDivElement>(null);
   // The list loads the first time it shows, and again after signing out and in (`reset`).
   useEffect(() => devices?.devices.ensure(), [devices, list]);
@@ -137,7 +139,9 @@ function Jumps({ cards }: { cards: RefObject<HTMLDivElement | null> }) {
 function General({ defaults, onType, onPick, lastScoop, designs, onCopy, onReset, guide }: SettingsProps) {
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   // The fields stay h()-built, shared with the Inspector, until its own PR of #397 moves them.
+  // Built ahead of the app (src/app/pages) there's no DOM to make them in: the rows come out empty, and the app fills them.
   const p = useMemo(() => {
+    if (typeof document === "undefined") return null;
     const c = properties({ values: defaults, type: onType, pick: onPick, live: false, prefixAll: false, lastScoop });
     return {
       bedSize: c.bedSize(),
@@ -204,39 +208,39 @@ function General({ defaults, onType, onPick, lastScoop, designs, onCopy, onReset
       {section(
         "Printer bed",
         <>
-          <Row label="Size" controls={p.bedSize} />
-          <Row label="Margin" controls={p.bedMargin} />
+          <Row label="Size" controls={p?.bedSize ?? []} />
+          <Row label="Margin" controls={p?.bedMargin ?? []} />
         </>,
       )}
       {section(
         "Fit and clearance",
         <>
-          <Row label="Clearance, each side" controls={p.clearance} />
-          <Row label="Seam gap" controls={p.gap} />
+          <Row label="Clearance, each side" controls={p?.clearance ?? []} />
+          <Row label="Seam gap" controls={p?.gap ?? []} />
         </>,
       )}
       {section(
         "Walls",
         <>
-          <Row label="Thickness" controls={p.thickness} />
-          <Row label="Seam walls" controls={p.seamWall} />
-          <Row label="Corner radius" controls={p.corner} />
+          <Row label="Thickness" controls={p?.thickness ?? []} />
+          <Row label="Seam walls" controls={p?.seamWall ?? []} />
+          <Row label="Corner radius" controls={p?.corner ?? []} />
         </>,
       )}
       {section(
         "Dividers",
         <>
-          <Row label="Height" controls={p.dividerHeight} />
-          <Row label="Finger notch" controls={p.notchShape} />
-          <Row label="Notch size" controls={p.notchSize} />
-          <Row label="Junctions" controls={p.junctions} />
+          <Row label="Height" controls={p?.dividerHeight ?? []} />
+          <Row label="Finger notch" controls={p?.notchShape ?? []} />
+          <Row label="Notch size" controls={p?.notchSize ?? []} />
+          <Row label="Junctions" controls={p?.junctions ?? []} />
         </>,
       )}
       {section(
         "Finish",
         <>
-          <Row label="Floor fillet" controls={p.floor} />
-          <Row label="Top edge" controls={p.topEdge} />
+          <Row label="Floor fillet" controls={p?.floor ?? []} />
+          <Row label="Top edge" controls={p?.topEdge ?? []} />
         </>,
       )}
     </div>

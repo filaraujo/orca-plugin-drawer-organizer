@@ -34,5 +34,15 @@
       "title": "FAQ and troubleshooting · Drawer Organizer",
       "description": "Answers about installing Drawer Organizer, drawer fit, tile seams, exports and printing, and what to do when something goes wrong."
     }
+  },
+  "settings": {
+    "defaults": {
+      "title": "Settings · Drawer Organizer",
+      "description": "The defaults every new drawer insert starts from: printer bed size and margin, clearance, seam gap, walls, dividers, finger notches, junctions and top edges."
+    },
+    "devices": {
+      "title": "Devices · Settings · Drawer Organizer",
+      "description": "The browsers and OrcaSlicer installs signed in to your Drawer Organizer account, and signing any of them out."
+    }
   }
 }

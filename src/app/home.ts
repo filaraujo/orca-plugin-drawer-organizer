@@ -18,7 +18,7 @@ import type { ProjectActions } from "./components/Projects/Projects.js";
 import { Settings } from "./components/Settings/Settings.js";
 import type { DesignActions, RowSummary } from "./components/YourDesigns/YourDesigns.js";
 import { createHomeStore } from "./homestore.js";
-import meta from "./pagemeta.json";
+import { pageMeta } from "./pages/meta.js";
 
 export interface SavedDesign {
   id: string;
@@ -256,7 +256,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   }
 
   function render() {
-    document.title = ((view === "guide" && (meta.guide as Record<string, { title: string }>)[guideAt.page]) || meta.home).title;
+    document.title = pageMeta(view === "guide" ? { view, ...guideAt } : view === "settings" ? { view, page: settingsAt } : { view: "home" }).title;
     flushSync(() =>
       headRoot.render(
         createElement(HomeHeader, {
