@@ -25,7 +25,15 @@ function drive() {
   const done = () => { const pre = document.createElement("pre"); pre.id = "smoke"; pre.textContent = JSON.stringify(out); document.body.append(pre); };
   const until = (test, ms = 20000) => new Promise((res, rej) => { const t0 = Date.now(); const tick = () => { try { if (test()) return res(); } catch (e) { return rej(e); } if (Date.now() - t0 > ms) rej(new Error("timed out: " + test)); else setTimeout(tick, 50); }; tick(); });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const size = (id) => { const t = [...document.querySelectorAll("svg.plan text")].map((x) => x.textContent).filter((x) => x.includes("×")); return t; };
+  const size = () => [...document.querySelectorAll("svg.plan text")].map((x) => x.textContent).filter((x) => x.includes("×"));
+  const sizes = () => size().slice(0, 9).join(" | ");
+  // After an edit, wait for the plan's sizes to change and then hold for 200 ms, rather than for a fixed time.
+  // `before` null: the edit changes no size, so only wait for it to hold.
+  const settled = async (before) => {
+    if (before !== null) await until(() => sizes() !== before);
+    let last = sizes();
+    for (;;) { await sleep(200); const now = sizes(); if (now === last) return; last = now; }
+  };
   (async () => {
     await until(() => document.querySelector(".d-row"));
     document.querySelector(".d-row").click();
@@ -40,20 +48,21 @@ function drive() {
       const pick = (a, b) => { const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return which === "left" ? (ra.x < rb.x ? a : b) : which === "right" ? (ra.x > rb.x ? a : b) : which === "top" ? (ra.y < rb.y ? a : b) : (ra.y > rb.y ? a : b); };
       return xs.reduce(pick);
     };
-    const drag = async (which, mm) => {
+    const drag = async (which, mm, resizes = true) => {
       await sel();
       const g = grip(which);
       const r = g.getBoundingClientRect();
       const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
       const horiz = which === "left" || which === "right";
       const ev = (type, f) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: horiz ? cx + f : cx, clientY: horiz ? cy : cy - f, pointerId: 1, button: 0, isPrimary: true });
+      const before = resizes ? sizes() : null;
       g.dispatchEvent(ev("pointerdown", 0));
       for (let i = 1; i <= 10; i++) { svg.dispatchEvent(ev("pointermove", (mm * k * i) / 10)); await sleep(30); }
       svg.dispatchEvent(ev("pointerup", mm * k));
-      await sleep(400);
-      out.log.push(`${which} ${mm}: ${size().slice(0, 9).join(" | ")}`);
+      await settled(before);
+      out.log.push(`${which} ${mm}: ${sizes()}`);
     };
-    out.log.push("start: " + size().slice(0, 9).join(" | "));
+    out.log.push("start: " + sizes());
     const sizeCheck = async (cell, label) => {
       document.querySelector(`svg.plan rect.cmp[data-cell="${cell}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true }));
       await sleep(400);
@@ -65,16 +74,16 @@ function drive() {
     await sizeCheck("c4", "as built");
     await drag("left", -10);
     await drag("right", 10);
-    await drag("top", 3);
+    await drag("top", 3, false);
     await drag("left", 10);
     await drag("right", -10);
     await drag("left", -4);
     const w = await sizeCheck("c4", "free");
-    if (w) { w.value = String(Number(w.value) - 12); w.dispatchEvent(new Event("change", { bubbles: true })); await sleep(500); out.log.push("W -12: " + size().slice(0, 9).join(" | ")); }
+    if (w) { const before = sizes(); w.value = String(Number(w.value) - 12); w.dispatchEvent(new Event("change", { bubbles: true })); await settled(before); out.log.push("W -12: " + sizes()); }
     const dd = document.querySelector('.selp input[aria-label="Depth"]');
-    if (dd) { dd.value = String(Number(dd.value) + 8); dd.dispatchEvent(new Event("change", { bubbles: true })); await sleep(500); out.log.push("D +8: " + size().slice(0, 9).join(" | ")); }
-    await sleep(500);
-    out.log.push("before resize: " + size().slice(0, 9).join(" | "));
+    if (dd) { const before = sizes(); dd.value = String(Number(dd.value) + 8); dd.dispatchEvent(new Event("change", { bubbles: true })); await settled(before); out.log.push("D +8: " + sizes()); }
+    const beforeResize = sizes();
+    out.log.push("before resize: " + beforeResize);
     [...document.querySelectorAll("#editor .seg button")].find((b) => b.textContent === "Design").click();
     const field = '#editor input[aria-label="Drawer width"]';
     await until(() => document.querySelector(field));
@@ -83,8 +92,8 @@ function drive() {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(dw, "460");
     dw.dispatchEvent(new Event("input", { bubbles: true }));
     dw.dispatchEvent(new Event("change", { bubbles: true }));
-    await sleep(800);
-    out.log.push("W 460: " + size().slice(0, 9).join(" | "));
+    await settled(beforeResize);
+    out.log.push("W 460: " + sizes());
     done();
   })().catch((e) => { out.errors.push(String(e)); done(); });
 }
@@ -122,7 +131,7 @@ function fakePlugin() {
         try {
           reply(JSON.stringify({ type: "reply", id: m.id, ok: true, result: answer(m) }));
         } catch (e) {
-          reply({ type: "reply", id: m.id, ok: false, error: e.message });
+          reply(JSON.stringify({ type: "reply", id: m.id, ok: false, error: e.message }));
         }
       }, 5);
     },
@@ -133,14 +142,20 @@ function fakePlugin() {
 const page = readFileSync(join(root, "dist/web/index.html"), "utf8");
 const r = await run(page.replace("<body>", () => `<body><script>(${fakePlugin})();</script>`));
 console.log(JSON.stringify(r, null, 1));
-const at = (label) => r.log.find((l) => l.startsWith(label)).split(": ")[1].split(" | ").map((x) => x.split(" × ").map(Number));
-const fails = [...r.errors];
+// A page error means the steps after it never ran, so report it before reading their log lines.
+if (r.errors.length) throw new Error("pieces smoke test failed in the page: " + r.errors.join("; "));
+const at = (label) => {
+  const line = r.log.find((l) => l.startsWith(label));
+  if (!line) throw new Error(`pieces smoke test failed: the page never logged "${label}"`);
+  return line.split(": ")[1].split(" | ").map((x) => x.split(" × ").map(Number));
+};
+const fails = [];
 const near = (a, b, tol = 0.6) => Math.abs(a - b) <= tol;
 const s0 = at("start"), s1 = at("left -10"), s2 = at("right 10"), s4 = at("left 10"), s6 = at("left -4");
 if (!near(s1[4][0], s0[4][0] + 10) || !near(s1[3][0], s0[3][0] - 10) || !near(s1[5][0], s0[5][0])) fails.push("left grip, as built");
 if (!near(s2[4][0], s1[4][0] + 10) || !near(s2[5][0], s1[5][0] - 10) || !near(s2[3][0], s1[3][0])) fails.push("right grip, as built");
 if (!near(s4[4][0], at("top 3")[4][0] - 10) || !near(s4[3][0], at("top 3")[3][0] + 10)) fails.push("left grip, free");
-if (!near(s6[4][0], s4[4][0] - 10 + 4 + 10, 0.6) && !near(s6[4][0], at("right -10")[4][0] + 4)) fails.push("left grip 4 mm, free");
+if (!near(s6[4][0], at("right -10")[4][0] + 4)) fails.push("left grip 4 mm, free");
 if (!r.log.some((l) => l.startsWith("free") && !l.includes("none"))) fails.push("no Size rows on a free piece");
 if (!near(at("W -12")[4][0], s6[4][0] - 12)) fails.push("Size W on a free piece");
 const d8 = at("before resize"), w460 = at("W 460");
