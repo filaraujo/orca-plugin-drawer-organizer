@@ -115,6 +115,28 @@ describe("plan session: taps, actions and the drag loop (#273)", () => {
     expect(session.seamTaps(b.d, b.r)).not.toBe(taps);
   });
 
+  it("keeps the last taps while held, as the editor says, drag or not", () => {
+    const a = build(twoPieces());
+    const b = build(splitEqual(tray(400, 180), "c1", "x", 2));
+    const session = createPlanSession({ design: () => a.d, frame: () => true, release() {} });
+    const taps = session.seamTaps(a.d, a.r);
+    expect(session.seamTaps(b.d, b.r, true)).toBe(taps);
+    expect(session.seamTaps(b.d, b.r, false)).not.toBe(taps);
+  });
+
+  it("ends a drag released where its wall can't go", () => {
+    const a = build(twoPieces());
+    const empty = build(tray(400, 180));
+    const released: unknown[] = [];
+    const session = createPlanSession({ design: () => a.d, frame: () => true, release: (...x) => void released.push(x) });
+    // A wall no longer in the layout it was pressed on: the drag has nowhere to take it.
+    const drag = wallDragStart(a.d, a.r.layout.dividers.find((v) => v.id === "d1")!).drag;
+    session.start({ ...drag, layout: empty.d.layout });
+    session.to(5, true, false);
+    expect(session.drag).toBeNull();
+    expect(released).toEqual([]);
+  });
+
   it("works the actions out once per design and selection", () => {
     const { d, r } = build(twoPieces());
     const session = createPlanSession({ design: () => d, frame: () => true, release() {} });
