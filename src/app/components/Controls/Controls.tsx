@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as 
 import { glyphMarkup, type GlyphName } from "../../glyphs.js";
 import { pictureMarkup, type PictureName } from "../../pictures.js";
 import { Icon } from "../Icon/Icon.js";
+import "./Controls.css";
 
 /** Buttons, one of them on. */
 export function Seg<T extends string>({ options, current, onPick, className = "seg" }: { options: { value: T; label: ReactNode }[]; current: T; onPick: (v: T) => void; className?: string }) {

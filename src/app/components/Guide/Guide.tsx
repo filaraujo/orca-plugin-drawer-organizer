@@ -5,6 +5,7 @@ import { GUIDE, type GuidePage } from "../../guidecontent.js";
 import type { GuideSpot } from "../../guidelinks.js";
 import { GuideLink, takeGuideClick } from "../GuideLink/GuideLink.js";
 import { Icon } from "../Icon/Icon.js";
+import "./Guide.css";
 
 /** The design the guide was opened from, with the way back to it. */
 export interface GuideBack {

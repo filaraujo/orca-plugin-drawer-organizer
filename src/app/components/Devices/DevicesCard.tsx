@@ -3,6 +3,7 @@ import type { Session } from "../../account.js";
 import { kindWord, signedInWords, usedWords, type Devices } from "../../devices.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
+import "./DevicesCard.css";
 
 /** Settings › Devices, from the locked artboard "FINAL · Settings · Devices" (#338): the card for the account `email`. */
 export function DevicesCard({ devices, email }: { devices: Devices; email: string }) {

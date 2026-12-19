@@ -1,3 +1,5 @@
+import TOKENS from "../app/tokens.css?raw";
+
 export const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -19,9 +21,10 @@ const PROVIDER_LOGOS: Record<string, string> = {
   github: `<svg width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path fill="#15191E" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>`,
 };
 
-/** The app's tokens and components (`src/app/index.html`), cut down to what these pages use. */
+/** The app's tokens (`src/app/tokens.css`), then its components cut down to what these pages use. */
 const STYLE = `
-  :root { --ground:#F4F5F7; --panel:#fff; --ink:#15191E; --ink2:#2A3038; --muted:#5B6470; --muted2:#4A525D; --line:#E3E6EA; --line2:#D5DAE0; --accent:#0B7A70; --accent-ink:#0B5E56; --accent-bg:#EAF5F3; --warn:#C2410C; --warn-ink:#9A3412; --warn-bg:#FFF1EA; --soft:#F1F3F5; --soft-hover:#EBEEF1; color-scheme:light; }
+  ${TOKENS}
+  :root { --soft:#F1F3F5; --soft-hover:#EBEEF1; }
   * { box-sizing:border-box; }
   body { margin:0; min-height:100vh; display:flex; flex-direction:column; font:14px/1.5 Inter, system-ui, "Segoe UI", sans-serif; color:var(--ink); background:var(--ground); }
   button, input { font:inherit; color:var(--ink); }

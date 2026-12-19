@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore, type EditorStore } from "../../store.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu } from "../Menu/Menu.js";
+import "./TopBar.css";
 
 export interface TopBarEvents {
   back(): void;

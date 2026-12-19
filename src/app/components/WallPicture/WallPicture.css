@@ -1,0 +1,8 @@
+.wpic .zone { cursor:pointer; outline:none; }
+.wpic .zone .fill { fill:#fff; fill-opacity:.55; }
+.wpic .zone .chev { stroke:var(--muted2); }
+.wpic .zone:hover .fill { fill:var(--accent); fill-opacity:.35; }
+.wpic .zone.on { cursor:default; }
+.wpic .zone.on .fill { fill:var(--accent); fill-opacity:.9; }
+.wpic .zone.on .chev { stroke:#fff; }
+.wpic .zone:focus-visible .fill { stroke:var(--accent-ink); stroke-width:2.5; }

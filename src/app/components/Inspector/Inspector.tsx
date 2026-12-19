@@ -10,6 +10,7 @@ import { Seg } from "../Controls/Controls.js";
 import { Icon } from "../Icon/Icon.js";
 import { DesignTab } from "./DesignTab.js";
 import { SelectionTab } from "./SelectionTab.js";
+import "./Inspector.css";
 
 export type Built = NonNullable<EditorState["good"]>;
 

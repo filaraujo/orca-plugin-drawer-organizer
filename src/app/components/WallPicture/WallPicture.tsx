@@ -1,5 +1,6 @@
 import { INK, TEAL } from "../../modelface.js";
 import { PICTURE_SIZE, STROKE, WALL_NAMES, pictureShapes, type WallKey, type WallPictureInput } from "../../wallpicture.js";
+import "./WallPicture.css";
 
 /** The compartment's size picture: its four walls, and a zone on each that can move, to pick the wall a size row moves. */
 export function WallPicture({ input, onPick }: { input: WallPictureInput; onPick: (key: WallKey) => void }) {

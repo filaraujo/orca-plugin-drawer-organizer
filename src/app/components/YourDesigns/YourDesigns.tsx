@@ -13,6 +13,7 @@ import { size } from "../Examples/Examples.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu } from "../Menu/Menu.js";
 import { Dots, MoveMenu, ProjectsColumn, type ProjectActions } from "../Projects/Projects.js";
+import "./YourDesigns.css";
 
 /** A design's plan and status once read; `s` is null when its file can't be read. */
 export interface RowSummary {

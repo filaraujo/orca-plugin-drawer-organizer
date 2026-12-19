@@ -10,6 +10,9 @@ import { DevicesCard } from "../Devices/DevicesCard.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu } from "../Menu/Menu.js";
 import { propertyRows, type Row as PropertyRow } from "../Properties/Properties.js";
+// Settings is laid out in the Guide's frame (.guide.set): its rules first, then Settings' own.
+import "../Guide/Guide.css";
+import "./Settings.css";
 
 /** Where the guide links go: Home's guide view, at `href` when opened in a new tab. */
 export interface GuideNav {

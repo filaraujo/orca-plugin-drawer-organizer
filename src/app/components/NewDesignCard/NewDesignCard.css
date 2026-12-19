@@ -1,0 +1,10 @@
+.card.new { flex:1 1 340px; max-width:400px; padding:22px; display:flex; flex-direction:column; gap:20px; }
+.grp { display:flex; flex-direction:column; gap:6px; }
+.dims { display:flex; align-items:center; gap:6px; }
+.dims .x { font-size:13px; color:#8A929C; }
+.dims .u { font-size:12px; color:var(--muted); }
+.dims .dim { flex:1; }
+.create { display:flex; align-items:center; justify-content:space-between; width:100%; height:48px; padding:0 18px; border:0; border-radius:9px; background:var(--accent); color:#fff; font-size:15px; font-weight:500; cursor:pointer; }
+.create .est { font-size:14px; font-weight:500; opacity:.85; }
+.create:disabled { justify-content:center; }
+.create:disabled .est { display:none; }

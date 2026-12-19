@@ -5,6 +5,7 @@ import { estimateTiles, newDesignProblems, type NewDesignField } from "../../new
 import { drawerParams, track } from "../../track.js";
 import { GuideLink, type GuideNav } from "../GuideLink/GuideLink.js";
 import { Icon } from "../Icon/Icon.js";
+import "./NewDesignCard.css";
 
 type Prop = "name" | "w" | "d" | "h" | "bw" | "bd";
 export type NewDesignForm = Record<Prop, string>;

@@ -3,6 +3,7 @@ import { allOrNone, exportSummary, isOn, MINI_PLAN, miniPlan, toggleTile } from 
 import { INK, TEAL } from "../../modelface.js";
 import { useStore, type EditorStore, type ExportUi } from "../../store.js";
 import { Icon } from "../Icon/Icon.js";
+import "./ExportPopover.css";
 
 const OFF = { fill: "#F7F8FA", ink: "#C3C9D0", id: "#8A939E" };
 

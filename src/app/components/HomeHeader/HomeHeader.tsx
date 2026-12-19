@@ -2,6 +2,7 @@ import type { AccountUiDeps } from "../../accountui.js";
 import { APP_MARK } from "../../appmark.js";
 import { APP_VERSION } from "../../version.js";
 import { AccountSlot } from "../AccountSlot/AccountSlot.js";
+import "./HomeHeader.css";
 
 export type HomeTab = "designs" | "settings" | "guide";
 

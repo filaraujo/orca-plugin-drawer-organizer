@@ -6,6 +6,7 @@ import { notchLeftOut } from "../app/notchnote.js";
 import type { Selection } from "../app/plan.js";
 import { laidOf } from "../app/plansession.js";
 import { planSplit, type SplitSpec } from "../app/split.js";
+import "../app/components/Inspector/Inspector.css";
 
 export interface SplitUi {
   axis: Axis;

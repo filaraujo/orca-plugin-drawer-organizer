@@ -8,6 +8,7 @@ import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
 import { Menu } from "../Menu/Menu.js";
 import { SignInScrim } from "../SignInDialog/SignInDialog.js";
 import { hideTip, tipProps } from "./tip.js";
+import "./AccountSlot.css";
 
 /** The account UI from the locked artboard "FINAL · Accounts" (#330, #323). */
 

@@ -8,6 +8,7 @@ import { GuideLink, type GuideNav } from "../GuideLink/GuideLink.js";
 import { NewDesignCard } from "../NewDesignCard/NewDesignCard.js";
 import type { ProjectActions } from "../Projects/Projects.js";
 import { YourDesigns, type DesignActions, type RowSummary, type StripView } from "../YourDesigns/YourDesigns.js";
+import "./HomeDesigns.css";
 
 /** What Home's Designs tab shows: the saved designs, what's known of each, and the account's marks. */
 export interface HomeDesignsProps {
