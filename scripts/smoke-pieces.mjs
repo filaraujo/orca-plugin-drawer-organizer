@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installFakeHost } from "../src/web/fakehost.ts";
+import { installFakePlugin } from "../src/web/fakeplugin.ts";
 import { serveSite } from "./site.mjs";
 
 const chrome = [
@@ -102,7 +102,7 @@ const GRID = "{\n  \"schemaVersion\": 3,\n  \"name\": \"Grid\",\n  \"drawer\": {
 
 // The built site as Cloudflare serves it (scripts/site.mjs), with OrcaSlicer's host installed first.
 const site = await serveSite();
-const r = await run(site.url, `(${installFakeHost})(${JSON.stringify([{ id: "d1", text: GRID }])});`).finally(site.close);
+const r = await run(site.url, `(${installFakePlugin})(${JSON.stringify([{ id: "d1", text: GRID }])});`).finally(site.close);
 console.log(JSON.stringify(r, null, 1));
 // A page error means the steps after it never ran, so report it before reading their log lines.
 if (r.errors.length) throw new Error("pieces smoke test failed in the page: " + r.errors.join("; "));

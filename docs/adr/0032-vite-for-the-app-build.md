@@ -19,7 +19,7 @@ A trial build of `main` at 33726b4 with Vite 8 gave a 50 KB page, a 1.36 MB scri
 - **Prerender is a second Vite build** (SSR) of `src/app/pages/prerender.tsx`. A post-build step writes each route's HTML from Vite's `index.html`, with the head and the content both rendered by React. `sitemap` and `robots` stay plain functions.
 - **The Worker is a third Vite build** of `src/worker/index.ts`, to the same `dist/worker/index.js`. `wrangler.jsonc`, the D1 migrations and the two-job deploy ([ADR 0024](0024-ci-tests-and-deploy.md)) don't change.
 - **`wrangler dev` replaces `scripts/serve.mjs`.** It serves `dist/web` under the real asset rules and runs the Worker's routes, so no route list is copied. Wrangler becomes a dev dependency, at the version the deploy uses.
-- **`vite` dev replaces `scripts/preview.mjs`**, with hot reload: the plain app, and a mode that installs a fake plugin host before the app starts. One TypeScript module is the only fake host, used by dev, the smoke tests and the stories. `/api`, `/auth` and `/link` are proxied to `wrangler dev` when it runs.
+- **`vite` dev replaces `scripts/preview.mjs`**, with hot reload: the plain app, and a mode that installs a fake plugin before the app starts. One TypeScript module is the only fake plugin, used by dev, the smoke tests and the stories. `/api`, `/auth` and `/link` are proxied to `wrangler dev` when it runs.
 - **Node tools run with `tsx`**: `scripts/profile/main.ts`, `scripts/guide/main.ts` and `scripts/hub/render.ts`, with no bundling step. Node's own type stripping can't run them, because `src` imports `./x.js` for `x.ts`.
 - **The plugin's build stays as it is** (`build.mjs`, `stamp.mjs`, `app-url.mjs`): it fills in a Python template and has no bundle.
 

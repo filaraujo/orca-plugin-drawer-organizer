@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { installFakeHost } from "../src/web/fakehost.ts";
+import { installFakePlugin } from "../src/web/fakeplugin.ts";
 import { serveSite } from "./site.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -117,7 +117,7 @@ function drive() {
     return { cells, pairs };
   };
   const browserIndex = () => JSON.parse(localStorage.getItem("drawer-organizer/designs") ?? "[]");
-  const index = () => (window.__fakeHost ? [...window.__fakeHost.designs.keys()] : browserIndex());
+  const index = () => (window.__fakePlugin ? [...window.__fakePlugin.designs.keys()] : browserIndex());
   (async () => {
     await until(() => document.querySelector(".ex-card"));
     out.home = true;
@@ -347,7 +347,7 @@ const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
 const site = await serveSite();
 try {
   for (const mode of ["web", "plugin"]) {
-    const r = await run(site.url, mode === "plugin" ? `(${installFakeHost})();` : "");
+    const r = await run(site.url, mode === "plugin" ? `(${installFakePlugin})();` : "");
     const fails = [
       !r.home && "Home did not render",
       r.home && r.intro !== (mode === "web") && `Home ${r.intro ? "showed" : "did not show"} the intro: it is for the site, not OrcaSlicer`,

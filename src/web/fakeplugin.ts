@@ -1,12 +1,12 @@
-/** A design the fake host starts with: its file's text (not always valid JSON) and when it was last saved. */
+/** A design the fake plugin starts with: its file's text (not always valid JSON) and when it was last saved. */
 export interface FakeDesign {
   id: string;
   text: string;
   modified?: number;
 }
 
-/** What the fake host keeps, on `window.__fakeHost`, for a test to read. */
-export interface FakeHostState {
+/** What the fake plugin keeps, on `window.__fakePlugin`, for a test to read. */
+export interface FakePluginState {
   designs: Map<string, { text: string; modified: number }>;
   /** Every request's type, in the order the app sent them. */
   seen: string[];
@@ -14,20 +14,20 @@ export interface FakeHostState {
 
 declare global {
   interface Window {
-    __fakeHost?: FakeHostState;
+    __fakePlugin?: FakePluginState;
   }
 }
 
 /**
- * The only fake OrcaSlicer host (ADR 0032): installs `window.orca` ahead of the app, answering the
+ * The only fake OrcaSlicer plugin (ADR 0032): installs `window.orca` ahead of the app, answering the
  * plugin's requests from designs kept in memory, as `host/drawer_insert.py` answers them from files.
  * Replies are JSON text, as Orca's tab delivers them. The dev server's plugin mode and the smoke tests
- * install it; a story that needs a host can too.
+ * install it; a story that needs one can too.
  *
  * Self-contained, with no imports and nothing from outside its body: the smoke tests put its source in
- * the page as `(${installFakeHost})(designs)`.
+ * the page as `(${installFakePlugin})(designs)`.
  */
-export function installFakeHost(seed: FakeDesign[] = []): FakeHostState {
+export function installFakePlugin(seed: FakeDesign[] = []): FakePluginState {
   const designs = new Map(seed.map((d) => [d.id, { text: d.text, modified: d.modified ?? Date.now() }]));
   const seen: string[] = [];
   let defaults: unknown = null;
@@ -111,5 +111,5 @@ export function installFakeHost(seed: FakeDesign[] = []): FakeHostState {
       }, 5);
     },
   };
-  return (window.__fakeHost = { designs, seen });
+  return (window.__fakePlugin = { designs, seen });
 }
