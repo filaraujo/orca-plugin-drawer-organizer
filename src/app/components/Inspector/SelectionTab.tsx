@@ -29,10 +29,11 @@ import { CANT_BUILD, typedSize, wallStates } from "../../sizerows.js";
 import { MAX_PARTS, MIN_PARTS, parseNum, planSplit, splitSpecOf } from "../../split.js";
 import { useStore, type EditorState } from "../../store.js";
 import { pieceOf } from "../../tilebar.js";
+import { cx } from "../../cx.js";
 import { ActionTray } from "../ActionTray/ActionTray.js";
 import { DimField, GlyphSeg, Seg, SelectField } from "../Controls/Controls.js";
 import { WallPicture } from "../WallPicture/WallPicture.js";
-import { ErrLine, PanelHead, PieceName, PieceRow, Section, joined, type Built, type InspectorProps } from "./Inspector.js";
+import { EmptyName, ErrLine, PanelHead, PieceName, PieceRow, Section, joined, type Built, type InspectorProps } from "./Inspector.js";
 
 /** What every panel of the Selection tab is drawn from. */
 interface PanelProps extends InspectorProps {
@@ -57,10 +58,17 @@ function useShownAgain(refused: boolean, shown: string) {
   return input;
 }
 
+/** A panel: its head, then its sections. */
+const PANEL = "flex flex-col gap-12";
+/** A row of fields and buttons in a section. */
+const ROW = "flex min-h-48 items-center gap-6";
+/** A section's own buttons, under its title. */
+const SECTION_SEG = "seg mt-2 mb-6 [&_button]:h-40";
+
 const mmTitle = (text: ReactNode) => (
   <>
     {text}
-    <small>mm</small>
+    <small className="ml-4 text-13 font-medium text-muted">mm</small>
   </>
 );
 
@@ -93,10 +101,10 @@ function DrawerPanel({ good }: PanelProps) {
   const d = good.design;
   const { pieces, colors } = derived(d, good.result);
   return (
-    <div className="selp">
+    <div className={PANEL}>
       <PanelHead kind="Drawer" title={mmTitle(`${mm(d.drawer.w)} × ${mm(d.drawer.d)}`)} sub="Tap a compartment, a wall, a seam or a gap." />
       <Section title="Pieces">
-        <div className="prows">
+        <div className="flex flex-col">
           {pieces.map((pc) => (
             <PieceRow key={pc.id} name={pc.name} color={colors.get(pc.id)?.solid ?? UNKNOWN} size={pc.size} />
           ))}
@@ -142,7 +150,7 @@ function SeamPanel({ good, api, onClear, v, stretch, ...p }: PanelProps & { v: G
         id ? (
           <PieceName color={colorOf(good, id)}>{name}</PieceName>
         ) : (
-          <span className="pc empty">{name}</span>
+          <EmptyName>{name}</EmptyName>
         ),
       ),
       " · ",
@@ -150,13 +158,13 @@ function SeamPanel({ good, api, onClear, v, stretch, ...p }: PanelProps & { v: G
   };
   const acts = stretch ? [api.wire(stretchJoinAction(d, good.result, v, stretch))] : [api.wire(joinAction(d, good.result, v)), ...seamMergeActions(d, good.result, v).map(api.wire)];
   return (
-    <div className="selp">
+    <div className={PANEL}>
       <PanelHead
         kind="Seam"
         title={
           <>
             {side(0)}
-            <span className="sep">|</span>
+            <span className="mx-8 font-normal text-line2">|</span>
             {side(1)}
           </>
         }
@@ -226,7 +234,7 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
     <DimField
       // A new key draws the field again from `shown` once the value it refused is dropped.
       key={`${f}:${shown}:${typed?.field === f ? "typed" : ""}`}
-      className="w-notch"
+      className="w-105 flex-none"
       prefix={prefix}
       unit={unit}
       label={label}
@@ -248,14 +256,15 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
           { value: "centre", label: "Centre" },
         ]}
         current={override ? "centre" : "none"}
+        className={SECTION_SEG}
         onPick={pick}
       />
       {override && (
-        <div className="srow">
+        <div className={ROW}>
           {field("width", "W", "Notch width", "mm", mm(width))}
           {field("depthRatio", "D", "Notch depth", "%", mm(depth))}
           {own && (
-            <button type="button" className="btn lineup" title={`Back to Design: ${mm(d.defaultNotch.width)} mm × ${mm(d.defaultNotch.depthRatio * 100)} %`} onClick={useDesign}>
+            <button type="button" className="btn h-40 cursor-pointer rounded-9 border-0 bg-soft px-12 text-13 font-medium whitespace-nowrap text-ink hover:bg-line-soft touch:h-auto touch:min-h-44" title={`Back to Design: ${mm(d.defaultNotch.width)} mm × ${mm(d.defaultNotch.depthRatio * 100)} %`} onClick={useDesign}>
               Reset
             </button>
           )}
@@ -278,7 +287,7 @@ function AutoSeamPanel({ v, ...p }: PanelProps & { v: GeneratedDivider | null })
   const selection = useStore(p.store, (s) => s.selection);
   const { design: d, result: r } = good;
   return (
-    <div className="selp">
+    <div className={PANEL}>
       <PanelHead kind="Auto seam" title={v ? (v.axis === "x" ? "Front to back" : "Left to right") : "Through a floor"} sub="Over the print bed, so the piece prints in tiles." onClear={p.onClear} />
       {v && (
         <Section title="Pieces">
@@ -296,7 +305,7 @@ function AutoSeamPanel({ v, ...p }: PanelProps & { v: GeneratedDivider | null })
 
 function GapPanel({ good, api, onClear, g }: PanelProps & { g: Rect & { id: string } }) {
   return (
-    <div className="selp">
+    <div className={PANEL}>
       <PanelHead kind="Empty gap" title={mmTitle(`${mm(g.w)} × ${mm(g.d)}`)} sub="Not printed" onClear={onClear} />
       <Section title="Fill">
         <ActionTray actions={planActions(good.design, good.result, { kind: "gap", id: g.id }).map(api.wire)} />
@@ -334,7 +343,7 @@ function CompartmentPanel({ c, raw, ...p }: PanelProps & { c: Rect & { id: strin
     controls = (
       <>
         <DimField
-          className="w-part"
+          className="w-96 flex-none"
           prefix={a}
           unit="mm"
           label={na}
@@ -344,7 +353,7 @@ function CompartmentPanel({ c, raw, ...p }: PanelProps & { c: Rect & { id: strin
           onInput={(mm) => typed({ mm, fromEnd: false })}
         />
         <DimField
-          className="w-part"
+          className="w-96 flex-none"
           prefix={b}
           unit="mm"
           label={nb}
@@ -358,7 +367,7 @@ function CompartmentPanel({ c, raw, ...p }: PanelProps & { c: Rect & { id: strin
   } else {
     controls = (
       <DimField
-        className="w-count"
+        className="w-168 flex-none"
         prefix="÷"
         label="Parts"
         value={split.n}
@@ -371,11 +380,11 @@ function CompartmentPanel({ c, raw, ...p }: PanelProps & { c: Rect & { id: strin
   }
 
   return (
-    <div className="selp">
+    <div className={PANEL}>
       <PanelHead kind="Compartment" title={mmTitle(sizeTexts([c]).join(" × "))} sub={tileTag(good, c.x + c.w / 2, c.y + c.d / 2)} onClear={p.onClear} />
       <SizeSection {...p} id={c.id} raw={raw} />
       <Section title="Split">
-        <div className="pwrap">
+        <div className="pt-4 pb-2 last:pb-8">
           <GlyphSeg
             options={[
               { value: "x", label: "Columns", glyph: "cols" },
@@ -386,7 +395,7 @@ function CompartmentPanel({ c, raw, ...p }: PanelProps & { c: Rect & { id: strin
             onHover={(hoverAxis) => store.set({ hoverAxis })}
           />
         </div>
-        <div className="srow">
+        <div className={ROW}>
           <SelectField
             label="Split method"
             options={[
@@ -397,9 +406,9 @@ function CompartmentPanel({ c, raw, ...p }: PanelProps & { c: Rect & { id: strin
             onPick={(mode) => typed({ mode })}
           />
         </div>
-        <div className="srow">
+        <div className={ROW}>
           {controls}
-          <button type="button" className="spl" disabled={!!plan.error} onClick={doSplit}>
+          <button type="button" className="h-40 flex-1 cursor-pointer rounded-9 border-0 bg-accent px-12 text-14 font-medium text-white disabled:cursor-default disabled:opacity-45 touch:h-auto touch:min-h-44" disabled={!!plan.error} onClick={doSplit}>
             Split
           </button>
         </div>
@@ -427,13 +436,13 @@ function SizeSection({ store, api, good, id, raw }: PanelProps & { id: string; r
     }));
   return (
     <Section title="Size">
-      <div className="sgrid">
-        <div className="srows">
+      <div className="flex items-start gap-12">
+        <div className="flex flex-none flex-col">
           {rows.map((row) => (
             <SizeRow key={`${row.axis}:${mm(row.size)}`} store={store} api={api} id={id} raw={raw} row={row} />
           ))}
         </div>
-        <div className="spic">
+        <div className="flex flex-none pt-4">
           <WallPicture input={{ fill: derived(d, good.result).colors.get(id)?.tint ?? "#fff", walls: wallStates(d, id, rows) }} onPick={pick} />
         </div>
       </div>
@@ -472,16 +481,17 @@ function SizeRow({ store, api, id, raw, row }: InspectorProps & { id: string; ra
   };
   return (
     <>
-      <div className="srow">
+      <div className={ROW}>
         <DimField
-          className="w-size"
+          // A shrunk size's unit sits at the field's end, after its narrowed input.
+          className={cx("w-128 flex-none", shrunk && "[&_input+span]:ml-auto")}
           prefix={width ? "W" : "D"}
           unit="mm"
           label={width ? "Width" : "Depth"}
           defaultValue={value}
           err={!!typed}
           title={shrunk ? `${mm(before)} mm before the seam wall` : undefined}
-          inputClassName={shrunk ? "shr" : undefined}
+          inputClassName={shrunk ? "max-w-full flex-none border-b-[1.5px] border-dotted border-current pb-1" : undefined}
           inputStyle={shrunk ? { width: `${Math.max(2, value.length) + 0.5}ch` } : undefined}
           onInput={shrunk ? (_, el) => fit(el) : undefined}
           onCommit={commit}
@@ -522,7 +532,7 @@ function DividerPanel({ v, ...p }: PanelProps & { v: GeneratedDivider }) {
   };
   const tag = tileTag(good, v.x + v.w / 2, v.y + v.d / 2);
   return (
-    <div className="selp">
+    <div className={PANEL}>
       <PanelHead
         kind="Divider"
         title={mmTitle(mm(vertical ? v.d : v.w))}
@@ -536,10 +546,10 @@ function DividerPanel({ v, ...p }: PanelProps & { v: GeneratedDivider }) {
         onClear={p.onClear}
       />
       <Section title="Position">
-        <div className="srow">
+        <div className={ROW}>
           <DimField
             key={mm(v.u)}
-            className="w-wide"
+            className="w-184 flex-none"
             prefix={vertical ? "X" : "Y"}
             label={vertical ? "Position from the left" : "Position from the front"}
             unit="mm"
@@ -558,6 +568,7 @@ function DividerPanel({ v, ...p }: PanelProps & { v: GeneratedDivider }) {
             { value: "low", label: `Low · ${mm(low)} mm` },
           ]}
           current={heightNow}
+          className={SECTION_SEG}
           onPick={setHeight}
         />
         {heightNow === "custom" && <p className="why">{`Custom · ${mm(v.height!)} mm`}</p>}

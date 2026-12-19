@@ -17,7 +17,7 @@ export function PageFrame({ id, hidden, tab, onTab, account, bodyRef, children }
 }) {
   return (
     <div id={id} hidden={hidden}>
-      <header className="home-head">
+      <header className="flex items-center gap-28 px-28 bg-white border-b border-line max-phone:gap-10 max-phone:px-12">
         <HomeHeader tab={tab} onTab={onTab} account={account} />
       </header>
       <div className="home-body" ref={bodyRef}>

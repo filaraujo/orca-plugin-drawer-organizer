@@ -6,7 +6,6 @@ import { notchNote } from "../app/notchnote.js";
 import type { Selection } from "../app/plan.js";
 import { laidOf } from "../app/plansession.js";
 import { planSplit, type SplitSpec } from "../app/split.js";
-import "../app/components/Inspector/Inspector.css";
 
 export interface SplitUi {
   axis: Axis;
@@ -38,8 +37,8 @@ export const specOf = (s: SplitUi): SplitSpec => (s.mode === "equal" ? { mode: "
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="ssec">
-      <div className="st">
+    <section className="flex flex-col border-t border-line-soft pt-12 pb-8 [&_.pseg_button]:w-auto [&_.pseg_button]:min-w-0 [&_.pseg_button]:flex-1">
+      <div className="flex min-h-28 items-center justify-between pb-4 text-12 font-semibold text-muted">
         <span>{title}</span>
       </div>
       {children}
@@ -55,14 +54,14 @@ function SplitSection({ input, id, on }: { input: SelectionPanelInput; id: strin
 
   let controls: ReactNode;
   if (split.mode === "equal") {
-    controls = <DimField className="w-count" prefix="÷" label="Parts" value={split.n} readout={p.error ? "" : mm(p.parts[0])} err={!!p.error} onInput={(v) => on.splitUi({ n: v })} />;
+    controls = <DimField className="w-168 flex-none" prefix="÷" label="Parts" value={split.n} readout={p.error ? "" : mm(p.parts[0])} err={!!p.error} onInput={(v) => on.splitUi({ n: v })} />;
   } else {
     const [a, b] = split.axis === "x" ? ["L", "R"] : ["F", "B"];
     const [na, nb] = split.axis === "x" ? ["Left part", "Right part"] : ["Front part", "Back part"];
     const other = p.error ? "" : mm(split.fromEnd ? p.parts[0] : p.parts[1]);
     const field = (fromEnd: boolean, prefix: string, label: string) => (
       <DimField
-        className="w-part"
+        className="w-96 flex-none"
         prefix={prefix}
         unit="mm"
         label={label}
@@ -82,7 +81,7 @@ function SplitSection({ input, id, on }: { input: SelectionPanelInput; id: strin
 
   return (
     <Section title="Split">
-      <div className="pwrap">
+      <div className="pt-4 pb-2 last:pb-8">
         <GlyphSeg
           options={[
             { value: "x", label: "Columns", glyph: "cols" },
@@ -92,7 +91,7 @@ function SplitSection({ input, id, on }: { input: SelectionPanelInput; id: strin
           onPick={(v) => on.splitUi({ axis: v as Axis })}
         />
       </div>
-      <div className="srow">
+      <div className="flex min-h-48 items-center gap-6">
         <SelectField
           label="Split method"
           options={[
@@ -103,13 +102,13 @@ function SplitSection({ input, id, on }: { input: SelectionPanelInput; id: strin
           onPick={(v) => on.splitUi({ mode: v })}
         />
       </div>
-      <div className="srow">
+      <div className="flex min-h-48 items-center gap-6">
         {controls}
-        <button type="button" className="spl" disabled={!!p.error} onClick={() => on.split(id, split.axis, specOf(split), raw)}>
+        <button type="button" className="h-40 flex-1 cursor-pointer rounded-9 border-0 bg-accent px-12 text-14 font-medium text-white disabled:cursor-default disabled:opacity-45 touch:h-auto touch:min-h-44" disabled={!!p.error} onClick={() => on.split(id, split.axis, specOf(split), raw)}>
           Split
         </button>
       </div>
-      <p className="errt" hidden={!p.error}>
+      <p className="errt -mt-6 mb-4" hidden={!p.error}>
         {p.error ?? ""}
       </p>
     </Section>
@@ -129,6 +128,7 @@ function NotchSection({ input, id, stretch, on }: { input: SelectionPanelInput; 
           { value: "centre", label: "Centre" },
         ]}
         current={set ? "centre" : "none"}
+        className="seg mt-2 mb-6 [&_button]:h-40"
         onPick={(x) => on.notch(id, x === "centre", stretch)}
       />
       {set && note && <p className="why">{note}</p>}
@@ -140,7 +140,7 @@ function NotchSection({ input, id, stretch, on }: { input: SelectionPanelInput; 
 export function SelectionPanel({ input, on }: { input: SelectionPanelInput; on: SelectionPanelEvents }) {
   const sel = input.selection;
   return (
-    <div className="selp sc-sel">
+    <div className="sc-sel flex flex-col gap-12">
       {sel?.kind === "cell" ? <SplitSection input={input} id={sel.id} on={on} /> : sel?.kind === "divider" ? <NotchSection input={input} id={sel.id} stretch={sel.stretch} on={on} /> : null}
     </div>
   );

@@ -1,5 +1,6 @@
 import { Fragment, createElement, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import type { Axis, GeneratedDivider, Rect, WallSegment } from "../../../core/index.js";
+import { cx } from "../../cx.js";
 import { mm } from "../../format.js";
 import { planMarks, type MarkKind } from "../../legend.js";
 import { TEAL } from "../../modelface.js";
@@ -31,12 +32,13 @@ import {
   type Els,
   type PlanCtx,
 } from "../../planlayers.js";
-import "./Plan.css";
 
 const HIT_PX = 20;
 const SEAM_TOUCH_PX = 36;
 const TAG_H = 22;
 const VEIL_OPACITY = 0.6;
+/** The plan's svg: its text in the page's font. */
+const PLAN = "[&_text]:[font-family:inherit]";
 
 export interface PlanProps {
   input: PlanInput | undefined;
@@ -89,7 +91,7 @@ function snapGuide(ctx: PlanCtx, live: Live | null): Els {
   const { at } = live;
   return ctx
     .lineParts(vertical, at, 0, vertical ? ctx.input.size.d : ctx.input.size.w)
-    .map((q) => <line {...ctx.lineAt(vertical, at, q.a, q.b, q.dx, q.dy)} stroke={TEAL} strokeWidth={1.5} strokeDasharray="6 4" className="nohit snap-guide" />);
+    .map((q) => <line {...ctx.lineAt(vertical, at, q.a, q.b, q.dx, q.dy)} stroke={TEAL} strokeWidth={1.5} strokeDasharray="6 4" className="pointer-events-none snap-guide" />);
 }
 
 function dragTag(ctx: PlanCtx, live: Live | null) {
@@ -102,9 +104,9 @@ function dragTag(ctx: PlanCtx, live: Live | null) {
   const y = vertical ? Y(input.size.d) - TAG_H - 6 : Y(live.at) - TAG_H / 2;
   const left = vertical ? x - w / 2 : x;
   return (
-    <g className="nohit drag-tag">
+    <g className="pointer-events-none drag-tag">
       <rect x={left} y={y} width={w} height={TAG_H} rx={6} fill="#15191E" />
-      <text x={left + w / 2} y={y + TAG_H / 2 + 4} textAnchor="middle" fill="#fff">
+      <text x={left + w / 2} y={y + TAG_H / 2 + 4} textAnchor="middle" fill="#fff" className="text-[11.5px] font-semibold">
         {text}
       </text>
     </g>
@@ -136,7 +138,7 @@ export function Plan(props: PlanProps) {
   useEffect(() => {
     onMarks?.(markKey ? (markKey.split(",") as MarkKind[]) : []);
   }, [markKey, onMarks]);
-  if (!input || !frame) return <svg className="plan" style={{ "--lbl": String(labelOpacity) } as CSSProperties} />;
+  if (!input || !frame) return <svg className={PLAN} data-plan="" style={{ "--lbl": String(labelOpacity) } as CSSProperties} />;
   return <DrawnPlan {...props} input={input} frame={frame} />;
 }
 
@@ -163,7 +165,7 @@ function DrawnPlan({ input, frame, labelOpacity = 1, hover = null, highlight = n
   useLayoutEffect(() => {
     const id = focusSeam.current;
     if (id) {
-      const el = svg.current?.querySelector<SVGElement>(`.seam-anchor[data-seam="${id}"]`);
+      const el = svg.current?.querySelector<SVGElement>(`[data-seam-anchor="${id}"]`);
       if (el) {
         focusSeam.current = null;
         el.focus({ preventScroll: true });
@@ -184,7 +186,7 @@ function DrawnPlan({ input, frame, labelOpacity = 1, hover = null, highlight = n
   };
 
   const seamTapOf = (el: Element): Selection => {
-    if (!el.classList.contains("tap")) return null;
+    if (!el.hasAttribute("data-tap")) return null;
     const id = el.getAttribute("data-div")!;
     const stretch = el.getAttribute("data-stretch");
     const tap = input.seamTaps?.get(id)?.find((t) => (t.stretch?.join(" ") ?? null) === stretch);
@@ -218,7 +220,7 @@ function DrawnPlan({ input, frame, labelOpacity = 1, hover = null, highlight = n
     const grip = el.getAttribute("data-piece-wall");
     if (grip !== null) return pressGrip(e, Number(grip));
     if (el.hasAttribute("data-forced")) return;
-    if (el.classList.contains("seam-hit")) {
+    if (el.hasAttribute("data-seam")) {
       const sel = seamTapOf(el);
       if (sel) seamPress.current = { x: e.clientX, y: e.clientY, sel };
       return;
@@ -228,7 +230,7 @@ function DrawnPlan({ input, frame, labelOpacity = 1, hover = null, highlight = n
   };
 
   const onKeyDown = (e: KeyboardEvent<SVGSVGElement>) => {
-    const el = (e.target as Element).closest?.(".seam-hit.tap");
+    const el = (e.target as Element).closest?.("[data-seam][data-tap]");
     const sel = el ? seamTapOf(el) : null;
     if (!sel || (e.key !== "Enter" && e.key !== " ") || !editable) return;
     e.preventDefault();
@@ -296,7 +298,8 @@ function DrawnPlan({ input, frame, labelOpacity = 1, hover = null, highlight = n
   return (
     <svg
       ref={svg}
-      className={`plan${frame.editable ? "" : " locked"}`}
+      className={cx(PLAN, !frame.editable && "pointer-events-none")}
+      data-plan=""
       width={frame.width}
       height={frame.height}
       viewBox={`0 0 ${frame.width} ${frame.height}`}
@@ -310,9 +313,9 @@ function DrawnPlan({ input, frame, labelOpacity = 1, hover = null, highlight = n
       onClick={onClick}
     >
       {layer(drawn.below)}
-      <g className="nohit">{layer(drawn.preview)}</g>
+      <g className="pointer-events-none">{layer(drawn.preview)}</g>
       {layer(drawn.walls)}
-      <g className="nohit">
+      <g className="pointer-events-none">
         {layer(hoverOutline.map((d) => <path d={d} fill="none" stroke={TEAL} strokeWidth={DIV_PX} strokeDasharray="7 5" className="hover-outline" />))}
       </g>
       {layer(drawn.overlays)}
@@ -320,7 +323,7 @@ function DrawnPlan({ input, frame, labelOpacity = 1, hover = null, highlight = n
       {layer(drawn.hits)}
       {dragTag(drawn.ctx, live)}
       {layer(drawn.above)}
-      <g className="nohit hi">
+      <g className="pointer-events-none [&_tspan]:fill-accent">
         {shown && (
           <>
             <rect x={0} y={0} width={frame.width} height={frame.height} fill="#fff" opacity={VEIL_OPACITY} />

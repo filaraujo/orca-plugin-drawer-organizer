@@ -13,7 +13,7 @@ export async function tapCell(root: HTMLElement, id: string) {
 }
 
 function barButton(root: HTMLElement, label: string): HTMLButtonElement {
-  const bar = root.querySelector<HTMLElement>(".sc-live .abar");
+  const bar = root.querySelector<HTMLElement>('.sc-live [role="toolbar"][aria-label="Actions"]');
   const button = bar && !bar.hidden ? [...bar.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.getAttribute("aria-label") === label) : undefined;
   if (!button) throw new Error(`no ${label} in the action bar`);
   return button;
@@ -42,7 +42,7 @@ async function pressLine(hit: SVGLineElement, px: number) {
   const box = hit.getBoundingClientRect();
   const x = box.left + box.width / 2;
   const y = box.top + box.height / 2;
-  const across = hit.classList.contains("seam-hit") ? box.height > box.width : hit.classList.contains("x");
+  const across = hit.matches("[data-seam], [data-forced]") ? box.height > box.width : hit.getAttribute("data-axis") === "x";
   const at = (t: number) => ({ clientX: across ? x + t : x, clientY: across ? y : y - t, pointerId: 1, button: 0, bubbles: true, isPrimary: true });
   hit.dispatchEvent(new PointerEvent("pointerdown", at(0)));
   for (const t of px ? [px / 4, px / 2, px] : []) {
@@ -55,7 +55,7 @@ async function pressLine(hit: SVGLineElement, px: number) {
 
 function hitLine(root: HTMLElement, id: string, seam = false, stretch?: readonly string[]): SVGLineElement {
   const tap = stretch ? `[data-stretch="${stretch.join(" ")}"]` : ":not([data-stretch])";
-  const hit = root.querySelector<SVGLineElement>(`.sc-live line.dv-hit${seam ? `.seam-hit.tap${tap}` : ":not(.seam-hit)"}[data-div="${id}"]`);
+  const hit = root.querySelector<SVGLineElement>(`.sc-live line[data-div="${id}"]${seam ? `[data-seam][data-tap]${tap}` : ":not([data-seam])"}`);
   if (!hit) throw new Error(`no ${seam ? `tappable seam${stretch ? ` stretch ${stretch.join(" ")}` : ""}` : "divider"} ${id} on the plan`);
   return hit;
 }

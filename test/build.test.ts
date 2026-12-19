@@ -132,8 +132,8 @@ describe("npm run build:web", () => {
       titles.add(title);
       if (!path) continue;
       // The header and body as the app draws them, with the route's tab on.
-      expect(top, path).toContain(`<div id="static"><header class="home-head">`);
-      expect(top, path).toMatch(new RegExp(`class="tab on" aria-current="true">${route.view === "guide" ? "Guide" : "Settings"}<`));
+      expect(top, path).toContain(`<div id="static"><header class="`);
+      expect(top, path).toMatch(new RegExp(` aria-current="true">${route.view === "guide" ? "Guide" : "Settings"}<`));
       for (const [, src] of top.matchAll(/<img src="([^"]+)"/g)) expect(existsSync(join(root, "dist/web", src)), src).toBe(true);
       for (const [a] of top.matchAll(/<a [^>]*>/g)) expect(a, path).toMatch(/ href="[^"]+"/);
     }

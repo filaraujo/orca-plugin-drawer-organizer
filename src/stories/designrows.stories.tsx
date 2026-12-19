@@ -10,7 +10,7 @@ export default {
   beforeEach: () => clearBody,
 } satisfies Meta;
 
-const LIST = ".home-right > section:last-child > div:last-child";
+const LIST = "[data-designs] > div:last-child";
 
 
 /** The list of `designs`; `held` marks some Not synced, for a signed-in account unless `signedOut`. */
@@ -22,15 +22,15 @@ function list(designs: Saved[], held?: Record<string, Held>, signedOut = false) 
 }
 
 const plain = () => [saved("Cutlery tray", example("Cutlery tray"), 0.2), saved("Junk drawer", example("Junk drawer"), 26), saved("Spice rows", example("Spice rows"), 24 * 9)];
-const row = (root: HTMLElement, i = 0) => root.querySelectorAll<HTMLElement>(".d-row")[i];
+const row = (root: HTMLElement, i = 0) => root.querySelectorAll<HTMLElement>("[data-design]")[i];
 
 export const Rows: StoryObj = {
   name: "Rows",
   render: list(plain()),
   async play({ canvasElement }) {
     await rowsDrawn(canvasElement);
-    await expect(row(canvasElement).querySelector(".d-sub")?.textContent).toMatch(/^380 × 300 × 60 mm · \d+ tiles$/);
-    await expect(row(canvasElement).querySelector(".d-date")?.textContent).toBe("12 min ago");
+    await expect(row(canvasElement).querySelector("[data-sub]")?.textContent).toMatch(/^380 × 300 × 60 mm · \d+ tiles$/);
+    await expect(row(canvasElement).querySelector("[data-date]")?.textContent).toBe("12 min ago");
   },
 };
 
@@ -39,7 +39,7 @@ export const Warnings: StoryObj = {
   render: list([saved("Sink drawer", bedTooSmall())]),
   async play({ canvasElement }) {
     await rowsDrawn(canvasElement);
-    await expect(row(canvasElement).querySelector(".d-badge")?.textContent).toMatch(/^\d+$/);
+    await expect(row(canvasElement).querySelector("[data-badge]")?.textContent).toMatch(/^\d+$/);
   },
 };
 
@@ -48,7 +48,7 @@ export const Unreadable: StoryObj = {
   render: list([saved("Old drawer", null)]),
   async play({ canvasElement }) {
     await rowsDrawn(canvasElement);
-    await expect(row(canvasElement).querySelector(".d-sub.bad")?.textContent).toBe("Can't read this file");
+    await expect(row(canvasElement).querySelector("[data-sub]")?.textContent).toBe("Can't read this file");
   },
 };
 
@@ -56,7 +56,7 @@ export const Conflict: StoryObj = {
   name: "Conflict copy",
   render: list([saved("Sink drawer", example("Junk drawer")), saved("Sink drawer (conflict)", example("Junk drawer"), 3)]),
   async play({ canvasElement }) {
-    await expect(row(canvasElement, 1).querySelector(".d-name i")?.textContent).toBe("(conflict)");
+    await expect(row(canvasElement, 1).querySelector("[data-name] i")?.textContent).toBe("(conflict)");
   },
 };
 
@@ -69,8 +69,8 @@ const marked = () => {
 const tipSays = (text: string) =>
   async function play({ canvasElement }: { canvasElement: HTMLElement }) {
     await rowsDrawn(canvasElement);
-    await userEvent.hover(canvasElement.querySelector<HTMLElement>(".ns")!);
-    await expect(document.querySelector(".tip")?.textContent).toBe(text);
+    await userEvent.hover(canvasElement.querySelector<HTMLElement>("[data-mark]")!);
+    await expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(text);
   };
 
 const pending = marked();
@@ -91,11 +91,11 @@ export const NotSyncedGroup: StoryObj = {
   render: list(split.designs, split.held),
   async play({ canvasElement }) {
     await rowsDrawn(canvasElement);
-    const list = canvasElement.querySelector(".d-list")!;
-    const order = [...list.children].map((el) => (el.classList.contains("d-group") ? "—" : el.querySelector(".d-name")?.textContent));
+    const list = canvasElement.querySelector("[data-list]")!;
+    const order = [...list.children].map((el) => (el.hasAttribute("data-group") ? "—" : el.querySelector("[data-name]")?.textContent));
     await expect(order).toEqual(["Cutlery tray", "—", "Bits and drivers", "Big shop wall"]);
-    await expect(list.querySelector(".d-group")?.textContent).toBe("Not synced · 2only on this machine");
-    await expect([...list.querySelectorAll(".ns")].map((m) => m.textContent)).toEqual(["Not uploaded", "Over 256 KB"]);
+    await expect(list.querySelector("[data-group]")?.textContent).toBe("Not synced · 2only on this machine");
+    await expect([...list.querySelectorAll("[data-mark]")].map((m) => m.textContent)).toEqual(["Not uploaded", "Over 256 KB"]);
   },
 };
 
@@ -105,8 +105,8 @@ export const NotSyncedSignedOut: StoryObj = {
   render: list(out.designs, out.held, true),
   async play(ctx) {
     await tipSays("Signed out · syncs when you sign in")(ctx);
-    await expect(ctx.canvasElement.querySelector(".d-group")).toBeNull();
-    await expect(ctx.canvasElement.querySelector(".ns")?.textContent).toBe("Not synced");
+    await expect(ctx.canvasElement.querySelector("[data-group]")).toBeNull();
+    await expect(ctx.canvasElement.querySelector("[data-mark]")?.textContent).toBe("Not synced");
   },
 };
 
@@ -121,7 +121,7 @@ export const Menu: StoryObj = {
   name: "Row menu open",
   render: list(plain()),
   async play({ canvasElement }) {
-    await userEvent.click(row(canvasElement).querySelector<HTMLElement>(".d-more")!);
+    await userEvent.click(row(canvasElement).querySelector<HTMLElement>("[data-more]")!);
     await waitFor(() => expect([...document.querySelectorAll(".menu .mi")].map((m) => m.textContent)).toEqual(["Rename", "Duplicate", "Delete"]));
   },
 };
@@ -130,7 +130,7 @@ export const ConfirmDelete: StoryObj = {
   name: "Row menu · confirm delete",
   render: list(plain()),
   async play({ canvasElement }) {
-    await userEvent.click(row(canvasElement).querySelector<HTMLElement>(".d-more")!);
+    await userEvent.click(row(canvasElement).querySelector<HTMLElement>("[data-more]")!);
     const del = await waitFor(() => [...document.querySelectorAll<HTMLElement>(".menu .mi")].find((m) => m.textContent === "Delete")!);
     await userEvent.click(del);
     await waitFor(() => expect(document.querySelector(".menu .mi.armed")?.textContent).toBe("Confirm delete"));
@@ -141,10 +141,10 @@ export const Renaming: StoryObj = {
   name: "Renaming",
   render: list(plain()),
   async play({ canvasElement }) {
-    await userEvent.click(row(canvasElement).querySelector<HTMLElement>(".d-more")!);
+    await userEvent.click(row(canvasElement).querySelector<HTMLElement>("[data-more]")!);
     const rename = await waitFor(() => [...document.querySelectorAll<HTMLElement>(".menu .mi")].find((m) => m.textContent === "Rename")!);
     await userEvent.click(rename);
-    await waitFor(() => expect(canvasElement.querySelector<HTMLInputElement>("input.d-name")?.value).toBe("Cutlery tray"));
+    await waitFor(() => expect(canvasElement.querySelector<HTMLInputElement>("input[data-name]")?.value).toBe("Cutlery tray"));
   },
 };
 
@@ -152,7 +152,7 @@ export const NoDesigns: StoryObj = {
   name: "No designs yet",
   render: list([]),
   async play({ canvasElement }) {
-    await expect(canvasElement.querySelector(".nodesigns")?.textContent).toBe("No designs yet");
+    await expect(canvasElement.querySelector("[data-empty]")?.textContent).toBe("No designs yet");
   },
 };
 
@@ -160,7 +160,7 @@ const menuItems = () => [...document.querySelectorAll<HTMLElement>(".menu .mi")]
 const label = (m: HTMLElement) => m.querySelector(".sw-l")?.firstChild?.textContent ?? m.textContent;
 const openMenu = async (root: HTMLElement, i = 0) => {
   await rowsDrawn(root);
-  await userEvent.click(row(root, i).querySelector<HTMLElement>(".d-more")!);
+  await userEvent.click(row(root, i).querySelector<HTMLElement>("[data-more]")!);
   return waitFor(() => menuItems().find((m) => label(m) === "Sync")!);
 };
 
@@ -186,8 +186,8 @@ export const SyncOff: StoryObj = {
     const dlg = await waitFor(() => document.querySelector<HTMLElement>(".dlg")!);
     await expect(dlg.querySelector("h3")?.textContent).toBe("Stop syncing “Cutlery tray”?");
     await userEvent.click([...dlg.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent === "Stop syncing")!);
-    await waitFor(() => expect(canvasElement.querySelector(".d-group")).not.toBeNull());
-    await expect(canvasElement.querySelector(".ns")?.textContent).toBe("Sync off");
+    await waitFor(() => expect(canvasElement.querySelector("[data-group]")).not.toBeNull());
+    await expect(canvasElement.querySelector("[data-mark]")?.textContent).toBe("Sync off");
   },
 };
 
@@ -209,7 +209,7 @@ export const SyncSignedOut: StoryObj = {
   render: list(out.designs, out.held, true),
   async play({ canvasElement }) {
     await rowsDrawn(canvasElement);
-    await userEvent.click(row(canvasElement).querySelector<HTMLElement>(".d-more")!);
+    await userEvent.click(row(canvasElement).querySelector<HTMLElement>("[data-more]")!);
     await waitFor(() => expect(menuItems().map((m) => m.textContent)).toEqual(["Rename", "Duplicate", "Delete"]));
     await expect(document.querySelector(".menu .sep")).toBeNull();
   },

@@ -14,7 +14,7 @@ const draw = (id: string) => drawActual(id, "tap a compartment, pick a wall on t
 const KEYS: WallKey[] = ["x0", "x1", "y0", "y1"];
 
 function pickerOf(root: HTMLElement): SVGSVGElement {
-  const svg = root.querySelector<SVGSVGElement>(".sc-sizes .wpic");
+  const svg = root.querySelector<SVGSVGElement>('.sc-sizes svg[aria-label="Wall that moves"]');
   if (!svg) throw new Error("no wall picker: no Size section");
   return svg;
 }
@@ -22,13 +22,13 @@ function pickerOf(root: HTMLElement): SVGSVGElement {
 async function picker(root: HTMLElement, want: Record<WallKey, WallState>) {
   const svg = pickerOf(root);
   for (const k of KEYS) await expect(svg.querySelector(`line[data-wall="${k}"]`)?.getAttribute("data-state"), `${WALL_NAMES[k]} wall`).toBe(want[k]);
-  const zones = Object.fromEntries([...svg.querySelectorAll<SVGGElement>("g.zone")].map((z) => [z.dataset.wall, z.getAttribute("aria-checked")]));
+  const zones = Object.fromEntries([...svg.querySelectorAll<SVGGElement>('g[role="radio"]')].map((z) => [z.dataset.wall, z.getAttribute("aria-checked")]));
   const offered = Object.fromEntries(KEYS.filter((k) => want[k] === "free" || want[k] === "moving").map((k) => [k, String(want[k] === "moving")]));
   await expect(zones, "the zones offered, checked on the wall that moves").toEqual(offered);
 }
 
 async function pickWall(root: HTMLElement, key: WallKey) {
-  const zone = pickerOf(root).querySelector(`g.zone[data-wall="${key}"]`);
+  const zone = pickerOf(root).querySelector(`g[role="radio"][data-wall="${key}"]`);
   if (!zone) throw new Error(`no zone for the ${WALL_NAMES[key].toLowerCase()} wall`);
   await userEvent.click(zone);
   await expect(pickerOf(root).querySelector(`line[data-wall="${key}"]`)?.getAttribute("data-state"), `${WALL_NAMES[key]} wall`).toBe("moving");
@@ -61,7 +61,7 @@ export const DefaultWall: StoryObj = {
   name: "The right / back wall moves by default",
   render: draw("size-default-wall"),
   play: play("size-default-wall", async (root, [columns, selected, typed], reach) => {
-    await reach(columns, undefined, () => expect(root.querySelector(".sc-sizes .wpic"), "no picker with nothing selected").toBeNull());
+    await reach(columns, undefined, () => expect(root.querySelector('.sc-sizes svg[aria-label="Wall that moves"]'), "no picker with nothing selected").toBeNull());
     await reach(
       selected,
       () => tapCell(root, "c1"),
@@ -150,7 +150,7 @@ export const BlockedWalls: StoryObj = {
       async () => {
         await picker(root, { x0: "fixed", x1: "moving", y0: "drawer", y1: "drawer" });
         await moves(root, "x", "d2", ["c3"]);
-        await expect(pickerOf(root).querySelector('g.zone[data-wall="x0"]')).toBeNull();
+        await expect(pickerOf(root).querySelector('g[role="radio"][data-wall="x0"]')).toBeNull();
       },
     );
   }),

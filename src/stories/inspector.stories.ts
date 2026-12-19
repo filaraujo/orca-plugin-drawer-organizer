@@ -12,17 +12,17 @@ export default {
   beforeEach: () => clearBody,
 } satisfies Meta;
 
-const inspector = () => editorPart(example("Cutlery tray"), "aside.inspector", "340px", true);
+const inspector = () => editorPart(example("Cutlery tray"), "aside[data-inspector]", "340px", true);
 const head = (root: HTMLElement) => root.querySelector(".insp-panel")?.textContent ?? "";
 /** The inspector's `label` tab, once React has drawn it. */
 const tab = (root: HTMLElement, label: string) =>
   waitFor(() => {
-    const b = [...root.querySelectorAll<HTMLButtonElement>(".seg.tabs button")].find((x) => x.textContent === label);
+    const b = [...root.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find((x) => x.textContent === label);
     if (!b) throw new Error(`no ${label} tab`);
     return b;
   });
 const section = (root: HTMLElement, key: string) => {
-  const el = root.querySelector<HTMLElement>(`.dsec[data-sec="${key}"]`);
+  const el = root.querySelector<HTMLElement>(`section[data-sec="${key}"]`);
   if (!el) throw new Error(`no ${key} section`);
   return el;
 };
@@ -32,7 +32,7 @@ export const Drawer: StoryObj = {
   render: inspector,
   async play({ canvasElement }) {
     await waitFor(() => expect(head(canvasElement)).toContain("Tap a compartment, a wall, a seam or a gap."));
-    await expect(canvasElement.querySelectorAll(".prow").length).toBeGreaterThan(0);
+    await expect(canvasElement.querySelectorAll("[data-piece-row]").length).toBeGreaterThan(0);
   },
 };
 
@@ -61,7 +61,7 @@ function notchOnTee() {
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
   d.layout = splitCell(d.layout, "c2", "y", [{ mm: 60 }]);
   d.layout = setNotch(d.layout, "d1", {});
-  return editorPart(d, "aside.inspector", "340px", true);
+  return editorPart(d, "aside[data-inspector]", "340px", true);
 }
 
 export const WallNotchLeftOut: StoryObj = {
@@ -79,7 +79,7 @@ function notchedWall() {
   const d = newDesign("Notched wall", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
   d.layout = setNotch(d.layout, "d1", {});
-  return editorPart(d, "aside.inspector", "340px", true);
+  return editorPart(d, "aside[data-inspector]", "340px", true);
 }
 
 const notchField = (root: HTMLElement, f: string) => {
@@ -131,7 +131,7 @@ export const DesignTab: StoryObj = {
   render: inspector,
   async play({ canvasElement }) {
     await userEvent.click(await tab(canvasElement, "Design"));
-    await waitFor(() => expect([...canvasElement.querySelectorAll(".dsec-h .name")].map((n) => n.textContent)).toEqual(["Drawer", "Printer bed", "Clearance", "Walls", "Dividers", "Finish"]));
+    await waitFor(() => expect([...canvasElement.querySelectorAll("section[data-sec] > button[aria-expanded] > span:first-child")].map((n) => n.textContent)).toEqual(["Drawer", "Printer bed", "Clearance", "Walls", "Dividers", "Finish"]));
   },
 };
 
@@ -140,8 +140,8 @@ const open = (key: string): StoryObj["play"] =>
   async function play({ canvasElement }) {
     await userEvent.click(await tab(canvasElement, "Design"));
     const sec = await waitFor(() => section(canvasElement, key));
-    await userEvent.click(sec.querySelector<HTMLElement>(".dsec-h")!);
-    await waitFor(() => expect(section(canvasElement, key).classList.contains("open")).toBe(true));
+    await userEvent.click(sec.querySelector<HTMLElement>("button[aria-expanded]")!);
+    await waitFor(() => expect(section(canvasElement, key).querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true"));
   };
 
 export const DrawerOpen: StoryObj = { name: "Design · Drawer open", render: inspector, play: open("drawer") };

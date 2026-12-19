@@ -6,9 +6,9 @@ import { HomePart, storyHome } from "./home.js";
 /** Home's New design card: name, the drawer's inside size, the printer bed, Create. */
 export default { title: "Home/New design card", tags: ["play"] } satisfies Meta;
 
-const card = (opts?: Parameters<typeof storyHome>[0]) => () => <HomePart home={storyHome(opts)} selector=".card.new" />;
+const card = (opts?: Parameters<typeof storyHome>[0]) => () => <HomePart home={storyHome(opts)} selector='section[aria-label="New design"]' />;
 const field = (root: HTMLElement, label: string) => root.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
-const create = (root: HTMLElement) => root.querySelector<HTMLButtonElement>("button.create")!;
+const create = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('section[aria-label="New design"] > button')!;
 
 /** Types `values` into the fields named by their labels, replacing what's there. */
 async function fill(root: HTMLElement, values: Record<string, string>) {
@@ -34,7 +34,7 @@ export const Filled: StoryObj = {
   async play({ canvasElement }) {
     await fill(canvasElement, { Name: "Sink drawer", "Drawer width": "645", "Drawer depth": "504", "Drawer height": "72" });
     await expect(create(canvasElement).disabled).toBe(false);
-    await expect(canvasElement.querySelector(".est")?.textContent).toMatch(/^≈ \d+ tiles$/);
+    await expect(canvasElement.querySelector('section[aria-label="New design"] > button > span:last-child')?.textContent).toMatch(/^≈ \d+ tiles$/);
   },
 };
 

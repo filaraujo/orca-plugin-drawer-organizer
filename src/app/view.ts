@@ -31,7 +31,10 @@ const CTL_R = 16;
 const PANELS_BOTTOM = 60;
 const PAD = { l: 52, r: 100, t: PANELS_BOTTOM + Math.ceil(TAB_OUT / Math.SQRT2) + CTL_R + 8, b: 52 };
 
-const OVER = ".lv-ctl, .lv-pop, .lv-over";
+/** What floats over the view and keeps the wheel and pinch to itself (`.lv-over`: the top bar's panels, until they take the attribute). */
+const OVER_ONLY = "[data-lv-over], .lv-over";
+/** That and the view's own controls and Legend, which keep presses to themselves too. */
+const OVER = `[data-lv-ctl], ${OVER_ONLY}`;
 
 const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.d === b.d;
 
@@ -60,9 +63,9 @@ const sameFrame = (a: PlanFrame, b: PlanFrame) =>
 
 type Pt = readonly [number, number];
 
-/** A compartment's outline on the floor in 3D (`hi-sel`, `hi-hover`), and its name over the selected one. */
+/** A compartment's outline on the floor in 3D (the selected one, or the one under the pointer), and its name over the selected one. */
 export interface HighlightMarks {
-  outlines: { points: string; className: string; opacity: number }[];
+  outlines: { points: string; kind: "sel" | "hover"; opacity: number }[];
   name: { x: number; y: number; w: number; text: string; opacity: number } | null;
 }
 
@@ -210,7 +213,7 @@ export function createView(events: ViewEvents) {
   function highlightMarks(ex: Exploded, nameOpacity: number): HighlightMarks {
     const z = model!.shape.floor;
     const out: HighlightMarks = { outlines: [], name: null };
-    const outline = (r: Rect, className: string) => {
+    const outline = (r: Rect, kind: "sel" | "hover") => {
       for (const p of ex.pieces(r)) {
         const corners: Vec3[] = [
           [p.x + p.dx, p.y + p.dy, z],
@@ -218,13 +221,13 @@ export function createView(events: ViewEvents) {
           [p.x + p.w + p.dx, p.y + p.d + p.dy, z],
           [p.x + p.dx, p.y + p.d + p.dy, z],
         ];
-        out.outlines.push({ points: corners.map((c) => project(cam!, c).join(",")).join(" "), className, opacity: nameOpacity });
+        out.outlines.push({ points: corners.map((c) => project(cam!, c).join(",")).join(" "), kind, opacity: nameOpacity });
       }
     };
     const { selected, hover } = highlight;
-    if (hover && nameOpacity && !(selected && sameRect(hover.rect, selected.rect))) outline(hover.rect, "hi-hover");
+    if (hover && nameOpacity && !(selected && sameRect(hover.rect, selected.rect))) outline(hover.rect, "hover");
     if (selected && nameOpacity) {
-      outline(selected.rect, "hi-sel");
+      outline(selected.rect, "sel");
       const r = selected.rect;
       const [dx, dy] = ex.offsetAt(r.x + r.w / 2, r.y + r.d / 2);
       const [cx, cy] = project(cam!, [r.x + r.w / 2 + dx, r.y + r.d / 2 + dy, z]);
@@ -339,7 +342,7 @@ export function createView(events: ViewEvents) {
     el.addEventListener(
       "wheel",
       (e) => {
-        if (!cam || (e.target as Element).closest(".lv-over")) return;
+        if (!cam || (e.target as Element).closest(OVER_ONLY)) return;
         e.preventDefault();
         if (e.ctrlKey && pinch0 !== null) return;
         zoomAbout(wheelZoom(zoom, e.deltaY, e.ctrlKey), e.clientX, e.clientY);
@@ -349,7 +352,7 @@ export function createView(events: ViewEvents) {
     el.addEventListener(
       "gesturestart",
       (e) => {
-        if (!cam || (e.target as Element).closest(".lv-over")) return;
+        if (!cam || (e.target as Element).closest(OVER_ONLY)) return;
         e.preventDefault();
         pinch0 = zoom;
       },

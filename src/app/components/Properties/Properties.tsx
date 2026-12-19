@@ -14,8 +14,12 @@ const parse = (raw: string) => (raw.trim() === "" ? NaN : Number(raw.trim().repl
 const show = (v: number | null) => (v === null || !Number.isFinite(v) ? "" : String(+v.toFixed(3)));
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
-export const Times = () => <i aria-hidden="true">×</i>;
-export const MmAfter = () => <span className="u">mm</span>;
+export const Times = () => (
+  <i className="text-13 text-faint not-italic" aria-hidden="true">
+    ×
+  </i>
+);
+export const MmAfter = () => <span className="text-12 text-muted">mm</span>;
 
 /** One row of properties: its controls, and the fields in it, for its error line. */
 export interface Row {
@@ -27,11 +31,11 @@ export interface Row {
 export function Line({ rows, errs }: { rows: Row[]; errs: Map<FieldKey, string> }) {
   const text = rows.flatMap((r) => r.fields.map((f) => errs.get(f))).find(Boolean) ?? "";
   return (
-    <div className="line">
+    <div className="flex flex-wrap items-center gap-6">
       {rows.map((r, i) => (
         <Fragment key={i}>{r.node}</Fragment>
       ))}
-      <p className="errt" hidden={!text}>
+      <p className="errt flex-[1_1_100%]" hidden={!text}>
         {text}
       </p>
     </div>
@@ -121,7 +125,8 @@ export function propertyRows<T extends UserDefaults>(host: PropertyHost<T> & { e
       node: (
         <>
           {box("cornerRadius", "Corner radius", d.cornerRadius, (x, v) => (x.cornerRadius = v), { own: "R", unit: "mm" })}
-          <span className="pic">
+          {/* `pic` stays as Settings' hook: it adds a margin there. */}
+          <span className="pic flex h-40 w-56 flex-none items-center justify-center text-muted">
             <Picture name="corner" />
           </span>
         </>

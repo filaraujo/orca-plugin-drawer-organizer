@@ -43,8 +43,8 @@ export function PageHead({ meta: { title, description }, path, siteUrl }: { meta
 export function HomeStatic({ heading, intro, pages }: { heading: string; intro: string; pages: { slug: string; title: string }[] }) {
   return (
     <noscript>
-      <div className="guide">
-        <div className="card guide-main">
+      <div className="flex items-start gap-28 p-28 max-w-1180 mx-auto max-laptop:p-20">
+        <div className="card flex-1 min-w-0 px-40 py-30 max-w-820 max-laptop:p-24">
           <article className="prose">
             <h1>{heading}</h1>
             <p>{intro}</p>

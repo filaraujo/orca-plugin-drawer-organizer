@@ -120,5 +120,5 @@ function hideAround(root: HTMLElement, selector: string) {
 
 /** Waits until every design row has its thumbnail drawn, or its file failed to read. */
 export async function rowsDrawn(root: HTMLElement) {
-  await waitFor(() => expect([...root.querySelectorAll(".d-thumb")].every((t) => t.querySelector("svg") || t.classList.contains("empty"))).toBe(true), { timeout: 10_000 });
+  await waitFor(() => expect([...root.querySelectorAll("[data-thumb]")].every((t) => t.querySelector("svg") || t.getAttribute("data-thumb") === "empty")).toBe(true), { timeout: 10_000 });
 }

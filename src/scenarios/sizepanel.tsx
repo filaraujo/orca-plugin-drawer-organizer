@@ -6,7 +6,6 @@ import { derived } from "../app/plansession.js";
 import type { SizeAxis } from "../app/resize.js";
 import { wallStates } from "../app/sizerows.js";
 import type { WallKey } from "../app/wallpicture.js";
-import "../app/components/Inspector/Inspector.css";
 
 export interface SizeError {
   id: string;
@@ -32,32 +31,32 @@ export interface SizePanelEvents {
 export function SizePanel({ input, on }: { input: SizePanelInput; on: SizePanelEvents }) {
   const { design, result, id, rows, error } = input;
   const head = (
-    <div className="st">
+    <div className="flex min-h-28 items-center justify-between pb-4 text-12 font-semibold text-muted">
       <span>Size</span>
     </div>
   );
   if (!id || !rows.length) {
     return (
-      <section className="ssec sc-size">
+      <section className="flex flex-col border-t border-line-soft pt-12 pb-8 [&_.pseg_button]:w-auto [&_.pseg_button]:min-w-0 [&_.pseg_button]:flex-1 sc-size">
         {head}
-        <p className="mut">{!id ? "Select a compartment." : "No Size section: none of its walls can move."}</p>
+        <p className="pb-8 text-13 text-muted">{!id ? "Select a compartment." : "No Size section: none of its walls can move."}</p>
       </section>
     );
   }
   return (
-    <section className="ssec sc-size">
+    <section className="flex flex-col border-t border-line-soft pt-12 pb-8 [&_.pseg_button]:w-auto [&_.pseg_button]:min-w-0 [&_.pseg_button]:flex-1 sc-size">
       {head}
-      <div className="sgrid">
-        <div className="srows">
+      <div className="flex items-start gap-12">
+        <div className="flex flex-none flex-col">
           {rows.map((row) => {
             const width = row.axis === "x";
             const typed = error?.id === id && error.axis === row.axis ? error : null;
             const value = typed?.raw ?? mm(row.size);
             return [
-              <div key={`${row.axis}-row`} className="srow">
+              <div key={`${row.axis}-row`} className="flex min-h-48 items-center gap-6">
                 <DimField
                   key={`${id}:${value}`}
-                  className="w-size"
+                  className="w-128 flex-none"
                   prefix={width ? "W" : "D"}
                   unit="mm"
                   label={width ? "Width" : "Depth"}
@@ -66,13 +65,13 @@ export function SizePanel({ input, on }: { input: SizePanelInput; on: SizePanelE
                   onCommit={(raw) => on.type(row.axis, raw)}
                 />
               </div>,
-              <p key={`${row.axis}-err`} className="errt" hidden={!typed}>
+              <p key={`${row.axis}-err`} className="errt -mt-6 mb-4" hidden={!typed}>
                 {typed?.text ?? ""}
               </p>,
             ];
           })}
         </div>
-        <div className="spic">
+        <div className="flex flex-none pt-4">
           <WallPicture input={{ fill: derived(design, result).colors.get(id)?.tint ?? "#fff", walls: wallStates(design, id, rows) }} onPick={on.pick} />
         </div>
       </div>

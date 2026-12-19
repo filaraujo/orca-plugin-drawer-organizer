@@ -41,7 +41,7 @@ function EditorParts({ design, selectors, style }: { design: Design; selectors: 
 }
 
 /** Where the plan's taps go: the off-stage editor's plan. */
-const planOf = (root: HTMLElement) => root.querySelector<SVGSVGElement>(".plan-area svg")!;
+const planOf = (root: HTMLElement) => root.querySelector<SVGSVGElement>("svg[data-plan]")!;
 
 /** Taps the `i`th compartment on the plan. */
 export async function tapCompartment(root: HTMLElement, i = 0) {
@@ -55,7 +55,7 @@ export async function tapCompartment(root: HTMLElement, i = 0) {
 
 /** Taps the `i`th wall on the plan, or seam with `seam`: a press and release without moving. */
 export async function tapLine(root: HTMLElement, seam = false, i = 0) {
-  const sel = seam ? "line.dv-hit.seam-hit.tap" : "line.dv-hit:not(.seam-hit)";
+  const sel = seam ? "line[data-seam][data-tap]" : "line[data-div]:not([data-seam])";
   const hit = await waitFor(() => {
     const all = planOf(root).querySelectorAll<SVGLineElement>(sel);
     expect(all.length).toBeGreaterThan(i);
@@ -93,5 +93,5 @@ export function floating(design: Design, selectors: string[], size = { w: 900, h
 
 /** Story cleanup for an editor part: anything it left on the page's body. */
 export const editorCleanup = () => () => {
-  for (const el of document.body.querySelectorAll(":scope > .scrim, :scope > .menu, :scope > .tip")) el.remove();
+  for (const el of document.body.querySelectorAll(":scope > .scrim, :scope > .menu, :scope > [role=tooltip]")) el.remove();
 };

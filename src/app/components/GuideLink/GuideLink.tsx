@@ -16,7 +16,7 @@ export function takeGuideClick(e: React.MouseEvent, nav: GuideNav, spot: GuideSp
 
 /**
  * A real link to a guide spot that the app takes over on a plain click. `current` marks the page shown;
- * `section` names the heading it goes to, for `markSection`.
+ * `section` names the heading it goes to, for `markSection`; `pager` marks a pager link (`data-pager`), for lookups.
  */
 export function GuideLink({
   nav,
@@ -25,6 +25,7 @@ export function GuideLink({
   label,
   current,
   section,
+  pager,
   children,
 }: {
   nav: GuideNav;
@@ -33,6 +34,7 @@ export function GuideLink({
   label?: string;
   current?: boolean;
   section?: string;
+  pager?: "prev" | "next";
   children: ReactNode;
 }) {
   const take = (e: React.MouseEvent) => takeGuideClick(e, nav, spot);
@@ -44,6 +46,7 @@ export function GuideLink({
       title={label}
       aria-current={current ? "page" : undefined}
       data-section={section}
+      data-pager={pager}
       onClick={take}
       onAuxClick={take}
     >

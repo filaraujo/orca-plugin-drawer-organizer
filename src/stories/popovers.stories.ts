@@ -6,11 +6,11 @@ import { bedTooSmall, example } from "./home.js";
 /** The editor's popovers over the plan: Export from the top bar, the Legend from its corner button. */
 export default { title: "Dialogs/Editor popovers", tags: ["play"], beforeEach: editorCleanup } satisfies Meta;
 
-const exportOf = (design = example("Cutlery tray")) => () => floating(design, [".ed-bars", ".popover.export"]);
-const legendOf = (design = example("Cutlery tray")) => () => floating(design, [".lv-legendbox"], { w: 420, h: 300 });
+const exportOf = (design = example("Cutlery tray")) => () => floating(design, ["[data-ed-bars]", ".popover.export"]);
+const legendOf = (design = example("Cutlery tray")) => () => floating(design, ["[data-legendbox]"], { w: 420, h: 300 });
 
 async function openExport(root: HTMLElement) {
-  await userEvent.click(root.querySelector<HTMLButtonElement>(".fexport")!);
+  await userEvent.click([...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Export")!);
   return waitFor(() => {
     const pop = root.querySelector<HTMLElement>(".popover.export:not([hidden])");
     expect(pop).not.toBeNull();
@@ -46,7 +46,7 @@ export const ExportProblems: StoryObj = {
 
 async function openLegend(root: HTMLElement) {
   const b = await waitFor(() => {
-    const el = root.querySelector<HTMLButtonElement>(".lv-legend:not([hidden])");
+    const el = root.querySelector<HTMLButtonElement>('button[aria-label="Legend"]:not([hidden])');
     expect(el).not.toBeNull();
     return el!;
   });
@@ -58,7 +58,7 @@ export const Legend: StoryObj = {
   render: legendOf(),
   async play({ canvasElement }) {
     await openLegend(canvasElement);
-    await waitFor(() => expect(canvasElement.querySelectorAll(".lv-pop:not([hidden]) .lg-row").length).toBeGreaterThan(0));
+    await waitFor(() => expect(canvasElement.querySelectorAll('[role="dialog"][aria-label="Legend"]:not([hidden]) [data-mark]').length).toBeGreaterThan(0));
   },
 };
 
@@ -67,6 +67,6 @@ export const LegendForced: StoryObj = {
   render: legendOf(bedTooSmall()),
   async play({ canvasElement }) {
     await openLegend(canvasElement);
-    await waitFor(() => expect(canvasElement.querySelector('.lv-pop [data-mark="forced"]')).not.toBeNull());
+    await waitFor(() => expect(canvasElement.querySelector('[role="dialog"][aria-label="Legend"] [data-mark="forced"]')).not.toBeNull());
   },
 };

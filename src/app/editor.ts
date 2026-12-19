@@ -488,7 +488,7 @@ export function createEditor(deps: EditorDeps) {
   });
 
   document.addEventListener("click", (e) => {
-    if (st().picked && !justPicked && !(e.target as Element).closest?.(".titem, .tpop")) pick(null);
+    if (st().picked && !justPicked && !(e.target as Element).closest?.("[data-key], [data-tile-pop]")) pick(null);
   });
 
   /**
@@ -635,7 +635,7 @@ export function createEditor(deps: EditorDeps) {
     },
     openFile: () => deps.openFile(),
   };
-  parts.bars = createElement(Fragment, null, createElement(TopBar, { store, on: topBar }), createElement(ActionBar, { at: bar, className: "abar lv-over" }));
+  parts.bars = createElement(Fragment, null, createElement(TopBar, { store, on: topBar }), createElement(ActionBar, { at: bar, over: true }));
   parts.plan = createElement(EditorPlan, {
     store,
     view: view.plan.view,

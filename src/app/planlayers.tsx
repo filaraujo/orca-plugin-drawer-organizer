@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import { notchSpan, type Compartment, type GeneratedDivider, type Rect, type WallSegment } from "../core/index.js";
+import { cx } from "./cx.js";
 import { mm } from "./format.js";
 import { isShrunk, type MarkKind } from "./legend.js";
 import { INK, TEAL } from "./modelface.js";
@@ -35,6 +36,15 @@ export const STRIP_GAP = 10;
 export const STRIP_PX = 22;
 const RING_GAP = 3;
 const RING_PX = 2;
+
+/** A size label's text, in the label's group. */
+const LABEL = "[&_text]:text-11 [&_text]:font-semibold [&_text]:[text-anchor:middle] [&_text]:[dominant-baseline:middle]";
+/** A wall's hit line, dragged across its axis. */
+const WALL_HIT_X = "[stroke:transparent] [stroke-width:14] cursor-ew-resize hover:[stroke:rgba(11,122,112,.25)]";
+const WALL_HIT_Y = "[stroke:transparent] [stroke-width:14] cursor-ns-resize hover:[stroke:rgba(11,122,112,.25)]";
+/** A seam's hit line: inert, or a tap target that selects the seam. */
+const SEAM_HIT = "[stroke:transparent] [stroke-width:14] cursor-default";
+const SEAM_TAP_HIT = "[stroke:transparent] [stroke-width:14] cursor-pointer outline-none hover:[stroke:rgba(11,122,112,.25)] focus-visible:[stroke:rgba(11,122,112,.25)]";
 
 export function gapBox(g: Rect, size: { w: number; d: number }, wall: number): Rect {
   const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
@@ -97,7 +107,7 @@ export function floorsLayer(ctx: PlanCtx): Els {
   for (const [id, c] of input.raw) {
     const fill = input.colors.get(id)?.tint;
     if (!fill) continue;
-    for (const p of floorPieces(ctx, c)) out.push(<rect {...rectOf(ctx, p)} fill={fill} className="nohit" data-cell-fill={id} />);
+    for (const p of floorPieces(ctx, c)) out.push(<rect {...rectOf(ctx, p)} fill={fill} className="pointer-events-none" data-cell-fill={id} />);
   }
   if (!input.resize?.resized.length) return out;
   out.push(
@@ -110,7 +120,7 @@ export function floorsLayer(ctx: PlanCtx): Els {
   for (const id of input.resize.resized) {
     const c = input.raw.get(id);
     if (!c) continue;
-    for (const p of floorPieces(ctx, c)) out.push(<rect {...rectOf(ctx, p)} fill="url(#rz-hatch)" className="nohit resized" />);
+    for (const p of floorPieces(ctx, c)) out.push(<rect {...rectOf(ctx, p)} fill="url(#rz-hatch)" className="pointer-events-none resized" />);
   }
   return out;
 }
@@ -121,10 +131,10 @@ export function gapsLayer(ctx: PlanCtx): { defs: Els; areas: Els } {
   const areas: Els = [];
   for (const g of input.gaps) {
     const r = gapBox(g, input.size, input.wall);
-    areas.push(<rect x={X(r.x)} y={Y(r.y + r.d)} width={r.w * k} height={r.d * k} fill="url(#gap-hatch)" className="gap" data-gap={g.id} />);
+    areas.push(<rect x={X(r.x)} y={Y(r.y + r.d)} width={r.w * k} height={r.d * k} fill="url(#gap-hatch)" className="cursor-pointer hover:stroke-accent hover:[stroke-width:2]" data-gap={g.id} />);
     if (r.w * k > 110 && r.d * k > 30) {
       areas.push(
-        <text x={X(r.x + r.w / 2)} y={Y(r.y + r.d / 2) + 4} className="gap-t">
+        <text x={X(r.x + r.w / 2)} y={Y(r.y + r.d / 2) + 4} className="text-11 font-medium fill-muted [text-anchor:middle] [paint-order:stroke] stroke-ground [stroke-width:4px] pointer-events-none">
           {`Empty · ${mm(g.w)} × ${mm(g.d)}`}
         </text>,
       );
@@ -150,12 +160,12 @@ export function tileIdsLayer(ctx: PlanCtx): { ids: Els; outlines: Els; boxes: Bo
     if (!p) continue;
     const b = p.drawn;
     ids.push(
-      <text x={b.r - TILE_ID_INSET} y={b.b - TILE_ID_INSET} textAnchor="end" className="tile-id">
+      <text x={b.r - TILE_ID_INSET} y={b.b - TILE_ID_INSET} textAnchor="end" className="text-10 font-bold fill-ink2 pointer-events-none" data-tile-id="">
         {t.id}
       </text>,
     );
     boxes.push({ l: b.r - TILE_ID_INSET - t.id.length * 6.5, r: b.r - TILE_ID_INSET, t: b.b - TILE_ID_INSET - 9, b: b.b - TILE_ID_INSET + 2 });
-    if (!t.fits) outlines.push(<rect {...box({ l: b.l + 1.5, t: b.t + 1.5, r: b.r - 1.5, b: b.b - 1.5 })} fill="none" stroke={ORANGE} strokeWidth={3} className="nohit" />);
+    if (!t.fits) outlines.push(<rect {...box({ l: b.l + 1.5, t: b.t + 1.5, r: b.r - 1.5, b: b.b - 1.5 })} fill="none" stroke={ORANGE} strokeWidth={3} className="pointer-events-none" />);
   }
   return { ids, outlines, boxes };
 }
@@ -164,7 +174,14 @@ export function cellHitsLayer(ctx: PlanCtx): Els {
   const { input } = ctx;
   return [...input.raw].flatMap(([id, c]) => {
     const sel = cellSelected(input.selection, id);
-    return floorPieces(ctx, c).map((p) => <rect className={`cmp${sel ? " selected" : ""}`} {...rectOf(ctx, p)} data-cell={id} />);
+    return floorPieces(ctx, c).map((p) => (
+      <rect
+        className={sel ? "cursor-pointer fill-[rgba(11,122,112,.14)]" : "cursor-pointer fill-transparent hover:fill-[rgba(11,122,112,.07)]"}
+        {...rectOf(ctx, p)}
+        data-cell={id}
+        data-selected={sel ? "" : undefined}
+      />
+    ));
   });
 }
 
@@ -173,7 +190,7 @@ export function previewLines(ctx: PlanCtx): Els {
   const { cell: c, axis, centres } = ctx.input.preview;
   const vertical = axis === "x";
   return centres.flatMap((at) =>
-    ctx.lineParts(vertical, at, ...across(c, vertical)).map((p) => <line {...ctx.lineAt(vertical, at, p.a, p.b, p.dx, p.dy)} stroke={TEAL} strokeWidth={2} strokeDasharray="6 4" className="nohit" />),
+    ctx.lineParts(vertical, at, ...across(c, vertical)).map((p) => <line {...ctx.lineAt(vertical, at, p.a, p.b, p.dx, p.dy)} stroke={TEAL} strokeWidth={2} strokeDasharray="6 4" className="pointer-events-none" />),
   );
 }
 
@@ -197,11 +214,16 @@ export const tagRoom = (labels: readonly SizeLabel[], tileIds: readonly Box[]): 
 
 export function labelsLayer(ctx: PlanCtx, labels: readonly SizeLabel[]): Els {
   const els: Els = [];
-  for (const { c, sel, text, cx, cy, fits } of labels) {
+  for (const { c, sel, text, cx: x, cy: y, fits } of labels) {
     const raw = ctx.input.raw.get(c.id);
-    const cls = `lbl${fits || sel ? "" : " small"}${sel ? " sel" : ""}`;
+    const cls = cx(
+      LABEL,
+      fits || sel ? "[opacity:var(--lbl,1)]" : "opacity-0",
+      sel ? "[&_text]:fill-accent-ink" : "[&_text]:fill-ink2",
+      isShrunk(c, raw) ? "pointer-events-auto" : "pointer-events-none",
+    );
     const label = (
-      <text x={cx} y={cy}>
+      <text x={x} y={y}>
         {text}
       </text>
     );
@@ -214,16 +236,16 @@ export function labelsLayer(ctx: PlanCtx, labels: readonly SizeLabel[]): Els {
       continue;
     }
     const tw = text.length * 6.1;
-    const underline = <line x1={cx - tw / 2} x2={cx + tw / 2} y1={cy + 8} y2={cy + 8} className="dotted" />;
+    const underline = <line x1={x - tw / 2} x2={x + tw / 2} y1={y + 8} y2={y + 8} className="stroke-ink2 [stroke-width:1.5] [stroke-dasharray:1.5_2]" />;
     els.push(
-      <g className={`${cls} shrunk`} data-cell={c.id}>
+      <g className={cls} data-cell={c.id}>
         {label}
         {underline}
         <title>{`${mm(raw!.w)} × ${mm(raw!.d)} before the seam wall`}</title>
       </g>,
     );
     ctx.hi.shrunk.push(
-      <g className="lbl">
+      <g className={cx(LABEL, "[opacity:var(--lbl,1)] pointer-events-none [&_text]:fill-ink2")}>
         {label}
         {underline}
       </g>,
@@ -263,7 +285,8 @@ function dividerHits(ctx: PlanCtx, g: DividerGeom): Els {
   const seamHit = (l: Line, tap?: { label: string; stretch?: readonly string[] }) => (
     <line
       {...l}
-      className={`dv-hit seam-hit${tap ? " tap" : ""}`}
+      className={tap ? SEAM_TAP_HIT : SEAM_HIT}
+      data-tap={tap ? "" : undefined}
       data-div={v.id}
       data-seam={v.seamMode === "on" ? "on" : "auto"}
       {...(tap ? { tabIndex: 0, role: "button", "aria-label": tap.label } : {})}
@@ -281,7 +304,7 @@ function dividerHits(ctx: PlanCtx, g: DividerGeom): Els {
       if (to > from) out.push(seamHit(ctx.lineAt(vertical, c, from, to, line.dx, line.dy), tap));
     }
   }
-  for (const { l } of v.seam ? [] : g.parts) out.push(<line {...l} className={`dv-hit ${v.axis}`} data-div={v.id} style={{ strokeWidth: `${ctx.hitPx}px` }} />);
+  for (const { l } of v.seam ? [] : g.parts) out.push(<line {...l} className={v.axis === "x" ? WALL_HIT_X : WALL_HIT_Y} data-axis={v.axis} data-div={v.id} style={{ strokeWidth: `${ctx.hitPx}px` }} />);
   return out;
 }
 
@@ -290,7 +313,7 @@ function dividerSelection(ctx: PlanCtx, g: DividerGeom): Els {
   const { v, picked, sel, vertical, c, a, b } = g;
   const out: Els = [];
   if (input.resize?.moving.some((m) => m.id === v.id)) {
-    for (const { l } of g.parts) out.push(<line {...l} stroke={TEAL} strokeWidth={DIV_PX} className="nohit moving" />);
+    for (const { l } of g.parts) out.push(<line {...l} stroke={TEAL} strokeWidth={DIV_PX} className="pointer-events-none moving" />);
   }
   if (!sel) return out;
   const stretchKeys = picked?.id === v.id && v.seam ? picked.stretch : undefined;
@@ -303,7 +326,7 @@ function dividerSelection(ctx: PlanCtx, g: DividerGeom): Els {
       .map((p) => ({ ...p, l: nudge(p.l, vertical, wallPx(vertical, side)) }));
   const lines = !v.seam ? [g.parts] : [wallParts(-1, stretch && [stretch]), wallParts(1, stretch && [stretch])];
   for (const ps of lines) {
-    for (const { l } of ps) out.push(<line {...l} stroke={TEAL} strokeWidth={v.seam ? DIV_PX : DIV_PX + 2} className={v.seam ? "nohit" : "nohit sel-anchor"} />);
+    for (const { l } of ps) out.push(<line {...l} stroke={TEAL} strokeWidth={v.seam ? DIV_PX : DIV_PX + 2} className="pointer-events-none" data-sel-anchor={v.seam ? undefined : ""} />);
   }
   if (v.seam) {
     const m = stretch ? (stretch[0] + stretch[1]) / 2 : (a + b) / 2;
@@ -315,9 +338,10 @@ function dividerSelection(ctx: PlanCtx, g: DividerGeom): Els {
         width={0.01}
         height={0.01}
         fill="none"
-        className="nohit sel-anchor seam-anchor"
+        className="pointer-events-none outline-none"
         tabIndex={-1}
-        data-seam={v.id}
+        data-sel-anchor=""
+        data-seam-anchor={v.id}
       />,
     );
   }
@@ -345,7 +369,7 @@ function dividerNotches(ctx: PlanCtx, g: DividerGeom): Els {
       const m = alongPx(ctx, g, mark.along, side);
       const off = side ? wallPx(g.vertical, side) : 0;
       const r = g.vertical ? { x: m.x + off - DIV_PX / 2, y: m.y - n / 2, width: DIV_PX, height: n } : { x: m.x - n / 2, y: m.y + off - DIV_PX / 2, width: n, height: DIV_PX };
-      out.push(<rect {...r} fill={g.sel ? NOTCH_SEL : NOTCH} className="nohit" />);
+      out.push(<rect {...r} fill={g.sel ? NOTCH_SEL : NOTCH} className="pointer-events-none" />);
       const ring = { x: r.x - RING_GAP, y: r.y - RING_GAP, width: r.width + 2 * RING_GAP, height: r.height + 2 * RING_GAP };
       ctx.hi.notch.push(<rect {...r} fill={TEAL} />, <rect {...ring} rx={RING_GAP} fill="none" stroke={TEAL} strokeWidth={RING_PX} />);
     }
@@ -366,9 +390,9 @@ function dividerHeights(ctx: PlanCtx, g: DividerGeom, taken: Box[]): Els {
     taken.push(vertical ? { ...box, t: box.t + slide, b: box.b + slide } : { ...box, l: box.l + slide, r: box.r + slide });
     const pos = vertical ? { x: m.x + DIV_PX / 2 + 4.5, y: m.y + slide, textAnchor: "start" as const } : { x: m.x + slide, y: m.y - 11, textAnchor: "middle" as const };
     const tag = (
-      <text {...pos} className="hlbl">
-        <tspan className="hlbl-h">H</tspan>
-        <tspan className="hlbl-v">{mm(mark.height)}</tspan>
+      <text {...pos} className="[dominant-baseline:central] pointer-events-none">
+        <tspan className="text-10 font-semibold fill-muted3">H</tspan>
+        <tspan className="text-11 font-bold fill-ink">{mm(mark.height)}</tspan>
       </text>
     );
     out.push(tag);
@@ -402,9 +426,9 @@ export function pieceWallsLayer(ctx: PlanCtx): { overlays: Els; hits: Els } {
       const mx = (l.x1 + l.x2) / 2;
       const my = (l.y1 + l.y2) / 2;
       const [gw, gh] = vertical ? [8, 26] : [26, 8];
-      if (pw.on) overlays.push(<line {...l} stroke={TEAL} strokeWidth={DIV_PX} className="nohit moving" />);
+      if (pw.on) overlays.push(<line {...l} stroke={TEAL} strokeWidth={DIV_PX} className="pointer-events-none moving" />);
       hits.push(<rect x={mx - gw / 2} y={my - gh / 2} width={gw} height={gh} rx={4} className={`handle piece-grip${pw.on ? " on" : ""}`} />);
-      hits.push(<line {...l} className={`dv-hit piece-hit ${pw.axis}`} data-piece-wall={String(i)} style={{ strokeWidth: `${ctx.hitPx}px` }} />);
+      hits.push(<line {...l} className={cx(pw.axis === "x" ? WALL_HIT_X : WALL_HIT_Y, "piece-hit")} data-axis={pw.axis} data-piece-wall={String(i)} style={{ strokeWidth: `${ctx.hitPx}px` }} />);
     }
   });
   return { overlays, hits };
@@ -414,12 +438,12 @@ export function seamsLayer(ctx: PlanCtx): { under: Els; drawerHits: Els } {
   const under: Els = [];
   for (const p of ctx.tiles) {
     for (const g of p.strips) {
-      under.push(<rect {...box(g)} fill="#fff" className="nohit" />);
+      under.push(<rect {...box(g)} fill="#fff" className="pointer-events-none" />);
       ctx.hi.seam.push(<rect {...box(g)} fill={TEAL} />);
     }
   }
-  for (const p of ctx.tiles) under.push(<path d={p.wall} fill="none" stroke={INK} strokeWidth={DIV_PX} className="nohit" />);
-  const drawerHits = ctx.tiles.flatMap((p) => outerWallLines(p.drawn, p.t.outer, DIV_PX).map((l) => <line {...l} className="drawer-hit" data-drawer-wall="" />));
+  for (const p of ctx.tiles) under.push(<path d={p.wall} fill="none" stroke={INK} strokeWidth={DIV_PX} className="pointer-events-none" />);
+  const drawerHits = ctx.tiles.flatMap((p) => outerWallLines(p.drawn, p.t.outer, DIV_PX).map((l) => <line {...l} className="fill-none [stroke:transparent] [stroke-width:6] [pointer-events:stroke] cursor-default" data-drawer-wall="" />));
   return { under, drawerHits };
 }
 
@@ -434,14 +458,14 @@ export function floorSeamsLayer(ctx: PlanCtx): { overlays: Els; hits: Els; ticks
     for (const q of lineParts(vertical, f.position, ...f.span)) {
       const l = lineAt(vertical, f.position, q.a, q.b, q.dx, q.dy);
       ctx.hi.forced.push(<line {...l} stroke={TEAL} strokeWidth={SEAM_GAP_PX} />);
-      overlays.push(<line {...l} stroke={on ? TEAL : INK} strokeWidth={on ? DIV_PX : 1.6} strokeDasharray="7 5" className={`nohit floor-seam${on ? " sel-anchor" : ""}`} />);
-      hits.push(<line {...l} className="dv-hit seam-hit" data-forced={String(i)} style={{ strokeWidth: `${ctx.hitPx}px` }} />);
+      overlays.push(<line {...l} stroke={on ? TEAL : INK} strokeWidth={on ? DIV_PX : 1.6} strokeDasharray="7 5" className="pointer-events-none floor-seam" data-sel-anchor={on ? "" : undefined} />);
+      hits.push(<line {...l} className={SEAM_HIT} data-forced={String(i)} style={{ strokeWidth: `${ctx.hitPx}px` }} />);
     }
   });
   if (!ctx.ex.split) {
     for (const f of input.forcedSeams) {
       for (const l of forcedTicks(f, input.size, ctx.X, ctx.Y, DIV_PX, input.forcedSeams)) {
-        ticks.push(<line {...l} stroke={INK} strokeWidth={DIV_PX} className="nohit" />);
+        ticks.push(<line {...l} stroke={INK} strokeWidth={DIV_PX} className="pointer-events-none" />);
         ctx.hi.forced.push(<line {...l} stroke={TEAL} strokeWidth={DIV_PX} />);
       }
     }
@@ -458,7 +482,7 @@ export function selectionOutline(ctx: PlanCtx, outlinesOf: (rect: Rect) => strin
   const x0 = Math.min(...cells.map((c) => c.x));
   const y0 = Math.min(...cells.map((c) => c.y));
   const rect = { x: x0, y: y0, w: Math.max(...cells.map((c) => c.x + c.w)) - x0, d: Math.max(...cells.map((c) => c.y + c.d)) - y0 };
-  return outlinesOf(rect).map((d) => <path d={d} fill="none" stroke={TEAL} strokeWidth={DIV_PX} className="nohit sel-outline sel-anchor" />);
+  return outlinesOf(rect).map((d) => <path d={d} fill="none" stroke={TEAL} strokeWidth={DIV_PX} className="pointer-events-none sel-outline" data-sel-anchor="" />);
 }
 
 export function gapSelection(ctx: PlanCtx): Els {
@@ -479,7 +503,8 @@ export function gapSelection(ctx: PlanCtx): Els {
       stroke={TEAL}
       strokeWidth={2.5}
       strokeDasharray="6 4"
-      className="nohit sel-anchor"
+      className="pointer-events-none"
+      data-sel-anchor=""
     />,
   ];
 }
@@ -496,16 +521,16 @@ export function rulers(ctx: PlanCtx): Els {
   const mid = (near + far) / 2;
   const left = L - mid;
   return [
-    <rect x={L} y={F + near} width={R - L} height={STRIP_PX} className="strip" />,
-    <rect x={L - far} y={B} width={STRIP_PX} height={F - B} className="strip" />,
-    <rect x={L - far} y={F + near} width={STRIP_PX} height={STRIP_PX} className="strip-corner" />,
-    <text x={L + 10} y={F + mid} className="strip-t front">
+    <rect x={L} y={F + near} width={R - L} height={STRIP_PX} className="fill-ruler pointer-events-none" />,
+    <rect x={L - far} y={B} width={STRIP_PX} height={F - B} className="fill-ruler pointer-events-none" />,
+    <rect x={L - far} y={F + near} width={STRIP_PX} height={STRIP_PX} className="fill-line pointer-events-none" />,
+    <text x={L + 10} y={F + mid} className="text-11 font-bold fill-ink tracking-[.06em] [dominant-baseline:central] pointer-events-none">
       FRONT
     </text>,
-    <text x={R - 10} y={F + mid} className="strip-t" textAnchor="end">
+    <text x={R - 10} y={F + mid} className="text-11 font-semibold fill-muted2 [dominant-baseline:central] pointer-events-none" textAnchor="end">
       {`${mm(w)} mm`}
     </text>,
-    <text x={left} y={(B + F) / 2} className="strip-t" textAnchor="middle" transform={`rotate(-90 ${left} ${(B + F) / 2})`}>
+    <text x={left} y={(B + F) / 2} className="text-11 font-semibold fill-muted2 [dominant-baseline:central] pointer-events-none" textAnchor="middle" transform={`rotate(-90 ${left} ${(B + F) / 2})`}>
       {`${mm(d)} mm`}
     </text>,
   ];

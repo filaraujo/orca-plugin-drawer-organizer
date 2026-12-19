@@ -1,9 +1,15 @@
 import { useLayoutEffect, type ReactNode } from "react";
+import { cx } from "../../cx.js";
 import { allOrNone, exportSummary, isOn, MINI_PLAN, miniPlan, toggleTile } from "../../exportpop.js";
 import { INK, TEAL } from "../../modelface.js";
 import { useStore, type EditorStore, type ExportUi } from "../../store.js";
 import { Icon } from "../Icon/Icon.js";
-import "./ExportPopover.css";
+
+const HEAD = "flex min-h-20 items-center justify-between text-12 font-semibold text-muted";
+
+/** A mini plan's tile: a button the size of its picture, tinted on hover. */
+const TILE =
+  "absolute cursor-pointer border-0 bg-transparent p-0 [&_svg]:block [&_text]:text-10 [&_text]:font-bold hover:after:pointer-events-none hover:after:absolute hover:after:inset-1 hover:after:rounded-2 hover:after:bg-[rgba(11,122,112,.08)] hover:after:content-[''] focus-visible:rounded-3 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent";
 
 const OFF = { fill: "#F7F8FA", ink: "#C3C9D0", id: "#8A939E" };
 
@@ -25,27 +31,27 @@ export function ExportPopover({ store, show, onExport }: { store: EditorStore; s
 
   return (
     <>
-      <div className="xp-head">
+      <div className="flex min-h-24 items-center justify-between">
         <span className="st">{sum.title}</span>
-        <button type="button" className="ib ghost sm" aria-label="Close" onClick={() => setExp({ open: false })}>
+        <button type="button" className="ib ghost sm text-muted2" aria-label="Close" onClick={() => setExp({ open: false })}>
           <Icon name="close" size={14} />
         </button>
       </div>
       {multi && design && result && (
-        <div className="xp-sec">
-          <div className="xp-h">
+        <div className="flex flex-col gap-6">
+          <div className={HEAD}>
             Tiles
-            <button type="button" className="xp-link" onClick={() => setExp({ picked: all.next })}>
+            <button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-12 font-semibold text-accent-ink hover:underline" onClick={() => setExp({ picked: all.next })}>
               {all.label}
             </button>
           </div>
-          <div className="xp-planw">
+          <div className="flex justify-center py-4">
             <MiniPlan plan={miniPlan(design, result)} picked={exp.picked} onPick={(picked) => setExp({ picked })} />
           </div>
         </div>
       )}
-      <div className="xp-sec">
-        <div className="xp-h">Also save</div>
+      <div className="flex flex-col gap-6">
+        <div className={HEAD}>Also save</div>
         <PictureToggles
           options={[
             ...(multi
@@ -55,7 +61,7 @@ export function ExportPopover({ store, show, onExport }: { store: EditorStore; s
           ]}
         />
       </div>
-      <button type="button" className="btn pri xp-go" disabled={!result || sum.disabled} onClick={onExport}>
+      <button type="button" className="btn pri h-40 w-full rounded-7 font-semibold" disabled={!result || sum.disabled} onClick={onExport}>
         <Icon name="download" size={16} strokeWidth={2.2} />
         {sum.button}
       </button>
@@ -68,7 +74,7 @@ function MiniPlan({ plan, picked, onPick }: { plan: ReturnType<typeof miniPlan>;
   const ids = plan.tiles.map((t) => t.id);
   const p = MINI_PLAN.stroke / 2;
   return (
-    <div className="xp-plan" style={{ width: plan.w, height: plan.h }}>
+    <div className="relative flex-none" style={{ width: plan.w, height: plan.h }} data-mini-plan="">
       {plan.tiles.map((t) => {
         const on = isOn(picked, t.id);
         const ink = on ? INK : OFF.ink;
@@ -78,7 +84,7 @@ function MiniPlan({ plan, picked, onPick }: { plan: ReturnType<typeof miniPlan>;
           <button
             key={t.id}
             type="button"
-            className={on ? "xp-tile" : "xp-tile off"}
+            className={TILE}
             aria-pressed={on}
             aria-label={t.id}
             style={{ left: t.x - p, top: t.y - p, width: W, height: H }}
@@ -114,7 +120,10 @@ function PictureToggles({ options }: { options: { label: string; picture: ReactN
   return (
     <div className="pseg" role="group">
       {options.map((o) => (
-        <button key={o.label} type="button" className={o.on ? "on" : ""} aria-pressed={o.on} onClick={() => o.onToggle(!o.on)}>
+        <button
+          key={o.label}
+          type="button"
+          className={cx("w-auto min-w-0 flex-1 gap-3", o.on ? "on [&_span]:font-semibold [&_svg]:text-accent" : "[&_svg]:text-[#8A939E]")} aria-pressed={o.on} onClick={() => o.onToggle(!o.on)}>
           {o.picture}
           <span>{o.label}</span>
         </button>

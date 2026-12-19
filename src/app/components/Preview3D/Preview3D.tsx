@@ -74,7 +74,7 @@ export function Preview3D({ store }: { store: PreviewStore }) {
       camera: { manual: true, near: 1, far: 2 * FAR, left: -1, right: 1, top: 1, bottom: -1 },
       size: { width: el.clientWidth || 1, height: el.clientHeight || 1, top: 0, left: 0 },
     });
-    // The canvas fills `.lv-model` by CSS; `Draw` sizes its buffer from each frame.
+    // The canvas fills the live view's model layer by CSS; `Draw` sizes its buffer from each frame.
     el.style.width = el.style.height = "";
     root.render(<Scene store={store} />);
     return () => root.unmount();

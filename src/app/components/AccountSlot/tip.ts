@@ -10,7 +10,7 @@ export function tipProps(text: () => string | null, align: "left" | "right" = "l
     if (!t) return;
     if (!tipEl) {
       tipEl = document.createElement("div");
-      tipEl.className = "tip";
+      tipEl.className = "fixed z-120 py-6 px-9 rounded-6 bg-ink text-white text-12 font-medium whitespace-nowrap pointer-events-none";
       tipEl.setAttribute("role", "tooltip");
     }
     tipEl.textContent = t;

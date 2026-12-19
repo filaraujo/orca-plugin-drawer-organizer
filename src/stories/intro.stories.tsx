@@ -10,7 +10,7 @@ export const FirstVisit: StoryObj = {
   render: () => <HomeStory home={storyHome({ intro: true })} />,
   async play({ canvasElement }) {
     await expect(canvasElement.querySelectorAll("h1").length).toBe(1);
-    await expect(canvasElement.querySelector(".intro a")?.textContent).toBe("See how it works");
+    await expect(canvasElement.querySelector("h1 + p a")?.textContent).toBe("See how it works");
   },
 };
 
@@ -18,6 +18,6 @@ export const WithDesigns: StoryObj = {
   name: "Has designs · no intro",
   render: () => <HomeStory home={storyHome({ intro: true, designs: [saved("Kitchen", example("Cutlery tray"))] })} />,
   async play({ canvasElement }) {
-    await expect(canvasElement.querySelector(".intro")).toBeNull();
+    await expect(canvasElement.querySelector("h1")).toBeNull();
   },
 };

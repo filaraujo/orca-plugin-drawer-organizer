@@ -6,13 +6,12 @@ import type { SettingsPage } from "../../route.js";
 import { sectionAtTop } from "../../sectionattop.js";
 import { APP_VERSION } from "../../version.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
+import { cx } from "../../cx.js";
 import { DevicesCard } from "../Devices/DevicesCard.js";
+import { FRAME, PICK, SIDE, SIDE_HEAD } from "../Guide/Guide.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu } from "../Menu/Menu.js";
 import { propertyRows, type Row as PropertyRow } from "../Properties/Properties.js";
-// Settings is laid out in the Guide's frame (.guide.set): its rules first, then Settings' own.
-import "../Guide/Guide.css";
-import "./Settings.css";
 
 /** Where the guide links go: Home's guide view, at `href` when opened in a new tab. */
 export interface GuideNav {
@@ -77,18 +76,19 @@ export function Settings(props: SettingsProps) {
   };
 
   return (
-    <div className="guide set">
-      <aside className="card guide-side">
-        <div className="h">Settings</div>
+    <div className={cx(FRAME, "max-phone:p-12")}>
+      <aside className={SIDE}>
+        <div className={SIDE_HEAD}>Settings</div>
         <nav className="navlist" aria-label="Settings pages">
           {item("defaults", "sliders", "General")}
           {page === "defaults" && <Jumps cards={cards} />}
           {devices && item("devices", "devices", "Devices", list && <span className="ct">{String(list.length)}</span>)}
         </nav>
       </aside>
-      <div ref={cards} className="settings">
+      {/* `settings` stays as a hook for global.css's `.settings .dim`. */}
+      <div ref={cards} className="settings flex-1 min-w-0 max-w-680">
         {devices && (
-          <div className="guide-pick">
+          <div className={PICK}>
             <div className="sel">
               <select aria-label="Settings page" value={page} onChange={(e) => pick(e.target.value as SettingsPage)}>
                 <option value="defaults">General</option>
@@ -98,7 +98,7 @@ export function Settings(props: SettingsProps) {
           </div>
         )}
         {page === "devices" && devices ? <DevicesCard devices={devices.devices} email={devices.email} /> : <General {...props} />}
-        <p className="muted ver">
+        <p className="muted mt-12 text-center tabular-nums">
           {`v${APP_VERSION} · `}
           <GuideLink guide={props.guide} spot={{ page: "index", anchor: "" }} className="ilink">
             User guide
@@ -116,7 +116,7 @@ function Jumps({ cards }: { cards: RefObject<HTMLDivElement | null> }) {
     const mark = () => {
       const el = cards.current;
       if (!el?.getClientRects().length) return; // Home is hidden behind the editor
-      const top = sectionAtTop([...el.querySelectorAll<HTMLElement>(".gc[data-section]")], true);
+      const top = sectionAtTop([...el.querySelectorAll<HTMLElement>("section[data-section]")], true);
       if (top) setAt(top);
     };
     window.addEventListener("scroll", mark, { passive: true });
@@ -163,10 +163,14 @@ function General({ defaults, onType, onPick, lastScoop, designs, onCopy, onReset
     };
   }, [defaults, onType, onPick, lastScoop, formKey]);
   const section = (title: string, children: ReactNode) => (
-    <section className="card gc" data-section={title} aria-label={title}>
-      <div className="sec-h">
-        <h3 className="st">{title}</h3>
-        <GuideLink guide={guide} spot={SETTINGS_SECTIONS[title]} className="gq" label={`${title} in the guide`}>
+    <section className="card flex flex-col gap-0 pt-16 px-24 pb-10 scroll-mt-16 max-phone:px-16" data-section={title} aria-label={title}>
+      <div className="flex items-center gap-2 min-h-32 pb-6">
+        <h3 className="text-15 font-semibold text-ink">{title}</h3>
+        <GuideLink
+          guide={guide}
+          spot={SETTINGS_SECTIONS[title]}
+          className="inline-flex items-center justify-center flex-none w-22 h-22 rounded-6 text-faint hover:bg-soft hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2"
+          label={`${title} in the guide`}>
           <Icon name="help" size={14} />
         </GuideLink>
       </div>
@@ -175,17 +179,17 @@ function General({ defaults, onType, onPick, lastScoop, designs, onCopy, onReset
   );
 
   return (
-    <div className="gen">
-      <div className="ph">
-        <div className="t">
+    <div className="flex flex-col gap-16">
+      <div className="flex items-center justify-between flex-wrap gap-12 pt-4 px-2">
+        <div className="flex flex-col gap-2">
           <h2 className="h2">General</h2>
           <span className="s13">Defaults for new designs. Sizes in mm.</span>
         </div>
-        <div className="acts">
-          <button type="button" className="btn" disabled={!designs.length} onClick={(e) => setMenu(menu ? null : e.currentTarget)}>
+        <div className="flex gap-8">
+          <button type="button" className="btn h-40 rounded-9" disabled={!designs.length} onClick={(e) => setMenu(menu ? null : e.currentTarget)}>
             Copy from a design…
           </button>
-          <button type="button" className="btn reset" onClick={onReset}>
+          <button type="button" className="btn h-40 rounded-9 text-warn-ink" onClick={onReset}>
             Reset
           </button>
         </div>
@@ -252,12 +256,25 @@ function General({ defaults, onType, onPick, lastScoop, designs, onCopy, onReset
 
 const NO_ERRORS = new Map<never, string>();
 
-/** One labelled row; a row that starts with picture buttons (`.pseg`) gets the `pk` layout. */
+/** A row's controls, as Properties draws them (picture buttons `.pseg`, size fields `.dim`, pictures `.pic`), spaced for Settings. */
+const CONTROLS = cx(
+  "flex flex-wrap items-center gap-6",
+  "[&>.pseg]:my-2 [&_.pseg+.dim]:ml-4 [&_.pseg.sm_button]:w-auto [&_.pseg.sm_button]:px-12 [&_.pseg.sm_button]:py-0 [&_.pic]:ml-10",
+  // Phones: each label above its controls, which get the card's full width.
+  "max-phone:[&_.dim]:flex-[1_1_96px] max-phone:[&_.dim]:max-w-120 max-phone:[&_.pseg+.dim]:ml-0 max-phone:[&_.pseg]:flex-wrap",
+);
+
+/** One labelled row (the controls are Properties'); a row that starts with picture buttons (`.pseg`) gets the `pk` layout. */
 function Row({ label, controls, pk = false }: { label: string; controls: PropertyRow; pk?: boolean }) {
   return (
-    <div className={pk ? "r pk" : "r"}>
-      <span>{label}</span>
-      <div className="c">{controls.node}</div>
+    <div
+      className={cx(
+        "grid grid-cols-[180px_1fr] items-start gap-16 min-h-48 text-14 border-t border-soft-alt [div:first-child+&]:border-t-0 max-phone:grid-cols-[minmax(0,1fr)] max-phone:gap-0",
+        pk ? "py-4" : "py-6",
+      )}
+    >
+      <span className="leading-40 max-phone:leading-28">{label}</span>
+      <div className={CONTROLS}>{controls.node}</div>
     </div>
   );
 }

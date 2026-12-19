@@ -16,7 +16,7 @@ export const All: StoryObj = {
     </div>
   ),
   async play({ canvasElement }) {
-    await expect(canvasElement.querySelectorAll(".ex-card").length).toBeGreaterThan(1);
+    await expect(canvasElement.querySelectorAll('button[aria-label^="Start from "]').length).toBeGreaterThan(1);
   },
 };
 
@@ -31,7 +31,7 @@ export const Card: StoryObj = {
     );
   },
   async play({ canvasElement }) {
-    await expect(canvasElement.querySelector(".ex-name")?.textContent).toBe("Cutlery tray");
-    await expect(canvasElement.querySelector(".ex-size")?.textContent).toBe("380 × 300 × 60");
+    await expect(canvasElement.querySelector('button[aria-label^="Start from "] > span:nth-child(2)')?.textContent).toBe("Cutlery tray");
+    await expect(canvasElement.querySelector('button[aria-label^="Start from "] > span:nth-child(3)')?.textContent).toBe("380 × 300 × 60");
   },
 };

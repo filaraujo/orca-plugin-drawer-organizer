@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 import { SyncStrip } from "../app/components/YourDesigns/YourDesigns.js";
 import { type Held, SAM, fakeAccount } from "./account.js";
-import "../app/components/HomeDesigns/HomeDesigns.css";
 
 /** The strip above "Your designs" after a first sign-in (#323): the upload, then what stayed on this machine. */
 export default { title: "Home/First sign-in strip", tags: ["play"] } satisfies Meta;
@@ -15,7 +14,7 @@ function strip(held: Record<string, Held>, run: (emit: ReturnType<typeof fakeAcc
     emit({ type: "status", status: "syncing" });
     run(emit);
     return (
-      <div className="home-right" style={{ padding: 24, maxWidth: 720 }}>
+      <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-32" style={{ padding: 24, maxWidth: 720 }}>
         <SyncStrip view={state.view} onShow={() => {}} onDismiss={() => state.dismissResult()} />
       </div>
     );

@@ -17,10 +17,10 @@ function card(opts: Parameters<typeof storyHome>[0] = {}, page?: "devices") {
   return () => {
     const home = storyHome(opts);
     const settings = (root: HTMLElement) => {
-      [...root.querySelectorAll<HTMLButtonElement>("nav .tab")].find((b) => b.textContent === "Settings")!.click();
+      [...root.querySelectorAll<HTMLButtonElement>("nav button[aria-current]")].find((b) => b.textContent === "Settings")!.click();
       if (page) home.openDevices();
       // Home stays around its body, as React handles events at its root (docs/adr/0031); the header is hidden.
-      root.querySelector<HTMLElement>(".home-head")!.style.display = "none";
+      root.querySelector<HTMLElement>("header")!.style.display = "none";
     };
     return <HomeStory home={home} then={settings} />;
   };
@@ -53,7 +53,10 @@ function devicesPage(sessions: Session[] = SESSIONS) {
   });
   return card({ account: fakeAccount().state, devices }, "devices");
 }
-const rows = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(".dv")];
+const rows = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>("[data-device]")];
+/** The button that reads `text`, if it shows. */
+const button = (root: HTMLElement, text: string) => [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === text);
+const EVERYWHERE = "Sign out everywhere else";
 
 export const Devices: StoryObj = {
   name: "Devices",
@@ -61,7 +64,7 @@ export const Devices: StoryObj = {
   async play({ canvasElement }) {
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(4));
     await expect(canvasElement.querySelector(".nl.on")?.textContent).toBe("Devices4");
-    await expect(rows(canvasElement)[0].querySelector(".me")?.textContent).toBe("This device");
+    await expect(rows(canvasElement)[0].querySelector("b > span")?.textContent).toBe("This device");
     await expect(rows(canvasElement)[0].querySelector("button")).toBeNull();
     await expect(rows(canvasElement)[1].querySelector(".muted")?.textContent).toBe("Browser · Used yesterday · signed in Nov 18, 2025");
   },
@@ -82,7 +85,7 @@ export const EverywhereElse: StoryObj = {
   render: devicesPage(),
   async play({ canvasElement }) {
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(4));
-    await userEvent.click(canvasElement.querySelector<HTMLButtonElement>(".head .acts .btn")!);
+    await userEvent.click(button(canvasElement, EVERYWHERE)!);
     const dlg = await waitFor(() => document.querySelector<HTMLElement>(".scrim .dlg")!);
     await expect(dlg.querySelector("h3")?.textContent).toBe("Sign out 3 other devices?");
   },
@@ -94,13 +97,13 @@ export const EverywhereElseDone: StoryObj = {
   render: devicesPage(),
   async play({ canvasElement }) {
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(4));
-    await userEvent.click(canvasElement.querySelector<HTMLButtonElement>(".head .acts .btn")!);
+    await userEvent.click(button(canvasElement, EVERYWHERE)!);
     const go = await waitFor(() => document.querySelector<HTMLButtonElement>(".scrim .dlg .btn.pri") ?? Promise.reject(new Error("no dialog")));
     await expect(go.textContent).toBe("Sign out 3 devices");
     await userEvent.click(go);
     await waitFor(() => expect(document.querySelector(".scrim")).toBeNull());
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(1));
-    await expect(canvasElement.querySelector(".head .acts")).toBeNull();
+    await expect(button(canvasElement, EVERYWHERE)).toBeUndefined();
   },
 };
 
@@ -109,7 +112,7 @@ export const OnlyThisDevice: StoryObj = {
   render: devicesPage(SESSIONS.slice(0, 1)),
   async play({ canvasElement }) {
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(1));
-    await expect(canvasElement.querySelector(".head .acts")).toBeNull();
+    await expect(button(canvasElement, EVERYWHERE)).toBeUndefined();
   },
 };
 
@@ -125,13 +128,13 @@ export const Defaults: StoryObj = {
   name: "General",
   render: card(),
   async play({ canvasElement }) {
-    await waitFor(() => expect(canvasElement.querySelectorAll(".gc")).toHaveLength(5));
-    await expect([...canvasElement.querySelectorAll(".gc .st")].map((s) => s.textContent)).toEqual(["Printer bed", "Fit and clearance", "Walls", "Dividers", "Finish"]);
-    await expect(canvasElement.querySelectorAll(".gc.card"), "one card per section (#382)").toHaveLength(5);
-    await expect([...canvasElement.querySelectorAll(".ph .acts .btn")].map((b) => b.textContent), "the actions sit over the cards").toEqual(["Copy from a design…", "Reset"]);
-    await expect(canvasElement.querySelector(".gc .acts"), "no card holds them").toBeNull();
+    await waitFor(() => expect(canvasElement.querySelectorAll("section[data-section]")).toHaveLength(5));
+    await expect([...canvasElement.querySelectorAll("section[data-section] h3")].map((s) => s.textContent)).toEqual(["Printer bed", "Fit and clearance", "Walls", "Dividers", "Finish"]);
+    await expect(canvasElement.querySelectorAll("section[data-section].card"), "one card per section (#382)").toHaveLength(5);
+    await expect([...canvasElement.querySelectorAll<HTMLElement>(".btn")].filter((b) => !b.closest("section")).map((b) => b.textContent), "the actions sit over the cards").toEqual(["Copy from a design…", "Reset"]);
+    await expect(canvasElement.querySelector("section[data-section] .btn"), "no card holds them").toBeNull();
     await expect(canvasElement.querySelector(".navlist .sub a.on")?.textContent, "the sub-list marks the card at the top").toBe("Printer bed");
-    await expect(canvasElement.querySelector<HTMLButtonElement>(".acts .btn")?.disabled, "no designs to copy from").toBe(true);
+    await expect(button(canvasElement, "Copy from a design…")?.disabled, "no designs to copy from").toBe(true);
   },
 };
 
@@ -139,7 +142,7 @@ export const CopyFrom: StoryObj = {
   name: "Copy from a design",
   render: card({ designs: [saved("Cutlery tray", example("Cutlery tray")), saved("Spice rows", example("Spice rows"))] }),
   async play({ canvasElement }) {
-    const copy = await waitFor(() => canvasElement.querySelector<HTMLButtonElement>(".acts .btn") ?? Promise.reject(new Error("no Copy button")));
+    const copy = await waitFor(() => button(canvasElement, "Copy from a design…") ?? Promise.reject(new Error("no Copy button")));
     await userEvent.click(copy);
     await waitFor(() => expect([...document.querySelectorAll(".menu .mi")].map((m) => m.textContent)).toEqual(["Cutlery tray", "Spice rows"]));
   },

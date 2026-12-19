@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { Design } from "../../../core/index.js";
 import { SECTIONS, badSections, fieldErrors, summary, type SectionKey } from "../../designsections.js";
 import { useStore } from "../../store.js";
+import { cx } from "../../cx.js";
 import { Icon } from "../Icon/Icon.js";
 import { Line, MmAfter, Times, propertyRows, type Row } from "../Properties/Properties.js";
 import type { InspectorProps } from "./Inspector.js";
@@ -33,19 +34,30 @@ export function DesignTab({ store, api }: InspectorProps) {
   const sec = (key: SectionKey, body: ReactNode) => {
     const open = openSec === key;
     return (
-      <section className={`dsec${open ? " open" : ""}${bad.has(key) ? " bad" : ""}`} data-sec={key}>
-        <button type="button" className="dsec-h" aria-expanded={open} aria-controls={`dsec-${key}`} onClick={() => toggle(key)}>
-          <span className="name">{TITLES.get(key)}</span>
-          <span className="sum">{summary(key, now)}</span>
+      // A section with problems takes global.css's `.bad` look (it had that class): its text in bold, in the warning colour.
+      <section className={cx("border-b border-line-soft", bad.has(key) && "text-13 font-semibold text-warn-ink")} data-sec={key}>
+        <button
+          type="button"
+          className="flex h-48 w-full cursor-pointer items-center gap-10 border-0 bg-transparent p-0 text-left [&>svg]:flex-none [&>svg]:text-muted3 [&>svg]:[transition:transform_.15s] aria-expanded:[&>svg]:[transform:rotate(180deg)]"
+          aria-expanded={open}
+          aria-controls={`dsec-${key}`}
+          onClick={() => toggle(key)}
+        >
+          <span className="flex-none text-13 font-semibold text-ink">{TITLES.get(key)}</span>
+          <span className={cx("min-w-0 flex-1 overflow-hidden text-right text-12 text-ellipsis whitespace-nowrap tabular-nums", bad.has(key) ? "text-warn-ink" : "text-muted3")}>{summary(key, now)}</span>
           <Icon name="chevron" size={16} />
         </button>
-        <div className="dsec-b" id={`dsec-${key}`} hidden={!open}>
+        <div
+          className="flex flex-col gap-10 pb-16 [&_.dim]:flex-[1_1_0] [&_.dim:only-of-type]:flex-[0_0_calc(50%-3px)] [&_.pseg]:my-6 [&_.pseg]:flex-[1_1_100%] [&_.pseg_button]:w-auto [&_.pseg_button]:min-w-0 [&_.pseg_button]:flex-1"
+          id={`dsec-${key}`}
+          hidden={!open}
+        >
           {body}
         </div>
       </section>
     );
   };
-  const sub = (title: string) => <span className="sub">{title}</span>;
+  const sub = (title: string) => <span className="-mb-4 text-12 font-semibold text-muted [div+&]:mt-6">{title}</span>;
   const drawer: Row = {
     fields: ["drawer.w", "drawer.d", "drawer.h"],
     node: (
@@ -60,7 +72,7 @@ export function DesignTab({ store, api }: InspectorProps) {
     ),
   };
   return (
-    <div className="design-tab">
+    <div className="flex flex-col">
       {sec("drawer", <Line rows={[drawer]} errs={errs} />)}
       {sec(
         "bed",
