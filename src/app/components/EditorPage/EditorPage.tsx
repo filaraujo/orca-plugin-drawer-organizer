@@ -13,7 +13,6 @@ export function EditorPage({ editor, hidden = false }: { editor: Editor; hidden?
   const { store, parts, view, trackInspector } = editor;
   const hasSel = useStore(store, (s) => !!s.selection || s.tab === "design");
   const [exportOpen, showExport] = useState(false);
-  useViewSelection(editor);
 
   // The Editor's keys, while it shows. On the document, not the window, so a menu or popover that
   // takes Escape for itself (in the capture phase) keeps it from the Editor.
@@ -26,6 +25,7 @@ export function EditorPage({ editor, hidden = false }: { editor: Editor; hidden?
 
   return (
     <div id="editor" hidden={hidden} className={hasSel ? "has-sel" : undefined}>
+      <ViewSelection editor={editor} />
       <div className="ed-body">
         <main className="ed-main">
           <LiveView view={view} plan={parts.plan}>
@@ -49,8 +49,9 @@ export function EditorPage({ editor, hidden = false }: { editor: Editor; hidden?
 /**
  * The selection and the compartment outlines in the 3D preview, worked out from the Editor state
  * drawn and handed to the live view (`view.ts`, which draws them each frame) before the page paints.
+ * A component of its own that draws nothing, so a drag frame or a hover draws only it, not the page.
  */
-function useViewSelection(editor: Editor) {
+function ViewSelection({ editor }: { editor: Editor }) {
   const { store, view } = editor;
   const good = useStore(store, (s) => s.good);
   const selection = useStore(store, (s) => s.selection);
@@ -67,4 +68,5 @@ function useViewSelection(editor: Editor) {
     const next = editor.viewHighlight({ good, selection, hoverPiece, picked });
     if (next) view.setHighlight(next);
   }, [editor, view, good, selection, hoverPiece, picked]);
+  return null;
 }
