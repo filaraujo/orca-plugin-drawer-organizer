@@ -1027,6 +1027,29 @@ describe("projects in sync (#399)", () => {
     expect(b.sync.projects()).toEqual([]);
   });
 
+  it("keeps syncing a design moved out of a project elsewhere before the project was deleted here (#447)", async () => {
+    const w = world();
+    const a = await w.machine();
+    const p = await a.sync.createProject("Garage");
+    const bins = await a.save("Shelf bins");
+    await a.sync.moveToProject(bins, p.id);
+    const b = await w.machine();
+    const bid = await b.idOf("Shelf bins");
+    await b.sync.moveToProject(bid, null); // a hasn't pulled this yet
+
+    await a.save("Shelf bins", bins, "taller");
+    await a.sync.deleteProject(p.id);
+    expect(await a.names()).toEqual(["Shelf bins"]);
+    expect(a.sync.projectOf(bins)).toBeNull();
+    await b.sync.poll();
+    expect(await b.read(bid)).toMatchObject({ note: "taller" });
+
+    await b.save("Shelf bins", bid, "from b");
+    await b.sync.sync();
+    await a.sync.sync();
+    expect(await a.read(bins)).toMatchObject({ note: "from b" });
+  });
+
   it("takes a design out of its project when its sync goes off", async () => {
     const w = world();
     const a = await w.machine();

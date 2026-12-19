@@ -97,8 +97,11 @@ interface Link {
   modified: number;
   /** The project the server has it in (#399). */
   project?: string | null;
-  /** Its project was deleted here (#399): the pull deletes this copy even with edits not pushed. */
-  gone?: boolean;
+  /**
+   * The project deleted here (#399): the pull deletes this copy even with edits not pushed. `true`
+   * from before #447, when the project's id wasn't kept.
+   */
+  gone?: string | true;
 }
 
 interface State {
@@ -337,6 +340,10 @@ export function createSync(deps: SyncDeps) {
         link.rev = 1; // this machine's own first upload, whose reply was lost: a new design starts at rev 1 (worker/designs.ts)
         emit({ type: "synced", id: localId });
       }
+      // Marked when its project was deleted here, yet the server has it live in another project:
+      // it left that project elsewhere first (#447), so it syncs as before. An index read before the
+      // delete still shows it in the deleted project, and the mark stays.
+      if (link.gone !== undefined && link.gone !== r.project) delete link.gone;
       link.project = r.project ?? null;
       if (r.rev === link.rev) continue;
       if (dirty(link, local.get(localId))) {
@@ -697,7 +704,7 @@ export function createSync(deps: SyncDeps) {
       await direct(() => api(`/api/projects/${encodeURIComponent(id)}`, { method: "DELETE" }));
       const drop = () => {
         state.projects = (state.projects ?? []).filter((x) => x.id !== id);
-        for (const l of Object.values(state.links)) if (l.project === id) l.gone = true;
+        for (const l of Object.values(state.links)) if (l.project === id) l.gone = id;
       };
       drop();
       emit({ type: "projects" });
