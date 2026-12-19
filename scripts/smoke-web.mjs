@@ -1,23 +1,11 @@
-import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { installFakePlugin } from "../src/web/fakeplugin.ts";
+import { smokePage } from "./smoke-page.mjs";
 import { serveSite } from "./site.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const chrome = [
-  process.env.CHROME,
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/Applications/Chromium.app/Contents/MacOS/Chromium",
-  "/usr/bin/google-chrome",
-  "/usr/bin/google-chrome-stable",
-  "/usr/bin/chromium",
-  "/usr/bin/chromium-browser",
-  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-].find((p) => p && existsSync(p));
-if (!chrome) throw new Error("No Chrome found; set CHROME to its path");
 
 function drive() {
   const out = { home: false, editor: false, saved: 0, downloads: [], errors: [], step: "" };
@@ -347,7 +335,7 @@ const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
 const site = await serveSite();
 try {
   for (const mode of ["web", "plugin"]) {
-    const r = await run(site.url, mode === "plugin" ? `(${installFakePlugin})();` : "");
+    const r = await smokePage(site.url, { before: mode === "plugin" ? `(${installFakePlugin})();` : "", drive });
     const fails = [
       !r.home && "Home did not render",
       r.home && r.intro !== (mode === "web") && `Home ${r.intro ? "showed" : "did not show"} the intro: it is for the site, not OrcaSlicer`,
@@ -402,85 +390,4 @@ try {
   }
 } finally {
   await site.close();
-}
-
-/** Opens the site at `url` in a fresh Chrome, runs `before` ahead of the app's script and the smoke script once the page has parsed. */
-async function run(url, before) {
-  const dir = mkdtempSync(join(tmpdir(), "drawer-smoke-"));
-  const profile = join(dir, "profile");
-  const browser = spawn(chrome, ["--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--window-size=1440,900", "--no-sandbox", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], {
-    stdio: "ignore",
-  });
-  let exited = false;
-  browser.on("exit", () => (exited = true));
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const t0 = Date.now();
-  try {
-    let port;
-    while (!port && !exited && Date.now() - t0 < 120000) {
-      try {
-        port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0];
-      } catch {
-        await wait(100);
-      }
-    }
-    if (!port) throw new Error(exited ? "Chrome exited at startup" : "Chrome did not start in 2 minutes");
-    const tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-    const tab = tabs.find((t) => t.type === "page");
-    const ws = new WebSocket(tab.webSocketDebuggerUrl);
-    await new Promise((resolve, reject) => ((ws.onopen = resolve), (ws.onerror = reject)));
-    let id = 0;
-    const replies = new Map();
-    ws.onmessage = (e) => {
-      const m = JSON.parse(e.data);
-      replies.get(m.id)?.(m);
-    };
-    ws.onclose = () => [...replies.values()].forEach((r) => r({ error: { message: "DevTools connection closed" } }));
-    let step = "";
-    const send = (method, params) =>
-      new Promise((resolve, reject) => {
-        const n = ++id;
-        const timer = setTimeout(() => {
-          replies.delete(n);
-          reject(new Error(`DevTools didn't answer ${method} in 10 s; the page's last step: ${step || "none"}`));
-        }, 10000);
-        replies.set(n, (m) => (clearTimeout(timer), replies.delete(n), resolve(m)));
-        ws.send(JSON.stringify({ id: n, method, params }));
-      });
-    let problem = "";
-    const evaluate = async (expression) => {
-      const m = await send("Runtime.evaluate", { expression, returnByValue: true });
-      problem = m.error?.message ?? m.result?.exceptionDetails?.exception?.description ?? "";
-      return m.result?.result?.value;
-    };
-    const started = Date.now();
-    console.log(`Chrome ready in ${started - t0} ms`);
-    try {
-      await send("Network.enable", {});
-      await send("Network.setBlockedURLs", { urls: ["*googletagmanager.com*", "*google-analytics.com*"] });
-      await send("Page.enable", {});
-      await send("Page.addScriptToEvaluateOnNewDocument", { source: `${before}\naddEventListener("DOMContentLoaded", () => (${drive})());` });
-      await send("Page.navigate", { url });
-      let json;
-      while (!json && !exited && Date.now() - started < 120000) {
-        const poll = await evaluate(`[document.getElementById("smoke")?.textContent, window.__smoke?.step]`);
-        json = poll?.[0];
-        step = poll?.[1] || step;
-        if (!json) await wait(100);
-      }
-      if (!json) {
-        const where = exited ? "Chrome exited" : (await evaluate(`JSON.stringify(window.__smoke)`)) || problem || "no page";
-        throw new Error(`The smoke script never finished in ${Date.now() - started} ms: ${where}`);
-      }
-      const r = JSON.parse(json);
-      console.log(r);
-      return r;
-    } finally {
-      ws.close();
-    }
-  } finally {
-    browser.kill();
-    await wait(500);
-    rmSync(dir, { recursive: true, force: true });
-  }
 }
