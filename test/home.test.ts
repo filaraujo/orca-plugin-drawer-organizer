@@ -40,10 +40,9 @@ beforeEach(() => {
 });
 
 describe("Home lists its designs itself (#438)", () => {
-  it("lists them again as it comes back from the Editor, not while the Editor shows", async () => {
+  it("lists them again as it comes back from the Editor", async () => {
     const { h, lists, router, listNext } = home();
     router.go({ view: "design", id: "a" });
-    h.designsChanged();
     await settle();
     expect(lists).toHaveLength(0);
     listNext([row("a"), row("b")]);
@@ -51,6 +50,21 @@ describe("Home lists its designs itself (#438)", () => {
     await settle();
     expect(lists).toHaveLength(1);
     expect(h.store.get().designs.map((d) => d.id)).toEqual(["a", "b"]);
+  });
+
+  it("keeps the names current while the Editor shows, when sync changed the designs", async () => {
+    const { h, lists, router, listNext } = home();
+    router.go({ view: "design", id: "a" });
+    listNext([row("synced")]);
+    h.designsChanged();
+    await settle();
+    expect(lists).toHaveLength(1);
+    expect(h.store.get().designs.map((d) => d.id)).toEqual(["synced"]);
+  });
+
+  it("shows the designs it's given at once, before the first listing", () => {
+    const { h } = home({ initial: [row("a")] });
+    expect(h.store.get().designs.map((d) => d.id)).toEqual(["a"]);
   });
 
   it("lists them again when sync changed them while Home shows", async () => {
@@ -74,15 +88,37 @@ describe("Home lists its designs itself (#438)", () => {
     expect(h.store.get().designs.map((d) => d.id)).toEqual(["renamed"]);
   });
 
-  it("shows only the latest listing", async () => {
+  it("drops a listing older than one already shown", async () => {
     const answers: ((l: SavedDesign[]) => void)[] = [];
     const { h } = home({ list: () => new Promise((r) => answers.push(r)) });
     const first = h.reloadDesigns();
     const second = h.reloadDesigns();
     answers[1]([row("new")]);
+    await second;
     answers[0]([row("old")]);
-    await Promise.all([first, second]);
+    await first;
     expect(h.store.get().designs.map((d) => d.id)).toEqual(["new"]);
+  });
+
+  it("shows an older listing when a newer one fails", async () => {
+    const answers: { ok(l: SavedDesign[]): void; fail(e: Error): void }[] = [];
+    const { h } = home({ list: () => new Promise((ok, fail) => answers.push({ ok, fail })) });
+    const first = h.reloadDesigns();
+    const second = h.reloadDesigns();
+    answers[1].fail(new Error("offline"));
+    await second;
+    answers[0].ok([row("renamed")]);
+    await first;
+    expect(h.store.get().designs.map((d) => d.id)).toEqual(["renamed"]);
+  });
+
+  it("lists them again after a row's action that failed", async () => {
+    const toast = vi.fn();
+    const { h, lists } = home({ toast, remove: () => Promise.reject(new Error("locked")) });
+    h.designActions.remove("a");
+    await settle();
+    expect(toast).toHaveBeenCalledWith("locked", "err");
+    expect(lists).toHaveLength(1);
   });
 
   it("keeps the designs it shows when a listing fails, and says so", async () => {

@@ -31,13 +31,15 @@ export interface HomeDeps {
   intro: boolean;
   /** The saved designs, newest list from the host (`[]` with no host). */
   list(): Promise<SavedDesign[]>;
+  /** Designs to show at once, before the first listing comes back (stories). */
+  initial?: SavedDesign[];
   /** Keeps `d` as the defaults for new designs (the host saves them). */
   saveDefaults(d: UserDefaults): void;
   create(d: Design): void;
   open(id: string): void;
   openFile(): void;
   read(id: string): Promise<Design>;
-  /** Home lists its designs again once each of these is done. */
+  /** Home lists its designs again once each of these is done, or has failed. */
   rename(id: string, name: string): Promise<void>;
   duplicate(id: string): Promise<void>;
   remove(id: string): Promise<void>;
@@ -169,7 +171,8 @@ export function createHome(deps: HomeDeps) {
   }
 
   let listing = 0;
-  /** Lists the designs again; only the latest listing is shown. */
+  let listed = 0;
+  /** Lists the designs again; a listing older than one already shown is dropped. */
   async function reloadDesigns() {
     const n = ++listing;
     let list: SavedDesign[];
@@ -178,7 +181,9 @@ export function createHome(deps: HomeDeps) {
     } catch (e) {
       return deps.toast(`Could not list designs: ${(e as Error).message}`, "err");
     }
-    if (n === listing) shown(list);
+    if (n < listed) return;
+    listed = n;
+    shown(list);
   }
 
   let summarizing = false;
@@ -187,6 +192,8 @@ export function createHome(deps: HomeDeps) {
     summarizing = true;
     try {
       for (;;) {
+        // Read while Home shows: the Editor keeps the time for itself, and Home resumes as it comes back.
+        if (router.get().view === "design") break;
         const todo = st().designs.find((d) => st().summaries.get(d.id)?.modified !== d.modified);
         if (!todo) break;
         let s: DesignSummary | null = null;
@@ -227,12 +234,15 @@ export function createHome(deps: HomeDeps) {
     designsIn: (p) => st().designs.filter((d) => projects.get().placed[d.id] === p).map((d) => d.name),
     toast: deps.toast,
   };
+  /** A row's action done, or failed: the designs are listed again either way. */
+  const afterward = (done: Promise<void>) =>
+    void done.catch((e) => deps.toast((e as Error).message, "err")).then(reloadDesigns);
   const designActions: DesignActions = {
     open: (id) => deps.open(id),
     openFile: () => deps.openFile(),
-    rename: (id, name) => void deps.rename(id, name).then(reloadDesigns),
-    duplicate: (id) => void deps.duplicate(id).then(reloadDesigns),
-    remove: (id) => void deps.remove(id).then(reloadDesigns),
+    rename: (id, name) => afterward(deps.rename(id, name)),
+    duplicate: (id) => afterward(deps.duplicate(id)),
+    remove: (id) => afterward(deps.remove(id)),
   };
   const guide = {
     go: (spot: GuideSpot) => router.go({ view: "guide", ...spot }),
@@ -257,6 +267,8 @@ export function createHome(deps: HomeDeps) {
     onReset: () => setDefaults(structuredClone(DEFAULTS) as UserDefaults),
   };
 
+  if (deps.initial) shown(deps.initial);
+
   return {
     deps,
     router,
@@ -269,9 +281,9 @@ export function createHome(deps: HomeDeps) {
     devices,
     lastScoop,
     reloadDesigns,
-    /** Sync changed the saved designs: listed again now if Home shows, else when it comes back into view. */
+    /** Sync changed the saved designs: listed again now, so the account's toasts name them right; their plans are read once Home shows. */
     designsChanged() {
-      if (router.get().view !== "design") void reloadDesigns();
+      void reloadDesigns();
     },
     /** The defaults the host kept, read as the app starts: shown, not saved again. */
     defaultsLoaded(d: UserDefaults) {

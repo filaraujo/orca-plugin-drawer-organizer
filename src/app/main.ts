@@ -232,11 +232,11 @@ async function main() {
     try {
       await call("hello");
       home.defaultsLoaded(loadDefaults(await call("getDefaults")));
-      await home.reloadDesigns();
     } catch (e) {
       toast((e as Error).message, "err");
     }
   }
+  await home.reloadDesigns();
   // A reload at `design/<id>` opens that design again.
   const at = router.get();
   let reopen: Design | null = null;
@@ -313,6 +313,8 @@ async function main() {
       return null;
     } catch (e) {
       toast(`Could not open design: ${(e as Error).message}`, "err");
+      // It may be gone (deleted elsewhere): its row goes too.
+      void home.reloadDesigns();
       return { view: "home" };
     }
   });

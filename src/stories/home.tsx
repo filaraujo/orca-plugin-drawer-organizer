@@ -44,6 +44,7 @@ export function storyHome(opts: { designs?: Saved[]; account?: AccountState; dev
     host: opts.host ?? true,
     intro: opts.intro ?? false,
     list: async () => list.map(({ id, name, modified }) => ({ id, name, modified })),
+    initial: list.map(({ id, name, modified }) => ({ id, name, modified })),
     saveDefaults() {},
     create() {},
     open() {},
@@ -61,7 +62,6 @@ export function storyHome(opts: { designs?: Saved[]; account?: AccountState; dev
     account: opts.account && { state: opts.account, ui: accountDeps(opts.account), devices: opts.devices },
   });
   if (opts.defaults) home.defaultsLoaded({ ...structuredClone(DEFAULTS), ...opts.defaults } as UserDefaults);
-  void home.reloadDesigns();
   return home;
 }
 
