@@ -294,13 +294,10 @@ function notchProblems(d: Design, name: string, height: number | undefined, notc
   return out;
 }
 
-/** How much of its divider a notch given by `fitDividerNotch` spans at most, lips included. */
-const FIT_SHARE = 0.75;
-
 /**
  * The notch override that makes divider `id`'s notch fit when the size it takes from the defaults
- * doesn't (#454): its own width, the widest whole mm spanning at most `FIT_SHARE` of the divider,
- * and its own depth, the deepest 5 % step clear of the floor. Undefined when it already fits or neither can be fitted.
+ * doesn't (#454): its own width, the one `fittedNotch` gives a new notch on it, and its own depth,
+ * the deepest 5 % step clear of the floor. Undefined when it already fits or neither can be fitted.
  */
 export function fitDividerNotch(d: Design, id: string): NotchOverride | undefined {
   const v = layoutOf(d).dividers.find((x) => x.id === id);
@@ -310,9 +307,8 @@ export function fitDividerNotch(d: Design, id: string): NotchOverride | undefine
   const out: NotchOverride = { ...v.notch };
   const built = dividerNotch(d, h, out)!;
   if (out.width === undefined && notchSpan(built) >= length) {
-    let w = Math.floor(Math.min(built.width, FIT_SHARE * length));
-    while (w >= 1 && notchSpan(dividerNotch(d, h, { ...out, width: w })!) > FIT_SHARE * length) w--;
-    if (w >= 1) out.width = w;
+    const { width } = fittedNotch(d, h, length);
+    if (width !== undefined) out.width = width;
   }
   if (out.depthRatio === undefined && h - built.depth <= d.floor) {
     const r = Math.floor((20 * (h - d.floor)) / h - 1e-9) / 20;

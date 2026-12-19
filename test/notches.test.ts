@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { DesignError, fitDividerNotch, generate, initGeometry, setDividerHeight, setNotch, splitCell, type Design } from "../src/core/index.js";
+import { DesignError, dividerHeight, fitDividerNotch, fittedNotch, generate, initGeometry, setDividerHeight, setNotch, splitCell, type Design } from "../src/core/index.js";
 import { plainDesign } from "./fixtures.js";
 import { readStl } from "./stl-reader.js";
 
@@ -139,7 +139,7 @@ describe("finger notches", () => {
     expect(problems(d)).toEqual([expect.stringMatching(/^defaultNotch\.width 120 mm is too wide for divider d2 \(120 mm in a [\d.]+ mm divider\)$/)]);
     const fit = fitDividerNotch(d, "d2")!;
     const length = generate({ ...d, defaultNotch: { ...d.defaultNotch, width: 25 } }).layout.dividers.find((v) => v.id === "d2")!.w;
-    expect(fit).toEqual({ width: Math.floor(0.75 * length) });
+    expect(fit).toEqual(fittedNotch(d, dividerHeight(d, undefined), length));
     expect(problems({ ...d, layout: setNotch(d.layout, "d2", fit) })).toEqual([]);
     expect(fitDividerNotch(d, "d1")).toBeUndefined();
 
