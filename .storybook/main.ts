@@ -1,8 +1,5 @@
-import babel from "@rolldown/plugin-babel";
 import type { StorybookConfig } from "@storybook/react-vite";
-import react, { reactCompilerPreset } from "@vitejs/plugin-react";
-import pkg from "../package.json" with { type: "json" };
-import { guidePages } from "../scripts/guide-pages.mjs";
+import { appShared } from "../vite.config.js";
 
 const scenarioStyle = `<style>
   .sc { display:flex; flex-direction:column; gap:16px; padding:16px; }
@@ -27,14 +24,13 @@ const config: StorybookConfig = {
   // The app's CSS comes from preview.ts (tokens, global) and from each component's own import, both
   // after this head: a .sc-* rule must outrank an app rule, never tie with it.
   previewHead: (head) => `${head}${scenarioStyle}`,
-  core: { disableTelemetry: true },
-  // What the web build bakes in (scripts/build-web.mjs): Home shows the version, the Guide its pages,
-  // and React components go through the React Compiler (ADR 0031).
-  viteFinal: (vite) => ({
-    ...vite,
-    plugins: [...(vite.plugins ?? []), react(), babel({ presets: [reactCompilerPreset()] })],
-    define: { ...vite.define, __APP_VERSION__: JSON.stringify(pkg.version), __GUIDE__: JSON.stringify(guidePages(new URL("../docs/guide", import.meta.url).pathname)) },
-  }),
+  // vite.config.ts builds the site (its root and output aren't Storybook's), so it isn't loaded whole:
+  // viteFinal takes what every build shares, the React Compiler and the defines, with the guide's pictures inlined.
+  core: { disableTelemetry: true, builder: { name: "@storybook/builder-vite", options: { viteConfigPath: null } } },
+  viteFinal: (vite) => {
+    const shared = appShared();
+    return { ...vite, plugins: [...(vite.plugins ?? []), ...(shared.plugins ?? [])], define: { ...vite.define, ...shared.define } };
+  },
 };
 
 export default config;

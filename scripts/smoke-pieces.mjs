@@ -1,10 +1,9 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { serveSite } from "./site.mjs";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const chrome = [
   process.env.CHROME,
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -139,8 +138,9 @@ function fakePlugin() {
 }
 
 
-const page = readFileSync(join(root, "dist/web/index.html"), "utf8");
-const r = await run(page.replace("<body>", () => `<body><script>(${fakePlugin})();</script>`));
+// The built site as Cloudflare serves it (scripts/site.mjs), with OrcaSlicer's host installed first.
+const site = await serveSite();
+const r = await run(site.url, `(${fakePlugin})();`).finally(site.close);
 console.log(JSON.stringify(r, null, 1));
 // A page error means the steps after it never ran, so report it before reading their log lines.
 if (r.errors.length) throw new Error("pieces smoke test failed in the page: " + r.errors.join("; "));
@@ -166,10 +166,9 @@ else for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
 }
 if (fails.length) throw new Error("pieces smoke test failed: " + fails.join("; "));
 console.log("pieces smoke test passed");
-async function run(html) {
+/** Opens the site at `url` in a fresh Chrome, runs `before` ahead of the app's script and the smoke script once the page has parsed. */
+async function run(url, before) {
   const dir = mkdtempSync(join(tmpdir(), "drawer-smoke-"));
-  const file = join(dir, "smoke.html");
-  writeFileSync(file, html.replace("</body>", () => `<script>(${drive})();</script></body>`));
   const profile = join(dir, "profile");
   const browser = spawn(chrome, ["--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--window-size=1440,900", "--no-sandbox", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], {
     stdio: "ignore",
@@ -219,7 +218,9 @@ async function run(html) {
     const started = Date.now();
     console.log(`Chrome ready in ${started - t0} ms`);
     try {
-      await send("Page.navigate", { url: pathToFileURL(file).href });
+      await send("Page.enable", {});
+      await send("Page.addScriptToEvaluateOnNewDocument", { source: `${before}\naddEventListener("DOMContentLoaded", () => (${drive})());` });
+      await send("Page.navigate", { url });
       let json;
       while (!json && !exited && Date.now() - started < 120000) {
         const poll = await evaluate(`[document.getElementById("smoke")?.textContent, window.__smoke?.step]`);

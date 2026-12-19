@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { serveSite } from "./site.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const chrome = [
@@ -379,69 +380,71 @@ function colourProblems(where, d, spanning = 0, count = 2) {
     cells.filter(([, c]) => c.parts > 1).length < spanning && `${where} had ${cells.filter(([, c]) => c.parts > 1).length} compartments spanning tiles, expected ${spanning}`,
   ];
 }
-const page = readFileSync(join(root, "dist/web/index.html"), "utf8");
 const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-if (!page.includes("</body>") || !page.includes("<body>")) throw new Error("dist/web/index.html has no <body>…</body>");
-
-for (const mode of ["web", "plugin"]) {
-  const r = await run(mode === "plugin" ? page.replace("<body>", () => `<body><script>(${fakePlugin})();</script>`) : page);
-  const fails = [
-    !r.home && "Home did not render",
-    r.home && r.intro !== (mode === "web") && `Home ${r.intro ? "showed" : "did not show"} the intro: it is for the site, not OrcaSlicer`,
-    r.version !== `v${version}` && `Home's header showed version ${JSON.stringify(r.version)}, expected v${version} (#113)`,
-    !r.openInput && "Open did not put a file input in the page",
-    !r.openCancelled && "a cancelled Open never finished",
-    !r.editor && "the editor did not open",
-    !r.saved && "the design was not saved",
-    r.preview?.join() !== "columns,rows,columns,rows,columns" && `the split preview, hovering Rows then Columns, showed ${JSON.stringify(r.preview)}`,
-    !(r.planTiles > 1) && `the example showed ${r.planTiles} tiles on the plan, expected several`,
-    r.tileTints && `the plan drew ${r.tileTints} tile tints, expected none`,
-    !(r.tileIds?.includes("C.1") && r.tileIds?.includes("D.1")) && `the cutlery tray showed tiles ${JSON.stringify(r.tileIds)}, expected C.1 and D.1`,
-    r.dashedSeams !== 0 && `the cutlery tray's plan drew ${r.dashedSeams} seams dashed, expected none: they lie between compartments (#209)`,
-    !(r.seamHits > 0) && "the cutlery tray's plan drew no seams",
-    r.liveSeams !== 0 && `the cutlery tray's plan had ${r.liveSeams} seams with a tooltip or a drag cursor, expected none: seams never drag (#214, #224)`,
-    ...colourProblems("the plan", r.plan),
-    r.legendFills?.length !== 2 && `the legend's tile seam showed tiles in ${JSON.stringify(r.legendFills)}, expected two compartment colours`,
-    ...(r.thumbs?.length ? r.thumbs.flatMap((t, i) => colourProblems(`Home's example thumbnail ${i + 1}`, t)) : ["Home showed no example thumbnails"]),
-    ...colourProblems("the new 400 × 400 drawer", r.bigOne, 1, 1),
-    r.bigOne?.cells.c1?.parts !== 4 && `the new 400 × 400 drawer's one compartment spanned ${r.bigOne?.cells.c1?.parts} tiles, expected 4`,
-    ...colourProblems("the 400 × 400 drawer in two columns, one selected", r.bigTwo, 2, 2),
-    JSON.stringify(r.strip) !== JSON.stringify(["A!* B!", "A", "A! B!*", "B", 1]) &&
-      `the strip of the 400 × 400 drawer in two columns showed ${JSON.stringify(r.strip)}, expected two red compartment cards, picked by plan and card (#117)`,
-    (!r.pieces?.length || r.pieces.length >= (r.cellIds ?? []).length || r.pieces.some(([name, shown, selected]) => name !== shown || selected !== 0)) &&
-      `the example's strip cards showed ${JSON.stringify(r.pieces)}, expected fewer cards than the ${r.cellIds?.length} compartments, each tap showing its own facts and selecting nothing (#125, #202)`,
-    !(r.miniTiles > 1) && `the export mini plan showed ${r.miniTiles} tiles, expected several`,
-    ...colourProblems("the export mini plan", r.mini),
-    mode === "plugin" && r.inBrowser && "the design was saved in the browser, not the plugin",
-    r.guide?.join() !== "Your first insert,Settings" && `the guide showed ${JSON.stringify(r.guide)}`,
-    !r.guideBack && "the guide's Back did not return to the design",
-    !(r.size?.rows.includes("Width") && r.size.picture.split(",").includes("x1") && r.size.moving > 0 && r.size.hatched > 0) &&
-      `the selected column's Size showed ${JSON.stringify(r.size)}, expected a Width row, the picture's right wall teal, the wall teal on the plan and the other column hatched (#134)`,
-    r.bar?.join() !== "Split into columns,Split into rows" && `the action bar over a compartment showed ${JSON.stringify(r.bar)}, expected Split into columns and rows (#202, #222)`,
-    r.seamBtns !== 0 && `the selected column showed ${r.seamBtns} seam buttons, expected none (#224)`,
-    !/^Select seam \S+ \| \S+$/.test(r.seamTap ?? "") && `the seam between the columns had the tap name ${JSON.stringify(r.seamTap)}, expected "Select seam A | B" (#224)`,
-    !(r.seamBar?.includes("Merge") && r.seamSelected) && `a tap on the seam's line left the action bar showing ${JSON.stringify(r.seamBar)}, expected the seam selected and Merge (#224)`,
-    !r.seamKeyFocus && "Enter on a seam's line left the focus off the seam it selected (#224)",
-    !(r.gripTap?.seam && r.gripTap.bar.includes("Merge")) && `a tap on c1's grip on the seam left ${JSON.stringify(r.gripTap)}, expected the seam selected and Merge (#224)`,
-    !(r.gripDrag?.moved > 5 && !r.gripDrag.bar.includes("Merge")) && `a drag of c1's grip on the seam gave ${JSON.stringify(r.gripDrag)}, expected the wall moved and the seam not selected (#214, #224)`,
-    r.barSplit !== 3 && `Split into rows on the action bar left ${r.barSplit} compartments, expected 3 (#202)`,
-    r.barSplitDraws !== 1 && `Split into rows on the action bar drew the plan ${r.barSplitDraws} times, expected once (#270)`,
-    r.releaseDraws !== 1 && `releasing a wall drag drew the plan ${r.releaseDraws} times, expected once (#270)`,
-    !(r.downloads.length === 1 && r.downloads[0].endsWith(".zip")) && `expected one zip download, got ${JSON.stringify(r.downloads)}`,
-    (r.events?.map((e) => e.event).join() !== "design_create,design_create,export,guide_open,guide_open" ||
-      r.events.some((e) => e.host !== (mode === "plugin" ? "orca" : "web") || e.app_version !== version)) &&
-      `the page pushed the analytics events ${JSON.stringify(r.events)}, expected two design_create, export and two guide_open from ${mode}`,
-    r.gtmLoaded && "Google Tag Manager loaded in the smoke test: a test run counted as a visit",
-    ...r.errors,
-  ].filter(Boolean);
-  if (fails.length) throw new Error(`${mode} smoke test failed: ${fails.join("; ")}`);
-  console.log(`${mode} smoke test passed: saved, downloaded ${r.downloads.join(", ")}`);
+// The built site as Cloudflare serves it (scripts/site.mjs); OrcaSlicer's tab is the same site with a host installed first.
+const site = await serveSite();
+try {
+  for (const mode of ["web", "plugin"]) {
+    const r = await run(site.url, mode === "plugin" ? `(${fakePlugin})();` : "");
+    const fails = [
+      !r.home && "Home did not render",
+      r.home && r.intro !== (mode === "web") && `Home ${r.intro ? "showed" : "did not show"} the intro: it is for the site, not OrcaSlicer`,
+      r.version !== `v${version}` && `Home's header showed version ${JSON.stringify(r.version)}, expected v${version} (#113)`,
+      !r.openInput && "Open did not put a file input in the page",
+      !r.openCancelled && "a cancelled Open never finished",
+      !r.editor && "the editor did not open",
+      !r.saved && "the design was not saved",
+      r.preview?.join() !== "columns,rows,columns,rows,columns" && `the split preview, hovering Rows then Columns, showed ${JSON.stringify(r.preview)}`,
+      !(r.planTiles > 1) && `the example showed ${r.planTiles} tiles on the plan, expected several`,
+      r.tileTints && `the plan drew ${r.tileTints} tile tints, expected none`,
+      !(r.tileIds?.includes("C.1") && r.tileIds?.includes("D.1")) && `the cutlery tray showed tiles ${JSON.stringify(r.tileIds)}, expected C.1 and D.1`,
+      r.dashedSeams !== 0 && `the cutlery tray's plan drew ${r.dashedSeams} seams dashed, expected none: they lie between compartments (#209)`,
+      !(r.seamHits > 0) && "the cutlery tray's plan drew no seams",
+      r.liveSeams !== 0 && `the cutlery tray's plan had ${r.liveSeams} seams with a tooltip or a drag cursor, expected none: seams never drag (#214, #224)`,
+      ...colourProblems("the plan", r.plan),
+      r.legendFills?.length !== 2 && `the legend's tile seam showed tiles in ${JSON.stringify(r.legendFills)}, expected two compartment colours`,
+      ...(r.thumbs?.length ? r.thumbs.flatMap((t, i) => colourProblems(`Home's example thumbnail ${i + 1}`, t)) : ["Home showed no example thumbnails"]),
+      ...colourProblems("the new 400 × 400 drawer", r.bigOne, 1, 1),
+      r.bigOne?.cells.c1?.parts !== 4 && `the new 400 × 400 drawer's one compartment spanned ${r.bigOne?.cells.c1?.parts} tiles, expected 4`,
+      ...colourProblems("the 400 × 400 drawer in two columns, one selected", r.bigTwo, 2, 2),
+      JSON.stringify(r.strip) !== JSON.stringify(["A!* B!", "A", "A! B!*", "B", 1]) &&
+        `the strip of the 400 × 400 drawer in two columns showed ${JSON.stringify(r.strip)}, expected two red compartment cards, picked by plan and card (#117)`,
+      (!r.pieces?.length || r.pieces.length >= (r.cellIds ?? []).length || r.pieces.some(([name, shown, selected]) => name !== shown || selected !== 0)) &&
+        `the example's strip cards showed ${JSON.stringify(r.pieces)}, expected fewer cards than the ${r.cellIds?.length} compartments, each tap showing its own facts and selecting nothing (#125, #202)`,
+      !(r.miniTiles > 1) && `the export mini plan showed ${r.miniTiles} tiles, expected several`,
+      ...colourProblems("the export mini plan", r.mini),
+      mode === "plugin" && r.inBrowser && "the design was saved in the browser, not the plugin",
+      r.guide?.join() !== "Your first insert,Settings" && `the guide showed ${JSON.stringify(r.guide)}`,
+      !r.guideBack && "the guide's Back did not return to the design",
+      !(r.size?.rows.includes("Width") && r.size.picture.split(",").includes("x1") && r.size.moving > 0 && r.size.hatched > 0) &&
+        `the selected column's Size showed ${JSON.stringify(r.size)}, expected a Width row, the picture's right wall teal, the wall teal on the plan and the other column hatched (#134)`,
+      r.bar?.join() !== "Split into columns,Split into rows" && `the action bar over a compartment showed ${JSON.stringify(r.bar)}, expected Split into columns and rows (#202, #222)`,
+      r.seamBtns !== 0 && `the selected column showed ${r.seamBtns} seam buttons, expected none (#224)`,
+      !/^Select seam \S+ \| \S+$/.test(r.seamTap ?? "") && `the seam between the columns had the tap name ${JSON.stringify(r.seamTap)}, expected "Select seam A | B" (#224)`,
+      !(r.seamBar?.includes("Merge") && r.seamSelected) && `a tap on the seam's line left the action bar showing ${JSON.stringify(r.seamBar)}, expected the seam selected and Merge (#224)`,
+      !r.seamKeyFocus && "Enter on a seam's line left the focus off the seam it selected (#224)",
+      !(r.gripTap?.seam && r.gripTap.bar.includes("Merge")) && `a tap on c1's grip on the seam left ${JSON.stringify(r.gripTap)}, expected the seam selected and Merge (#224)`,
+      !(r.gripDrag?.moved > 5 && !r.gripDrag.bar.includes("Merge")) && `a drag of c1's grip on the seam gave ${JSON.stringify(r.gripDrag)}, expected the wall moved and the seam not selected (#214, #224)`,
+      r.barSplit !== 3 && `Split into rows on the action bar left ${r.barSplit} compartments, expected 3 (#202)`,
+      r.barSplitDraws !== 1 && `Split into rows on the action bar drew the plan ${r.barSplitDraws} times, expected once (#270)`,
+      r.releaseDraws !== 1 && `releasing a wall drag drew the plan ${r.releaseDraws} times, expected once (#270)`,
+      !(r.downloads.length === 1 && r.downloads[0].endsWith(".zip")) && `expected one zip download, got ${JSON.stringify(r.downloads)}`,
+      (r.events?.map((e) => e.event).join() !== "design_create,design_create,export,guide_open,guide_open" ||
+        r.events.some((e) => e.host !== (mode === "plugin" ? "orca" : "web") || e.app_version !== version)) &&
+        `the page pushed the analytics events ${JSON.stringify(r.events)}, expected two design_create, export and two guide_open from ${mode}`,
+      r.gtmLoaded && "Google Tag Manager loaded in the smoke test: a test run counted as a visit",
+      ...r.errors,
+    ].filter(Boolean);
+    if (fails.length) throw new Error(`${mode} smoke test failed: ${fails.join("; ")}`);
+    console.log(`${mode} smoke test passed: saved, downloaded ${r.downloads.join(", ")}`);
+  }
+} finally {
+  await site.close();
 }
 
-async function run(html) {
+/** Opens the site at `url` in a fresh Chrome, runs `before` ahead of the app's script and the smoke script once the page has parsed. */
+async function run(url, before) {
   const dir = mkdtempSync(join(tmpdir(), "drawer-smoke-"));
-  const file = join(dir, "smoke.html");
-  writeFileSync(file, html.replace("</body>", () => `<script>(${drive})();</script></body>`));
   const profile = join(dir, "profile");
   const browser = spawn(chrome, ["--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--window-size=1440,900", "--no-sandbox", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], {
     stdio: "ignore",
@@ -493,7 +496,9 @@ async function run(html) {
     try {
       await send("Network.enable", {});
       await send("Network.setBlockedURLs", { urls: ["*googletagmanager.com*", "*google-analytics.com*"] });
-      await send("Page.navigate", { url: pathToFileURL(file).href });
+      await send("Page.enable", {});
+      await send("Page.addScriptToEvaluateOnNewDocument", { source: `${before}\naddEventListener("DOMContentLoaded", () => (${drive})());` });
+      await send("Page.navigate", { url });
       let json;
       while (!json && !exited && Date.now() - started < 120000) {
         const poll = await evaluate(`[document.getElementById("smoke")?.textContent, window.__smoke?.step]`);

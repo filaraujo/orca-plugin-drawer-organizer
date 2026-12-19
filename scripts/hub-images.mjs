@@ -1,11 +1,12 @@
 // Redraws the plugin hub listing's pictures in assets/hub/: the 3D ones from the
 // generator, the screens from the real app (dist/web) in Playwright's Chromium.
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
+import { serveSite } from "./site.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "assets", "hub");
@@ -32,21 +33,15 @@ run([bundle, out]);
 
 console.log("screens");
 run(["scripts/build-web.mjs"]);
-const port = 8790 + Math.floor(Math.random() * 100);
-const server = spawn(process.execPath, ["scripts/serve.mjs"], { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: "ignore" });
-const url = `http://127.0.0.1:${port}/`;
-const browser = await chromium.launch();
+const { url, close } = await serveSite();
+// The site stops however this ends, the browser failing to start too.
+const browser = await chromium.launch().catch(async (e) => {
+  await close();
+  throw e;
+});
 try {
   const page = await browser.newPage({ viewport: { width: 1180, height: 740 }, deviceScaleFactor: 2 });
-  for (let i = 0; ; i++) {
-    try {
-      await page.goto(url);
-      break;
-    } catch (e) {
-      if (i > 50) throw e;
-      await page.waitForTimeout(100);
-    }
-  }
+  await page.goto(url);
   const home = async () => {
     await page.getByRole("button", { name: "Designs" }).first().click();
     await page.getByText("Start from an example").waitFor();
@@ -84,6 +79,6 @@ try {
   console.log("  home.png\n  editor.png");
 } finally {
   await browser.close();
-  server.kill();
+  await close();
 }
 
