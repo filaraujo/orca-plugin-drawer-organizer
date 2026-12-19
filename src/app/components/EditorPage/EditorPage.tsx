@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Editor } from "../../editor.js";
 import { useStore } from "../../store.js";
 import { LiveView } from "../LiveView/LiveView.js";
+import "./EditorPage.css";
 
 /**
  * The Editor on the page (#397): the live view with the plan, the bars and the Export popover over

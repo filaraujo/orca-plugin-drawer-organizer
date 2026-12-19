@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { MARK_NAMES, SWATCH_COLORS, type MarkKind } from "../../legend.js";
 import { Icon } from "../Icon/Icon.js";
+import "./Legend.css";
 
 /** The plan's Legend: a corner button, shown while the plan has marks, that opens a list of them. Hovering a row highlights its marks on the plan. */
 export function Legend({ marks, highlight }: { marks: MarkKind[]; highlight: (kind: MarkKind | null) => void }) {

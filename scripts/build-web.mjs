@@ -17,6 +17,8 @@ const bundle = await build({
   entryPoints: [join(root, "src/web/main.ts")],
   bundle: true,
   write: false,
+  // Components import their CSS (#424): esbuild writes it as a second output, which needs an outdir.
+  outdir: join(root, "node_modules", ".cache", "build-web", "app"),
   format: "iife",
   platform: "browser",
   target: "es2022",
@@ -27,14 +29,17 @@ const bundle = await build({
   define: { __APP_VERSION__: JSON.stringify(version), __GUIDE__: JSON.stringify(guide) },
   logLevel: "warning",
 });
-const js = bundle.outputFiles[0].text.replaceAll("</script", "<\\/script");
+const output = (ext) => bundle.outputFiles.find((f) => f.path.endsWith(ext)).text;
+const js = output(".js").replaceAll("</script", "<\\/script");
+const css = output(".css").replaceAll("</style", "<\\/style");
 
 const html = readFileSync(join(root, "src/app/index.html"), "utf8");
-for (const marker of ["<!--HEAD-->", "<!--STATIC-->", "/*BUNDLE*/"]) if (!html.includes(marker)) throw new Error(`index.html is missing the ${marker} marker`);
+for (const marker of ["<!--HEAD-->", "<!--STATIC-->", "/*STYLE*/", "/*BUNDLE*/"]) if (!html.includes(marker)) throw new Error(`index.html is missing the ${marker} marker`);
 const render = (head, content) =>
   html
     .replace("<!--HEAD-->", () => head)
     .replace("<!--STATIC-->", () => content)
+    .replace("/*STYLE*/", () => css)
     .replace("/*BUNDLE*/", () => js);
 const linked = guidePages(join(root, "docs", "guide"), (src) => `/guide/${src}`);
 
@@ -59,6 +64,15 @@ const pages = landingPages();
 const meta = JSON.parse(readFileSync(join(root, "src/app/pagemeta.json"), "utf8"));
 const page = render(headTags(meta.home, "", DEFAULT_APP_URL), homeStatic(meta.home, linked));
 
+// `?raw` imports a file as text, the way Vite and Vitest read it (src/worker/pages.ts takes the app's tokens so).
+const raw = {
+  name: "raw",
+  setup(b) {
+    b.onResolve({ filter: /\?raw$/ }, (args) => ({ path: join(args.resolveDir, args.path.slice(0, -"?raw".length)), namespace: "raw" }));
+    b.onLoad({ filter: /.*/, namespace: "raw" }, (args) => ({ contents: readFileSync(args.path, "utf8"), loader: "text" }));
+  },
+};
+
 const worker = await build({
   entryPoints: [join(root, "src/worker/index.ts")],
   bundle: true,
@@ -67,6 +81,7 @@ const worker = await build({
   platform: "browser",
   target: "es2022",
   conditions: ["worker", "browser"],
+  plugins: [raw],
   logLevel: "warning",
 });
 const workerDir = join(root, "dist", "worker");

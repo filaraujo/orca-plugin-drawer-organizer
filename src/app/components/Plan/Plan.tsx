@@ -31,6 +31,7 @@ import {
   type Els,
   type PlanCtx,
 } from "../../planlayers.js";
+import "./Plan.css";
 
 const HIT_PX = 20;
 const SEAM_TOUCH_PX = 36;

@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Reac
 import type { Account, Handoff, Provider, accountClient } from "../../account.js";
 import { copyText } from "../../clipboard.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
+import "./SignInDialog.css";
 
 const PROVIDERS: { id: Provider; label: string; mark: string }[] = [
   { id: "google", label: "Google", mark: "G" },

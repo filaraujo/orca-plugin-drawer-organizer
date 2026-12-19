@@ -5,6 +5,7 @@ import type { View } from "../../view.js";
 import { Icon } from "../Icon/Icon.js";
 import { Legend } from "../Legend/Legend.js";
 import { Preview3D } from "../Preview3D/Preview3D.js";
+import "./LiveView.css";
 
 const at = ([x, y]: readonly [number, number]) => ({ transform: `translate(${x}px, ${y}px)` });
 

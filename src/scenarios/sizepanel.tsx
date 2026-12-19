@@ -6,6 +6,7 @@ import { derived } from "../app/plansession.js";
 import type { SizeAxis } from "../app/resize.js";
 import { wallStates } from "../app/sizerows.js";
 import type { WallKey } from "../app/wallpicture.js";
+import "../app/components/Inspector/Inspector.css";
 
 export interface SizeError {
   id: string;

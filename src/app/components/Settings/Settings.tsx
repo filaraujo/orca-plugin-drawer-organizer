@@ -10,6 +10,7 @@ import { DevicesCard } from "../Devices/DevicesCard.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu } from "../Menu/Menu.js";
 import { propertyRows, type Row as PropertyRow } from "../Properties/Properties.js";
+import "./Settings.css";
 
 /** Where the guide links go: Home's guide view, at `href` when opened in a new tab. */
 export interface GuideNav {

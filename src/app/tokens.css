@@ -1,0 +1,2 @@
+/* The colours and shadow every page uses: the app (main.ts imports it first) and the Worker's pages (src/worker/pages.ts). */
+:root { --ground:#F4F5F7; --panel:#fff; --ink:#15191E; --ink2:#2A3038; --muted:#5B6470; --muted2:#4A525D; --line:#E3E6EA; --line2:#D5DAE0; --accent:#0B7A70; --accent-ink:#0B5E56; --accent-bg:#EAF5F3; --warn:#C2410C; --warn-ink:#9A3412; --warn-bg:#FFF4E5; --bad:#B42318; --bad-ink:#912018; --shadow:0 1px 4px rgba(20,25,30,.08); color-scheme:light; }

@@ -1,12 +1,8 @@
-import { readFileSync } from "node:fs";
 import babel from "@rolldown/plugin-babel";
 import type { StorybookConfig } from "@storybook/react-vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import pkg from "../package.json" with { type: "json" };
 import { guidePages } from "../scripts/guide-pages.mjs";
-
-const appStyle = readFileSync(new URL("../src/app/index.html", import.meta.url), "utf8").match(/<style>[\s\S]*?<\/style>/)?.[0];
-if (!appStyle) throw new Error("src/app/index.html has no <style>");
 
 const scenarioStyle = `<style>
   .sc { display:flex; flex-direction:column; gap:16px; padding:16px; }
@@ -28,7 +24,8 @@ const config: StorybookConfig = {
   framework: { name: "@storybook/react-vite", options: {} },
   // No docs pages: no prop tables to build.
   typescript: { reactDocgen: false },
-  previewHead: (head) => `${head}${appStyle}${scenarioStyle}`,
+  // The app's CSS comes from preview.ts (tokens, global) and from each component's own import.
+  previewHead: (head) => `${head}${scenarioStyle}`,
   core: { disableTelemetry: true },
   // What the web build bakes in (scripts/build-web.mjs): Home shows the version, the Guide its pages,
   // and React components go through the React Compiler (ADR 0031).

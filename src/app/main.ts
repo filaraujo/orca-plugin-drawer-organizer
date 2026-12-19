@@ -1,3 +1,6 @@
+// The app's tokens and shared rules come first; each component imports its own CSS after them (#424).
+import "./tokens.css";
+import "./global.css";
 import wasmBytes from "manifold-3d/manifold.wasm";
 import { DEFAULTS, initGeometry, loadDefaults, openDesign, serializeDesign, type Design, type UserDefaults } from "../core/index.js";
 import { hasOrca } from "../web/orca.js";

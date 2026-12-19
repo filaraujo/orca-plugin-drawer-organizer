@@ -5,6 +5,7 @@ import type { Project } from "../../sync.js";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu } from "../Menu/Menu.js";
+import "./Projects.css";
 
 /** What the projects column does through the account (#399). */
 export interface ProjectActions {

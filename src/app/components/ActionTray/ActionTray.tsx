@@ -1,4 +1,5 @@
 import { ACTION_ICONS, type Action } from "../../actionbar.js";
+import "./ActionTray.css";
 
 /** The inspector's row of actions, each with its label, and below it why any of them can't run. */
 export function ActionTray({ actions }: { actions: readonly Action[] }) {

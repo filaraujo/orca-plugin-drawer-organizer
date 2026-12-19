@@ -5,6 +5,7 @@ import { stripItems } from "../../plansession.js";
 import { useStore, type EditorStore } from "../../store.js";
 import type { BarItem, BarProblem, Dim } from "../../tilebar.js";
 import { Icon } from "../Icon/Icon.js";
+import "./TilesBar.css";
 
 const NONE: ReadonlySet<string> = new Set();
 

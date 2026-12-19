@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { ACTION_ICONS, placePill, type Action, type BarAt } from "../../actionbar.js";
 import { useStore, type Store } from "../../store.js";
+import "./ActionBar.css";
 
 /**
  * The action bar: the pill of the selection's actions floating over the plan, its caret on the

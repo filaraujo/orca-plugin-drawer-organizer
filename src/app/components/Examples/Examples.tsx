@@ -3,6 +3,7 @@ import { mm } from "../../format.js";
 import { TEMPLATES } from "../../templates.js";
 import { EXAMPLE_THUMB, summarize, type DesignSummary } from "../../thumb.js";
 import { drawerParams, track } from "../../track.js";
+import "./Examples.css";
 
 /** A drawer's inside size, "380 × 300 × 60". */
 export const size = (x: Design["drawer"]) => `${mm(x.w)} × ${mm(x.d)} × ${mm(x.h)}`;
