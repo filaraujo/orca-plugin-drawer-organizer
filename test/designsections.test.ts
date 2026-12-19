@@ -88,6 +88,15 @@ describe("fieldErrors", () => {
     });
   });
 
+  it("a default notch too big for a divider is on the default's box (#454)", () => {
+    expect(
+      errs(
+        "defaultNotch.width 100 mm is too wide for divider d8 (115.1 mm with its lips in a 53.3 mm divider)",
+        "defaultNotch.depthRatio is too deep for divider d2: it reaches the floor (1 mm deep in a 2 mm divider, floor 1.2 mm)",
+      ),
+    ).toEqual({ "defaultNotch.width": "Too wide for divider d8", "defaultNotch.depthRatio": "Too deep for divider d2: it reaches the floor" });
+  });
+
   it("ignores problems no box holds: dividers, layout, styles", () => {
     expect(errs("divider d1 height 1 mm is not above the floor (1.2 mm)", "layout: duplicate id c1", "junction.style must be one of none, chamfer, round")).toEqual({});
   });
