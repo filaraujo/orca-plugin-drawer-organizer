@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/html-vite";
 import { createRoot } from "react-dom/client";
 import { expect, waitFor } from "storybook/test";
 import { type Toast, type ToastKind, Toasts } from "../app/components/Toasts/Toasts.js";
+import { toastStack } from "../app/toasts.js";
 import { fakeAccount } from "./account.js";
 
 /** The toasts at the bottom of the window: a design synced, and the plain and error kinds. */
@@ -58,14 +59,36 @@ export const Err: StoryObj = {
   },
 };
 
+/** The app's own stack: toasts pile up in order, in the live region. */
 export const Stacked: StoryObj = {
   name: "Stacked",
-  render: stack((toast) => {
+  render: () => {
+    const { el, toast } = toastStack({ lifetime: () => 60_000 });
     toast("“Cutlery tray” synced", "synced");
     toast("Saved 4 files to Downloads (Cutlery tray.zip)", "ok");
     toast("Autosave failed: disk full", "err");
-  }),
+    return el;
+  },
   async play({ canvasElement }) {
-    await waitFor(() => expect(canvasElement.querySelectorAll(".toast")).toHaveLength(3));
+    const stack = canvasElement.querySelector(".toasts");
+    await expect(stack?.getAttribute("aria-live")).toBe("polite");
+    await waitFor(() => expect([...canvasElement.querySelectorAll(".toast")].map((t) => t.className)).toEqual(["toast synced", "toast ok", "toast err"]));
+  },
+};
+
+/** Each toast goes after its lifetime (here 300 ms, the error 900 ms), the others stay. */
+export const GoesAway: StoryObj = {
+  name: "Goes away",
+  render: () => {
+    const { el, toast } = toastStack({ lifetime: (kind) => (kind === "err" ? 900 : 300) });
+    toast("Saved 4 files to Downloads (Cutlery tray.zip)", "ok");
+    toast("Autosave failed: disk full", "err");
+    return el;
+  },
+  async play({ canvasElement }) {
+    await drawn(canvasElement, "err");
+    await waitFor(() => expect(canvasElement.querySelector(".toast.ok")).toBeNull());
+    await expect(canvasElement.querySelector(".toast.err")).not.toBeNull();
+    await waitFor(() => expect(canvasElement.querySelector(".toast")).toBeNull());
   },
 };
