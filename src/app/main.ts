@@ -9,17 +9,21 @@ import { createEditor } from "./editor.js";
 import { EDITOR_HELP } from "./guidelinks.js";
 import { followPulls } from "./followpulls.js";
 import { createHome, type SavedDesign } from "./home.js";
-import { href, parseUrl, type Route } from "./route.js";
+import { createRouter } from "./router.js";
 import { pullWhileOpen } from "./livepull.js";
 import { createSync } from "./sync.js";
 import { createDevices } from "./devices.js";
 import { toastStack } from "./toasts.js";
 import { drawerParams, track } from "./track.js";
+import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { App } from "./components/App/App.js";
 
-const $ = (id: string) => document.getElementById(id) as HTMLElement;
-
+// The app's one React root (#397): the toasts at once, Home and the Editor once it has started.
 const toasts = toastStack();
-document.body.append(toasts.el);
+const root = createRoot(document.getElementById("app")!);
+root.render(createElement(App, { toasts }));
 const toast = toasts.toast;
 
 const canRoute = /^https?:$/.test(location.protocol);
@@ -27,15 +31,7 @@ const canRoute = /^https?:$/.test(location.protocol);
 const SIGNING_IN = "drawer-organizer:signing-in";
 /** The signed-in account, so an offline open still shows whose designs these are. */
 const ACCOUNT = "drawer-organizer:account";
-const here = () => parseUrl(location.pathname, location.hash);
-const start = here();
-if (canRoute && start.redirect) history.replaceState(null, "", href(start.base, start.route));
-const routeHref = (r: Route) => (canRoute ? href(start.base, r) : "#");
-function navigate(r: Route) {
-  if (!canRoute) return;
-  const to = href(start.base, r);
-  if (to !== location.pathname + location.hash) history.pushState(null, "", to);
-}
+const router = createRouter(canRoute);
 
 async function main() {
   try {
@@ -48,8 +44,7 @@ async function main() {
   const host = hasHost();
   let defaults: UserDefaults = structuredClone(DEFAULTS) as UserDefaults;
   let designs: SavedDesign[] = [];
-  const homeEl = $("home");
-  const editorEl = $("editor");
+  const editing = () => router.get().view === "design";
 
   async function listDesigns() {
     if (!host) return;
@@ -71,33 +66,29 @@ async function main() {
     return design;
   }
 
-  function showHome() {
-    editorEl.hidden = true;
-    homeEl.hidden = false;
-    home.show(designs);
-  }
-
   /** The project a design opened with no id goes into once it's saved (#399): the one Home was filtered to. */
   let newInto: string | null = null;
 
+  /** A design not saved yet has a history entry of its own, at Home's URL, that its first save takes over. */
+  let unsavedEntry = false;
+
+  /**
+   * Opens `d` in the Editor, at `design/<id>`. A design not saved yet stays at Home's URL, or the
+   * design's it replaced, until it's saved (`created`).
+   */
   function showEditor(d: Design, id: string | null) {
     newInto = id === null ? home.project() : null;
-    homeEl.hidden = true;
-    editorEl.hidden = false;
-    navigate({ view: "home" });
+    const keepUrl = id === null && editing() && host;
+    unsavedEntry = id === null && !keepUrl;
+    // Shown first: the view fits the design to the size it's shown at.
+    router.go({ view: "design", id }, { keepUrl, push: unsavedEntry });
     editor.open(d, id);
-  }
-
-  function resumeEditor() {
-    homeEl.hidden = true;
-    editorEl.hidden = false;
-    navigate({ view: "home" });
   }
 
   async function openSaved(id: string) {
     try {
       const d = await readSaved(id);
-      if (!editorEl.hidden) await editor.flush();
+      if (editing()) await editor.flush();
       track("design_open", { source: "saved", ...drawerParams(d) });
       showEditor(d, id);
     } catch (e) {
@@ -111,7 +102,7 @@ async function main() {
       const res = await call<{ cancelled: true } | { cancelled: false; path: string; text: string }>("openDesignFile");
       if (res.cancelled) return;
       const d = opened(res.text);
-      if (!editorEl.hidden) await editor.flush();
+      if (editing()) await editor.flush();
       track("design_open", { source: "file", ...drawerParams(d) });
       showEditor(d, null);
     } catch (e) {
@@ -176,18 +167,17 @@ async function main() {
           },
           signOut: () => sync.signOut(),
           devices: () => {
-            if (!editorEl.hidden) void editor.flush().then(() => (showHome(), home.openDevices()));
+            if (editing()) void editor.flush().then(() => (home.show(designs), home.openDevices()));
             else home.openDevices();
           },
         }
       : undefined;
 
-  const home = createHome(homeEl, {
+  const home = createHome({
     intro: !hasOrca(),
     account: account && accountUi ? { state: account, ui: accountUi, devices } : undefined,
     host,
-    navigate,
-    href: routeHref,
+    router,
     toast,
     defaults: () => defaults,
     setDefaults: (d) => void setDefaults(d),
@@ -226,19 +216,27 @@ async function main() {
     },
   });
 
-  const editor = createEditor(editorEl, {
+  const editor = createEditor({
     host,
     toast,
-    goHome: () => void listDesigns().then(showHome),
+    async goHome() {
+      await listDesigns();
+      home.show(designs);
+      router.go({ view: "home" });
+    },
     async openGuide(name) {
       await listDesigns();
-      showHome();
-      home.openGuide(EDITOR_HELP, { name, resume: resumeEditor });
+      home.show(designs);
+      home.openGuide(EDITOR_HELP, { name, resume: () => router.go({ view: "design", id: editor.currentId() }) });
     },
     openFile: () => void openFile(),
     created(id) {
       if (newInto) void sync?.moveToProject(id, newInto);
       newInto = null;
+      // Saved while still shown, with no back or forward on its way: the design's URL takes over.
+      const at = router.get();
+      if (at.view === "design" && at.id === null && router.settled()) router.go({ view: "design", id }, { replace: unsavedEntry });
+      unsavedEntry = false;
     },
     async duplicate(d) {
       await editor.flush();
@@ -256,9 +254,21 @@ async function main() {
       toast((e as Error).message, "err");
     }
   }
+  // A reload at `design/<id>` opens that design again.
+  const at = router.get();
+  let reopen: Design | null = null;
+  if (at.view === "design" && at.id !== null) {
+    try {
+      reopen = await readSaved(at.id);
+    } catch (e) {
+      toast(`Could not open design: ${(e as Error).message}`, "err");
+      router.go({ view: "home" }, { replace: true });
+    }
+  }
+  home.show(designs);
+  flushSync(() => root.render(createElement(App, { toasts, home, editor })));
+  if (reopen && at.view === "design") editor.open(reopen, at.id);
   document.getElementById("static")?.remove();
-  showHome();
-  home.go(start.route);
 
   if (sync && account) {
     onDesignsChanged(() => sync.changed());
@@ -267,7 +277,7 @@ async function main() {
       if (e.type === "status" && e.status === "signed-out") localStorage.removeItem(ACCOUNT);
       if (e.type !== "designs-changed") return;
       void listDesigns().then(() => {
-        if (!homeEl.hidden) home.show(designs);
+        if (!editing()) home.show(designs);
       });
     });
     window.addEventListener("online", () => void sync.sync());
@@ -293,15 +303,33 @@ async function main() {
     );
   }
 
-  window.addEventListener("popstate", async () => {
-    const { route } = here();
-    if (!editorEl.hidden) {
-      if (route.view === "home") return;
+  // Back and forward: the Editor saves before it's left, and opens the design it comes back to.
+  router.onPop(async (to, from, latest) => {
+    if (from.view === "design") {
+      if (to.view === "design" && to.id === editor.currentId()) return to;
       await editor.flush();
-      await listDesigns();
-      showHome();
     }
-    home.go(route);
+    if (to.view !== "design") {
+      if (from.view === "design") {
+        await listDesigns();
+        home.show(designs);
+      }
+      return to;
+    }
+    if (to.id === null || to.id === editor.currentId()) return to;
+    try {
+      const d = await readSaved(to.id);
+      if (!latest()) return null;
+      newInto = null;
+      router.go(to, { replace: true });
+      editor.open(d, to.id);
+      return null;
+    } catch (e) {
+      toast(`Could not open design: ${(e as Error).message}`, "err");
+      await listDesigns();
+      home.show(designs);
+      return { view: "home" };
+    }
   });
 }
 

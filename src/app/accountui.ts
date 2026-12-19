@@ -1,10 +1,7 @@
-import { createElement } from "react";
-import { createRoot } from "react-dom/client";
 import { GLYPHS } from "./accountglyphs.js";
 import type { Account, Provider, accountClient } from "./account.js";
 import type { AccountState } from "./accountstate.js";
-import { SignInDialog } from "./components/SignInDialog/SignInDialog.js";
-import { h, s } from "./dom.js";
+import { s } from "./dom.js";
 
 /** The account UI from the locked artboard "FINAL · Accounts" (#330, #323). */
 
@@ -27,24 +24,4 @@ export interface AccountUiDeps {
   signOut(): Promise<void>;
   /** Opens Settings › Devices (#338). */
   devices?(): void;
-}
-
-/** Opens the sign-in dialog over the page (`SignInDialog`); Escape or a click outside closes it. */
-export function signInDialog(deps: AccountUiDeps) {
-  const dim = h("div", { class: "scrim" });
-  const root = createRoot(dim);
-  const close = () => {
-    root.unmount();
-    dim.remove();
-    document.removeEventListener("keydown", esc, true);
-  };
-  const esc = (e: KeyboardEvent) => {
-    if (e.key !== "Escape") return;
-    e.stopPropagation();
-    close();
-  };
-  dim.addEventListener("pointerdown", (e) => e.target === dim && close());
-  document.addEventListener("keydown", esc, true);
-  document.body.append(dim);
-  root.render(createElement(SignInDialog, { client: deps.client, orca: deps.orca, signInHere: deps.signInHere, signedIn: deps.signedIn, close }));
 }

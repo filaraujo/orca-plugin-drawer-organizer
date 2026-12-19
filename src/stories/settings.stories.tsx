@@ -18,7 +18,9 @@ function card(opts: Parameters<typeof mountHome>[0] = {}, page?: "devices") {
     const { root, home } = mountHome(opts);
     [...root.querySelectorAll<HTMLButtonElement>("nav .tab")].find((b) => b.textContent === "Settings")!.click();
     if (page) home.openDevices();
-    return root.querySelector<HTMLElement>(".home-body")!; // re-rendered in place as the device list loads
+    // Home stays around its body, as React handles events at its root (docs/adr/0031); the header is hidden.
+    root.querySelector<HTMLElement>(".home-head")!.style.display = "none";
+    return root;
   };
 }
 

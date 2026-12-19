@@ -1,15 +1,18 @@
 import { expect, waitFor } from "storybook/test";
 import type { Design } from "../core/index.js";
+import { createElement } from "react";
 import { h } from "../app/dom.js";
 import { createEditor } from "../app/editor.js";
+import { EditorPage } from "../app/components/EditorPage/EditorPage.js";
+import { mount } from "./mount.js";
 
 /**
  * The editor as the app mounts it, on `design`, outside Orca (no host: nothing saves, no
  * files). `width` × `height` is its window.
  */
 export function mountEditor(design: Design, size = { width: "100vw", height: "100vh" }) {
-  const root = h("div", { id: "editor", style: `width:${size.width}; height:${size.height}` });
-  const editor = createEditor(root, { host: false, toast() {}, goHome() {}, openGuide() {}, openFile() {}, duplicate() {} });
+  const editor = createEditor({ host: false, toast() {}, goHome() {}, openGuide() {}, openFile() {}, duplicate() {} });
+  const root = mount(createElement(EditorPage, { editor }), `width:${size.width}; height:${size.height}`);
   editor.open(design, null);
   return { root, editor };
 }

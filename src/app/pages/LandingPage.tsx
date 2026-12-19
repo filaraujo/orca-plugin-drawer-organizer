@@ -4,7 +4,7 @@ import { HomeHeader } from "../components/HomeHeader/HomeHeader.js";
 import { Settings } from "../components/Settings/Settings.js";
 import type { Devices, DevicesView } from "../devices.js";
 import type { GuideSpot } from "../guidelinks.js";
-import { href, type Route } from "../route.js";
+import { href, type PageRoute, type Route } from "../route.js";
 
 /** Links on a built page: the site's own paths, as the app writes them at the site's root. */
 const link = (route: Route) => href("/", route);
@@ -20,7 +20,7 @@ const loading = { on: () => nothing, view: () => LOADING, ensure: nothing } as u
  * A Guide or Settings route as Home draws it (header and body), for the page built at its address
  * (scripts/build-web.mjs). `src/app/main.ts` removes it once the app has drawn the same.
  */
-export function LandingPage({ route }: { route: Exclude<Route, { view: "home" }> }) {
+export function LandingPage({ route }: { route: Exclude<PageRoute, { view: "home" }> }) {
   return (
     <div id="static">
       <header className="home-head">

@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
+import { createRoot } from "react-dom/client";
 import type { AccountUiDeps } from "../app/accountui.js";
-import { signInDialog } from "../app/accountui.js";
+import { SignInScrim } from "../app/components/SignInDialog/SignInDialog.js";
 import { clearBody, deps, fakeAccount, fakeClient, SAM } from "./account.js";
 
 /** The sign-in dialog (#323): providers on the web; in Orca's tab, the code to type at `/link` (ADR 0028). */
@@ -10,6 +11,18 @@ export default {
   tags: ["play"],
   beforeEach: () => clearBody,
 } satisfies Meta;
+
+/** Opens the sign-in dialog over the page, as the header's "Sign in" does; closing it takes it off. */
+function signInDialog(deps: AccountUiDeps) {
+  const box = document.createElement("div");
+  document.body.append(box);
+  const root = createRoot(box);
+  const close = () => {
+    root.unmount();
+    box.remove();
+  };
+  root.render(<SignInScrim client={deps.client} orca={deps.orca} signInHere={deps.signInHere} signedIn={deps.signedIn} close={close} />);
+}
 
 /** Opens the dialog over an empty page, with the server answering as `client` says. */
 function open(client: ReturnType<typeof fakeClient>, orca = false, more: Partial<AccountUiDeps> = {}) {
