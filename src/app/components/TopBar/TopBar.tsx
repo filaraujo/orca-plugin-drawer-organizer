@@ -133,6 +133,8 @@ function NameField({ initial, onDone }: { initial: string; onDone: (name: string
   useLayoutEffect(() => {
     input.current?.focus();
     input.current?.select();
+    // Taken away from outside (another design opened): its blur on removal renames nothing.
+    return () => void (done.current = true);
   }, []);
   const finish = (keep: boolean, refocus: boolean) => {
     if (done.current) return;
