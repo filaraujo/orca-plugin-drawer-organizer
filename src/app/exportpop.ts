@@ -1,6 +1,4 @@
 import type { Design, GenerateResult } from "../core/index.js";
-import { h, s } from "./dom.js";
-import { INK, TEAL } from "./modelface.js";
 import { planInput, planShapes, type ThumbBox } from "./thumb.js";
 
 export interface ExportChoice {
@@ -10,7 +8,7 @@ export interface ExportChoice {
   json: boolean;
 }
 
-const isOn = (picked: Set<string> | null, id: string) => !picked || picked.has(id);
+export const isOn = (picked: Set<string> | null, id: string) => !picked || picked.has(id);
 const files = (n: number) => `${n} file${n === 1 ? "" : "s"}`;
 
 export function exportSummary(c: ExportChoice) {
@@ -50,46 +48,4 @@ export function miniPlan(d: Design, r: GenerateResult, box: ThumbBox = MINI_PLAN
       lines: bars.filter((b) => b.tile === i).map((b) => ({ x1: b.x1 - t.l, y1: b.y1 - t.t, x2: b.x2 - t.l, y2: b.y2 - t.t })),
     })),
   };
-}
-
-const OFF = { fill: "#F7F8FA", ink: "#C3C9D0", id: "#8A939E" };
-
-export function miniPlanView(m: ReturnType<typeof miniPlan>, picked: Set<string> | null, onPick: (next: Set<string>) => void) {
-  const ids = m.tiles.map((t) => t.id);
-  const p = MINI_PLAN.stroke / 2;
-  return h(
-    "div",
-    { class: "xp-plan", style: `width:${m.w}px;height:${m.h}px` },
-    m.tiles.map((t) => {
-      const on = isOn(picked, t.id);
-      const ink = on ? INK : OFF.ink;
-      const W = t.w + 2 * p;
-      const H = t.h + 2 * p;
-      return h(
-        "button",
-        {
-          type: "button",
-          class: on ? "xp-tile" : "xp-tile off",
-          "aria-pressed": String(on),
-          "aria-label": t.id,
-          style: `left:${t.x - p}px;top:${t.y - p}px;width:${W}px;height:${H}px`,
-          onClick: () => onPick(toggleTile(ids, picked, t.id)),
-        },
-        s(
-          "svg",
-          { width: W, height: H, viewBox: `${-p} ${-p} ${W} ${H}`, "aria-hidden": "true" },
-          s("rect", { x: 0, y: 0, width: Math.max(t.w, 0), height: Math.max(t.h, 0), rx: MINI_PLAN.radius, fill: on ? "#fff" : OFF.fill, stroke: ink, "stroke-width": MINI_PLAN.stroke }),
-          on ? t.cells.map((c) => s("rect", { x: c.x, y: c.y, width: c.w, height: c.h, fill: c.fill, "data-cell": c.id })) : [],
-          t.lines.map((l) => s("line", { ...l, stroke: ink, "stroke-width": 1.5 })),
-          on
-            ? [
-                s("circle", { cx: 14, cy: 14, r: 8, fill: TEAL }),
-                s("path", { d: "M10 14l3 3 5-6", fill: "none", stroke: "#fff", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round" }),
-              ]
-            : s("circle", { cx: 14, cy: 14, r: 7.5, fill: "#fff", stroke: OFF.ink, "stroke-width": 1.5 }),
-          s("text", { x: t.w - 7, y: t.h - 8, "text-anchor": "end", fill: on ? INK : OFF.id }, t.id),
-        ),
-      );
-    }),
-  );
 }

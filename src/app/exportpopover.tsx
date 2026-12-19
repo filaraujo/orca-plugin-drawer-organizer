@@ -1,0 +1,105 @@
+import { allOrNone, exportSummary, isOn, MINI_PLAN, miniPlan, toggleTile } from "./exportpop.js";
+import { INK, TEAL } from "./modelface.js";
+import { useStore, type EditorStore, type ExportUi } from "./store.js";
+import { Icon, PictureToggles } from "./ui.js";
+
+const OFF = { fill: "#F7F8FA", ink: "#C3C9D0", id: "#8A939E" };
+
+/** The Export popover's content, drawn while `exp.open`; the Editor shows and hides the popover around it. */
+export function ExportPopover({ store, onExport }: { store: EditorStore; onExport: () => void }) {
+  const exp = useStore(store, (s) => s.exp);
+  const design = useStore(store, (s) => s.design);
+  const result = useStore(store, (s) => s.result);
+  if (!exp.open) return null;
+
+  const setExp = (patch: Partial<ExportUi>) => store.set((s) => ({ exp: { ...s.exp, ...patch } }));
+  const ids = result?.tiles.map((t) => t.id) ?? [];
+  const multi = ids.length > 1;
+  const sum = exportSummary({ tiles: ids, picked: exp.picked, map: exp.map, json: exp.json });
+  const all = allOrNone(ids, exp.picked);
+
+  return (
+    <>
+      <div className="xp-head">
+        <span className="st">{sum.title}</span>
+        <button type="button" className="ib ghost sm" aria-label="Close" onClick={() => setExp({ open: false })}>
+          <Icon name="close" size={14} />
+        </button>
+      </div>
+      {multi && design && result && (
+        <div className="xp-sec">
+          <div className="xp-h">
+            Tiles
+            <button type="button" className="xp-link" onClick={() => setExp({ picked: all.next })}>
+              {all.label}
+            </button>
+          </div>
+          <div className="xp-planw">
+            <MiniPlan plan={miniPlan(design, result)} picked={exp.picked} onPick={(picked) => setExp({ picked })} />
+          </div>
+        </div>
+      )}
+      <div className="xp-sec">
+        <div className="xp-h">Also save</div>
+        <PictureToggles
+          options={[
+            ...(multi
+              ? [{ label: "Assembly map", picture: <Icon name="grid" size={20} strokeWidth={1.8} />, on: exp.map, onToggle: (map: boolean) => setExp({ map, mapPref: exp.fromTile ? exp.mapPref : map }) }]
+              : []),
+            { label: "Design file", picture: <Icon name="file" size={20} strokeWidth={1.8} />, on: exp.json, onToggle: (json: boolean) => setExp({ json }) },
+          ]}
+        />
+      </div>
+      <button type="button" className="btn pri xp-go" disabled={!result || sum.disabled} onClick={onExport}>
+        <Icon name="download" size={16} strokeWidth={2.2} />
+        {sum.button}
+      </button>
+    </>
+  );
+}
+
+/** The design's plan, small, each tile a button that picks it for export or leaves it out. */
+function MiniPlan({ plan, picked, onPick }: { plan: ReturnType<typeof miniPlan>; picked: Set<string> | null; onPick: (next: Set<string>) => void }) {
+  const ids = plan.tiles.map((t) => t.id);
+  const p = MINI_PLAN.stroke / 2;
+  return (
+    <div className="xp-plan" style={{ width: plan.w, height: plan.h }}>
+      {plan.tiles.map((t) => {
+        const on = isOn(picked, t.id);
+        const ink = on ? INK : OFF.ink;
+        const W = t.w + 2 * p;
+        const H = t.h + 2 * p;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            className={on ? "xp-tile" : "xp-tile off"}
+            aria-pressed={on}
+            aria-label={t.id}
+            style={{ left: t.x - p, top: t.y - p, width: W, height: H }}
+            onClick={() => onPick(toggleTile(ids, picked, t.id))}
+          >
+            <svg width={W} height={H} viewBox={`${-p} ${-p} ${W} ${H}`} aria-hidden="true">
+              <rect x={0} y={0} width={Math.max(t.w, 0)} height={Math.max(t.h, 0)} rx={MINI_PLAN.radius} fill={on ? "#fff" : OFF.fill} stroke={ink} strokeWidth={MINI_PLAN.stroke} />
+              {on && t.cells.map((c) => <rect key={c.id} x={c.x} y={c.y} width={c.w} height={c.h} fill={c.fill} data-cell={c.id} />)}
+              {t.lines.map((l, i) => (
+                <line key={i} {...l} stroke={ink} strokeWidth={1.5} />
+              ))}
+              {on ? (
+                <>
+                  <circle cx={14} cy={14} r={8} fill={TEAL} />
+                  <path d="M10 14l3 3 5-6" fill="none" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+                </>
+              ) : (
+                <circle cx={14} cy={14} r={7.5} fill="#fff" stroke={OFF.ink} strokeWidth={1.5} />
+              )}
+              <text x={t.w - 7} y={t.h - 8} textAnchor="end" fill={on ? INK : OFF.id}>
+                {t.id}
+              </text>
+            </svg>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
