@@ -568,6 +568,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   function render() {
     document.title = ((view === "guide" && (meta.guide as Record<string, { title: string }>)[guideAt.page]) || meta.home).title;
     nav.replaceChildren(tabBtn("designs", "Designs"), tabBtn("settings", "Settings"), tabBtn("guide", "Guide"));
+    if (view !== "settings") settingsRoot.render(null);
     if (view === "guide") {
       body.replaceChildren(guideView(guideDeps, guideAt.page, guideAt.anchor));
       return;
@@ -577,7 +578,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       body.replaceChildren(settingsHost);
       return;
     }
-    settingsRoot.render(null);
     renderDesigns();
     body.replaceChildren(
       h(

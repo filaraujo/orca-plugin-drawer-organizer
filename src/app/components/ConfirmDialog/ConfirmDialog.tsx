@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 
 /**
  * A yes/no dialog over a scrim, on the page's body: Cancel, or `action`. Esc and a click outside
- * cancel. While `busy` (say "Signing out…") the action shows it and can't be pressed again.
+ * cancel. While `busy` (say "Signing out…") the action shows it, and nothing closes the dialog.
  */
 export function ConfirmDialog({
   title,
@@ -29,19 +29,19 @@ export function ConfirmDialog({
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
-      onCancel();
+      if (!busy) onCancel();
     };
     document.addEventListener("keydown", esc, true);
     return () => document.removeEventListener("keydown", esc, true);
-  }, [onCancel]);
+  }, [onCancel, busy]);
 
   return createPortal(
-    <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
+    <div className="scrim" onPointerDown={(e) => !busy && e.target === e.currentTarget && onCancel()}>
       <div className="dlg" role="alertdialog" aria-modal="true" aria-labelledby={id}>
         <h3 id={id}>{title}</h3>
         {children}
         <div className="dlg-acts end">
-          <button type="button" className="btn ghost" onClick={onCancel}>
+          <button type="button" className="btn ghost" disabled={!!busy} onClick={onCancel}>
             Cancel
           </button>
           <button ref={go} type="button" className={`btn ${danger ? "danger" : "pri"}`} disabled={!!busy} onClick={onOk}>

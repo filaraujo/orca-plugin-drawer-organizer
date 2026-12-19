@@ -7,7 +7,7 @@ import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 /** Settings › Devices, from the locked artboard "FINAL · Settings · Devices" (#338): the card for the account `email`. */
 export function DevicesCard({ devices, email }: { devices: Devices; email: string }) {
   const { list, failed, busy } = useSyncExternalStore(devices.on, devices.view);
-  const [asking, setAsking] = useState<number | null>(null);
+  const [asking, setAsking] = useState(false);
   const others = list?.filter((s) => !s.current).length ?? 0;
 
   return (
@@ -16,7 +16,7 @@ export function DevicesCard({ devices, email }: { devices: Devices; email: strin
         <h2 className="h2">Devices</h2>
         {others > 0 && (
           <div className="acts">
-            <button type="button" className="btn" onClick={() => setAsking(others)}>
+            <button type="button" className="btn" onClick={() => setAsking(true)}>
               Sign out everywhere else
             </button>
           </div>
@@ -37,7 +37,7 @@ export function DevicesCard({ devices, email }: { devices: Devices; email: strin
           <div className="dv-msg">Loading devices…</div>
         )}
       </div>
-      {asking !== null && <ConfirmOthers n={asking} endOthers={devices.endOthers} onClose={() => setAsking(null)} />}
+      {asking && others > 0 && <ConfirmOthers n={others} endOthers={devices.endOthers} onClose={() => setAsking(false)} />}
     </section>
   );
 }
