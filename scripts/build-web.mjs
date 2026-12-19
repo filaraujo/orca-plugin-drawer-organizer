@@ -29,7 +29,11 @@ const bundle = await build({
   define: { __APP_VERSION__: JSON.stringify(version), __GUIDE__: JSON.stringify(guide) },
   logLevel: "warning",
 });
-const output = (ext) => bundle.outputFiles.find((f) => f.path.endsWith(ext)).text;
+const output = (ext) => {
+  const file = bundle.outputFiles.find((f) => f.path.endsWith(ext));
+  if (!file) throw new Error(`build-web: the app bundle has no ${ext} output`);
+  return file.text;
+};
 const js = output(".js").replaceAll("</script", "<\\/script");
 const css = output(".css").replaceAll("</style", "<\\/style");
 
@@ -68,7 +72,10 @@ const page = render(headTags(meta.home, "", DEFAULT_APP_URL), homeStatic(meta.ho
 const raw = {
   name: "raw",
   setup(b) {
-    b.onResolve({ filter: /\?raw$/ }, (args) => ({ path: join(args.resolveDir, args.path.slice(0, -"?raw".length)), namespace: "raw" }));
+    b.onResolve({ filter: /\?raw$/ }, (args) => {
+      if (!args.path.startsWith(".")) throw new Error(`build-web: only relative ?raw imports are supported, not ${args.path}`);
+      return { path: join(args.resolveDir, args.path.slice(0, -"?raw".length)), namespace: "raw" };
+    });
     b.onLoad({ filter: /.*/, namespace: "raw" }, (args) => ({ contents: readFileSync(args.path, "utf8"), loader: "text" }));
   },
 };

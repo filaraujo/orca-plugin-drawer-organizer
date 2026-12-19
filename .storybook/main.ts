@@ -24,7 +24,8 @@ const config: StorybookConfig = {
   framework: { name: "@storybook/react-vite", options: {} },
   // No docs pages: no prop tables to build.
   typescript: { reactDocgen: false },
-  // The app's CSS comes from preview.ts (tokens, global) and from each component's own import.
+  // The app's CSS comes from preview.ts (tokens, global) and from each component's own import, both
+  // after this head: a .sc-* rule must outrank an app rule, never tie with it.
   previewHead: (head) => `${head}${scenarioStyle}`,
   core: { disableTelemetry: true },
   // What the web build bakes in (scripts/build-web.mjs): Home shows the version, the Guide its pages,
