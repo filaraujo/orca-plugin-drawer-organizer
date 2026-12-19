@@ -174,6 +174,36 @@ export function stretchSpan(on: readonly string[], segments: readonly WallSegmen
   return { dividerId: segs[0].dividerId, from: Math.min(...segs.map((s) => s.from)), to: Math.max(...segs.map((s) => s.to)) };
 }
 
+/**
+ * Where a stretch notch cuts: one notch per compartment along the stretch, each on its own wall segment (#455). A segment
+ * takes one when it is a whole compartment's length of the seam on at least one side; then a compartment left with two or
+ * more takes none, so no compartment has two notches on the seam.
+ */
+export function stretchSpans(on: readonly string[], segments: readonly WallSegment[]): { dividerId: string; from: number; to: number }[] {
+  const span = stretchSpan(on, segments);
+  if (!span) return [];
+  const line = segments.filter((s) => s.dividerId === span.dividerId);
+  const count = (segs: readonly WallSegment[]) => {
+    const n = new Map<string, number>();
+    for (const s of segs) for (const c of s.cells) n.set(c, (n.get(c) ?? 0) + 1);
+    return n;
+  };
+  // Counted along the whole seam line, not just this stretch, so a compartment split later or one meeting two stretches
+  // is still seen to take two.
+  const along = count(line);
+  const whole = line.filter((s) => s.cells.some((c) => along.get(c) === 1));
+  const kept = count(whole);
+  return whole
+    .filter((s) => on.includes(segmentKey(s.cells)) && s.cells.every((c) => kept.get(c) === 1))
+    .sort((a, b) => a.from - b.from)
+    .map((s) => ({ dividerId: s.dividerId, from: s.from, to: s.to }));
+}
+
+/** Where a wall seam's own notch cuts (a seam between just two pieces is picked whole): as `stretchSpans` over all of it. */
+export function seamSpans(dividerId: string, segments: readonly WallSegment[]) {
+  return stretchSpans(segments.filter((s) => s.dividerId === dividerId).map((s) => segmentKey(s.cells)), segments);
+}
+
 export interface NotchesAt {
   placed: Map<string, NotchAt[]>;
   /** Notches left out because another divider meets theirs inside the notch (a T). */
@@ -207,12 +237,15 @@ export function notchesAt(d: Design, laid: { dividers: readonly DividerBox[]; se
   };
   for (const v of laid.dividers) {
     if (!v.notch) continue;
+    if (v.seamMode === "on" || seams.has(v.id)) {
+      for (const span of seamSpans(v.id, laid.segments)) add(v.id, { along: (span.from + span.to) / 2, notch: v.notch, length: span.to - span.from });
+      continue;
+    }
     const [s0, s1] = v.axis === "x" ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
     add(v.id, { along: (s0 + s1) / 2, notch: v.notch, length: s1 - s0 });
   }
   for (const { on, ...notch } of d.stretchNotches ?? []) {
-    const span = stretchSpan(on, laid.segments);
-    if (span) add(span.dividerId, { along: (span.from + span.to) / 2, notch, length: span.to - span.from, on });
+    for (const span of stretchSpans(on, laid.segments)) add(span.dividerId, { along: (span.from + span.to) / 2, notch, length: span.to - span.from, on });
   }
   return { placed, off };
 }
@@ -327,6 +360,8 @@ function stretchNotchProblems(d: Design, notches: unknown, laid: { dividers: rea
   return notches.flatMap((n, k) => {
     const on = (n as { on?: unknown } | null)?.on;
     if (!Array.isArray(on) || !on.length || !on.every((x) => typeof x === "string")) return [`stretchNotches[${k}] on must be a list of wall segments`];
+    // Checked against the whole stretch: a notch too wide for one compartment's segment meets the dividers at its ends
+    // and is left out there (a T), so an older file with a stretch-wide notch still loads.
     const span = stretchSpan(on, laid.segments);
     const v = span && laid.dividers.find((x) => x.id === span.dividerId);
     const { on: _on, ...notch } = n as StretchNotch;

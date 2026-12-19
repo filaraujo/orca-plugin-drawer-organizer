@@ -9,7 +9,8 @@ import {
   setNotch,
   setStretchNotch,
   stretchNotchOn,
-  stretchSpan,
+  stretchSpans,
+  seamSpans,
   type Axis,
   type Design,
   type GeneratedDivider,
@@ -19,7 +20,7 @@ import {
 } from "../../../core/index.js";
 import { sizeTexts } from "../../floorshape.js";
 import { mm } from "../../format.js";
-import { notchLeftOut, typedNotch, type NotchField } from "../../notchnote.js";
+import { notchNote, typedNotch, type NotchField } from "../../notchnote.js";
 import { joinAction, makeSeamAction, planActions, seamMergeActions, splitBy, splitSelection, stretchJoinAction } from "../../planactions.js";
 import { derived, laidOf } from "../../plansession.js";
 import { NOTCH_NAMES } from "../../properties.js";
@@ -176,6 +177,7 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
   const placed = stretch ? v.notches.find((n) => n.on?.some((k) => stretch.includes(k))) : v.notches.find((n) => !n.on);
   const override = stretch ? stretchNotchOn(d, stretch) : v.notch;
   const en = placed?.notch;
+  const note = override ? notchNote(v, laidOf(d).segments, stretch, stretch ? stretchNotchOn(d, stretch)?.on : undefined) : undefined;
   const [typed, setTyped] = useState<{ field: NotchField; raw: string; text: string } | null>(null);
   /** Unforced, a notch that can't be built is refused and the design left as it was. */
   const put = (notch: NotchOverride | undefined, force = true) => {
@@ -189,9 +191,9 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
     const laid = laidOf(at);
     const box = laid.dividers.find((x) => x.id === v.id);
     if (!box) return {};
-    const span = stretch ? stretchSpan(stretch, laid.segments) : null;
-    if (stretch && !span) return {};
-    const length = span ? span.to - span.from : box.axis === "x" ? box.d : box.w;
+    const spans = stretch ? stretchSpans(stretch, laid.segments) : v.seam ? seamSpans(v.id, laid.segments) : [];
+    if ((stretch || v.seam) && !spans.length) return {};
+    const length = spans.length ? Math.min(...spans.map((s) => s.to - s.from)) : box.axis === "x" ? box.d : box.w;
     return fittedNotch(at, dividerHeight(at, box.height), length);
   };
   const pick = (x: "none" | "centre") => {
@@ -260,14 +262,13 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
         </div>
       )}
       <ErrLine text={typed?.text} />
-      {en ? (
+      {en && (
         <p className="why">
           <b>{NOTCH_NAMES[en.shape]}</b>
           {`, R ${mm(en.lip)} · ${override?.shape !== undefined || override?.lip !== undefined ? "this divider's own" : "set in Design"}`}
         </p>
-      ) : (
-        override && notchLeftOut(v, stretch) && <p className="why">Left out: another divider meets this one where the notch would go.</p>
       )}
+      {note && <p className="why">{note}</p>}
     </Section>
   );
 }

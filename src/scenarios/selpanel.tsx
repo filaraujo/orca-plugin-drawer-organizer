@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { stretchNotchOn, type Axis, type Design, type GenerateResult, type Rect } from "../core/index.js";
 import { DimField, GlyphSeg, Seg, SelectField } from "../app/components/Controls/Controls.js";
 import { mm } from "../app/format.js";
-import { notchLeftOut } from "../app/notchnote.js";
+import { notchNote } from "../app/notchnote.js";
 import type { Selection } from "../app/plan.js";
 import { laidOf } from "../app/plansession.js";
 import { planSplit, type SplitSpec } from "../app/split.js";
@@ -120,6 +120,7 @@ function NotchSection({ input, id, stretch, on }: { input: SelectionPanelInput; 
   const v = input.result.layout.dividers.find((x) => x.id === id);
   if (!v) return null;
   const set = stretch ? stretchNotchOn(input.design, stretch) : v.notch;
+  const note = set ? notchNote(v, laidOf(input.design).segments, stretch, stretch ? stretchNotchOn(input.design, stretch)?.on : undefined) : undefined;
   return (
     <Section title="Finger notch">
       <Seg
@@ -130,7 +131,7 @@ function NotchSection({ input, id, stretch, on }: { input: SelectionPanelInput; 
         current={set ? "centre" : "none"}
         onPick={(x) => on.notch(id, x === "centre", stretch)}
       />
-      {set && notchLeftOut(v, stretch) && <p className="why">Left out: another divider meets this one where the notch would go.</p>}
+      {set && note && <p className="why">{note}</p>}
     </Section>
   );
 }
