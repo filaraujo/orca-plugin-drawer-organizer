@@ -33,6 +33,16 @@ describe("a notch added to a short divider (#452)", () => {
   it("follows Design on a divider long enough for it", () => {
     const d = columns();
     const v = layoutOf(d).dividers.find((x) => x.id === "d1")!;
-    expect(fittedNotch(d, 50, v.d)).toEqual({});
+    const h = generate(d).layout.dividers.find((x) => x.id === "d1")!.effectiveHeight;
+    expect(fittedNotch(d, h, v.d)).toEqual({});
+  });
+
+  it("on a divider too short for 80 %, takes the widest that still builds", () => {
+    const d = columns();
+    const notch = fittedNotch(d, 48, 2.3);
+    expect(notch).toEqual({ width: 1 });
+    const span = notchSpan(dividerNotch(d, 48, notch)!);
+    expect(span).toBeGreaterThan(2.3 * NOTCH_FIT);
+    expect(span).toBeLessThan(2.3);
   });
 });

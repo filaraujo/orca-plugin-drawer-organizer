@@ -184,15 +184,20 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
     if (!stretch) return api.editLayout(setNotch(design.layout, v.id, notch), force);
     return api.editDesign((now) => setStretchNotch(now, stretch, notch), force);
   };
-  /** A new notch: Design's, narrowed to fit a wall too short for it. */
-  const added = (): NotchOverride => {
-    const span = stretch && stretchSpan(stretch, laidOf(d).segments);
-    const length = span ? span.to - span.from : v.axis === "x" ? v.d : v.w;
-    return fittedNotch(d, v.effectiveHeight, length);
+  /** A new notch on `v` in `at`: Design's, narrowed to fit a divider (or stretch) too short for it. */
+  const added = (at: Design): NotchOverride => {
+    const laid = laidOf(at);
+    const box = laid.dividers.find((x) => x.id === v.id);
+    if (!box) return {};
+    const span = stretch ? stretchSpan(stretch, laid.segments) : null;
+    if (stretch && !span) return {};
+    const length = span ? span.to - span.from : box.axis === "x" ? box.d : box.w;
+    return fittedNotch(at, dividerHeight(at, box.height), length);
   };
   const pick = (x: "none" | "centre") => {
     setTyped(null);
-    put(x === "centre" ? added() : undefined);
+    if (x === "centre" && override) return;
+    put(x === "centre" ? added(store.get().design ?? d) : undefined);
   };
   const type = (field: NotchField) => (raw: string) => {
     if (!override) return;
@@ -208,10 +213,12 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
   };
   const width = override?.width ?? d.defaultNotch.width;
   const depth = (override?.depthRatio ?? d.defaultNotch.depthRatio) * 100;
-  const own = !!override && Object.keys(override).length > 0;
+  // A width fitted to a short divider is Design's notch there, so it is not this divider's own.
+  const fit = added(d);
+  const own = !!override && (Object.keys(override).length !== Object.keys(fit).length || Object.entries(fit).some(([k, x]) => override[k as keyof NotchOverride] !== x));
   const useDesign = () => {
     setTyped(null);
-    put({});
+    put(added(store.get().design ?? d));
   };
   const field = (f: NotchField, prefix: string, label: string, unit: string, shown: string) => (
     <DimField
