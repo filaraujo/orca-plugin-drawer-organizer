@@ -142,6 +142,25 @@ export function dividerNotch(d: Design, height: number, notch: NotchOverride | u
   return { width, depth, shape: notch.shape ?? d.defaultNotch.shape, lip: Math.min(lip, Math.round(0.9 * Math.min(width / 2, depth) * 10) / 10) };
 }
 
+/** Of the divider (or stretch) a new notch goes on, the share its span (width and lips) may take. */
+export const NOTCH_FIT = 0.8;
+
+/**
+ * The notch a divider (or stretch) `length` mm long and `height` mm tall gets when one is added: Design's (`{}`) when it
+ * fits, else the widest whole-mm width whose span takes at most `NOTCH_FIT` of it. Too short for that, the widest that
+ * still builds (span under `length`); Design's when not even 1 mm builds.
+ */
+export function fittedNotch(d: Design, height: number, length: number): NotchOverride {
+  const span = (width: number) => notchSpan(dividerNotch(d, height, { width })!);
+  if (span(d.defaultNotch.width) <= length * NOTCH_FIT) return {};
+  const widest = (fits: (s: number) => boolean) => {
+    for (let width = Math.floor(Math.min(d.defaultNotch.width, length)); width >= 1; width--) if (fits(span(width))) return width;
+    return 0;
+  };
+  const width = widest((s) => s <= length * NOTCH_FIT) || widest((s) => s < length);
+  return width ? { width } : {};
+}
+
 export interface NotchAt {
   along: number;
   notch: NotchOverride;

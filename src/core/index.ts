@@ -15,6 +15,7 @@ export {
   addDividerAtSeam,
   defaultsOf,
   dividerHeight,
+  fittedNotch,
   innerRegion,
   insertSize,
   isRatio,
