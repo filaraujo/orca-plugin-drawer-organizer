@@ -2,6 +2,19 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## [0.45.0](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.44.0...v0.45.0) (2026-12-19)
+
+
+### Features
+
+* **editor:** one finger notch per compartment along a wall seam ([#455](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/455)) ([#459](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/459)) ([c2d5af5](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/c2d5af517728f6a571f3a7e0d7dc7d6dad1676b3))
+
+
+### Bug Fixes
+
+* **editor:** a notch added to a short divider narrows to fit it ([#452](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/452)) ([#453](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/453)) ([a144bff](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/a144bff3d44e1391efbe49d2bb26a4ca78c0d3ed))
+* **editor:** offer a divider its own notch when the default is too big ([#454](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/454)) ([#458](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/458)) ([132854c](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/132854cb78000bee6e4f5b4210437889b982cf1d))
+
 ## [0.44.0](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.43.0...v0.44.0) (2026-12-19)
 
 
