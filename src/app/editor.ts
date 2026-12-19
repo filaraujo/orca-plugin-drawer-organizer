@@ -18,10 +18,8 @@ import {
   type Rect,
 } from "../core/index.js";
 import { createElement, Fragment, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { call } from "./bridge.js";
 import { createDesignRefit } from "./designform.js";
-import { h, icon, isTextEntry, type Child } from "./dom.js";
 import { ActionBar } from "./components/ActionBar/ActionBar.js";
 import { ExportPopover } from "./components/ExportPopover/ExportPopover.js";
 import { TopBar, type TopBarEvents } from "./components/TopBar/TopBar.js";
@@ -76,19 +74,27 @@ export interface EditorDeps {
 
 export type Editor = ReturnType<typeof createEditor>;
 
-/**
- * The Editor: its state and what edits it, on a body still built with `h()`. `EditorPage` puts the
- * body on the page, and `parts` (its React views, portaled into the body's regions) in the app's tree.
- */
+/** A key typed into a field, not a shortcut. */
+const isTextEntry = (el: EventTarget | null) =>
+  el instanceof HTMLElement &&
+  (el.isContentEditable ||
+    el instanceof HTMLTextAreaElement ||
+    (el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "range", "color"].includes(el.type)));
+
+/** The Editor's React views, each in its region of the page that `EditorPage` draws. */
+export interface EditorParts {
+  bars: ReactNode;
+  plan: ReactNode;
+  exportPopover: (show: (open: boolean) => void) => ReactNode;
+  tiles: ReactNode;
+  inspector: ReactNode;
+}
+
+/** The Editor: its state, what edits it, and its views (`parts`), which `EditorPage` puts on the page. */
 export function createEditor(deps: EditorDeps) {
-  const parts: ReactNode[] = [];
-  const part = (node: ReactNode, into: HTMLElement) => parts.push(createPortal(node, into, `p${parts.length}`));
-  const barsBox = h("div", { class: "ed-bars" });
-  const exportPop = h("div", { class: "popover export lv-over", role: "dialog", "aria-label": "Export", hidden: true });
-  const planArea = h("div", { class: "plan-area" });
-  const tilesBar = h("section", { class: "tilesbar", "aria-label": "Compartments" });
-  const inspector = h("aside", { class: "inspector" });
-  const body = h("div", { class: "ed-body" }, h("main", { class: "ed-main" }, planArea, tilesBar), inspector);
+  const parts = {} as EditorParts;
+  /** `EditorPage`'s body, while it's on the page. */
+  let body: HTMLElement | null = null;
 
   const store = createEditorStore();
   const st = store.get;
@@ -127,13 +133,12 @@ export function createEditor(deps: EditorDeps) {
       deps.toast("Outer wall · Set in Design › Walls");
     },
   };
-  const view = createView(planArea, {
+  const view = createView({
     pickCell(id) {
       if (id) pickCell(id);
     },
   });
   const plan = planHandle();
-  planArea.append(barsBox, exportPop);
 
   function apply(candidate: Design, force = true, rough = false): boolean {
     let made: { design: Design; result: GenerateResult };
@@ -471,32 +476,41 @@ export function createEditor(deps: EditorDeps) {
     });
   }
 
-  part(
-    createElement(TilesBar, {
+  parts.tiles = createElement(TilesBar, {
       store,
       pick: (key) => {
         if (key) pickedNow();
         pick(key);
       },
       onFix: applyFix,
-    }),
-    tilesBar,
-  );
+  });
 
   document.addEventListener("click", (e) => {
     if (st().picked && !justPicked && !(e.target as Element).closest?.(".titem, .tpop")) pick(null);
   });
 
-  const inInspector = { mouse: false, focus: false };
-  const trackInspector = (type: string, key: keyof typeof inInspector, on: (e: Event) => boolean) =>
-    inspector.addEventListener(type, (e) => {
-      inInspector[key] = on(e);
-      set({ inspecting: inInspector.mouse || inInspector.focus });
-    });
-  trackInspector("mouseenter", "mouse", () => true);
-  trackInspector("mouseleave", "mouse", () => false);
-  trackInspector("focusin", "focus", () => true);
-  trackInspector("focusout", "focus", (e) => inspector.contains((e as FocusEvent).relatedTarget as Node | null));
+  /**
+   * Hears the pointer and focus in the inspector (`el`): while either is in it, the plan draws the
+   * selection as the inspector shows it. Returns what stops it.
+   */
+  function trackInspector(el: HTMLElement) {
+    const inInspector = { mouse: false, focus: false };
+    const ac = new AbortController();
+    const track = (type: string, key: keyof typeof inInspector, on: (e: Event) => boolean) =>
+      el.addEventListener(
+        type,
+        (e) => {
+          inInspector[key] = on(e);
+          set({ inspecting: inInspector.mouse || inInspector.focus });
+        },
+        { signal: ac.signal },
+      );
+    track("mouseenter", "mouse", () => true);
+    track("mouseleave", "mouse", () => false);
+    track("focusin", "focus", () => true);
+    track("focusout", "focus", (e) => el.contains((e as FocusEvent).relatedTarget as Node | null));
+    return () => ac.abort();
+  }
 
   /** The design that built and its result; only called where the plan or inspector shows them. */
   const built = () => st().good!;
@@ -520,7 +534,8 @@ export function createEditor(deps: EditorDeps) {
   const bar = createStore<{ bar: BarAt | null }>({ bar: null });
   function renderBar() {
     // Called in the plan's commit: React draws the bar before that commit returns.
-    bar.set({ bar: barAt(plan, planArea, actions, !view.editable() || st().tab !== "sel") });
+    const area = view.host();
+    bar.set({ bar: area && barAt(plan, area, actions, !view.editable() || st().tab !== "sel") });
   }
 
   const clearSelection = () => set({ selection: null });
@@ -573,8 +588,7 @@ export function createEditor(deps: EditorDeps) {
     if (fresh && !(openSec && bad.has(openSec))) set({ openSec: fresh });
   }
 
-  part(
-    createElement(Inspector, {
+  parts.inspector = createElement(Inspector, {
       store,
       api: {
         editLayout,
@@ -588,9 +602,7 @@ export function createEditor(deps: EditorDeps) {
         lastScoop,
         toast: deps.toast,
       },
-    }),
-    inspector,
-  );
+  });
 
   const setExp = (patch: Partial<ExportUi>) => set((s) => ({ exp: { ...s.exp, ...patch } }));
   const openExport = (picked: Set<string> | null) => setExp({ open: true, picked, fromTile: picked !== null, map: picked !== null ? false : st().exp.mapPref });
@@ -619,30 +631,18 @@ export function createEditor(deps: EditorDeps) {
     },
     openFile: () => deps.openFile(),
   };
-  part(createElement(Fragment, null, createElement(TopBar, { store, on: topBar }), createElement(ActionBar, { at: bar, className: "abar lv-over" })), barsBox);
-  part(
-    createElement(EditorPlan, {
-      store,
-      view: view.plan.view,
-      input: planInput,
-      events: planEvents,
-      handle: plan,
-      onDrawn: () => renderBar(),
-      onMarks: view.plan.marks,
-    }),
-    view.plan.el,
-  );
-  part(
-    createElement(ExportPopover, {
-      store,
-      show: (open) => {
-        exportPop.hidden = !open;
-      },
-      onExport: () => void runExport(),
-    }),
-    exportPop,
-  );
-  parts.push(...view.parts);
+  parts.bars = createElement(Fragment, null, createElement(TopBar, { store, on: topBar }), createElement(ActionBar, { at: bar, className: "abar lv-over" }));
+  parts.plan = createElement(EditorPlan, {
+    store,
+    view: view.plan.view,
+    input: planInput,
+    events: planEvents,
+    handle: plan,
+    onDrawn: () => renderBar(),
+    onMarks: view.plan.marks,
+  });
+  /** The Export popover's content; `show` shows or hides the popover around it. */
+  parts.exportPopover = (show: (open: boolean) => void) => createElement(ExportPopover, { store, show, onExport: () => void runExport() });
 
   async function runExport() {
     if (!st().design || !st().result) return;
@@ -682,7 +682,7 @@ export function createEditor(deps: EditorDeps) {
 
   document.addEventListener("keydown", (e) => {
     const { design, picked, exp, selection } = st();
-    if (!body.isConnected || body.closest("[hidden]") || !design) return;
+    if (!body?.isConnected || body.closest("[hidden]") || !design) return;
     if (e.key === "F1") {
       e.preventDefault();
       void leave(true);
@@ -729,10 +729,16 @@ export function createEditor(deps: EditorDeps) {
 
   return {
     store,
-    /** The body, `h()`-built, that `EditorPage` holds. */
-    body,
-    /** Its React views, each portaled into its region of `body`. */
+    /** Its React views, for `EditorPage` to put in their regions. */
     parts,
+    /** The live view under the plan, for `LiveView`. */
+    view,
+    /** The inspector's `aside`: the Editor hears the pointer and focus in it. */
+    trackInspector,
+    /** `EditorPage`'s body, while it's on the page: keys go to the Editor only while it shows. */
+    setBody(el: HTMLElement | null) {
+      body = el;
+    },
     /** Shows the saved copy of the open design again, keeping the view: sync pulled a newer one (#323). */
     reload(d: Design) {
       this.open(d, st().currentId, true);

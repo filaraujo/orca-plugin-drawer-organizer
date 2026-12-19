@@ -1,5 +1,4 @@
 import { project, type Vec3 } from "./camera.js";
-import { s } from "./dom.js";
 
 const P = (points: string, fill: string, stroke = "currentColor", width = 1) =>
   `<polygon points="${points}" fill="${fill}" stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round"/>`;
@@ -69,9 +68,3 @@ const PICTURES = {
 export type PictureName = keyof typeof PICTURES;
 
 export const pictureMarkup = (name: PictureName): string => PICTURES[name];
-
-export function picture(name: PictureName, width = 48, height = 36): SVGSVGElement {
-  const svg = s("svg", { width, height, viewBox: "0 0 48 36", "aria-hidden": "true" });
-  svg.innerHTML = pictureMarkup(name);
-  return svg;
-}

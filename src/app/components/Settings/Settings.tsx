@@ -1,9 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { UserDefaults } from "../../../core/index.js";
 import type { Devices, DevicesView } from "../../devices.js";
-import type { Child } from "../../dom.js";
 import { appTakesClick, SETTINGS_SECTIONS, type GuideSpot } from "../../guidelinks.js";
-import { properties } from "../../properties.js";
 import type { SettingsPage } from "../../route.js";
 import { sectionAtTop } from "../../sectionattop.js";
 import { APP_VERSION } from "../../version.js";
@@ -11,6 +9,7 @@ import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
 import { DevicesCard } from "../Devices/DevicesCard.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu } from "../Menu/Menu.js";
+import { propertyRows, type Row as PropertyRow } from "../Properties/Properties.js";
 
 /** Where the guide links go: Home's guide view, at `href` when opened in a new tab. */
 export interface GuideNav {
@@ -138,11 +137,12 @@ function Jumps({ cards }: { cards: RefObject<HTMLDivElement | null> }) {
 /** The General page: the defaults for new designs, one card per section (#382). */
 function General({ defaults, onType, onPick, lastScoop, designs, onCopy, onReset, guide }: SettingsProps) {
   const [menu, setMenu] = useState<HTMLElement | null>(null);
-  // The fields stay h()-built, shared with the Inspector, until its own PR of #397 moves them.
-  // Built ahead of the app (src/app/pages) there's no DOM to make them in: the rows come out empty, and the app fills them.
+  // The fields show `defaults` when drawn: new defaults (a copy, a reset, a value typed) draw them again.
+  const [drawn, setDrawn] = useState({ defaults, formKey: 0 });
+  if (drawn.defaults !== defaults) setDrawn({ defaults, formKey: drawn.formKey + 1 });
+  const formKey = drawn.defaults === defaults ? drawn.formKey : drawn.formKey + 1;
   const p = useMemo(() => {
-    if (typeof document === "undefined") return null;
-    const c = properties({ values: defaults, type: onType, pick: onPick, live: false, prefixAll: false, lastScoop });
+    const c = propertyRows({ values: defaults, type: onType, pick: onPick, live: false, prefixAll: false, lastScoop, errs: NO_ERRORS, formKey });
     return {
       bedSize: c.bedSize(),
       bedMargin: c.bedMargin(),
@@ -158,7 +158,7 @@ function General({ defaults, onType, onPick, lastScoop, designs, onCopy, onReset
       floor: c.floor(),
       topEdge: c.topEdge(),
     };
-  }, [defaults, onType, onPick, lastScoop]);
+  }, [defaults, onType, onPick, lastScoop, formKey]);
   const section = (title: string, children: ReactNode) => (
     <section className="card gc" data-section={title} aria-label={title}>
       <div className="sec-h">
@@ -208,61 +208,55 @@ function General({ defaults, onType, onPick, lastScoop, designs, onCopy, onReset
       {section(
         "Printer bed",
         <>
-          <Row label="Size" controls={p?.bedSize ?? []} />
-          <Row label="Margin" controls={p?.bedMargin ?? []} />
+          <Row label="Size" controls={p.bedSize} />
+          <Row label="Margin" controls={p.bedMargin} />
         </>,
       )}
       {section(
         "Fit and clearance",
         <>
-          <Row label="Clearance, each side" controls={p?.clearance ?? []} />
-          <Row label="Seam gap" controls={p?.gap ?? []} />
+          <Row label="Clearance, each side" controls={p.clearance} />
+          <Row label="Seam gap" controls={p.gap} />
         </>,
       )}
       {section(
         "Walls",
         <>
-          <Row label="Thickness" controls={p?.thickness ?? []} />
-          <Row label="Seam walls" controls={p?.seamWall ?? []} />
-          <Row label="Corner radius" controls={p?.corner ?? []} />
+          <Row label="Thickness" controls={p.thickness} />
+          <Row label="Seam walls" controls={p.seamWall} pk />
+          <Row label="Corner radius" controls={p.corner} />
         </>,
       )}
       {section(
         "Dividers",
         <>
-          <Row label="Height" controls={p?.dividerHeight ?? []} />
-          <Row label="Finger notch" controls={p?.notchShape ?? []} />
-          <Row label="Notch size" controls={p?.notchSize ?? []} />
-          <Row label="Junctions" controls={p?.junctions ?? []} />
+          <Row label="Height" controls={p.dividerHeight} pk />
+          <Row label="Finger notch" controls={p.notchShape} pk />
+          <Row label="Notch size" controls={p.notchSize} />
+          <Row label="Junctions" controls={p.junctions} pk />
         </>,
       )}
       {section(
         "Finish",
         <>
-          <Row label="Floor fillet" controls={p?.floor ?? []} />
-          <Row label="Top edge" controls={p?.topEdge ?? []} />
+          <Row label="Floor fillet" controls={p.floor} pk />
+          <Row label="Top edge" controls={p.topEdge} pk />
         </>,
       )}
     </div>
   );
 }
 
-/** One labelled row; a row of picture buttons (`.pseg`) gets the `pk` layout. */
-function Row({ label, controls }: { label: string; controls: Child[] }) {
-  const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => box.current?.replaceChildren(...nodes(controls)), [controls]);
-  const pk = controls.some((c) => c instanceof HTMLElement && c.classList.contains("pseg"));
+const NO_ERRORS = new Map<never, string>();
+
+/** One labelled row; a row that starts with picture buttons (`.pseg`) gets the `pk` layout. */
+function Row({ label, controls, pk = false }: { label: string; controls: PropertyRow; pk?: boolean }) {
   return (
     <div className={pk ? "r pk" : "r"}>
       <span>{label}</span>
-      <div ref={box} className="c" />
+      <div className="c">{controls.node}</div>
     </div>
   );
-}
-
-/** h()'s children, flattened to what `replaceChildren` takes. */
-function nodes(children: Child[]): (Node | string)[] {
-  return children.flatMap((c) => (Array.isArray(c) ? nodes(c) : c === null || c === undefined || c === false ? [] : [c instanceof Node ? c : String(c)]));
 }
 
 /** A guide link, as `GuideLink` in `components/GuideLink`: opens the guide in the app, or in a new tab as a plain link would. */

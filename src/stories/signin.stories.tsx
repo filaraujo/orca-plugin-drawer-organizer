@@ -1,6 +1,7 @@
-import type { Meta, StoryObj } from "@storybook/html-vite";
+import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
-import { createRoot } from "react-dom/client";
+import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import type { AccountUiDeps } from "../app/accountui.js";
 import { SignInScrim } from "../app/components/SignInDialog/SignInDialog.js";
 import { clearBody, deps, fakeAccount, fakeClient, SAM } from "./account.js";
@@ -12,24 +13,21 @@ export default {
   beforeEach: () => clearBody,
 } satisfies Meta;
 
-/** Opens the sign-in dialog over the page, as the header's "Sign in" does; closing it takes it off. */
-function signInDialog(deps: AccountUiDeps) {
-  const box = document.createElement("div");
-  document.body.append(box);
-  const root = createRoot(box);
-  const close = () => {
-    root.unmount();
-    box.remove();
-  };
-  root.render(<SignInScrim client={deps.client} orca={deps.orca} signInHere={deps.signInHere} signedIn={deps.signedIn} close={close} />);
+/** Opens the dialog drawn last again, for a play. */
+let reopen = () => {};
+
+/** The sign-in dialog over the page, as the header's "Sign in" opens it; closing it takes it off at once. */
+function SignInDialog({ deps }: { deps: AccountUiDeps }) {
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    reopen = () => setOpen(true);
+  }, []);
+  return open && <SignInScrim client={deps.client} orca={deps.orca} signInHere={deps.signInHere} signedIn={deps.signedIn} close={() => flushSync(() => setOpen(false))} />;
 }
 
 /** Opens the dialog over an empty page, with the server answering as `client` says. */
 function open(client: ReturnType<typeof fakeClient>, orca = false, more: Partial<AccountUiDeps> = {}) {
-  return () => {
-    signInDialog(deps(fakeAccount({ account: null }).state, { client, orca, ...more }));
-    return document.createElement("div");
-  };
+  return () => <SignInDialog deps={deps(fakeAccount({ account: null }).state, { client, orca, ...more })} />;
 }
 /** The dialog, once React has drawn it. */
 const dialog = () => document.querySelector<HTMLElement>(".dlg");
@@ -70,7 +68,7 @@ export const Closes: StoryObj = {
     await drawn();
     await userEvent.keyboard("{Escape}");
     await expect(document.querySelector(".scrim")).toBeNull();
-    signInDialog(deps(fakeAccount({ account: null }).state, { client: fakeClient({ providers: ["google"] }) }));
+    reopen();
     await drawn();
     await userEvent.pointer({ keys: "[MouseLeft]", target: document.querySelector<HTMLElement>(".scrim")! });
     await expect(document.querySelector(".scrim")).toBeNull();

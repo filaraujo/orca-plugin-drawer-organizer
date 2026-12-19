@@ -1,7 +1,7 @@
-import type { Meta, StoryObj } from "@storybook/html-vite";
+import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
 import type { Design } from "../core/index.js";
-import { editorCleanup, editorPart, offstageEditor } from "./editor.js";
+import { editorCleanup, editorPart } from "./editor.js";
 import { bedTooSmall, example } from "./home.js";
 
 /** The tiles bar under the plan: a tile per printed piece, problems in red, details behind a click. */
@@ -9,11 +9,7 @@ export default { title: "Editor/Tiles bar", tags: ["play"], beforeEach: editorCl
 
 /** The bar alone at the plan's width; room above it for a tile's details, which open upward. */
 function bar(design: Design) {
-  return () => {
-    const el = editorPart(offstageEditor(design), "section.tilesbar", "860px");
-    el.style.paddingTop = "200px";
-    return el;
-  };
+  return () => editorPart(design, "section.tilesbar", "860px", false, { paddingTop: 200 });
 }
 const items = (root: HTMLElement, sel: string) =>
   waitFor(() => {

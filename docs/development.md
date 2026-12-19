@@ -19,7 +19,7 @@ npm run preview     # build:web, then open dist/preview.html in a browser with a
 npm run guide-images  # redraw the user guide's pictures in docs/guide/img (CI checks them with -- --check)
 npm run icons       # redraw assets/icon.svg, icon-512.png (the hub listing) and favicon.svg from src/app/appmark.ts (needs Chrome)
 npm run profile     # generate() ms per template × finish setting (-- --runs N, -- --phases [setting])
-npm run storybook   # dev only: the plan scenarios (src/scenarios) and the app's views in each state (src/stories), to check by eye (docs/adr/0019, 0029); never deployed
+npm run storybook   # dev only: the plan scenarios (src/scenarios) and the app's views in each state (src/stories), to check by eye (docs/adr/0019, 0029); @storybook/react-vite, a story renders its components; never deployed
 npm run test:stories # the Splits and Merges stories' play functions, headless in Chromium (docs/adr/0020); once: npx playwright install chromium
 ```
 

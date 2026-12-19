@@ -1,15 +1,11 @@
 import { GAP_MAX, GAP_STEP, clampGap, gapFromDrag, labelOpacity, planMatrix, planOrigin, project, unproject, viewCentreZ, type Camera, type Vec3 } from "./camera.js";
-import { createElement } from "react";
-import { createPortal } from "react-dom";
-import { capture, h, icon, s } from "./dom.js";
-import { Legend } from "./components/Legend/Legend.js";
 import { mm } from "./format.js";
 import type { MarkKind } from "./legend.js";
 import { EXPLODE_MM, explodeLayout, type Exploded } from "./pieces.js";
 import { DRAWER_SELECTOR, STRIP_GAP, STRIP_PX, type PlanFrame } from "./plan.js";
-import { createStore, useStore, type Store } from "./store.js";
+import { createStore, type Store } from "./store.js";
 import { selectionChange, type PreviewSelection, type PreviewShape, type PreviewTile } from "./preview.js";
-import { EMPTY_MODEL, Preview3D, createPreviewStore } from "./components/Preview3D/Preview3D.js";
+import { EMPTY_MODEL, createPreviewStore } from "./components/Preview3D/Preview3D.js";
 import { createViewState } from "./viewstate.js";
 import type { Rect } from "../core/index.js";
 import type { ColoredCell } from "./cellcolors.js";
@@ -31,7 +27,6 @@ export interface CellHighlight {
 
 const EXPLODE_ZOOM_OUT = 0.15;
 const TAB_OUT = 37;
-const CHIP_RIGHT = 40;
 const CTL_R = 16;
 const PANELS_BOTTOM = 60;
 const PAD = { l: 52, r: 100, t: PANELS_BOTTOM + Math.ceil(TAB_OUT / Math.SQRT2) + CTL_R + 8, b: 52 };
@@ -62,19 +57,65 @@ export interface PlanView {
 const sameFrame = (a: PlanFrame, b: PlanFrame) =>
   a.width === b.width && a.height === b.height && a.k === b.k && a.ox === b.ox && a.oy === b.oy && a.exploded === b.exploded && a.editable === b.editable;
 
-export function createView(host: HTMLElement, events: ViewEvents) {
-  const planLayer = h("div", { class: "lv-plan" });
-  const modelLayer = h("div", { class: "lv-model" });
-  const marks = s("svg", { class: "lv-marks", "aria-hidden": "true" });
-  const hiLayer = s("svg", { class: "lv-marks lv-hi", "aria-hidden": "true" });
-  const tab = h("button", { type: "button", class: "lv-ctl" });
-  const chip = h("button", { type: "button", class: "lv-ctl", "aria-label": "Explode tiles", title: "Explode tiles" }, icon("explode", 18, 2.2));
-  const handle = h("button", { type: "button", class: "lv-ctl gap", "aria-label": "Gap between layers", role: "slider", "aria-valuemin": "0", "aria-valuemax": String(GAP_MAX) }, icon("updown", 16, 2.2));
-  const resetBtn = h("button", { type: "button", class: "lv-ctl lv-reset", "aria-label": "Reset view", title: "Reset view" }, icon("reset", 18, 2.2));
-  host.classList.add("lv");
-  const legendBox = h("div", { class: "lv-legendbox" });
-  host.append(planLayer, modelLayer, marks, hiLayer, tab, chip, handle, resetBtn, legendBox);
 
+type Pt = readonly [number, number];
+
+/** A compartment's outline on the floor in 3D (`hi-sel`, `hi-hover`), and its name over the selected one. */
+export interface HighlightMarks {
+  outlines: { points: string; className: string; opacity: number }[];
+  name: { x: number; y: number; w: number; text: string; opacity: number } | null;
+}
+
+/** What the view draws over the plan and the model, worked out each frame; `LiveView` draws it. */
+export interface ViewOverlay {
+  /** A design is shown: its controls and marks are drawn. */
+  on: boolean;
+  /** The plan layer's CSS transform, `""` when flat. */
+  planTransform: string;
+  /** How much of the 3D model shows, 0 in plan. */
+  opacity: number;
+  /** Where the plan/3D tab sits; the explode chip is beside it. */
+  tab: Pt;
+  is3d: boolean;
+  multi: boolean;
+  exploded: boolean;
+  /** The gap handle in 3D, with the dashed line up to the plan and the height strip. */
+  gap: { at: Pt; mm: number; line: [Pt, Pt]; strip: { points: string; transform: string; label: string } } | null;
+  highlight: HighlightMarks;
+  zoomed: boolean;
+}
+
+const OFF: ViewOverlay = {
+  on: false,
+  planTransform: "",
+  opacity: 0,
+  tab: [0, 0],
+  is3d: false,
+  multi: false,
+  exploded: false,
+  gap: null,
+  highlight: { outlines: [], name: null },
+  zoomed: false,
+};
+
+/** Captures the pointer on `el`; a play's synthetic pointers can't be captured, and their moves still arrive. */
+export function capture(el: Element, pointerId: number) {
+  try {
+    el.setPointerCapture(pointerId);
+  } catch {
+    // not a real pointer
+  }
+}
+
+export type View = ReturnType<typeof createView>;
+
+/**
+ * The live view: the plan, tilting into the 3D model, with its zoom, orbit, explode and gap.
+ * `LiveView` draws it from `overlay` and gives it its element with `attach`.
+ */
+export function createView(events: ViewEvents) {
+  let host: HTMLElement | null = null;
+  const overlay = createStore<ViewOverlay>(OFF);
   const legend = createStore<{ marks: MarkKind[] }>({ marks: [] });
   const planView: Store<PlanView> = createStore<PlanView>({ frame: undefined, labelOpacity: 1, hover: null, highlight: null, rev: 0 });
   const highlightKind = (kind: MarkKind | null) => planView.set({ highlight: kind });
@@ -112,8 +153,8 @@ export function createView(host: HTMLElement, events: ViewEvents) {
   }
 
   function update() {
-    const W = host.clientWidth;
-    const H = host.clientHeight;
+    const W = host?.clientWidth ?? 0;
+    const H = host?.clientHeight ?? 0;
     if (!model || !W || !H) return;
     const { w, d, h: height } = model.size;
     const fitTo = (fw: number, fd: number) => Math.max(Math.min((W - PAD.l - PAD.r) / fw, (H - PAD.t - PAD.b) / fd), 0.05);
@@ -136,10 +177,8 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     planView.set({ frame: was && sameFrame(was, frame) ? was : frame, labelOpacity: labelOpacity(state.pitch) });
     const m = planMatrix(cam, -gap);
     const identity = Math.abs(m[0] - 1) + Math.abs(m[1]) + Math.abs(m[2]) + Math.abs(m[3] - 1) + Math.abs(m[4]) + Math.abs(m[5]) < 1e-6;
-    planLayer.style.transform = identity ? "" : `matrix(${m.join(",")})`;
 
     const opacity = state.opacity3d();
-    modelLayer.style.opacity = String(opacity);
     preview.set({ frame: { cam, width: W, height: H, offsets: new Map(ex.tiles.map((t) => [t.id, [t.dx, t.dy]])), opacity } });
 
     const b = ex.bounds;
@@ -147,41 +186,31 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     const corner = P([b.x1, b.y1, -gap]);
     const diag = P([b.x1 + 1, b.y1 + 1, -gap]);
     const len = Math.hypot(diag[0] - corner[0], diag[1] - corner[1]) || 1;
-    const tabAt = [corner[0] + ((diag[0] - corner[0]) / len) * TAB_OUT, corner[1] + ((diag[1] - corner[1]) / len) * TAB_OUT];
-    const placeAt = (el: HTMLElement, x: number, y: number) => (el.style.transform = `translate(${x}px, ${y}px)`);
-    placeAt(tab, tabAt[0], tabAt[1]);
-    placeAt(chip, tabAt[0] + CHIP_RIGHT, tabAt[1]);
-    tab.hidden = false;
-    chip.hidden = !multi();
-    chip.setAttribute("aria-pressed", String(state.exploded));
     const is3d = state.mode === "3d";
-    const tabLabel = is3d ? "Back to plan" : "View in 3D";
-    tab.replaceChildren(icon(is3d ? "plan" : "cube", 18, 2.2));
-    tab.setAttribute("aria-label", tabLabel);
-    tab.title = tabLabel;
-
-    handle.hidden = !is3d;
-    const marksOut: SVGElement[] = [];
+    let gapMarks: ViewOverlay["gap"] = null;
     if (is3d) {
       const front = P([w / 2, b.y0, -gap]);
       const above = P([w / 2, b.y0, 0]);
-      placeAt(handle, front[0], front[1]);
-      handle.setAttribute("aria-valuenow", String(gap));
-      handle.setAttribute("aria-valuetext", `${gap} mm`);
-      marksOut.push(s("line", { x1: above[0], y1: above[1], x2: front[0], y2: front[1], class: "gap-line" }));
-      marksOut.push(heightStrip(ex, height));
+      gapMarks = { at: front, mm: gap, line: [above, front], strip: heightStrip(ex, height) };
     }
-    marks.replaceChildren(...marksOut);
-    marks.style.opacity = String(opacity);
-    hiLayer.replaceChildren(...highlightMarks(ex, opacity));
-
-    resetBtn.hidden = zoom === 1;
+    overlay.set({
+      on: true,
+      planTransform: identity ? "" : `matrix(${m.join(",")})`,
+      opacity,
+      tab: [corner[0] + ((diag[0] - corner[0]) / len) * TAB_OUT, corner[1] + ((diag[1] - corner[1]) / len) * TAB_OUT],
+      is3d,
+      multi: multi(),
+      exploded: state.exploded,
+      gap: gapMarks,
+      highlight: highlightMarks(ex, opacity),
+      zoomed: zoom !== 1,
+    });
   }
 
-  function highlightMarks(ex: Exploded, nameOpacity: number): SVGElement[] {
+  function highlightMarks(ex: Exploded, nameOpacity: number): HighlightMarks {
     const z = model!.shape.floor;
-    const out: SVGElement[] = [];
-    const outline = (r: Rect, cls: string) => {
+    const out: HighlightMarks = { outlines: [], name: null };
+    const outline = (r: Rect, className: string) => {
       for (const p of ex.pieces(r)) {
         const corners: Vec3[] = [
           [p.x + p.dx, p.y + p.dy, z],
@@ -189,39 +218,28 @@ export function createView(host: HTMLElement, events: ViewEvents) {
           [p.x + p.w + p.dx, p.y + p.d + p.dy, z],
           [p.x + p.dx, p.y + p.d + p.dy, z],
         ];
-        out.push(s("polygon", { points: corners.map((c) => project(cam!, c).join(",")).join(" "), class: cls }));
+        out.outlines.push({ points: corners.map((c) => project(cam!, c).join(",")).join(" "), className, opacity: nameOpacity });
       }
     };
     const { selected, hover } = highlight;
-    if (hover && nameOpacity && !(selected && sameRect(hover.rect, selected.rect))) {
-      const from = out.length;
-      outline(hover.rect, "hi-hover");
-      for (const e of out.slice(from)) e.setAttribute("opacity", String(nameOpacity));
-    }
+    if (hover && nameOpacity && !(selected && sameRect(hover.rect, selected.rect))) outline(hover.rect, "hi-hover");
     if (selected && nameOpacity) {
-      const from = out.length;
       outline(selected.rect, "hi-sel");
-      for (const e of out.slice(from)) e.setAttribute("opacity", String(nameOpacity));
       const r = selected.rect;
       const [dx, dy] = ex.offsetAt(r.x + r.w / 2, r.y + r.d / 2);
       const [cx, cy] = project(cam!, [r.x + r.w / 2 + dx, r.y + r.d / 2 + dy, z]);
-      const w = selected.name.length * 8 + 14;
-      out.push(
-        s("g", { class: "hi-name", opacity: nameOpacity }, s("rect", { x: cx - w / 2, y: cy - 11, width: w, height: 22, rx: 6 }), s("text", { x: cx, y: cy }, selected.name)),
-      );
+      out.name = { x: cx, y: cy, w: selected.name.length * 8 + 14, text: selected.name, opacity: nameOpacity };
     }
     return out;
   }
 
-  function heightStrip(ex: Exploded, height: number): SVGElement {
+  function heightStrip(ex: Exploded, height: number) {
     const { w } = model!.size;
     const [dx, dy] = ex.offsetAt(w - 1e-3, 1e-3);
     const k = cam!.k;
     const corner = [w + dx, dy];
     const p = (out: number, z: number) => project(cam!, [corner[0] + out / k, corner[1], z]);
     const quad = [p(STRIP_GAP, 0), p(STRIP_GAP, height), p(STRIP_GAP + STRIP_PX, height), p(STRIP_GAP + STRIP_PX, 0)];
-    const g = s("g", {});
-    g.append(s("polygon", { points: quad.map((q) => q.join(",")).join(" "), class: "strip" }));
     const o = p(STRIP_GAP + STRIP_PX / 2, height / 2);
     const along = (a: Vec3) => {
       const q = project(cam!, [corner[0] + a[0], corner[1] + a[1], height / 2 + a[2]]);
@@ -236,8 +254,7 @@ export function createView(host: HTMLElement, events: ViewEvents) {
       lines = [-lines[0], -lines[1]];
     }
     const matrix = [reading[0], reading[1], lines[0], lines[1], o[0], o[1]];
-    g.append(s("text", { class: "strip-t", "text-anchor": "middle", transform: `matrix(${matrix.join(",")})` }, `${mm(height)} mm`));
-    return g;
+    return { points: quad.map((q) => q.join(",")).join(" "), transform: `matrix(${matrix.join(",")})`, label: `${mm(height)} mm` };
   }
 
   let raf = 0;
@@ -251,82 +268,11 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     if (!raf) raf = requestAnimationFrame(loop);
   };
 
-  let orbiting: number | null = null;
-  let clickable = false;
-  host.addEventListener("pointerdown", (e) => {
-    clickable = false;
-    if (e.button !== 0 || !model) return;
-    const target = e.target as Element;
-    if (target.closest(OVER)) return;
-    if (state.editable() && target.closest(DRAWER_SELECTOR)) return;
-    state.orbitStart(e.clientX, e.clientY);
-    orbiting = e.pointerId;
-    clickable = state.mode === "3d";
-  });
-  host.addEventListener("pointermove", (e) => {
-    if (orbiting !== e.pointerId) return;
-    if (!state.orbitMove(e.clientX, e.clientY)) return;
-    clickable = false;
-    if (!host.hasPointerCapture(e.pointerId)) capture(host, e.pointerId);
-    update();
-  });
-  const endOrbit = (e: PointerEvent) => {
-    if (orbiting !== e.pointerId) return;
-    orbiting = null;
-    state.orbitEnd(performance.now());
-    kick();
-  };
-  host.addEventListener("pointerup", endOrbit);
-  host.addEventListener("click", (e) => {
-    if (!clickable || !model || !cam) return;
-    clickable = false;
-    const r = host.getBoundingClientRect();
-    const p = unproject(cam, [e.clientX - r.left, e.clientY - r.top], model.shape.floor);
-    const at = p && explodedNow().unshift(p[0], p[1]);
-    const cell = at && model.cells.find((c) => onFloor(c, at.x, at.y));
-    events.pickCell(cell ? cell.id : null);
-  });
-  host.addEventListener("pointercancel", endOrbit);
-
-  let gapDrag: { y: number; gap0: number } | null = null;
-  handle.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
-    gapDrag = { y: e.clientY, gap0: state.gap };
-    capture(handle, e.pointerId);
-  });
-  handle.addEventListener("pointermove", (e) => {
-    if (!gapDrag || !cam) return;
-    const next = gapFromDrag(gapDrag.gap0, e.clientY - gapDrag.y, cam.k, state.pitch);
-    if (next !== state.gap) {
-      state.gap = next;
-      update();
-    }
-  });
-  const endGap = () => (gapDrag = null);
-  handle.addEventListener("pointerup", endGap);
-  handle.addEventListener("pointercancel", endGap);
-  handle.addEventListener("keydown", (e) => {
-    const step = e.key === "ArrowUp" || e.key === "ArrowRight" ? GAP_STEP : e.key === "ArrowDown" || e.key === "ArrowLeft" ? -GAP_STEP : 0;
-    if (!step) return;
-    e.preventDefault();
-    state.gap = clampGap(state.gap + step);
-    update();
-  });
-
-  tab.addEventListener("click", () => {
-    state.toggleMode(performance.now());
-    kick();
-  });
-  chip.addEventListener("click", () => {
-    state.toggleExplode(performance.now());
-    kick();
-  });
-
   let pinch0: number | null = null;
   type Gesture = Event & { scale: number; clientX: number; clientY: number };
 
   function zoomAbout(next: number, clientX: number, clientY: number) {
-    if (!cam || next === zoom) return;
+    if (!cam || !host || next === zoom) return;
     const r = host.getBoundingClientRect();
     const px = clientX - r.left;
     const py = clientY - r.top;
@@ -337,55 +283,161 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     if (pinch0 === null && snapZoom(prev, zoom) === 1) resetZoom();
     update();
   }
-
-  host.addEventListener(
-    "wheel",
-    (e) => {
-      if (!cam || (e.target as Element).closest(".lv-over")) return;
-      e.preventDefault();
-      if (e.ctrlKey && pinch0 !== null) return;
-      zoomAbout(wheelZoom(zoom, e.deltaY, e.ctrlKey), e.clientX, e.clientY);
-    },
-    { passive: false },
-  );
-  host.addEventListener("gesturestart", (e) => {
-    if (!cam || (e.target as Element).closest(".lv-over")) return;
-    e.preventDefault();
-    pinch0 = zoom;
-  });
-  window.addEventListener("gesturechange", (e) => {
-    if (pinch0 === null) return;
-    e.preventDefault();
-    const g = e as Gesture;
-    zoomAbout(clampZoom(pinch0 * g.scale), g.clientX, g.clientY);
-  });
-  window.addEventListener("gestureend", (e) => {
-    if (pinch0 === null) return;
-    e.preventDefault();
-    if (snapZoom(pinch0, zoom) === 1) resetZoom();
-    pinch0 = null;
-    update();
-  });
   function resetZoom() {
     zoom = 1;
     pan = { x: 0, y: 0 };
   }
-  resetBtn.addEventListener("click", () => {
-    resetZoom();
-    update();
-  });
 
-  new ResizeObserver(() => update()).observe(host);
+  let orbiting: number | null = null;
+  let clickable = false;
+  const endOrbit = (e: PointerEvent) => {
+    if (orbiting !== e.pointerId) return;
+    orbiting = null;
+    state.orbitEnd(performance.now());
+    kick();
+  };
+  /**
+   * Orbit and a tap on the model, for `LiveView`'s own handlers: they hear a press after the plan's,
+   * which keeps a press on a wall or grip to itself.
+   */
+  const hostEvents = {
+    pointerDown(e: PointerEvent) {
+      clickable = false;
+      if (e.button !== 0 || !model) return;
+      const target = e.target as Element;
+      if (target.closest(OVER)) return;
+      if (state.editable() && target.closest(DRAWER_SELECTOR)) return;
+      state.orbitStart(e.clientX, e.clientY);
+      orbiting = e.pointerId;
+      clickable = state.mode === "3d";
+    },
+    pointerMove(e: PointerEvent) {
+      if (orbiting !== e.pointerId || !host) return;
+      if (!state.orbitMove(e.clientX, e.clientY)) return;
+      clickable = false;
+      if (!host.hasPointerCapture(e.pointerId)) capture(host, e.pointerId);
+      update();
+    },
+    pointerUp: endOrbit,
+    pointerCancel: endOrbit,
+    click(e: MouseEvent) {
+      if (!clickable || !model || !cam || !host) return;
+      clickable = false;
+      const r = host.getBoundingClientRect();
+      const p = unproject(cam, [e.clientX - r.left, e.clientY - r.top], model.shape.floor);
+      const at = p && explodedNow().unshift(p[0], p[1]);
+      const cell = at && model.cells.find((c) => onFloor(c, at.x, at.y));
+      events.pickCell(cell ? cell.id : null);
+    },
+  };
+
+  /** Wheel and pinch zoom on `el`, the view's element, and its size; returns what stops them. */
+  function attach(el: HTMLElement): () => void {
+    host = el;
+    const ac = new AbortController();
+    el.addEventListener(
+      "wheel",
+      (e) => {
+        if (!cam || (e.target as Element).closest(".lv-over")) return;
+        e.preventDefault();
+        if (e.ctrlKey && pinch0 !== null) return;
+        zoomAbout(wheelZoom(zoom, e.deltaY, e.ctrlKey), e.clientX, e.clientY);
+      },
+      { passive: false, signal: ac.signal },
+    );
+    el.addEventListener(
+      "gesturestart",
+      (e) => {
+        if (!cam || (e.target as Element).closest(".lv-over")) return;
+        e.preventDefault();
+        pinch0 = zoom;
+      },
+      { signal: ac.signal },
+    );
+    window.addEventListener(
+      "gesturechange",
+      (e) => {
+        if (pinch0 === null) return;
+        e.preventDefault();
+        const g = e as Gesture;
+        zoomAbout(clampZoom(pinch0 * g.scale), g.clientX, g.clientY);
+      },
+      { signal: ac.signal },
+    );
+    window.addEventListener(
+      "gestureend",
+      (e) => {
+        if (pinch0 === null) return;
+        e.preventDefault();
+        if (snapZoom(pinch0, zoom) === 1) resetZoom();
+        pinch0 = null;
+        update();
+      },
+      { signal: ac.signal },
+    );
+
+    const resized = new ResizeObserver(() => update());
+    resized.observe(el);
+    return () => {
+      ac.abort();
+      resized.disconnect();
+      if (host === el) host = null;
+    };
+  }
+
+  let gapDrag: { y: number; gap0: number } | null = null;
 
   return {
-    /** The view's React parts, each portaled into its layer. */
-    parts: [
-      createPortal(createElement(Preview3D, { store: preview }), modelLayer, "model"),
-      createPortal(createElement(ViewLegend, { legend, highlight: highlightKind }), legendBox, "legend"),
-    ],
-    /** Where the plan is drawn, and what the view tells it. */
+    attach,
+    /** The view's element, once `LiveView` attached it. */
+    host: () => host,
+    hostEvents,
+    /** What `LiveView` draws over the plan and the model. */
+    overlay,
+    /** The 3D model's store, for `Preview3D`. */
+    preview,
+    /** The marks the plan shows, for the Legend, and the row under its pointer. */
+    legend: { store: legend, highlight: highlightKind },
+    /** The view's buttons: the plan/3D tab, the explode chip, reset zoom and the gap handle. */
+    controls: {
+      toggleMode() {
+        state.toggleMode(performance.now());
+        kick();
+      },
+      toggleExplode() {
+        state.toggleExplode(performance.now());
+        kick();
+      },
+      resetZoom() {
+        resetZoom();
+        update();
+      },
+      gapDown(e: PointerEvent, handle: Element) {
+        if (e.button !== 0) return;
+        gapDrag = { y: e.clientY, gap0: state.gap };
+        capture(handle, e.pointerId);
+      },
+      gapMove(e: PointerEvent) {
+        if (!gapDrag || !cam) return;
+        const next = gapFromDrag(gapDrag.gap0, e.clientY - gapDrag.y, cam.k, state.pitch);
+        if (next !== state.gap) {
+          state.gap = next;
+          update();
+        }
+      },
+      gapEnd() {
+        gapDrag = null;
+      },
+      gapKey(e: KeyboardEvent) {
+        const step = e.key === "ArrowUp" || e.key === "ArrowRight" ? GAP_STEP : e.key === "ArrowDown" || e.key === "ArrowLeft" ? -GAP_STEP : 0;
+        if (!step) return;
+        e.preventDefault();
+        state.gap = clampGap(state.gap + step);
+        update();
+      },
+    },
+    /** What the view tells the plan. */
     plan: {
-      el: planLayer,
       view: planView,
       marks: planMarks,
       /** Draws the plan again: what it shows changed outside the stores. */
@@ -420,9 +472,7 @@ export function createView(host: HTMLElement, events: ViewEvents) {
       exploded = null;
       preview.set({ model: EMPTY_MODEL, frame: null });
       planView.set({ frame: undefined });
-      marks.replaceChildren();
-      hiLayer.replaceChildren();
-      tab.hidden = chip.hidden = handle.hidden = resetBtn.hidden = true;
+      overlay.set((o) => ({ ...OFF, planTransform: o.planTransform, opacity: o.opacity }));
     },
     editable: () => state.editable(),
     resetZoom() {
@@ -430,9 +480,4 @@ export function createView(host: HTMLElement, events: ViewEvents) {
       update();
     },
   };
-}
-
-/** The Legend over the view, with the marks the plan shows. */
-function ViewLegend({ legend, highlight }: { legend: Store<{ marks: MarkKind[] }>; highlight: (kind: MarkKind | null) => void }) {
-  return createElement(Legend, { marks: useStore(legend, (s) => s.marks), highlight });
 }

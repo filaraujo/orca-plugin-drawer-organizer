@@ -1,6 +1,5 @@
 import { notchEdge, type NotchShape } from "../core/index.js";
 import { CELL_PALETTE } from "./cellcolors.js";
-import { s } from "./dom.js";
 
 const INK = "#2A3038";
 const BODY = "#C3CAD2";
@@ -112,9 +111,3 @@ export type GlyphName = keyof typeof GLYPHS;
 export const GLYPH_NAMES = Object.keys(GLYPHS) as GlyphName[];
 
 export const glyphMarkup = (name: GlyphName, on: boolean): string => GLYPHS[name](on);
-
-export function glyph(name: GlyphName, on: boolean): SVGSVGElement {
-  const svg = s("svg", { width: 24, height: 17, viewBox: "0 0 64 44", class: "gl", "aria-hidden": "true" });
-  svg.innerHTML = glyphMarkup(name, on);
-  return svg;
-}

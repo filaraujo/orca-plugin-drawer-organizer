@@ -1,8 +1,8 @@
-import type { Meta, StoryObj } from "@storybook/html-vite";
+import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
 import type { Project } from "../app/sync.js";
 import { clearBody, fakeAccount, type Held } from "./account.js";
-import { example, mountHome, part, rowsDrawn, saved } from "./home.js";
+import { example, HomePart, rowsDrawn, saved, storyHome } from "./home.js";
 
 /** Projects on Home (#399): the designs card's side column, moving designs, and deleting a project. */
 export default {
@@ -34,10 +34,7 @@ function designs() {
 function mount(o: { projects?: Project[]; pick?: string; held?: Record<string, Held>; signedOut?: boolean; list?: ReturnType<typeof designs> } = {}) {
   const d = o.list ?? designs();
   const account = fakeAccount({ account: o.signedOut ? null : undefined, projects: o.projects ?? [GARAGE, KITCHEN, WORKSHOP], placed: d.placed, held: o.held }).state;
-  const { root } = mountHome({ designs: d.all, account });
-  const el = part(root, LIST, 900);
-  if (o.pick) el.dataset.pick = o.pick;
-  return el;
+  return <HomePart home={storyHome({ designs: d.all, account })} selector={LIST} width={900} pick={o.pick} />;
 }
 
 /** Waits for the column (React) to draw, then picks the project `mount` was given, as a click would. */

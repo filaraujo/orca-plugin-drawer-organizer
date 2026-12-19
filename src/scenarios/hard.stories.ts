@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/html-vite";
+import type { Meta, StoryObj } from "@storybook/react-vite";
 import { THICK_WALL } from "./hard.js";
 import { press, sized, tapCell, typeField } from "./play.js";
 import { drawActual, play } from "./story.js";

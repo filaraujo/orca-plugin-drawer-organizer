@@ -1,11 +1,9 @@
 import { DEFAULTS, loadDesign, type Design, type UserDefaults } from "../core/index.js";
 import type { AccountState } from "../app/accountstate.js";
-import { createElement } from "react";
-import { h } from "../app/dom.js";
 import { HomeScreen } from "../app/components/Home/Home.js";
 import { createHome, type SavedDesign } from "../app/home.js";
 import { createRouter } from "../app/router.js";
-import { mount } from "./mount.js";
+import { Mounted } from "./mount.js";
 import type { Devices } from "../app/devices.js";
 import { TEMPLATES } from "../app/templates.js";
 import { expect, waitFor } from "storybook/test";
@@ -36,10 +34,10 @@ export function saved(name: string, design: Design | null, hoursAgo = 2): Saved 
 }
 
 /**
- * Home as the app mounts it, with designs from a fake store instead of the host, and its router
+ * Home as the app makes it, with designs from a fake store instead of the host, and its router
  * in memory: the tabs switch views in place. `account` adds the header slot and the marks.
  */
-export function mountHome(opts: { designs?: Saved[]; account?: AccountState; devices?: Devices; host?: boolean; intro?: boolean; defaults?: Partial<UserDefaults> } = {}) {
+export function storyHome(opts: { designs?: Saved[]; account?: AccountState; devices?: Devices; host?: boolean; intro?: boolean; defaults?: Partial<UserDefaults> } = {}) {
   let defaults = { ...structuredClone(DEFAULTS), ...opts.defaults } as UserDefaults;
   const list = opts.designs ?? [];
   const home = createHome({
@@ -66,16 +64,51 @@ export function mountHome(opts: { designs?: Saved[]; account?: AccountState; dev
     account: opts.account && { state: opts.account, ui: accountDeps(opts.account), devices: opts.devices },
   });
   home.show(list.map(({ id, name, modified }) => ({ id, name, modified })));
-  const root = mount(createElement(HomeScreen, { home }));
-  return { root, home };
+  return home;
+}
+
+/** Home on the page; `then` runs on its box once drawn, before the play. */
+export function HomeStory({ home, then }: { home: ReturnType<typeof storyHome>; then?: (root: HTMLElement) => void }) {
+  return (
+    <Mounted then={then}>
+      <HomeScreen home={home} />
+    </Mounted>
+  );
 }
 
 /**
- * One part of a mounted Home (the real element, still live), on the page's background. Home stays
- * mounted around it, as React handles events at its roots (docs/adr/0031): everything else is
- * hidden, and the boxes around the part are left out of the layout.
+ * One part (`selector`) of Home (the real element, still live), on the page's background. Home stays
+ * drawn around it, as React handles events at its root (docs/adr/0031): everything else is hidden,
+ * and the boxes around the part are left out of the layout. `then` runs after, on Home's box;
+ * `pick` is the project a play picks (`data-pick`).
  */
-export function part(root: HTMLElement, selector: string, width = 400): HTMLElement {
+export function HomePart({
+  home,
+  selector,
+  width = 400,
+  then,
+  pick,
+}: {
+  home: ReturnType<typeof storyHome>;
+  selector: string;
+  width?: number;
+  then?: (root: HTMLElement) => void;
+  pick?: string;
+}) {
+  return (
+    <div style={{ padding: 24, maxWidth: width }} data-pick={pick}>
+      <HomeStory
+        home={home}
+        then={(root) => {
+          hideAround(root, selector);
+          then?.(root);
+        }}
+      />
+    </div>
+  );
+}
+
+function hideAround(root: HTMLElement, selector: string) {
   const el = root.querySelector<HTMLElement>(selector);
   if (!el) throw new Error(`no ${selector} on Home`);
   for (let at = el; at !== root; at = at.parentElement!) {
@@ -83,7 +116,6 @@ export function part(root: HTMLElement, selector: string, width = 400): HTMLElem
     for (const sib of up.children) if (sib !== at) (sib as HTMLElement).style.display = "none";
     up.style.display = "contents";
   }
-  return h("div", { style: `padding:24px; max-width:${width}px` }, root);
 }
 
 /** Waits until every design row has its thumbnail drawn, or its file failed to read. */

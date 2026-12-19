@@ -1,7 +1,7 @@
-import type { Meta, StoryObj } from "@storybook/html-vite";
+import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
 import { clearBody, fakeAccount, type Held } from "./account.js";
-import { bedTooSmall, example, mountHome, part, rowsDrawn, saved, type Saved } from "./home.js";
+import { bedTooSmall, example, HomePart, rowsDrawn, saved, storyHome, type Saved } from "./home.js";
 
 /** Home's "Your designs": a row per saved design, with its plan, size, tiles, warnings and sync marks. */
 export default {
@@ -17,7 +17,7 @@ const LIST = ".home-right > section:last-child > div:last-child";
 function list(designs: Saved[], held?: Record<string, Held>, signedOut = false) {
   return () => {
     const account = held && fakeAccount({ account: signedOut ? null : undefined, count: 20, held }).state;
-    return part(mountHome({ designs, account }).root, LIST, 860);
+    return <HomePart home={storyHome({ designs, account })} selector={LIST} width={860} />;
   };
 }
 
