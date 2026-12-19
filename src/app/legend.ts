@@ -1,5 +1,4 @@
 import type { Rect } from "../core/index.js";
-import { h, icon, s } from "./dom.js";
 import { CELL_PALETTE } from "./cellcolors.js";
 
 export type MarkKind = "seam" | "forced" | "notch" | "height" | "shrunk";
@@ -25,7 +24,7 @@ export function planMarks(input: MarkInput): MarkKind[] {
   return (Object.keys(shows) as MarkKind[]).filter((k) => shows[k]);
 }
 
-const NAMES: Record<MarkKind, string> = {
+export const MARK_NAMES: Record<MarkKind, string> = {
   seam: "Tile seam",
   forced: "Floor seam",
   notch: "Finger notch",
@@ -33,76 +32,7 @@ const NAMES: Record<MarkKind, string> = {
   shrunk: "Shrunk size",
 };
 
-
 export const SWATCH_COLORS: Partial<Record<MarkKind, [string, string]>> = {
   seam: [CELL_PALETTE[0].tint, CELL_PALETTE[1].tint],
   forced: [CELL_PALETTE[0].tint, CELL_PALETTE[0].tint],
 };
-
-function swatch(kind: MarkKind): Element {
-  if (kind === "height") return h("i", { class: "lg-sw lg-h" }, h("span", {}, "H"), h("b", {}, "40"));
-  if (kind === "shrunk") return h("i", { class: "lg-sw lg-shrunk" }, "72");
-  const svg = s("svg", { class: "lg-sw", width: 26, height: 16, viewBox: "0 0 26 16", "aria-hidden": "true" });
-  const rect = (x: number, y: number, w: number, hh: number, fill: string | null) => s("rect", { x, y, width: w, height: hh, ...(fill ? { fill } : { class: "k" }) });
-  const [a, b] = SWATCH_COLORS[kind] ?? ["#fff", "#fff"];
-  const tiles = [rect(0, 0, 11.5, 16, a), rect(14.5, 0, 11.5, 16, b)];
-  if (kind === "seam") svg.append(...tiles, rect(8.5, 0, 3, 16, null), rect(14.5, 0, 3, 16, null));
-  if (kind === "forced") svg.append(...tiles, rect(9.5, 0, 7, 3, null), rect(9.5, 13, 7, 3, null));
-  if (kind === "notch") svg.append(rect(0, 6.5, 7, 3, null), rect(7, 6.5, 12, 3, "#C3C9D0"), rect(19, 6.5, 7, 3, null));
-  return svg;
-}
-
-export function createLegend(host: HTMLElement, highlight: (kind: MarkKind | null) => void) {
-  const button = h("button", { type: "button", class: "lv-ctl lv-legend", "aria-label": "Legend", title: "Legend", "aria-pressed": "false", "aria-expanded": "false", hidden: true }, icon("legend", 18, 2.2));
-  const pop = h("div", { class: "lv-pop", role: "dialog", "aria-label": "Legend", hidden: true });
-  host.append(button, pop);
-  let marks: MarkKind[] = [];
-  let isOpen = false;
-
-  const rows = () =>
-    marks.map((kind) => {
-      const row = h("div", { class: "lg-row", "data-mark": kind }, swatch(kind), h("span", {}, NAMES[kind]));
-      row.addEventListener("pointerenter", () => highlight(kind));
-      row.addEventListener("pointerleave", () => highlight(null));
-      return row;
-    });
-
-  function setOpen(open: boolean) {
-    if (open === isOpen) return;
-    isOpen = open;
-    pop.hidden = !open;
-    button.setAttribute("aria-pressed", String(open));
-    button.setAttribute("aria-expanded", String(open));
-    if (open) {
-      pop.replaceChildren(...rows());
-      document.addEventListener("pointerdown", outside, true);
-      document.addEventListener("keydown", esc, true);
-    } else {
-      document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("keydown", esc, true);
-      highlight(null);
-    }
-  }
-  const outside = (e: Event) => {
-    if (!pop.contains(e.target as Node) && !button.contains(e.target as Node)) setOpen(false);
-  };
-  const esc = (e: KeyboardEvent) => {
-    if (e.key !== "Escape") return;
-    e.stopPropagation();
-    setOpen(false);
-  };
-  button.addEventListener("click", () => setOpen(!isOpen));
-
-  return {
-    setMarks(next: MarkKind[]) {
-      if (next.join() === marks.join()) return;
-      marks = next;
-      button.hidden = !marks.length;
-      if (!marks.length) setOpen(false);
-      else if (isOpen) {
-        highlight(null);
-        pop.replaceChildren(...rows());
-      }
-    },
-  };
-}

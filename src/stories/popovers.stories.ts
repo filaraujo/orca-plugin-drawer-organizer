@@ -7,7 +7,7 @@ import { bedTooSmall, example } from "./home.js";
 export default { title: "Dialogs/Editor popovers", tags: ["play"], beforeEach: editorCleanup } satisfies Meta;
 
 const exportOf = (design = example("Cutlery tray")) => () => floating(offstageEditor(design), [".fpanel.right", ".popover.export"]);
-const legendOf = (design = example("Cutlery tray")) => () => floating(offstageEditor(design), [".lv-legend", ".lv-pop"], { w: 420, h: 300 });
+const legendOf = (design = example("Cutlery tray")) => () => floating(offstageEditor(design), [".lv-legendbox"], { w: 420, h: 300 });
 
 async function openExport(root: HTMLElement) {
   await userEvent.click(root.querySelector<HTMLButtonElement>(".fexport")!);
@@ -44,16 +44,20 @@ export const ExportProblems: StoryObj = {
   play: async ({ canvasElement }) => void (await openExport(canvasElement)),
 };
 
+async function openLegend(root: HTMLElement) {
+  const b = await waitFor(() => {
+    const el = root.querySelector<HTMLButtonElement>(".lv-legend:not([hidden])");
+    expect(el).not.toBeNull();
+    return el!;
+  });
+  await userEvent.click(b);
+}
+
 export const Legend: StoryObj = {
   name: "Legend",
   render: legendOf(),
   async play({ canvasElement }) {
-    const b = await waitFor(() => {
-      const el = canvasElement.querySelector<HTMLButtonElement>(".lv-legend:not([hidden])");
-      expect(el).not.toBeNull();
-      return el!;
-    });
-    await userEvent.click(b);
+    await openLegend(canvasElement);
     await waitFor(() => expect(canvasElement.querySelectorAll(".lv-pop:not([hidden]) .lg-row").length).toBeGreaterThan(0));
   },
 };
@@ -62,7 +66,7 @@ export const LegendForced: StoryObj = {
   name: "Legend · forced seams",
   render: legendOf(bedTooSmall()),
   async play({ canvasElement }) {
-    await userEvent.click(await waitFor(() => canvasElement.querySelector<HTMLButtonElement>(".lv-legend:not([hidden])")!));
+    await openLegend(canvasElement);
     await waitFor(() => expect(canvasElement.querySelector('.lv-pop [data-mark="forced"]')).not.toBeNull());
   },
 };

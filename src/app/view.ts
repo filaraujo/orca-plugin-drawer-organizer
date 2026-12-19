@@ -1,7 +1,10 @@
 import { GAP_MAX, GAP_STEP, clampGap, gapFromDrag, labelOpacity, planMatrix, planOrigin, project, unproject, viewCentreZ, type Camera, type Vec3 } from "./camera.js";
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { capture, h, icon, s } from "./dom.js";
+import { Legend } from "./components/Legend/Legend.js";
 import { mm } from "./format.js";
-import { createLegend } from "./legend.js";
+import type { MarkKind } from "./legend.js";
 import { EXPLODE_MM, explodeLayout, type Exploded } from "./pieces.js";
 import { DRAWER_SELECTOR, STRIP_GAP, STRIP_PX, createPlan, type PlanEvents } from "./plan.js";
 import { NO_SHAPE, createPreview, type PreviewSelection, type PreviewShape, type PreviewTile } from "./preview.js";
@@ -51,10 +54,19 @@ export function createView(host: HTMLElement, events: ViewEvents) {
   const handle = h("button", { type: "button", class: "lv-ctl gap", "aria-label": "Gap between layers", role: "slider", "aria-valuemin": "0", "aria-valuemax": String(GAP_MAX) }, icon("updown", 16, 2.2));
   const resetBtn = h("button", { type: "button", class: "lv-ctl lv-reset", "aria-label": "Reset view", title: "Reset view" }, icon("reset", 18, 2.2));
   host.classList.add("lv");
-  host.append(planLayer, modelLayer, marks, hiLayer, tab, chip, handle, resetBtn);
+  const legendBox = h("div", { class: "lv-legendbox" });
+  host.append(planLayer, modelLayer, marks, hiLayer, tab, chip, handle, resetBtn, legendBox);
 
-  const legend = createLegend(host, (kind) => plan.setHighlight(kind));
-  const plan = createPlan(planLayer, events, (kinds) => legend.setMarks(kinds));
+  const legend = createRoot(legendBox);
+  const highlightKind = (kind: MarkKind | null) => plan.setHighlight(kind);
+  let shownMarks: MarkKind[] = [];
+  const showMarks = (kinds: MarkKind[]) => legend.render(createElement(Legend, { marks: kinds, highlight: highlightKind }));
+  const plan = createPlan(planLayer, events, (kinds) => {
+    if (kinds.join() === shownMarks.join()) return;
+    shownMarks = kinds;
+    showMarks(kinds);
+  });
+  if (!shownMarks.length) showMarks(shownMarks);
   const preview = createPreview(modelLayer);
   const state = createViewState();
 
