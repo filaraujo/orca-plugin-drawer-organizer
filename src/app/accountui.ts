@@ -7,7 +7,7 @@ import type { SyncStatus } from "./sync.js";
 
 /** The account UI from the locked artboard "FINAL · Accounts" (#330, #323). */
 
-const PATHS = {
+export const GLYPHS = {
   check: '<path d="M3.5 8.5l3 3 6-7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
   syncing:
     '<path d="M12.5 6.5A4.8 4.8 0 0 0 3.6 6M3.5 9.5a4.8 4.8 0 0 0 8.9.5" stroke-width="1.4" stroke-linecap="round"/><path d="M3.3 3.4v2.8h2.8M12.7 12.6V9.8H9.9" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -26,13 +26,13 @@ const PATHS = {
 };
 
 /** An icon drawn on the artboard's 16-unit grid. */
-export function glyph(name: keyof typeof PATHS, size = 16): SVGSVGElement {
+export function glyph(name: keyof typeof GLYPHS, size = 16): SVGSVGElement {
   const svg = s("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "aria-hidden": "true" });
-  svg.innerHTML = PATHS[name];
+  svg.innerHTML = GLYPHS[name];
   return svg;
 }
 
-const STATUS_GLYPH: Record<Exclude<SyncStatus, "signed-out">, keyof typeof PATHS> = { synced: "check", syncing: "syncing", offline: "offline" };
+const STATUS_GLYPH: Record<Exclude<SyncStatus, "signed-out">, keyof typeof GLYPHS> = { synced: "check", syncing: "syncing", offline: "offline" };
 
 const PROVIDERS: { id: Provider; label: string; mark: string }[] = [
   { id: "google", label: "Google", mark: "G" },
