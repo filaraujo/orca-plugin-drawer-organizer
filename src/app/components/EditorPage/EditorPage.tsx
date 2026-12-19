@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { useEditor } from "../../contexts.js";
 import { useStore } from "../../store.js";
 import { ActionBar } from "../ActionBar/ActionBar.js";
@@ -19,7 +19,7 @@ export function EditorPage({ hidden = false }: { hidden?: boolean }) {
   const editor = useEditor();
   const { store, view, bar, trackInspector } = editor;
   const hasSel = useStore(store, (s) => !!s.selection || s.tab === "design");
-  const [exportOpen, showExport] = useState(false);
+  const exportOpen = useStore(store, (s) => s.exp.open);
 
   // The Editor's keys, while it shows. On the document, not the window, so a menu or popover that
   // takes Escape for itself (in the capture phase) keeps it from the Editor.
@@ -41,7 +41,7 @@ export function EditorPage({ hidden = false }: { hidden?: boolean }) {
               <ActionBar at={bar} className="abar lv-over" />
             </div>
             <div className="popover export lv-over" role="dialog" aria-label="Export" hidden={!exportOpen}>
-              <ExportPopover show={showExport} />
+              <ExportPopover />
             </div>
           </LiveView>
           <section className="tilesbar" aria-label="Compartments">

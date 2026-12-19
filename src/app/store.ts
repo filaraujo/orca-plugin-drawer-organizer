@@ -71,9 +71,14 @@ export function createStore<T extends object>(initial: T): Store<T> {
   };
 }
 
-/** One field (or value made from the state) of `store`, read in a component. `pick` returns something already in the state, so it stays the same object between changes. */
+/**
+ * One field (or value made from the state) of `store`, read in a component. `pick` returns something
+ * already in the state, so it stays the same object between changes. A page built ahead of the app
+ * (`pages/prerender.tsx`) reads the state as it is.
+ */
 export function useStore<T extends object, V>(store: Store<T>, pick: (s: T) => V): V {
-  return useSyncExternalStore(store.subscribe, () => pick(store.get()));
+  const get = () => pick(store.get());
+  return useSyncExternalStore(store.subscribe, get, get);
 }
 
 export type SplitUi = { axis: Axis; mode: SplitSpec["mode"]; n: string; mm: string; fromEnd: boolean; ratio: string };

@@ -1,3 +1,4 @@
+import { createStore } from "./store.js";
 import { SessionGone, type Session } from "./account.js";
 
 /** Settings › Devices, from the locked artboard "FINAL · Settings · Devices" (#338). */
@@ -55,8 +56,8 @@ export function signedInWords(createdAt: number, now: number): string {
 export const kindWord = (s: Pick<Session, "kind">) => (s.kind === "orca" ? "Orca" : "Browser");
 
 /**
- * The signed-in devices, which `<DevicesCard>` lists. `load()` fetches the list; `on` hears every
- * change, so Settings can redraw its side list's count and the card.
+ * The signed-in devices, which `<DevicesCard>` lists. `load()` fetches the list; `store` holds what
+ * the card and Settings' side list draw, replaced on every change.
  */
 export function createDevices(deps: DevicesDeps) {
   const now = deps.now ?? Date.now;
@@ -64,13 +65,8 @@ export function createDevices(deps: DevicesDeps) {
   let failed = false;
   let loading: Promise<void> | null = null;
   const busy = new Set<string>();
-  const listeners = new Set<() => void>();
-  const snap = (): DevicesView => ({ list, failed, busy: new Set(busy) });
-  let view = snap();
-  const changed = () => {
-    view = snap();
-    listeners.forEach((l) => l());
-  };
+  const store = createStore<DevicesView>({ list, failed, busy: new Set() });
+  const changed = () => store.set({ list, failed, busy: new Set(busy) });
 
   function gone(e: unknown): boolean {
     if (!(e instanceof SessionGone)) return false;
@@ -131,8 +127,8 @@ export function createDevices(deps: DevicesDeps) {
     get list(): readonly Session[] | null {
       return list;
     },
-    /** What the card draws, a new object on every change (for `useSyncExternalStore`). */
-    view: () => view,
+    /** What the card and Settings' side list draw. */
+    store,
     /** The clock the rows' "Used yesterday" and "signed in Dec 2" read. */
     now,
     load,
@@ -149,10 +145,6 @@ export function createDevices(deps: DevicesDeps) {
       list = null;
       failed = false;
       changed();
-    },
-    on(listener: () => void): () => void {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
     },
   };
 }

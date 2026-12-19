@@ -1,39 +1,26 @@
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import type { Account } from "../../account.js";
 import type { AccountState } from "../../accountstate.js";
 import { createPortal } from "react-dom";
 import type { AccountUiDeps } from "../../accountui.js";
 import type { SyncStatus } from "../../sync.js";
+import { useStore } from "../../store.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
 import { Menu } from "../Menu/Menu.js";
 import { SignInScrim } from "../SignInDialog/SignInDialog.js";
-import { hideTip, tipProps } from "./tip.js";
+import { useTip } from "./tip.js";
 import "./AccountSlot.css";
 
 /** The account UI from the locked artboard "FINAL · Accounts" (#330, #323). */
 
 const STATUS_GLYPH = { synced: "check", syncing: "syncing", offline: "offline" } as const;
 
-type Seen = { account: Account | null; initials: string; status: SyncStatus };
-const seen = new WeakMap<AccountState, Seen>();
-
-/** What the slot shows of the account state: the same object until one of its parts changes. */
-function snapshot(state: AccountState): Seen {
-  const { account, initials } = state.view;
-  const status = state.status().status;
-  const was = seen.get(state);
-  if (was && was.account === account && was.initials === initials && was.status === status) return was;
-  const now = { account, initials, status };
-  seen.set(state, now);
-  return now;
-}
-
-/** The account state as it is now, kept up to date. */
-export function useAccount(state: AccountState): Seen {
-  return useSyncExternalStore(
-    (changed) => state.on(changed),
-    () => snapshot(state),
-  );
+/** What the slot shows of the account state, kept up to date. */
+export function useAccount(state: AccountState): { account: Account | null; initials: string; status: SyncStatus } {
+  const account = useStore(state.store, (s) => s.account);
+  const initials = useStore(state.store, (s) => s.initials);
+  const status = useStore(state.store, (s) => s.status);
+  return { account, initials, status };
 }
 
 /** The header's account slot: "Sign in", or the avatar with its status dot, tooltip and menu. */
@@ -66,6 +53,7 @@ export function AccountSlot({ deps }: { deps: AccountUiDeps }) {
 
 function Avatar({ deps, account, initials, status }: { deps: AccountUiDeps; account: Account; initials: string; status: SyncStatus }) {
   const [menu, setMenu] = useState<HTMLElement | null>(null);
+  const { props: tipProps, tip, hide: hideTip } = useTip(() => (menu ? null : deps.state.status().tip), "right");
   return (
     <div className="acct">
       <button
@@ -73,7 +61,7 @@ function Avatar({ deps, account, initials, status }: { deps: AccountUiDeps; acco
         className="av"
         aria-label={`Account: ${account.name ?? account.email}`}
         aria-haspopup="menu"
-        {...tipProps(() => (menu ? null : deps.state.status().tip), "right")}
+        {...tipProps}
         onClick={(e) => {
           hideTip();
           setMenu(menu ? null : e.currentTarget);
@@ -82,6 +70,7 @@ function Avatar({ deps, account, initials, status }: { deps: AccountUiDeps; acco
         <Face key={account.picture ?? ""} initials={initials} picture={account.picture} />
         {status !== "signed-out" && <StatusDot status={status} />}
       </button>
+      {tip}
       {menu && <AccountMenu anchor={menu} account={account} initials={initials} deps={deps} onClose={() => setMenu(null)} />}
     </div>
   );

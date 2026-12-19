@@ -1,5 +1,6 @@
 import type { Account } from "./account.js";
 import { relativeTime } from "./format.js";
+import { createStore } from "./store.js";
 import type { Project, Sync, SyncStatus } from "./sync.js";
 
 /** What Home's account UI shows (#323): the header avatar, the first sign-in's upload and its result. */
@@ -10,6 +11,14 @@ export interface AccountView {
   upload: { done: number; total: number } | null;
   /** After a sign-in that left designs Not synced, until dismissed. */
   result: { synced: number; left: number } | null;
+  /** The sync engine's status, and when it last finished a pass. */
+  status: SyncStatus;
+  lastSynced: number;
+  /**
+   * Bumped when the sync engine's designs, marks or projects change: what `notSynced`, `projects` and
+   * the other methods read isn't held here, so this is how their readers hear it.
+   */
+  rev: number;
 }
 
 type SyncLike = Pick<
@@ -37,71 +46,69 @@ export function initials(a: Pick<Account, "name" | "email">): string {
 }
 
 /**
- * The account UI's state, fed by the sync engine's events. `signedIn(account, true)` after a
- * sign-in (its pass is the first sign-in's upload), `false` when the app opens with a session.
+ * The account UI's state, fed by the sync engine's events, in `store` (replaced on every change,
+ * never edited). `signedIn(account, true)` after a sign-in (its pass is the first sign-in's upload),
+ * `false` when the app opens with a session.
  */
 export function accountState(sync: SyncLike, opts: { now?: () => number; nameOf(id: string): string | undefined; toast(text: string): void }) {
   const now = opts.now ?? Date.now;
-  const view: AccountView = { account: null, initials: "", upload: null, result: null };
-  let status: SyncStatus = sync.status;
-  let lastSynced = 0;
+  const store = createStore<AccountView>({ account: null, initials: "", upload: null, result: null, status: sync.status, lastSynced: 0, rev: 0 });
+  const st = store.get;
+  /** Every change tells the readers, as the sync engine's own state may have changed with it. */
+  const change = (patch: Partial<AccountView>) => store.set((s) => ({ ...patch, rev: s.rev + 1 }));
   /** A pass started by a sign-in is running: its upload shows, and its uploads aren't toasted. */
   let signingIn = false;
   /** Designs Not synced at the end of the last pass while signed in: one of these uploading later is toasted. */
   let heldBack = new Set<string>();
-  const listeners = new Set<() => void>();
-  const changed = () => listeners.forEach((l) => l());
-
   sync.on((e) => {
     switch (e.type) {
-      case "status":
-        status = e.status;
+      case "status": {
+        const status = e.status;
+        const next: Partial<AccountView> = { status };
         if (status === "signed-out") {
-          view.account = null;
-          view.upload = view.result = null;
+          Object.assign(next, { account: null, upload: null, result: null });
           signingIn = false;
           heldBack = new Set();
         } else if (status === "synced" || status === "offline") {
-          if (status === "synced") lastSynced = now();
+          if (status === "synced") next.lastSynced = now();
           if (signingIn) {
             signingIn = false;
-            view.upload = null;
+            next.upload = null;
             const left = sync.notSynced().size;
-            if (status === "synced" && left) view.result = { synced: sync.count, left };
+            if (status === "synced" && left) next.result = { synced: sync.count, left };
           }
-          if (view.account) heldBack = new Set(sync.notSynced());
+          if (st().account) heldBack = new Set(sync.notSynced());
         }
-        break;
+        return change(next);
+      }
       case "uploading":
-        if (signingIn) view.upload = { done: e.done, total: e.total };
-        break;
+        return change(signingIn ? { upload: { done: e.done, total: e.total } } : {});
       case "synced":
         if (heldBack.delete(e.id)) opts.toast(`“${opts.nameOf(e.id) ?? "Design"}” synced`);
         return;
       case "not-synced":
       case "designs-changed":
       case "projects":
-        break;
-      default:
-        return;
+        return change({});
     }
-    changed();
   });
 
   return {
+    /** What the account UI shows; read in a component with `useStore`. */
+    store,
+    /** The state as it is now. */
     get view(): Readonly<AccountView> {
-      return view;
+      return st();
     },
 
     signedIn(account: Account, viaSignIn: boolean) {
-      view.account = account;
-      view.initials = initials(account);
       signingIn = viaSignIn;
-      changed();
+      change({ account, initials: initials(account) });
     },
 
     /** The status words: `tip` on the avatar's hover, `menu` in its menu. */
     status(): { status: SyncStatus; tip: string; menu: string } {
+      const { status, lastSynced } = st();
       if (status === "syncing") return { status, tip: "Syncing…", menu: "Syncing…" };
       if (status === "offline") {
         const t = "Offline · changes sync when you’re back";
@@ -116,7 +123,7 @@ export function accountState(sync: SyncLike, opts: { now?: () => number; nameOf(
       if (!sync.isNotSynced(id)) return null;
       if (sync.isSyncOff(id)) return "Sync off · turned off for this design";
       if (sync.isTooLarge(id)) return "Over 256 KB · too large to sync";
-      if (!view.account) return "Signed out · syncs when you sign in";
+      if (!st().account) return "Signed out · syncs when you sign in";
       return "Not uploaded · tries again on the next pass";
     },
 
@@ -125,7 +132,7 @@ export function accountState(sync: SyncLike, opts: { now?: () => number; nameOf(
      * the account, with why it can't be turned on when it can't (FINAL · Sync toggle: the reason alone).
      */
     syncItem(id: string): { on: boolean; blocked: string | null } | null {
-      if (!view.account) return null;
+      if (!st().account) return null;
       const on = !sync.isNotSynced(id);
       return { on, blocked: !on && sync.isTooLarge(id) ? "Over 256 KB" : null };
     },
@@ -137,12 +144,12 @@ export function accountState(sync: SyncLike, opts: { now?: () => number; nameOf(
 
     /** The account's projects (#399); none while signed out, when Home has no projects column. */
     projects(): readonly Project[] {
-      return view.account ? sync.projects() : [];
+      return st().account ? sync.projects() : [];
     },
 
     /** The project a design is in, or null. */
     projectOf(id: string): string | null {
-      return view.account ? sync.projectOf(id) : null;
+      return st().account ? sync.projectOf(id) : null;
     },
 
     /**
@@ -150,7 +157,7 @@ export function accountState(sync: SyncLike, opts: { now?: () => number; nameOf(
      * in, and `blocked` for a design that can't sync (over 256 KB). Moving one that isn't synced syncs it.
      */
     moveItem(id: string): { current: string | null; blocked: boolean } | null {
-      if (!view.account) return null;
+      if (!st().account) return null;
       return { current: sync.projectOf(id), blocked: sync.isTooLarge(id) };
     },
 
@@ -168,13 +175,7 @@ export function accountState(sync: SyncLike, opts: { now?: () => number; nameOf(
     },
 
     dismissResult() {
-      view.result = null;
-      changed();
-    },
-
-    on(listener: () => void): () => void {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
+      change({ result: null });
     },
   };
 }

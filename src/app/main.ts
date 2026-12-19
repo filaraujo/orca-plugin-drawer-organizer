@@ -75,8 +75,8 @@ async function main() {
     newInto = id === null ? home.project() : null;
     const keepUrl = id === null && editing() && host;
     unsavedEntry = id === null && !keepUrl;
-    // Shown first: the view fits the design to the size it's shown at.
-    router.go({ view: "design", id }, { keepUrl, push: unsavedEntry });
+    // Shown first, at once: the view fits the design to the size it's shown at.
+    flushSync(() => router.go({ view: "design", id }, { keepUrl, push: unsavedEntry }));
     editor.open(d, id);
   }
 
@@ -308,7 +308,7 @@ async function main() {
       const d = await readSaved(to.id);
       if (!latest()) return null;
       newInto = null;
-      router.go(to, { replace: true });
+      flushSync(() => router.go(to, { replace: true }));
       editor.open(d, to.id);
       return null;
     } catch (e) {

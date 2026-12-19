@@ -7,7 +7,7 @@ import { useHome } from "../../contexts.js";
 import { useStore } from "../../store.js";
 import type { DesignSummary } from "../../thumb.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
-import { hideTip, tipProps } from "../AccountSlot/tip.js";
+import { useTip } from "../AccountSlot/tip.js";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 import { size } from "../Examples/Examples.js";
 import { Icon } from "../Icon/Icon.js";
@@ -291,10 +291,12 @@ export function DesignName({ name }: { name: string }) {
  * synced sub-header, `reasonOnly` shows just the reason ("Over 256 KB"), as the heading says the rest.
  */
 function NotSyncedMark({ why, reasonOnly }: { why: string; reasonOnly: boolean }) {
+  const { props, tip, hide } = useTip(() => why);
   return (
-    <span className="ns" tabIndex={0} {...tipProps(() => why)} onClick={hideTip}>
+    <span className="ns" tabIndex={0} {...props} onClick={hide}>
       <AccountGlyph name="offline" size={12} />
       {reasonOnly ? why.split(" · ")[0] : "Not synced"}
+      {tip}
     </span>
   );
 }

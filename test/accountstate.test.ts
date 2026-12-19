@@ -50,7 +50,7 @@ function setup() {
   const names: Record<string, string> = { a: "Spice rack", b: "Kitchen cutlery" };
   const s = accountState(sync, { now: () => t, nameOf: (id) => names[id], toast: (text) => toasts.push(text) });
   let changes = 0;
-  s.on(() => changes++);
+  s.store.subscribe(() => changes++);
   return { sync, s, toasts, tick: (ms: number) => (t += ms), changes: () => changes };
 }
 
