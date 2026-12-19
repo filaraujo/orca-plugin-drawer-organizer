@@ -2,12 +2,14 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardE
 import {
   dividerHeight,
   dividerRange,
+  fittedNotch,
   moveDivider,
   segmentKey,
   setDividerHeight,
   setNotch,
   setStretchNotch,
   stretchNotchOn,
+  stretchSpan,
   type Axis,
   type Design,
   type GeneratedDivider,
@@ -182,9 +184,15 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
     if (!stretch) return api.editLayout(setNotch(design.layout, v.id, notch), force);
     return api.editDesign((now) => setStretchNotch(now, stretch, notch), force);
   };
+  /** A new notch: Design's, narrowed to fit a wall too short for it. */
+  const added = (): NotchOverride => {
+    const span = stretch && stretchSpan(stretch, laidOf(d).segments);
+    const length = span ? span.to - span.from : v.axis === "x" ? v.d : v.w;
+    return fittedNotch(d, v.effectiveHeight, length);
+  };
   const pick = (x: "none" | "centre") => {
     setTyped(null);
-    put(x === "centre" ? {} : undefined);
+    put(x === "centre" ? added() : undefined);
   };
   const type = (field: NotchField) => (raw: string) => {
     if (!override) return;

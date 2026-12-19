@@ -142,6 +142,22 @@ export function dividerNotch(d: Design, height: number, notch: NotchOverride | u
   return { width, depth, shape: notch.shape ?? d.defaultNotch.shape, lip: Math.min(lip, Math.round(0.9 * Math.min(width / 2, depth) * 10) / 10) };
 }
 
+/** Of the wall a new notch goes on, the share its span (width and lips) may take. */
+export const NOTCH_FIT = 0.8;
+
+/**
+ * The notch a wall `length` mm long and `height` mm tall gets when one is added: Design's (`{}`) when it fits, else a
+ * whole-mm width whose span takes at most `NOTCH_FIT` of the wall. Design's again when not even 1 mm fits.
+ */
+export function fittedNotch(d: Design, height: number, length: number): NotchOverride {
+  const span = (width: number) => notchSpan(dividerNotch(d, height, { width })!);
+  const room = length * NOTCH_FIT;
+  if (span(d.defaultNotch.width) <= room) return {};
+  let width = Math.floor(Math.min(d.defaultNotch.width, room));
+  while (width >= 1 && span(width) > room) width--;
+  return width >= 1 ? { width } : {};
+}
+
 export interface NotchAt {
   along: number;
   notch: NotchOverride;
