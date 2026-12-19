@@ -1,6 +1,6 @@
 import { DEFAULTS, loadDefaults, type Design, type UserDefaults } from "../core/index.js";
 import { h } from "./dom.js";
-import { guidePage, guideView, markSection, scrollToSection } from "./guide.js";
+import { guidePage, markSection, scrollToSection } from "./guide.js";
 import type { GuideSpot } from "./guidelinks.js";
 import type { Route, SettingsPage } from "./route.js";
 import type { Devices } from "./devices.js";
@@ -11,6 +11,7 @@ import type { AccountState } from "./accountstate.js";
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { Guide } from "./components/Guide/Guide.js";
 import { HomeDesigns } from "./components/HomeDesigns/HomeDesigns.js";
 import { HomeHeader } from "./components/HomeHeader/HomeHeader.js";
 import type { ProjectActions } from "./components/Projects/Projects.js";
@@ -98,9 +99,11 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   const headRoot = createRoot(head);
   const body = h("div", { class: "home-body" });
   root.append(head, body);
-  // The header and the Designs tab are React (docs/adr/0031), each on a root of its own.
+  // The header, the Designs tab and the Guide are React (docs/adr/0031), each on a root of its own.
   const grid = h("div", { class: "home-grid" });
   const gridRoot = createRoot(grid);
+  const guideBox = h("div");
+  const guideRoot = createRoot(guideBox);
 
   const projectActions: ProjectActions = {
     createProject: (name) => deps.account!.state.createProject(name),
@@ -265,7 +268,9 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     );
     if (view !== "settings") settingsRoot.render(null);
     if (view === "guide") {
-      body.replaceChildren(guideView(guideDeps, guideAt.page, guideAt.anchor));
+      // Drawn at once, so `go` can scroll to the section.
+      flushSync(() => guideRoot.render(createElement(Guide, { deps: guideDeps, slug: guideAt.page, back: guideDeps.back(), path: location.pathname + location.hash })));
+      body.replaceChildren(guideBox);
       return;
     }
     if (view === "settings") {

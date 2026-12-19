@@ -236,7 +236,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | # | Rule | Where | Tests | Notes |
 |---|---|---|---|---|
 | U1 | URLs: `<base>` is Home, `<base>guide[/<page>][#section]` a guide page; `/help…` and trailing slashes redirect to the guide's own URL; any other path opens Home at `/`. | `src/app/route.ts:28`, `:40` | `test/route.test.ts:5`–`:55` | |
-| U2 | An unknown guide page keeps its URL and says so. | `src/app/route.ts:3`, `src/app/guide.ts:92` | `test/route.test.ts:48` | |
+| U2 | An unknown guide page keeps its URL and says so. | `src/app/route.ts:3`, `src/app/components/Guide/Guide.tsx:74` | `test/route.test.ts:48` | |
 | U3 | The URL follows the app only over http(s); a file:// page (preview) keeps its own. | `src/app/main.ts:24` | untested | |
 | U4 | Guide pages are `docs/guide` Markdown in a fixed order, built to HTML at build time: pictures inlined, page links become routes, other sites become copy-the-address text, raw HTML refused. | `scripts/guide-pages.mjs:10`, `:38` | `test/guide.test.ts:44`–`:86` | |
 | U5 | In OrcaSlicer's tab the app handles every guide-link click (a new window would reload the tab). | `src/app/guidelinks.ts:22` | `test/guide.test.ts:98`–`:107` | |

@@ -1,136 +1,14 @@
-import { copyText } from "./clipboard.js";
-import { h, icon } from "./dom.js";
 import { GUIDE } from "./guidecontent.js";
-import { appTakesClick, type GuideSpot } from "./guidelinks.js";
+import type { GuideSpot } from "./guidelinks.js";
 
 export interface GuideDeps {
   go(spot: GuideSpot): void;
   href(spot: GuideSpot): string;
   toast(text: string, kind?: "ok" | "err"): void;
   designs(): void;
-  back(): { name: string; resume(): void } | null;
 }
 
 export const guidePage = (slug: string) => GUIDE.find((p) => p.slug === slug);
-
-export function guideLink(deps: GuideDeps, spot: GuideSpot, cls: string, ...children: (Node | string)[]) {
-  const a = h("a", { class: cls, href: deps.href(spot) }, ...children);
-  const take = (e: MouseEvent) => {
-    if (e.button > 1 || !appTakesClick(e, deps.href(spot))) return;
-    e.preventDefault();
-    deps.go(spot);
-  };
-  a.addEventListener("click", take);
-  a.addEventListener("auxclick", take);
-  return a;
-}
-
-export function guideView(deps: GuideDeps, slug: string, anchor: string): HTMLElement {
-  const page = guidePage(slug);
-  const link = (spot: GuideSpot, cls: string, ...children: (Node | string)[]) => guideLink(deps, spot, cls, ...children);
-
-  const nav = h(
-    "nav",
-    { class: "navlist", "aria-label": "Guide pages" },
-    GUIDE.map((p, j) => {
-      const on = p === page;
-      const item = link({ page: p.slug, anchor: "" }, `nl${on ? " on" : ""}`, h("span", { class: "n" }, j ? String(j) : "·"), p.title);
-      if (on) item.setAttribute("aria-current", "page");
-      if (!on || !p.heads.length) return item;
-      const sub = p.heads.map(([id, t]) => {
-        const a = link({ page: p.slug, anchor: id }, id === anchor ? "on" : "", t);
-        a.dataset.section = id;
-        return a;
-      });
-      return [item, h("div", { class: "sub" }, sub)];
-    }),
-  );
-
-  const picker = h(
-    "select",
-    { "aria-label": "Guide page", onChange: (e: Event) => deps.go({ page: (e.target as HTMLSelectElement).value, anchor: "" }) },
-    !page && h("option", { value: "", selected: true, disabled: true }, "Pick a page"),
-    GUIDE.map((p, j) => h("option", { value: p.slug, selected: p === page }, j ? `${j}. ${p.title}` : p.title)),
-  );
-  const back = deps.back();
-  const backBtn = () =>
-    back && h("button", { type: "button", class: "btn guide-back", title: `Back to ${back.name}`, onClick: () => back.resume() }, icon("back", 16), h("span", {}, `Back to ${back.name}`));
-  const side = h("aside", { class: "card guide-side" }, backBtn(), h("div", { class: "h" }, "User guide"), nav);
-  const pick = h("div", { class: "guide-pick" }, backBtn(), h("div", { class: "sel" }, picker));
-
-  if (!page) {
-    return h(
-      "div",
-      { class: "guide" },
-      side,
-      h(
-        "div",
-        { class: "card guide-main" },
-        pick,
-        h(
-          "div",
-          { class: "guide-none" },
-          h("h1", {}, "There's no guide page here"),
-          h("p", {}, h("code", {}, location.pathname + location.hash)),
-          h(
-            "div",
-            { class: "acts" },
-            link({ page: "index", anchor: "" }, "btn pri", "Go to the overview"),
-            h("button", { type: "button", class: "btn", onClick: () => deps.designs() }, "Back to designs"),
-          ),
-        ),
-      ),
-    );
-  }
-  const i = GUIDE.indexOf(page);
-
-  const body = h("div");
-  body.innerHTML = page.html;
-  for (const a of body.querySelectorAll<HTMLAnchorElement>("a[data-go]")) {
-    const spot = { page: a.dataset.go!, anchor: a.dataset.anchor ?? "" };
-    a.replaceWith(link(spot, "", ...a.childNodes));
-  }
-  const copy = async (el: HTMLElement) => {
-    const url = el.dataset.copy!;
-    if (await copyText(url)) deps.toast(`Copied ${new URL(url).host}, paste it in your web browser.`);
-    else deps.toast(`Couldn't copy: type ${url} in your web browser.`);
-  };
-  body.addEventListener("click", (e) => {
-    const ext = (e.target as Element).closest<HTMLElement>(".ext");
-    if (ext) void copy(ext);
-  });
-  body.addEventListener("keydown", (e) => {
-    const ext = (e.target as Element).closest<HTMLElement>(".ext");
-    if (ext && (e.key === "Enter" || e.key === " ")) {
-      e.preventDefault();
-      void copy(ext);
-    }
-  });
-
-  const pager = (p: (typeof GUIDE)[number] | undefined, dir: "prev" | "next") =>
-    p
-      ? link({ page: p.slug, anchor: "" }, `pg ${dir}`, h("span", { class: "k" }, dir === "prev" ? "← Previous" : "Next →"), h("span", { class: "t" }, p.title))
-      : h("span", { class: "pg blank", "aria-hidden": "true" });
-
-  return h(
-    "div",
-    { class: "guide" },
-    side,
-    h(
-      "div",
-      { class: "card guide-main" },
-      pick,
-      h(
-        "article",
-        { class: "prose" },
-        h("div", { class: "lead" }, i ? `Part ${i} of ${GUIDE.length - 1}` : "User guide"),
-        h("h1", {}, page.title),
-        body,
-      ),
-      h("nav", { class: "pager", "aria-label": "Previous and next page" }, pager(GUIDE[i - 1], "prev"), pager(GUIDE[i + 1], "next")),
-    ),
-  );
-}
 
 /** Marks the side list's sub-entry for the section at the top: a guide page's headings, or the Settings cards (#382). */
 export function markSection(root: HTMLElement, sections = ".prose h2[data-section]", first = false) {
