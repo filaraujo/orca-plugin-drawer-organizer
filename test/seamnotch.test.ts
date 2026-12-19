@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { DesignError, generate, initGeometry, layoutOf, loadDesign, serializeDesign, setStretchNotch, stretchNotchOn, stretchSpans, validateDesign, type Design } from "../src/core/index.js";
+import { DesignError, generate, initGeometry, layoutOf, loadDesign, serializeDesign, setNotch, setStretchNotch, stretchNotchOn, stretchSpans, validateDesign, type Design } from "../src/core/index.js";
 import { segmentKey, type WallSegment } from "../src/core/segments.js";
 import { example } from "../src/scenarios/examples.js";
 import { readStl } from "./stl-reader.js";
@@ -105,5 +105,30 @@ describe("stretch notches, one per compartment (#455)", () => {
   it("only the stretch's own segments", () => {
     const segs = seam([100, 200], [100, 200]);
     expect(stretchSpans(all(segs).slice(1), segs).map((s) => s.from)).toEqual([100, 200]);
+  });
+});
+
+describe("a wall seam's own notch, picked whole (#455)", () => {
+  const cols = (p: string, at: number[], last?: object) => ({
+    kind: "split",
+    axis: "x",
+    children: [0, ...at].map((_, i) => (i === at.length && last ? last : { kind: "cell", id: `${p}${i + 1}` })),
+    dividers: at.map((mm, i) => ({ id: `${p}d${i + 1}`, at: { mm } })),
+  });
+  function twoPieces(b: number[], a: number[]): Design {
+    const { stretchNotches: _s, ...base } = example("Bits and drivers");
+    const right = { kind: "split", axis: "y", children: [{ kind: "cell", id: "a8" }, { kind: "cell", id: "a9" }], dividers: [{ id: "ah", at: { mm: 288 } }] };
+    const layout = { kind: "split", axis: "y", children: [cols("a", a, right), cols("b", b)], dividers: [{ id: "seam", at: { mm: 369 }, seam: "on" }] };
+    return loadDesign(serializeDesign({ ...base, drawer: { w: 186, d: 504, h: 50 }, layout } as unknown as Design));
+  }
+  const cut = (d: Design) => generate({ ...d, layout: setNotch(d.layout, "seam", { width: 30 }) }).layout.dividers.find((v) => v.id === "seam")!;
+
+  it("cuts one notch per compartment, not one in the middle", () => {
+    const v = cut(twoPieces([60, 120], [60, 120]));
+    expect(v.notches.map((n) => Math.round(n.along))).toEqual([32, 93, 154]);
+  });
+
+  it("follows the same rule for offset dividers", () => {
+    expect(cut(twoPieces([60, 120], [90])).notches).toHaveLength(2);
   });
 });

@@ -10,6 +10,7 @@ import {
   setStretchNotch,
   stretchNotchOn,
   stretchSpans,
+  seamSpans,
   type Axis,
   type Design,
   type GeneratedDivider,
@@ -190,9 +191,9 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
     const laid = laidOf(at);
     const box = laid.dividers.find((x) => x.id === v.id);
     if (!box) return {};
-    const spans = stretch ? stretchSpans(stretch, laid.segments) : [];
-    if (stretch && !spans.length) return {};
-    const length = stretch ? Math.min(...spans.map((s) => s.to - s.from)) : box.axis === "x" ? box.d : box.w;
+    const spans = stretch ? stretchSpans(stretch, laid.segments) : v.seam ? seamSpans(v.id, laid.segments) : [];
+    if ((stretch || v.seam) && !spans.length) return {};
+    const length = spans.length ? Math.min(...spans.map((s) => s.to - s.from)) : box.axis === "x" ? box.d : box.w;
     return fittedNotch(at, dividerHeight(at, box.height), length);
   };
   const pick = (x: "none" | "centre") => {

@@ -28,6 +28,7 @@ export {
   stretchNotchOn,
   stretchSpan,
   stretchSpans,
+  seamSpans,
   validateDesign,
   type Design,
   type NotchAt,

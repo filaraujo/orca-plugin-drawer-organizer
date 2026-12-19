@@ -199,6 +199,11 @@ export function stretchSpans(on: readonly string[], segments: readonly WallSegme
     .map((s) => ({ dividerId: s.dividerId, from: s.from, to: s.to }));
 }
 
+/** Where a wall seam's own notch cuts (a seam between just two pieces is picked whole): as `stretchSpans` over all of it. */
+export function seamSpans(dividerId: string, segments: readonly WallSegment[]) {
+  return stretchSpans(segments.filter((s) => s.dividerId === dividerId).map((s) => segmentKey(s.cells)), segments);
+}
+
 export interface NotchesAt {
   placed: Map<string, NotchAt[]>;
   /** Notches left out because another divider meets theirs inside the notch (a T). */
@@ -232,6 +237,10 @@ export function notchesAt(d: Design, laid: { dividers: readonly DividerBox[]; se
   };
   for (const v of laid.dividers) {
     if (!v.notch) continue;
+    if (v.seamMode === "on" || seams.has(v.id)) {
+      for (const span of seamSpans(v.id, laid.segments)) add(v.id, { along: (span.from + span.to) / 2, notch: v.notch, length: span.to - span.from });
+      continue;
+    }
     const [s0, s1] = v.axis === "x" ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
     add(v.id, { along: (s0 + s1) / 2, notch: v.notch, length: s1 - s0 });
   }

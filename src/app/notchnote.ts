@@ -1,4 +1,4 @@
-import { isRatio, stretchSpan, stretchSpans, type GeneratedDivider, type NotchOverride, type NotchSize, type WallSegment } from "../core/index.js";
+import { isRatio, seamSpans, stretchSpan, stretchSpans, type GeneratedDivider, type NotchOverride, type NotchSize, type WallSegment } from "../core/index.js";
 import { mm } from "./format.js";
 import { parseNum } from "./split.js";
 
@@ -11,8 +11,9 @@ export function notchLeftOut(v: Pick<GeneratedDivider, "notchesOff">, stretch?: 
  * Why a set notch is not cut, wholly or in part: no compartment on the stretch takes one (each would take two), or another
  * divider meets the divider where one would go. `on` is the stored stretch notch's segments.
  */
-export function notchNote(v: Pick<GeneratedDivider, "notchesOff">, segments: readonly WallSegment[], stretch?: readonly string[], on?: readonly string[]): string | undefined {
-  if (on && stretchSpan(on, segments) && !stretchSpans(on, segments).length) return "Left out: each compartment here would take two notches, one per compartment across the seam.";
+export function notchNote(v: Pick<GeneratedDivider, "id" | "seam" | "notchesOff">, segments: readonly WallSegment[], stretch?: readonly string[], on?: readonly string[]): string | undefined {
+  const none = on ? !!stretchSpan(on, segments) && !stretchSpans(on, segments).length : !stretch && v.seam && segments.some((s) => s.dividerId === v.id) && !seamSpans(v.id, segments).length;
+  if (none) return "Left out: each compartment here would take two notches, one per compartment across the seam.";
   if (notchLeftOut(v, stretch)) return "Left out: another divider meets this one where the notch would go.";
   return undefined;
 }
