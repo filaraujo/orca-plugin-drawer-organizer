@@ -41,10 +41,10 @@ export async function smokePage(url, { before = "", drive }) {
       const stuck = new Promise((_, reject) => {
         timer = setTimeout(() => reject(new Error(`the page didn't answer in ${ANSWER_MS / 1000} s; its last step: ${step || "none"}`)), ANSWER_MS);
       });
-      const answer = page.evaluate(expression).catch((e) => {
-        problem = e.message;
-        return undefined;
-      });
+      const answer = page.evaluate(expression).then(
+        (value) => ((problem = ""), value),
+        (e) => ((problem = e.message), undefined),
+      );
       return Promise.race([answer, stuck]).finally(() => clearTimeout(timer));
     };
 
