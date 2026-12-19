@@ -1,6 +1,6 @@
 # Vite for the app build
 
-Status: proposed. Amends 0013, 0024, 0031. Issue: #425.
+Status: accepted. Amends 0013, 0024, 0031. Issue: #425.
 
 ## Context
 
