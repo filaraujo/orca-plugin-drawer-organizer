@@ -56,6 +56,7 @@ function Landing({ route }: { route: Exclude<PageRoute, { view: "home" }> }) {
           href={(page) => link({ view: "settings", page })}
           guide={guide}
           defaults={structuredClone(DEFAULTS) as UserDefaults}
+          formKey={0}
           onType={nothing}
           onPick={nothing}
           lastScoop={{ mm: 8 }}

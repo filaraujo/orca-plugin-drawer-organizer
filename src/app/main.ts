@@ -2,7 +2,7 @@
 import "./tokens.css";
 import "./global.css";
 import wasmUrl from "manifold-3d/manifold.wasm?url";
-import { DEFAULTS, initGeometry, loadDefaults, openDesign, serializeDesign, type Design, type UserDefaults } from "../core/index.js";
+import { initGeometry, loadDefaults, openDesign, serializeDesign, type Design, type UserDefaults } from "../core/index.js";
 import { hasOrca } from "../web/orca.js";
 import { accountClient, type Account } from "./account.js";
 import { accountState } from "./accountstate.js";
@@ -48,18 +48,7 @@ async function main() {
   }
 
   const host = hasHost();
-  let defaults: UserDefaults = structuredClone(DEFAULTS) as UserDefaults;
-  let designs: SavedDesign[] = [];
   const editing = () => router.get().view === "design";
-
-  async function listDesigns() {
-    if (!host) return;
-    try {
-      designs = await call<SavedDesign[]>("listDesigns");
-    } catch (e) {
-      toast(`Could not list designs: ${(e as Error).message}`, "err");
-    }
-  }
 
   async function readSaved(id: string): Promise<Design> {
     const { text } = await call<{ text: string }>("readDesign", { designId: id });
@@ -123,16 +112,13 @@ async function main() {
       const { id } = await call<{ id: string }>("writeDesign", { designId: null, text: serializeDesign(d) });
       const project = from && sync?.projectOf(from);
       if (project) void sync!.moveToProject(id, project);
-      await listDesigns();
       return id;
     } catch (e) {
       toast(`Duplicate failed: ${(e as Error).message}`, "err");
     }
   }
 
-  async function setDefaults(next: UserDefaults) {
-    defaults = next;
-    home.defaultsChanged();
+  async function saveDefaults(defaults: UserDefaults) {
     if (!host) return;
     try {
       await call("setDefaults", { defaults });
@@ -151,7 +137,7 @@ async function main() {
   });
   const sync = host && canRoute ? createSync({ host: hostCall, storage: localStorage, beforePass: follow.beforePass }) : null;
   const client = accountClient();
-  const account = sync && accountState(sync, { nameOf: (id) => designs.find((d) => d.id === id)?.name, toast: (text) => toast(text, "synced") });
+  const account = sync && accountState(sync, { nameOf: (id) => home.store.get().designs.find((d) => d.id === id)?.name, toast: (text) => toast(text, "synced") });
   function signedIn(a: Account, viaSignIn: boolean) {
     localStorage.setItem(ACCOUNT, JSON.stringify(a));
     account!.signedIn(a, viaSignIn);
@@ -173,7 +159,7 @@ async function main() {
           },
           signOut: () => sync.signOut(),
           devices: () => {
-            if (editing()) void editor.flush().then(() => (home.show(designs), home.openDevices()));
+            if (editing()) void editor.flush().then(() => home.openDevices());
             else home.openDevices();
           },
         }
@@ -185,8 +171,8 @@ async function main() {
     host,
     router,
     toast,
-    defaults: () => defaults,
-    setDefaults: (d) => void setDefaults(d),
+    list: async () => (host ? call<SavedDesign[]>("listDesigns") : []),
+    saveDefaults: (d) => void saveDefaults(d),
     create: (d) => showEditor(d, null),
     open: (id) => void openSaved(id),
     openFile: () => void openFile(),
@@ -199,8 +185,6 @@ async function main() {
       } catch (e) {
         toast(`Rename failed: ${(e as Error).message}`, "err");
       }
-      await listDesigns();
-      home.show(designs);
     },
     async duplicate(id) {
       try {
@@ -208,7 +192,6 @@ async function main() {
       } catch (e) {
         toast(`Duplicate failed: ${(e as Error).message}`, "err");
       }
-      home.show(designs);
     },
     async remove(id) {
       try {
@@ -217,22 +200,16 @@ async function main() {
       } catch (e) {
         toast(`Delete failed: ${(e as Error).message}`, "err");
       }
-      await listDesigns();
-      home.show(designs);
     },
   });
 
   const editor = createEditor({
     host,
     toast,
-    async goHome() {
-      await listDesigns();
-      home.show(designs);
+    goHome() {
       router.go({ view: "home" });
     },
-    async openGuide(name) {
-      await listDesigns();
-      home.show(designs);
+    openGuide(name) {
       home.openGuide(EDITOR_HELP, { name, resume: () => router.go({ view: "design", id: editor.currentId() }) });
     },
     openFile: () => void openFile(),
@@ -254,12 +231,12 @@ async function main() {
   if (host) {
     try {
       await call("hello");
-      defaults = loadDefaults(await call("getDefaults"));
-      await listDesigns();
+      home.defaultsLoaded(loadDefaults(await call("getDefaults")));
     } catch (e) {
       toast((e as Error).message, "err");
     }
   }
+  await home.reloadDesigns();
   // A reload at `design/<id>` opens that design again.
   const at = router.get();
   let reopen: Design | null = null;
@@ -271,7 +248,6 @@ async function main() {
       router.go({ view: "home" }, { replace: true });
     }
   }
-  home.show(designs);
   flushSync(() => root.render(createElement(App, { toasts, router, home, editor })));
   if (reopen && at.view === "design") editor.open(reopen, at.id);
   document.getElementById("static")?.remove();
@@ -281,10 +257,7 @@ async function main() {
     sync.on(follow.event);
     sync.on((e) => {
       if (e.type === "status" && e.status === "signed-out") localStorage.removeItem(ACCOUNT);
-      if (e.type !== "designs-changed") return;
-      void listDesigns().then(() => {
-        if (!editing()) home.show(designs);
-      });
+      if (e.type === "designs-changed") home.designsChanged();
     });
     window.addEventListener("online", () => void sync.sync());
     pullWhileOpen(() => sync.poll());
@@ -315,13 +288,8 @@ async function main() {
       if (to.view === "design" && to.id === editor.currentId()) return to;
       await editor.flush();
     }
-    if (to.view !== "design") {
-      if (from.view === "design") {
-        await listDesigns();
-        home.show(designs);
-      }
-      return to;
-    }
+    // Home lists its designs again as it comes back into view.
+    if (to.view !== "design") return to;
     if (to.id === null) return to;
     if (to.id === editor.currentId()) {
       // Back into the design the hidden Editor still holds: Home may have renamed it since (#447).
@@ -345,8 +313,8 @@ async function main() {
       return null;
     } catch (e) {
       toast(`Could not open design: ${(e as Error).message}`, "err");
-      await listDesigns();
-      home.show(designs);
+      // It may be gone (deleted elsewhere): its row goes too.
+      void home.reloadDesigns();
       return { view: "home" };
     }
   });

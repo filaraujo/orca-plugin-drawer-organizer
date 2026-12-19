@@ -27,6 +27,8 @@ export interface SettingsProps {
   href(page: SettingsPage): string;
   guide: GuideNav;
   defaults: UserDefaults;
+  /** Bumped to draw the form again from `defaults` (Home's `settingsKey`); a typed size doesn't, so it stays under the caret. */
+  formKey: number;
   /** A typed size, saved without a redraw unless it `flips` a control; a picked one redraws. */
   onType(change: (x: UserDefaults) => void, flips: boolean): void;
   onPick(change: (x: UserDefaults) => void): void;
@@ -138,12 +140,8 @@ function Jumps({ cards }: { cards: RefObject<HTMLDivElement | null> }) {
 }
 
 /** The General page: the defaults for new designs, one card per section (#382). */
-function General({ defaults, onType, onPick, lastScoop, designs, onCopy, onReset, guide }: SettingsProps) {
+function General({ defaults, formKey, onType, onPick, lastScoop, designs, onCopy, onReset, guide }: SettingsProps) {
   const [menu, setMenu] = useState<HTMLElement | null>(null);
-  // The fields show `defaults` when drawn: new defaults (a copy, a reset, a value typed) draw them again.
-  const [drawn, setDrawn] = useState({ defaults, formKey: 0 });
-  if (drawn.defaults !== defaults) setDrawn({ defaults, formKey: drawn.formKey + 1 });
-  const formKey = drawn.defaults === defaults ? drawn.formKey : drawn.formKey + 1;
   const p = useMemo(() => {
     const c = propertyRows({ values: defaults, type: onType, pick: onPick, live: false, prefixAll: false, lastScoop, errs: NO_ERRORS, formKey });
     return {
