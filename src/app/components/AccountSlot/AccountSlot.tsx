@@ -36,7 +36,6 @@ export function useAccount(state: AccountState): Seen {
 /** The header's account slot: "Sign in", or the avatar with its status dot, tooltip and menu. */
 export function AccountSlot({ deps }: { deps: AccountUiDeps }) {
   const { account, initials, status } = useAccount(deps.state);
-  const [menu, setMenu] = useState<HTMLElement | null>(null);
   if (!account) {
     return (
       <div className="acct">
@@ -46,6 +45,12 @@ export function AccountSlot({ deps }: { deps: AccountUiDeps }) {
       </div>
     );
   }
+  // Keyed on the account, so a sign-out from anywhere takes the open menu with it.
+  return <Avatar key={account.id} deps={deps} account={account} initials={initials} status={status} />;
+}
+
+function Avatar({ deps, account, initials, status }: { deps: AccountUiDeps; account: Account; initials: string; status: SyncStatus }) {
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
   return (
     <div className="acct">
       <button

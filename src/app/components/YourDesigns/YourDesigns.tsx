@@ -104,18 +104,17 @@ export function YourDesigns({
     rows = <div className="nodesigns">{name ? `No designs in ${name} yet` : "No designs yet"}</div>;
   } else if (!grouped) rows = shown.map(row);
   else {
+    // One keyed list, heading included, so a row that changes group moves rather than remounts (a rename in it keeps its text).
     const left = shown.filter((d) => marks[d.id]);
-    rows = (
-      <>
-        {shown.filter((d) => !marks[d.id]).map(row)}
-        <h3 className="d-group">
-          <AccountGlyph name="offline" size={12} />
-          {`Not synced · ${left.length}`}
-          <span className="hint">only on this machine</span>
-        </h3>
-        {left.map(row)}
-      </>
-    );
+    rows = [
+      ...shown.filter((d) => !marks[d.id]).map(row),
+      <h3 key="not-synced" className="d-group">
+        <AccountGlyph name="offline" size={12} />
+        {`Not synced · ${left.length}`}
+        <span className="hint">only on this machine</span>
+      </h3>,
+      ...left.map(row),
+    ];
   }
   const listEl = (
     <div ref={list} className={on ? "d-list" : designs.length ? "card d-list" : undefined}>

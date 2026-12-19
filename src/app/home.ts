@@ -135,9 +135,9 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     });
   }
 
-  /** Draws the Designs tab from what Home holds now, and what the account state says. */
-  function drawDesigns() {
-    publish();
+  /** Draws the Designs tab from what Home holds now, and what the account state says; `placed` hands the column the projects first. */
+  function drawDesigns(placed = true) {
+    if (placed) publish();
     const state = deps.account?.state;
     const marks: Record<string, string> = {};
     for (const d of designs) {
@@ -197,7 +197,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
           s = null;
         }
         summaries = new Map(summaries).set(todo.id, { modified: todo.modified, s });
-        if (view === "designs") drawDesigns();
+        if (view === "designs") drawDesigns(false);
         await new Promise((r) => setTimeout(r));
       }
     } finally {
