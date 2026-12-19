@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import {
   dividerHeight,
   dividerRange,
@@ -12,11 +12,12 @@ import {
   type Design,
   type GeneratedDivider,
   type GenerateResult,
+  type NotchOverride,
   type Rect,
 } from "../../../core/index.js";
 import { sizeTexts } from "../../floorshape.js";
 import { mm } from "../../format.js";
-import { notchLeftOut } from "../../notchnote.js";
+import { notchLeftOut, typedNotch, type NotchField } from "../../notchnote.js";
 import { joinAction, makeSeamAction, planActions, seamMergeActions, splitBy, splitSelection, stretchJoinAction } from "../../planactions.js";
 import { derived, laidOf } from "../../plansession.js";
 import { NOTCH_NAMES } from "../../properties.js";
@@ -173,13 +174,49 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
   const placed = stretch ? v.notches.find((n) => n.on?.some((k) => stretch.includes(k))) : v.notches.find((n) => !n.on);
   const override = stretch ? stretchNotchOn(d, stretch) : v.notch;
   const en = placed?.notch;
-  const pick = (x: "none" | "centre") => {
+  const [typed, setTyped] = useState<{ field: NotchField; raw: string; text: string } | null>(null);
+  const put = (notch: NotchOverride | undefined) => {
     const { design } = store.get();
     if (!design) return;
-    const notch = x === "centre" ? {} : undefined;
     if (!stretch) return void api.editLayout(setNotch(design.layout, v.id, notch), true);
     api.editDesign((now) => setStretchNotch(now, stretch, notch));
   };
+  const pick = (x: "none" | "centre") => {
+    setTyped(null);
+    put(x === "centre" ? {} : undefined);
+  };
+  const type = (field: NotchField) => (raw: string) => {
+    if (!override) return;
+    const out = typedNotch(override, d.defaultNotch, field, raw);
+    if ("error" in out) return setTyped({ field, raw, text: out.error });
+    setTyped(null);
+    put(out.notch);
+  };
+  const width = override?.width ?? d.defaultNotch.width;
+  const depth = (override?.depthRatio ?? d.defaultNotch.depthRatio) * 100;
+  const own = override?.width !== undefined || override?.depthRatio !== undefined;
+  const useDesign = () => {
+    if (!override) return;
+    const { width: _w, depthRatio: _r, ...plain } = override;
+    setTyped(null);
+    put(plain);
+  };
+  const field = (f: NotchField, prefix: string, label: string, unit: string, shown: string) => (
+    <DimField
+      key={`${f}:${shown}`}
+      className="w-notch"
+      prefix={prefix}
+      unit={unit}
+      label={label}
+      field={`notch.${f}`}
+      defaultValue={typed?.field === f ? typed.raw : shown}
+      placeholder={f === "width" ? mm(d.defaultNotch.width) : mm(d.defaultNotch.depthRatio * 100)}
+      err={typed?.field === f}
+      inputClassName={override?.[f] !== undefined ? "own" : undefined}
+      title={override?.[f] !== undefined ? `Design: ${f === "width" ? `${mm(d.defaultNotch.width)} mm` : `${mm(d.defaultNotch.depthRatio * 100)} %`}` : undefined}
+      onCommit={type(f)}
+    />
+  );
   return (
     <Section title="Finger notch">
       <Seg
@@ -190,10 +227,22 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
         current={override ? "centre" : "none"}
         onPick={pick}
       />
+      {override && (
+        <div className="srow">
+          {field("width", "W", "Notch width", "mm", mm(width))}
+          {field("depthRatio", "D", "Notch depth", "%", mm(depth))}
+          {own && (
+            <button type="button" className="btn lineup" title={`Back to Design: ${mm(d.defaultNotch.width)} mm × ${mm(d.defaultNotch.depthRatio * 100)} %`} onClick={useDesign}>
+              Reset
+            </button>
+          )}
+        </div>
+      )}
+      <ErrLine text={typed?.text} />
       {en ? (
         <p className="why">
           <b>{NOTCH_NAMES[en.shape]}</b>
-          {`, ${mm(en.width)} mm × ${Math.round((override?.depthRatio ?? d.defaultNotch.depthRatio) * 100)} %, R ${mm(en.lip)} · set in Design`}
+          {`, R ${mm(en.lip)} · set in Design`}
         </p>
       ) : (
         override && notchLeftOut(v, stretch) && <p className="why">Left out: another divider meets this one where the notch would go.</p>

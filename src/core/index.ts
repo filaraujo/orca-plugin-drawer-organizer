@@ -17,6 +17,7 @@ export {
   dividerHeight,
   innerRegion,
   insertSize,
+  isRatio,
   layoutOf,
   newDesign,
   seamShare,
