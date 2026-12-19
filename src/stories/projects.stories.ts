@@ -35,8 +35,19 @@ function mount(o: { projects?: Project[]; pick?: string; held?: Record<string, H
   const d = o.list ?? designs();
   const account = fakeAccount({ account: o.signedOut ? null : undefined, projects: o.projects ?? [GARAGE, KITCHEN, WORKSHOP], placed: d.placed, held: o.held }).state;
   const { root } = mountHome({ designs: d.all, account });
-  if (o.pick) [...root.querySelectorAll<HTMLElement>(".d-side .si")].find((b) => b.querySelector(".si-n")?.textContent === o.pick)?.click();
-  return part(root, LIST, 900);
+  const el = part(root, LIST, 900);
+  if (o.pick) el.dataset.pick = o.pick;
+  return el;
+}
+
+/** Waits for the column (React) to draw, then picks the project `mount` was given, as a click would. */
+async function ready(root: HTMLElement) {
+  if (!root.querySelector(".d-card")) return; // signed out: no column
+  await waitFor(() => expect(root.querySelector(".d-side")).not.toBeNull());
+  const pick = root.querySelector<HTMLElement>("[data-pick]")?.dataset.pick ?? root.dataset.pick;
+  if (!pick) return;
+  [...root.querySelectorAll<HTMLElement>(".d-side .si")].find((b) => b.querySelector(".si-n")?.textContent === pick)?.click();
+  await waitFor(() => expect(root.querySelector(".d-side .si.on .si-n")?.textContent).toBe(pick));
 }
 
 const side = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(".d-side .si")].map((b) => `${b.querySelector(".si-n")?.textContent ?? b.textContent} ${b.querySelector(".n")?.textContent ?? ""}`.trim());
@@ -49,6 +60,7 @@ export const Filtered: StoryObj = {
   name: "Filtered to a project",
   render: () => mount({ pick: "Kitchen" }),
   async play({ canvasElement }) {
+    await ready(canvasElement);
     await expect(side(canvasElement)).toEqual(["All designs 11", "Garage 2", "Kitchen 3", "Workshop 4", "New project"]);
     await expect(canvasElement.querySelector(".d-side .si.on")?.textContent).toBe("Kitchen3");
     await expect(names(canvasElement)).toEqual(["Kitchen cutlery", "Spice drawer", "Utensils, wide"]);
@@ -60,6 +72,7 @@ export const All: StoryObj = {
   name: "All designs",
   render: () => mount(),
   async play({ canvasElement }) {
+    await ready(canvasElement);
     await expect(names(canvasElement)).toHaveLength(11);
     await expect(canvasElement.querySelector(".d-side .sl")?.textContent).toBe("Projects");
   },
@@ -70,6 +83,7 @@ export const ProjectMenu: StoryObj = {
   name: "⋯ on a hovered project",
   render: () => mount({ pick: "Kitchen" }),
   async play({ canvasElement }) {
+    await ready(canvasElement);
     const more = canvasElement.querySelector<HTMLElement>('[aria-label="Garage actions"]')!;
     await userEvent.hover(more.closest(".pj")!);
     await userEvent.click(more);
@@ -83,6 +97,7 @@ export const NewProject: StoryObj = {
   name: "New project, named in place",
   render: () => mount({ pick: "Kitchen" }),
   async play({ canvasElement }) {
+    await ready(canvasElement);
     await userEvent.click([...canvasElement.querySelectorAll<HTMLElement>(".si.add")].find((b) => b.textContent === "New project")!);
     const input = await waitFor(() => canvasElement.querySelector<HTMLInputElement>('input[aria-label="New project name"]')!);
     await waitFor(() => expect(document.activeElement).toBe(input));
@@ -97,6 +112,7 @@ export const NewProjectCancel: StoryObj = {
   name: "New project, Esc cancels",
   render: () => mount(),
   async play({ canvasElement }) {
+    await ready(canvasElement);
     await userEvent.click(canvasElement.querySelector<HTMLElement>(".si.add")!);
     const input = await waitFor(() => canvasElement.querySelector<HTMLInputElement>(".si-inp")!);
     await waitFor(() => expect(document.activeElement).toBe(input));
@@ -111,6 +127,7 @@ export const RenameProject: StoryObj = {
   name: "Rename a project",
   render: () => mount(),
   async play({ canvasElement }) {
+    await ready(canvasElement);
     await userEvent.click(canvasElement.querySelector<HTMLElement>('[aria-label="Garage actions"]')!);
     await userEvent.click(await item("Rename"));
     const input = await waitFor(() => canvasElement.querySelector<HTMLInputElement>('input[aria-label="Project name"]')!);
@@ -128,6 +145,7 @@ export const Many: StoryObj = {
   name: "Twelve projects: the column scrolls",
   render: () => mount({ projects: twelve, pick: "Kitchen" }),
   async play({ canvasElement }) {
+    await ready(canvasElement);
     const list = canvasElement.querySelector<HTMLElement>(".d-projs")!;
     await expect(canvasElement.querySelector(".d-side .sl")?.textContent).toBe("Projects · 12");
     await expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
@@ -139,6 +157,7 @@ export const Move: StoryObj = {
   name: "Move a design: Move to project",
   render: () => mount({ pick: "Kitchen" }),
   async play({ canvasElement }) {
+    await ready(canvasElement);
     await rowsDrawn(canvasElement);
     await userEvent.click(canvasElement.querySelector<HTMLElement>(".d-row .d-more")!);
     await waitFor(() => expect(menuItems().map((m) => m.textContent)).toEqual(["Rename", "Duplicate", "Move to project", "Sync", "Delete"]));
@@ -155,6 +174,7 @@ export const MoveDone: StoryObj = {
   name: "Move a design: picked Garage",
   render: () => mount({ pick: "Kitchen" }),
   async play({ canvasElement }) {
+    await ready(canvasElement);
     await rowsDrawn(canvasElement);
     await userEvent.click(canvasElement.querySelector<HTMLElement>(".d-row .d-more")!);
     await userEvent.click(await item("Move to project"));
@@ -174,6 +194,7 @@ export const NotSynced: StoryObj = {
     return mount({ list, held: { [list.all[10].id]: "too-large" } });
   },
   async play({ canvasElement }) {
+    await ready(canvasElement);
     await rowsDrawn(canvasElement);
     const rows = canvasElement.querySelectorAll<HTMLElement>(".d-row");
     await userEvent.click(rows[rows.length - 1].querySelector<HTMLElement>(".d-more")!);
@@ -193,6 +214,7 @@ export const MoveSyncsIt: StoryObj = {
     return mount({ list, held: { [list.all[10].id]: "sync-off" } });
   },
   async play({ canvasElement }) {
+    await ready(canvasElement);
     await rowsDrawn(canvasElement);
     const rows = canvasElement.querySelectorAll<HTMLElement>(".d-row");
     await userEvent.click(rows[rows.length - 1].querySelector<HTMLElement>(".d-more")!);
@@ -211,6 +233,7 @@ export const DeleteProject: StoryObj = {
   name: "Delete project: its designs go too",
   render: () => mount({ pick: "Garage" }),
   async play({ canvasElement }) {
+    await ready(canvasElement);
     await userEvent.click(canvasElement.querySelector<HTMLElement>('[aria-label="Garage actions"]')!);
     await userEvent.click(await item("Delete project…"));
     const dlg = await waitFor(() => document.querySelector<HTMLElement>(".dlg")!);
@@ -226,6 +249,7 @@ export const DeleteProjectDone: StoryObj = {
   name: "Delete project: confirmed",
   render: () => mount({ pick: "Garage" }),
   async play({ canvasElement }) {
+    await ready(canvasElement);
     await userEvent.click(canvasElement.querySelector<HTMLElement>('[aria-label="Garage actions"]')!);
     await userEvent.click(await item("Delete project…"));
     await userEvent.click(await waitFor(() => document.querySelector<HTMLElement>(".dlg .btn.danger")!));
@@ -239,6 +263,7 @@ export const SyncOff: StoryObj = {
   name: "Sync off takes a design out of its project",
   render: () => mount({ pick: "Kitchen" }),
   async play({ canvasElement }) {
+    await ready(canvasElement);
     await rowsDrawn(canvasElement);
     await userEvent.click(canvasElement.querySelector<HTMLElement>(".d-row .d-more")!);
     await userEvent.click(await item("Sync"));
@@ -253,6 +278,7 @@ export const Empty: StoryObj = {
   name: "Empty project",
   render: () => mount({ projects: [GARAGE, KITCHEN, PANTRY, WORKSHOP], pick: "Pantry" }),
   async play({ canvasElement }) {
+    await ready(canvasElement);
     await expect(canvasElement.querySelector(".d-list .nodesigns")?.textContent).toBe("No designs in Pantry yet");
   },
 };
@@ -262,6 +288,7 @@ export const SignedOut: StoryObj = {
   name: "Signed out: no projects",
   render: () => mount({ signedOut: true }),
   async play({ canvasElement }) {
+    await ready(canvasElement);
     await expect(canvasElement.querySelector(".d-side")).toBeNull();
     await expect(names(canvasElement)).toHaveLength(11);
   },

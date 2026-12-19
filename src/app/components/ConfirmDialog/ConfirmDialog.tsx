@@ -1,0 +1,50 @@
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+
+/** A yes/no dialog over a scrim, on the page's body: Cancel, or `action`. Esc and a click outside cancel. */
+export function ConfirmDialog({
+  title,
+  children,
+  action,
+  danger = false,
+  onOk,
+  onCancel,
+}: {
+  title: string;
+  children?: ReactNode;
+  action: string;
+  danger?: boolean;
+  onOk: () => void;
+  onCancel: () => void;
+}) {
+  const id = useId();
+  const go = useRef<HTMLButtonElement>(null);
+  useEffect(() => go.current?.focus(), []);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onCancel();
+    };
+    document.addEventListener("keydown", esc, true);
+    return () => document.removeEventListener("keydown", esc, true);
+  }, [onCancel]);
+
+  return createPortal(
+    <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="dlg" role="alertdialog" aria-modal="true" aria-labelledby={id}>
+        <h3 id={id}>{title}</h3>
+        {children}
+        <div className="dlg-acts end">
+          <button type="button" className="btn ghost" onClick={onCancel}>
+            Cancel
+          </button>
+          <button ref={go} type="button" className={`btn ${danger ? "danger" : "pri"}`} onClick={onOk}>
+            {action}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

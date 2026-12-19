@@ -225,12 +225,37 @@ export function selectField<T extends string>(opts: { label: string; options: { 
   return wrap;
 }
 
+/** Where a menu goes, in viewport px. `beside`: a submenu, placed to the left of `parent`, the menu it opens from. */
+export interface MenuAt {
+  align?: "left" | "right";
+  gap?: number;
+  width?: number;
+  beside?: boolean;
+}
+
+/**
+ * A menu's top-left corner: under `anchor`, or beside `parent` for a submenu. With no room below,
+ * it opens above the anchor (a submenu moves up), and never past the viewport's edges.
+ */
+export function menuSpot(anchor: DOMRect, parent: DOMRect | null, tall: number, at: MenuAt, view: { w: number; h: number }): { top: number; left: number } {
+  const w = at.width ?? 190;
+  const gap = at.gap ?? 4;
+  const room = view.h - 8;
+  if (at.beside && parent) {
+    const left = parent.left - w - 4 >= 8 ? parent.left - w - 4 : Math.min(parent.right + 4, view.w - w - 8);
+    const top = anchor.top - 5;
+    return { top: top + tall > room ? Math.max(8, room - tall) : top, left };
+  }
+  const left = Math.max(8, at.align === "left" ? anchor.left : anchor.right - w);
+  const top = anchor.bottom + gap;
+  return { top: top + tall > room ? Math.max(8, anchor.top - gap - tall) : top, left };
+}
+
 export function popMenu(
   anchor: HTMLElement,
   items: (close: () => void, refresh: () => void) => HTMLElement[],
   cls = "menu",
-  /** `beside`: a submenu, opened from an item of another menu and placed to that menu's left. */
-  at: { align?: "left" | "right"; gap?: number; width?: number; beside?: boolean } = {},
+  at: MenuAt = {},
 ) {
   const box = h("div", { class: cls, role: "menu" });
   const close = () => {
@@ -241,7 +266,7 @@ export function popMenu(
   };
   const refresh = () => box.replaceChildren(...items(close, refresh));
   const outside = (e: Event) => {
-    // A click in a submenu (`beside`) of this menu leaves it open; the submenu's item closes both.
+    // A click in a submenu (`.menu.sub`) of this menu leaves it open; the submenu's item closes both.
     const t = e.target as Node;
     if (!box.contains(t) && !anchor.contains(t) && !(t instanceof Element && t.closest(".menu.sub"))) close();
   };
@@ -252,25 +277,10 @@ export function popMenu(
     }
   };
   refresh();
-  const r = anchor.getBoundingClientRect();
-  if (at.beside) {
-    box.classList.add("sub");
-    const parent = (anchor.closest(".menu") ?? anchor).getBoundingClientRect();
-    const w = at.width ?? 190;
-    box.style.top = `${r.top - 5}px`;
-    box.style.left = `${parent.left - w - 4 >= 8 ? parent.left - w - 4 : Math.min(parent.right + 4, window.innerWidth - w - 8)}px`;
-  } else {
-    box.style.top = `${r.bottom + (at.gap ?? 4)}px`;
-    box.style.left = `${Math.max(8, at.align === "left" ? r.left : r.right - (at.width ?? 190))}px`;
-  }
   document.body.append(box);
-  // No room below: open above the anchor (a submenu moves up), never past the viewport's edges.
-  const tall = box.offsetHeight;
-  const room = window.innerHeight - 8;
-  if (parseFloat(box.style.top) + tall > room) {
-    const above = at.beside ? room - tall : r.top - (at.gap ?? 4) - tall;
-    box.style.top = `${Math.max(8, above)}px`;
-  }
+  const spot = menuSpot(anchor.getBoundingClientRect(), null, box.offsetHeight, at, { w: window.innerWidth, h: window.innerHeight });
+  box.style.top = `${spot.top}px`;
+  box.style.left = `${spot.left}px`;
   anchor.setAttribute("aria-expanded", "true");
   document.addEventListener("pointerdown", outside, true);
   document.addEventListener("keydown", esc, true);

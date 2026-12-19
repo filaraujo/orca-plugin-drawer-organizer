@@ -13,8 +13,11 @@ import { EXAMPLE_THUMB, ROW_THUMB, summarize, type DesignSummary } from "./thumb
 import { drawerParams, track } from "./track.js";
 import { designStatus } from "./designstatus.js";
 import type { AccountState } from "./accountstate.js";
-import { confirmDeleteProject, confirmSyncOff, designName, notSyncedHeading, notSyncedMark, syncMenuItems, syncStrip } from "./accountui.js";
-import type { Project } from "./sync.js";
+import { confirmSyncOff, designName, notSyncedHeading, notSyncedMark, syncMenuItems, syncStrip } from "./accountui.js";
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { MoveMenu, ProjectsColumn } from "./components/Projects/Projects.js";
+import { createHomeStore } from "./homestore.js";
 import { APP_VERSION } from "./version.js";
 import { APP_MARK } from "./appmark.js";
 import meta from "./pagemeta.json";
@@ -59,10 +62,8 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   const summaries = new Map<string, { modified: number; s: DesignSummary | null }>();
   let renaming: string | null = null;
   let quiet = false;
-  /** The project Home is filtered to (#399), or null for All designs. */
-  let picked: string | null = null;
-  /** A project's name being typed in the column: a new one (`id` null), or a rename; `move` goes into a new one. */
-  let naming: { id: string | null; move?: string } | null = null;
+  /** Projects (#399): shared with the React column, which sets the picked project. */
+  const projects = createHomeStore();
 
   const tabBtn = (v: typeof view, label: string) =>
     h("button", { type: "button", class: `tab${view === v ? " on" : ""}`, "aria-current": String(view === v), onClick: () => go(v, v === "guide" ? { page: guideAt.page, anchor: "" } : undefined, true) }, label);
@@ -352,192 +353,89 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     );
     open.addEventListener("click", () => {
       if (open.getAttribute("aria-expanded") === "true") return;
-      const pick = (closeSub: () => void, project: string | null) => () => {
-        closeSub();
-        close();
-        if (project !== item.current) void state.moveToProject(d.id, project);
-      };
-      const radio = (label: string, on: boolean, run: () => void) =>
-        h("button", { type: "button", class: "mi ck-mi", role: "menuitemradio", "aria-checked": String(on), onClick: run }, h("span", { class: "ck" }, on && icon("check", 14, 2.4)), label);
-      popMenu(
-        open,
-        (closeSub) => [
-          radio("No project", item.current === null, pick(closeSub, null)),
-          h("div", { class: "sep" }),
-          ...state.projects().map((p) => radio(p.name, item.current === p.id, pick(closeSub, p.id))),
-          ...(state.projects().length ? [h("div", { class: "sep" })] : []),
-          h(
-            "button",
-            {
-              type: "button",
-              class: "mi ck-mi",
-              role: "menuitem",
-              onClick: () => {
-                closeSub();
-                close();
-                naming = { id: null, move: d.id };
-                renderDesigns();
-              },
-            },
-            h("span", { class: "ck" }),
-            "New project…",
-          ),
-        ],
-        "menu",
-        { beside: true },
+      // The submenu is React (docs/adr/0031), on a root of its own while it's open.
+      const host = h("div");
+      document.body.append(host);
+      const root = createRoot(host);
+      const closeSub = () => queueMicrotask(() => (root.unmount(), host.remove()));
+      root.render(
+        createElement(MoveMenu, {
+          anchor: open,
+          current: item.current,
+          projects: state.projects(),
+          onPick: (project) => {
+            closeSub();
+            close();
+            if (project !== item.current) void state.moveToProject(d.id, project);
+          },
+          onNew: () => {
+            closeSub();
+            close();
+            projects.set({ naming: { id: null, move: d.id } });
+          },
+          onClose: closeSub,
+        }),
       );
     });
     return [open];
   }
 
-  const projectName = (id: string | null) => (id ? deps.account?.state.projects().find((p) => p.id === id)?.name : undefined);
+  const projectName = (id: string | null) => (id ? projects.get().projects.find((p) => p.id === id)?.name : undefined);
 
   /** Signed in, the list sits in a card beside the projects column (#399); signed out it's the list alone. */
   const designsBox = h("div");
   const designsList = h("div");
+  const column = h("div", { class: "d-side-host" });
+  createRoot(column).render(
+    createElement(ProjectsColumn, {
+      store: projects,
+      actions: {
+        createProject: (name) => deps.account!.state.createProject(name),
+        renameProject: (id, name) => deps.account!.state.renameProject(id, name),
+        deleteProject: (id) => deps.account!.state.deleteProject(id),
+        moveToProject: (id, p) => deps.account!.state.moveToProject(id, p),
+        designsIn: (p) => designs.filter((d) => projects.get().placed[d.id] === p).map((d) => d.name),
+        toast: deps.toast,
+      },
+    }),
+  );
+  /** Hands the column what the account says: the projects, and which designs are in each. */
+  function publish() {
+    const state = deps.account?.state;
+    const on = !!state?.view.account;
+    const was = projects.get();
+    const list = on ? state!.projects() : [];
+    const placed: Record<string, string | null> = on ? Object.fromEntries(designs.map((d) => [d.id, state!.projectOf(d.id)])) : {};
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    projects.set({
+      on,
+      projects: same(list, was.projects) ? was.projects : list,
+      placed: same(placed, was.placed) ? was.placed : placed,
+      count: designs.length,
+      picked: was.picked && list.some((p) => p.id === was.picked) ? was.picked : null,
+    });
+  }
+  // The list follows the column: the project picked, and the designs in it.
+  projects.subscribe((next, prev) => {
+    if (next.picked !== prev.picked || next.placed !== prev.placed || next.on !== prev.on) {
+      if (renaming === null) renderDesigns();
+    }
+  });
 
   /** The designs the list shows: All designs, or the picked project's. */
   function shown(): SavedDesign[] {
-    const state = deps.account?.state;
-    return picked && state ? designs.filter((d) => state.projectOf(d.id) === picked) : designs;
+    const { picked, placed } = projects.get();
+    return picked ? designs.filter((d) => placed[d.id] === picked) : designs;
   }
 
   /** Signed in with designs left Not synced: the list splits, synced first (FINAL · Home groups, #378). Only in All designs. */
   function grouped() {
     const state = deps.account?.state;
-    return !!state?.view.account && picked === null && designs.some((d) => state.notSynced(d.id));
+    return !!state?.view.account && projects.get().picked === null && designs.some((d) => state.notSynced(d.id));
   }
   /** Which designs are Not synced, to tell when the groups must be redrawn. */
   const groupKey = () => (grouped() ? designs.filter((d) => deps.account?.state.notSynced(d.id)).map((d) => d.id).join() : "");
   let drawnGroups = "";
-  /** The projects, the picked one and each design's project, to tell when the column and list must be redrawn. */
-  const projectKey = () => {
-    const state = deps.account?.state;
-    return state?.view.account ? JSON.stringify([picked, state.projects(), designs.map((d) => state.projectOf(d.id))]) : "";
-  };
-  let drawnProjects = "";
-
-  /**
-   * The projects column (FINAL · Home projects): All designs, each project with its count and a ⋯
-   * on hover for Rename and Delete, and New project, which turns into a name field in place.
-   */
-  function side(): HTMLElement {
-    const state = deps.account!.state;
-    const projects = state.projects();
-    const pick = (id: string | null) => () => {
-      picked = id;
-      renderDesigns();
-    };
-    const entry = (label: string, n: number, on: boolean, onClick: () => void) =>
-      h(
-        "button",
-        { type: "button", class: `si${on ? " on" : ""}`, "aria-current": on ? "true" : undefined, onClick },
-        h("span", { class: "si-n", title: label }, label),
-        h("span", { class: "n" }, String(n)),
-      );
-    const rows = projects.map((p) => {
-      if (naming?.id === p.id) return nameField(p.name);
-      const more = h("button", { type: "button", class: "ib ghost pj-more", "aria-label": `${p.name} actions`, "aria-expanded": "false" }, dots(14));
-      more.addEventListener("click", () =>
-        popMenu(
-          more,
-          (close) => [
-            menuItem("Rename", () => {
-              close();
-              naming = { id: p.id };
-              renderDesigns();
-            }),
-            h("div", { class: "sep" }),
-            menuItem("Delete project…", () => (close(), askDelete(p)), "mi danger"),
-          ],
-          "menu",
-          { align: "left", width: 170 },
-        ),
-      );
-      const n = designs.filter((d) => state.projectOf(d.id) === p.id).length;
-      return h("div", { class: "pj" }, entry(p.name, n, picked === p.id, pick(p.id)), more);
-    });
-    const add =
-      naming?.id === null
-        ? nameField("")
-        : h(
-            "button",
-            {
-              type: "button",
-              class: "si add",
-              onClick: () => {
-                naming = { id: null };
-                renderDesigns();
-              },
-            },
-            icon("plus", 14, 2),
-            "New project",
-          );
-    // The column is drawn again on each pick: it keeps where it was scrolled to.
-    const list = h("div", { class: "d-projs" }, rows);
-    const was = designsBox.querySelector(".d-projs")?.scrollTop ?? 0;
-    queueMicrotask(() => (list.scrollTop = was));
-    return h(
-      "nav",
-      { class: "d-side", "aria-label": "Projects" },
-      entry("All designs", designs.length, picked === null, pick(null)),
-      h("span", { class: "sl" }, projects.length > 8 ? `Projects · ${projects.length}` : "Projects"),
-      list,
-      add,
-    );
-  }
-
-  /** A project's name, typed in place: Enter keeps it (a new project is made and picked), Esc cancels. */
-  function nameField(initial: string): HTMLInputElement {
-    const was = naming;
-    const input = h("input", { class: "si-inp", value: initial, maxlength: "80", "aria-label": was?.id ? "Project name" : "New project name" });
-    let done = false;
-    const finish = async (save: boolean) => {
-      if (done) return;
-      done = true;
-      naming = null;
-      const name = input.value.trim();
-      const state = deps.account?.state;
-      if (!save || !name || !was || !state || name === initial) return renderDesigns();
-      try {
-        if (was.id) await state.renameProject(was.id, name);
-        else {
-          const p = await state.createProject(name);
-          picked = p.id;
-          if (was.move) void state.moveToProject(was.move, p.id);
-        }
-      } catch (e) {
-        deps.toast(`Couldn’t ${was.id ? "rename" : "make"} the project: ${(e as Error).message}`, "err");
-      }
-      renderDesigns();
-    };
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") void finish(true);
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        void finish(false);
-      }
-    });
-    input.addEventListener("blur", () => void finish(true));
-    queueMicrotask(() => (input.focus(), input.select()));
-    return input;
-  }
-
-  /** Delete project… asks first, naming the designs that go with it everywhere. */
-  function askDelete(p: Project) {
-    const state = deps.account!.state;
-    const inIt = designs.filter((d) => state.projectOf(d.id) === p.id).map((d) => d.name);
-    confirmDeleteProject(p.name, inIt, async () => {
-      try {
-        await state.deleteProject(p.id);
-        if (picked === p.id) picked = null;
-      } catch (e) {
-        deps.toast(`Couldn’t delete the project: ${(e as Error).message}`, "err");
-      }
-      renderDesigns();
-    });
-  }
-
   /** Shows what the account state says: the strip above the list, the rows' marks. */
   function refreshAccount(marks = true) {
     const state = deps.account?.state;
@@ -546,7 +444,8 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     if (strip) stripSlot.replaceChildren(strip);
     else stripSlot.replaceChildren();
     stripSlot.hidden = !strip;
-    if (marks && renaming === null && naming === null && (groupKey() !== drawnGroups || projectKey() !== drawnProjects)) renderDesigns();
+    publish();
+    if (marks && renaming === null && groupKey() !== drawnGroups) renderDesigns();
     else if (marks) for (const [id, old] of rows) {
       const d = designs.find((x) => x.id === id);
       if (d && renaming !== id) old.replaceWith(designRow(d));
@@ -573,23 +472,19 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   function renderDesigns() {
     rows.clear();
     const state = deps.account?.state;
-    const projects = !!state?.view.account;
-    if (!projects) picked = null;
-    else if (picked && !state.projects().some((p) => p.id === picked)) picked = null;
     drawnGroups = groupKey();
-    drawnProjects = projectKey();
     const list = shown();
-    if (projects) {
+    if (projects.get().on) {
       designsBox.className = "card d-card";
       designsList.className = "d-list";
-      designsBox.replaceChildren(side(), designsList);
+      designsBox.replaceChildren(column, designsList);
     } else {
       designsBox.className = "";
       designsList.className = designs.length ? "card d-list" : "";
       designsBox.replaceChildren(designsList);
     }
     if (!list.length) {
-      const name = projectName(picked);
+      const name = projectName(projects.get().picked);
       return designsList.replaceChildren(
         name
           ? h("div", { class: "nodesigns" }, `No designs in ${name} yet`)
@@ -793,6 +688,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   return {
     show(list: SavedDesign[]) {
       designs = list;
+      publish();
       for (const id of summaries.keys()) if (!list.some((d) => d.id === id)) summaries.delete(id);
       render();
       void summarizeAll();
@@ -815,7 +711,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     },
     /** The project a new design goes into (#399): the one Home is filtered to, or null. */
     project(): string | null {
-      return deps.account?.state.view.account ? picked : null;
+      return projects.get().on ? projects.get().picked : null;
     },
     defaultsChanged() {
       if (view === "settings" && !quiet) render();
