@@ -74,6 +74,49 @@ export const WallNotchLeftOut: StoryObj = {
   },
 };
 
+/** One notched wall, to give its notch a width of its own (#433). */
+function notchedWall() {
+  const d = newDesign("Notched wall", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
+  d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
+  d.layout = setNotch(d.layout, "d1", {});
+  return editorPart(d, "aside.inspector", "340px", true);
+}
+
+const notchField = (root: HTMLElement, f: string) => {
+  const el = root.querySelector<HTMLInputElement>(`[data-field="notch.${f}"] input`);
+  if (!el) throw new Error(`no notch ${f} field`);
+  return el;
+};
+
+export const WallNotchSize: StoryObj = {
+  name: "Selection · wall, its own notch width",
+  render: notchedWall,
+  async play({ canvasElement }) {
+    await tapLine(canvasElement);
+    await waitFor(() => expect(notchField(canvasElement, "width").value).toBe("50"));
+    await expect(notchField(canvasElement, "depthRatio").value).toBe("20");
+    const w = notchField(canvasElement, "width");
+    await userEvent.clear(w);
+    await userEvent.type(w, "25{enter}");
+    w.blur();
+    await waitFor(() => expect(notchField(canvasElement, "width").className).toContain("own"));
+    await expect(notchField(canvasElement, "width").value).toBe("25");
+    const reset = [...canvasElement.querySelectorAll<HTMLButtonElement>(".insp-panel button")].find((b) => b.textContent === "Reset");
+    await expect(reset).toBeTruthy();
+    await userEvent.click(reset!);
+    await waitFor(() => expect(notchField(canvasElement, "width").value).toBe("50"));
+    await expect(notchField(canvasElement, "width").className).not.toContain("own");
+    const wide = notchField(canvasElement, "width");
+    await userEvent.clear(wide);
+    await userEvent.type(wide, "500{enter}");
+    wide.blur();
+    await waitFor(() => expect(head(canvasElement)).toContain("That notch can't be built on this divider."));
+    await userEvent.type(notchField(canvasElement, "width"), "{Escape}");
+    await waitFor(() => expect(notchField(canvasElement, "width").value).toBe("50"));
+    await expect(head(canvasElement)).not.toContain("can't be built");
+  },
+};
+
 export const Seam: StoryObj = {
   name: "Selection · seam",
   render: inspector,

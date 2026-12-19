@@ -540,12 +540,14 @@ export function createEditor(deps: EditorDeps) {
 
   const clearSelection = () => set({ selection: null });
 
-  function editDesign(make: (d: Design) => Design) {
-    store.batch(() => {
+  /** Applies `make` to the design; unforced, a design that can't be built is refused and left unchanged. */
+  function editDesign(make: (d: Design) => Design, force = true): boolean {
+    return store.batch(() => {
       stopDrag();
       flushFormEdit();
-      apply(make(st().design!), true);
-      commit();
+      const ok = apply(make(st().design!), force);
+      if (ok || force) commit();
+      return ok;
     });
   }
 
