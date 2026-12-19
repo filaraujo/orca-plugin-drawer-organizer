@@ -5,8 +5,8 @@ import type { PieceWallDrag } from "../../dragstart.js";
 import type { PlanAction } from "../../planactions.js";
 import type { Selection } from "../../plan.js";
 import type { SizeAxis } from "../../resize.js";
-import { useEditor } from "../../contexts.js";
-import { useStore, type EditorState, type EditorStore } from "../../store.js";
+import { useInspector } from "../../contexts.js";
+import { useStore, type EditorState } from "../../store.js";
 import { Seg } from "../Controls/Controls.js";
 import { Icon } from "../Icon/Icon.js";
 import { DesignTab } from "./DesignTab.js";
@@ -40,18 +40,8 @@ export interface InspectorApi {
   problemsShown(problems: string[]): void;
 }
 
-/** The Editor store and what the inspector asks of the Editor, from `EditorContext`. */
-export interface Inspecting {
-  store: EditorStore;
-  api: InspectorApi;
-}
 
 /** The Editor's side panel: the Selection tab for what's tapped on the plan, the Design tab for the whole design. */
-export const useInspector = (): Inspecting => {
-  const { store, inspector } = useEditor();
-  return { store, api: inspector };
-};
-
 export function Inspector() {
   const { store } = useInspector();
   const tab = useStore(store, (s) => s.tab);

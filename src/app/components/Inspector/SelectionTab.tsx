@@ -32,8 +32,8 @@ import { pieceOf } from "../../tilebar.js";
 import { ActionTray } from "../ActionTray/ActionTray.js";
 import { DimField, GlyphSeg, Seg, SelectField } from "../Controls/Controls.js";
 import { WallPicture } from "../WallPicture/WallPicture.js";
-import { ErrLine, PanelHead, PieceName, PieceRow, Section, joined, type Built, useInspector } from "./Inspector.js";
-import { useApp } from "../../contexts.js";
+import { ErrLine, PanelHead, PieceName, PieceRow, Section, joined, type Built } from "./Inspector.js";
+import { useApp, useInspector } from "../../contexts.js";
 
 /** What every panel of the Selection tab is drawn from. */
 interface PanelProps {

@@ -4,7 +4,7 @@ import { SECTIONS, badSections, fieldErrors, summary, type SectionKey } from "..
 import { useStore } from "../../store.js";
 import { Icon } from "../Icon/Icon.js";
 import { Line, MmAfter, Times, propertyRows, type Row } from "../Properties/Properties.js";
-import { useInspector } from "./Inspector.js";
+import { useInspector } from "../../contexts.js";
 
 const TITLES = new Map(SECTIONS);
 
