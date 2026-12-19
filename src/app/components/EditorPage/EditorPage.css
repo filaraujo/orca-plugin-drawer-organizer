@@ -1,13 +1,15 @@
+@layer components {
 #editor { height:100%; display:flex; flex-direction:column; }
 .ed-body { flex:1; min-height:0; display:flex; }
 .ed-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:12px; padding:16px 22px; overflow:auto; }
 .ed-bars { display:contents; }
-.tilesbar { position:relative; flex:none; display:flex; flex-wrap:wrap; gap:8px; padding:8px; background:#fff; border:1px solid var(--line); border-radius:12px; }
-.inspector { flex:0 0 340px; overflow:auto; padding:16px 22px 22px; background:#fff; border-left:1px solid var(--line); display:flex; flex-direction:column; gap:16px; }
+.tilesbar { position:relative; flex:none; display:flex; flex-wrap:wrap; gap:8px; padding:8px; background:var(--white); border:1px solid var(--line); border-radius:12px; }
+.inspector { flex:0 0 340px; overflow:auto; padding:16px 22px 22px; background:var(--white); border-left:1px solid var(--line); display:flex; flex-direction:column; gap:16px; }
 @media (max-width:759.98px) {
   .ed-body { position:relative; }
   .ed-main { padding:8px; }
   .inspector { position:fixed; left:0; right:0; bottom:0; z-index:20; max-height:58vh; flex:none; border-left:0; border-radius:16px 16px 0 0; box-shadow:0 -6px 24px rgba(20,25,30,.16); padding:8px 16px 16px; transform:translateY(105%); transition:transform .2s; }
-  .inspector::before { content:""; display:block; width:40px; height:4px; margin:0 auto 6px; border-radius:2px; background:#D5DAE0; flex:none; }
+  .inspector::before { content:""; display:block; width:40px; height:4px; margin:0 auto 6px; border-radius:2px; background:var(--line2); flex:none; }
   .has-sel .inspector { transform:none; }
+}
 }

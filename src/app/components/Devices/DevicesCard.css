@@ -1,9 +1,11 @@
+@layer components {
 .settings .dv-intro { margin:0 0 14px; line-height:19px; }
 .settings .dvs { display:flex; flex-direction:column; }
-.settings .dv { display:flex; align-items:center; gap:12px; min-height:64px; padding:8px 2px; border-top:1px solid #EEF0F3; box-sizing:border-box; }
-.settings .dv .di { display:flex; align-items:center; justify-content:center; width:36px; height:36px; flex:none; border-radius:8px; background:#F1F3F5; color:var(--muted2); }
+.settings .dv { display:flex; align-items:center; gap:12px; min-height:64px; padding:8px 2px; border-top:1px solid var(--hair); box-sizing:border-box; }
+.settings .dv .di { display:flex; align-items:center; justify-content:center; width:36px; height:36px; flex:none; border-radius:8px; background:var(--soft); color:var(--muted2); }
 .settings .dv .dn { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
 .settings .dv .dn b { font-size:14px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.settings .dv .me { display:inline-flex; align-items:center; height:20px; padding:0 7px; margin-left:8px; border-radius:10px; background:#DCEFEC; color:var(--accent-ink); font-size:11px; font-weight:600; vertical-align:middle; }
+.settings .dv .me { display:inline-flex; align-items:center; height:20px; padding:0 7px; margin-left:8px; border-radius:10px; background:var(--accent-bg2); color:var(--accent-ink); font-size:11px; font-weight:600; vertical-align:middle; }
 .settings .dv .btn.sm, .settings .dv-msg .btn.sm { height:32px; padding:0 12px; border-radius:7px; align-self:center; }
-.settings .dv-msg { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:64px; border-top:1px solid #EEF0F3; font-size:13px; color:var(--muted2); }
+.settings .dv-msg { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:64px; border-top:1px solid var(--hair); font-size:13px; color:var(--muted2); }
+}

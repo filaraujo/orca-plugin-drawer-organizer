@@ -1,5 +1,6 @@
+@layer components {
 .lv-marks .strip, .plan .strip { fill:#EEF1F4; }
-.plan .strip-corner { fill:#E3E6EA; }
+.plan .strip-corner { fill:var(--line); }
 .lv-marks .strip-t, .plan .strip-t { font-size:11px; font-weight:600; fill:var(--muted2); dominant-baseline:central; }
 .plan .strip-t.front { font-weight:700; fill:var(--ink); letter-spacing:.06em; }
 .plan .hi text, .plan .hi tspan { fill:var(--accent); }
@@ -21,7 +22,7 @@
 .plan .lbl.shrunk { pointer-events:auto; }
 .plan .lbl .dotted { stroke:var(--ink2); stroke-width:1.5; stroke-dasharray:1.5 2; }
 .plan .hlbl { dominant-baseline:central; }
-.plan .hlbl-h { font-size:10px; font-weight:600; fill:#6B7480; }
+.plan .hlbl-h { font-size:10px; font-weight:600; fill:var(--subtle); }
 .plan .hlbl-v { font-size:11px; font-weight:700; fill:var(--ink); }
 .plan .dv-hit { stroke:transparent; stroke-width:14; cursor:pointer; }
 .plan .dv-hit.x { cursor:ew-resize; }
@@ -40,5 +41,6 @@
 .plan .ghost-size.bad { fill:var(--warn); }
 .plan .gap { cursor:pointer; }
 .plan .gap:hover { stroke:var(--accent); stroke-width:2; }
-.plan .gap-t { font-size:11px; font-weight:500; fill:#5B6470; text-anchor:middle; paint-order:stroke; stroke:#F4F5F7; stroke-width:4px; pointer-events:none; }
+.plan .gap-t { font-size:11px; font-weight:500; fill:var(--muted); text-anchor:middle; paint-order:stroke; stroke:var(--ground); stroke-width:4px; pointer-events:none; }
 .plan .drag-tag text { font-size:11.5px; font-weight:600; }
+}

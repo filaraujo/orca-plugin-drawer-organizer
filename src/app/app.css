@@ -1,0 +1,88 @@
+/*
+ * The app's one stylesheet entry (ADR 0033), imported first by main.ts and Storybook's preview.ts:
+ * Tailwind with its preflight, the tokens, the theme over them, the app's own base, then the shared
+ * primitives. Components bring their old CSS files after this, in the components layer, until each
+ * converts to utilities.
+ */
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./global.css";
+
+/* The app's scale, not Tailwind's: only its colours, text sizes and radii exist. Spacing keeps the 4 px step. */
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-white: var(--white);
+  --color-wash: var(--wash);
+  --color-soft: var(--soft);
+  --color-soft-hover: var(--soft-hover);
+  --color-soft2: var(--soft2);
+  --color-ink: var(--ink);
+  --color-ink2: var(--ink2);
+  --color-muted: var(--muted);
+  --color-muted2: var(--muted2);
+  --color-subtle: var(--subtle);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-line2: var(--line2);
+  --color-line3: var(--line3);
+  --color-hair: var(--hair);
+  --color-hair2: var(--hair2);
+  --color-accent: var(--accent);
+  --color-accent2: var(--accent2);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-bg: var(--accent-bg);
+  --color-accent-bg2: var(--accent-bg2);
+  --color-warn: var(--warn);
+  --color-warn-ink: var(--warn-ink);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-bg2: var(--warn-bg2);
+  --color-bad: var(--bad);
+  --color-bad-ink: var(--bad-ink);
+
+  --font-sans: Inter, system-ui, "Segoe UI", sans-serif;
+
+  --text-*: initial;
+  --text-10: 10px;
+  --text-11: 11px;
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-14: 14px;
+  --text-15: 15px;
+  --text-16: 16px;
+  --text-17: 17px;
+  --text-18: 18px;
+  --text-20: 20px;
+  --text-24: 24px;
+  --text-28: 28px;
+  --text-32: 32px;
+
+  --radius-*: initial;
+  --radius-2: 2px;
+  --radius-3: 3px;
+  --radius-4: 4px;
+  --radius-5: 5px;
+  --radius-6: 6px;
+  --radius-7: 7px;
+  --radius-8: 8px;
+  --radius-9: 9px;
+  --radius-10: 10px;
+  --radius-12: 12px;
+  --radius-14: 14px;
+  --radius-15: 15px;
+  --radius-22: 22px;
+  --radius-28: 28px;
+
+  --shadow-panel: var(--shadow);
+}
+
+/* What the app sets on top of preflight. Preflight gives buttons and inputs `color: inherit`; the app's are ink. */
+@layer base {
+  html, body { height: 100%; }
+  body { font: 14px Inter, system-ui, "Segoe UI", sans-serif; color: var(--ink); background: var(--ground); }
+  button, input { color: var(--ink); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+}

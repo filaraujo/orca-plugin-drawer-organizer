@@ -24,7 +24,6 @@ const PROVIDER_LOGOS: Record<string, string> = {
 /** The app's tokens (`src/app/tokens.css`), then its components cut down to what these pages use. */
 const STYLE = `
   ${TOKENS}
-  :root { --soft:#F1F3F5; --soft-hover:#EBEEF1; }
   * { box-sizing:border-box; }
   body { margin:0; min-height:100vh; display:flex; flex-direction:column; font:14px/1.5 Inter, system-ui, "Segoe UI", sans-serif; color:var(--ink); background:var(--ground); }
   button, input { font:inherit; color:var(--ink); }

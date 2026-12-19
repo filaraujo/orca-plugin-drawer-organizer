@@ -1,13 +1,15 @@
-.abar { position:absolute; z-index:6; display:flex; align-items:center; padding:2px; background:#fff; border:2.5px solid #2F7A70; border-radius:28px; box-shadow:0 2px 8px rgba(20,25,30,.14); white-space:nowrap; }
+@layer components {
+.abar { position:absolute; z-index:6; display:flex; align-items:center; padding:2px; background:var(--white); border:2.5px solid var(--accent2); border-radius:28px; box-shadow:0 2px 8px rgba(20,25,30,.14); white-space:nowrap; }
 .abar[hidden] { display:none; }
-.abar .pb { position:relative; width:44px; height:44px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:22px; background:transparent; color:#2F7A70; cursor:pointer; }
-.abar .pb + .pb::before { content:""; position:absolute; left:0; top:12px; bottom:12px; width:1px; background:#D5DAE0; }
-.abar .pb:hover:not(:disabled) { background:#EAF5F3; }
+.abar .pb { position:relative; width:44px; height:44px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:22px; background:transparent; color:var(--accent2); cursor:pointer; }
+.abar .pb + .pb::before { content:""; position:absolute; left:0; top:12px; bottom:12px; width:1px; background:var(--line2); }
+.abar .pb:hover:not(:disabled) { background:var(--accent-bg); }
 .abar .pb:disabled { color:#A3AAB3; cursor:default; }
 .abar .pb:focus-visible { outline:2px solid var(--accent); outline-offset:-3px; }
 .abar .aic { display:inline-flex; width:22px; height:17px; }
 .abar .aic svg { width:22px; height:17px; }
 .abar .aic svg * { stroke-width:2px; }
-.abar .badge { position:absolute; right:5px; top:5px; width:11px; height:11px; border-radius:50%; border:2px solid #fff; }
-.abar .caret { position:absolute; bottom:-8px; width:13px; height:13px; background:#fff; border-right:2.5px solid #2F7A70; border-bottom:2.5px solid #2F7A70; transform:translateX(-50%) rotate(45deg); pointer-events:none; }
+.abar .badge { position:absolute; right:5px; top:5px; width:11px; height:11px; border-radius:50%; border:2px solid var(--white); }
+.abar .caret { position:absolute; bottom:-8px; width:13px; height:13px; background:var(--white); border-right:2.5px solid var(--accent2); border-bottom:2.5px solid var(--accent2); transform:translateX(-50%) rotate(45deg); pointer-events:none; }
 .abar.below .caret { bottom:auto; top:-8px; transform:translateX(-50%) rotate(225deg); }
+}
