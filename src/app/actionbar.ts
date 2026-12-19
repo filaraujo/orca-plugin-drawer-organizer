@@ -1,4 +1,4 @@
-import { h, type Child } from "./dom.js";
+import { h } from "./dom.js";
 
 export interface Action {
   key: string;
@@ -40,24 +40,6 @@ export function pillButtons(acts: readonly Action[]): HTMLElement[] {
       a.dot && h("span", { class: "badge", style: `background:${a.dot}` }),
     ),
   );
-}
-
-export function actionTray(acts: readonly Action[]): Child[] {
-  const tray = h(
-    "div",
-    { class: "atray" },
-    acts.map((a) =>
-      h(
-        "button",
-        { type: "button", disabled: !!a.why, onClick: () => a.run() },
-        iconEl(a),
-        a.dot && h("span", { class: "dot", style: `background:${a.dot}` }),
-        a.label,
-      ),
-    ),
-  );
-  const whys = [...new Set(acts.map((a) => a.why).filter((w): w is string => !!w))];
-  return [tray, ...whys.map((w) => h("p", { class: "why" }, w))];
 }
 
 export function placePill(sel: { left: number; top: number; right: number; bottom: number }, pill: { w: number; h: number }, box: { w: number; h: number }, gap = 12) {

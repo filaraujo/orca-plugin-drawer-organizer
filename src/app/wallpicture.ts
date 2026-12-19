@@ -12,7 +12,7 @@ export interface WallPictureInput {
 const N = 16;
 const BOX = { x: N, y: N, w: 108, h: 68 };
 export const PICTURE_SIZE = { w: BOX.w + 2 * N, h: BOX.h + 2 * N };
-const STROKE: Record<WallState, number> = { drawer: 4, fixed: 2, free: 2, moving: 5 };
+export const STROKE: Record<WallState, number> = { drawer: 4, fixed: 2, free: 2, moving: 5 };
 export const WALL_NAMES: Record<WallKey, string> = { x0: "Left", x1: "Right", y0: "Front", y1: "Back" };
 const KEYS: WallKey[] = ["x0", "x1", "y0", "y1"];
 
@@ -61,6 +61,7 @@ export function pictureShapes(input: WallPictureInput): PictureShapes {
   };
 }
 
+/** The picture as DOM, for the scenarios' size panel (`src/scenarios`); the inspector draws `WallPicture`. */
 export function wallPicture(input: WallPictureInput, onPick: (key: WallKey) => void): SVGSVGElement {
   const m = pictureShapes(input);
   const svg = s("svg", {

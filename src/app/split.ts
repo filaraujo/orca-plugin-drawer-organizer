@@ -61,3 +61,13 @@ export function splitPreview(cell: Rect, wall: number, axis: Axis, spec: SplitSp
   const centres = p.positions.map((at, k) => start + ("mm" in at ? at.mm : at.ratio * free) + k * wall + wall / 2);
   return { cell, axis, centres };
 }
+
+/** A typed number, with a comma or a point; blank is no number. */
+export const parseNum = (raw: string) => (raw.trim() === "" ? NaN : Number(raw.trim().replace(",", ".")));
+
+/** The split the inspector's fields describe, as typed. */
+export function splitSpecOf(ui: { mode: SplitSpec["mode"]; n: string; mm: string; fromEnd: boolean; ratio: string }): SplitSpec {
+  if (ui.mode === "equal") return { mode: "equal", n: parseNum(ui.n) };
+  if (ui.mode === "mm") return { mode: "mm", mm: parseNum(ui.mm), fromEnd: ui.fromEnd };
+  return { mode: "ratio", text: ui.ratio };
+}
