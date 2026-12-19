@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { installFakeHost } from "../src/web/fakehost.ts";
 import { serveSite } from "./site.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -116,7 +117,7 @@ function drive() {
     return { cells, pairs };
   };
   const browserIndex = () => JSON.parse(localStorage.getItem("drawer-organizer/designs") ?? "[]");
-  const index = () => (window.__plugin ? [...window.__plugin.designs.keys()] : browserIndex());
+  const index = () => (window.__fakeHost ? [...window.__fakeHost.designs.keys()] : browserIndex());
   (async () => {
     await until(() => document.querySelector(".ex-card"));
     out.home = true;
@@ -324,47 +325,6 @@ function drive() {
     });
 }
 
-function fakePlugin() {
-  const designs = new Map();
-  const seen = [];
-  window.__plugin = { designs, seen };
-  let reply = () => {};
-  const answer = (m) => {
-    switch (m.type) {
-      case "hello":
-        return { bridgeVersion: 1 };
-      case "listDesigns":
-        return [...designs].map(([id, text]) => ({ id, name: JSON.parse(text).name, modified: 1 }));
-      case "readDesign":
-        return { id: m.designId, text: designs.get(m.designId) };
-      case "writeDesign": {
-        const id = m.designId || `d${designs.size + 1}`;
-        designs.set(id, m.text);
-        return { id };
-      }
-      case "getDefaults":
-        return null;
-      case "setDefaults":
-        return null;
-      default:
-        throw new Error(`Unknown request: ${m.type}`);
-    }
-  };
-  window.orca = {
-    onMessage: (cb) => (reply = cb),
-    postMessage: (m) => {
-      seen.push(m.type);
-      setTimeout(() => {
-        try {
-          reply(JSON.stringify({ type: "reply", id: m.id, ok: true, result: answer(m) }));
-        } catch (e) {
-          reply({ type: "reply", id: m.id, ok: false, error: e.message });
-        }
-      }, 5);
-    },
-  };
-}
-
 const WHITE = "rgb(255, 255, 255)";
 function colourProblems(where, d, spanning = 0, count = 2) {
   if (!d) return [`${where}: not checked`];
@@ -387,7 +347,7 @@ const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
 const site = await serveSite();
 try {
   for (const mode of ["web", "plugin"]) {
-    const r = await run(site.url, mode === "plugin" ? `(${fakePlugin})();` : "");
+    const r = await run(site.url, mode === "plugin" ? `(${installFakeHost})();` : "");
     const fails = [
       !r.home && "Home did not render",
       r.home && r.intro !== (mode === "web") && `Home ${r.intro ? "showed" : "did not show"} the intro: it is for the site, not OrcaSlicer`,

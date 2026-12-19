@@ -3,6 +3,8 @@
   "version": "0.45.0",
   "description": "OrcaSlicer plugin: parametric cabinet drawer inserts",
   "scripts": {
+    "dev": "vite",
+    "dev:plugin": "vite --mode plugin",
     "test": "vitest run",
     "test:stories": "vitest run --config vitest.stories.config.ts",
     "typecheck": "tsc --noEmit",
@@ -10,7 +12,6 @@
     "build:web": "node scripts/build-web.mjs",
     "test:web": "npm run build:web && node scripts/smoke-web.mjs && node scripts/smoke-pieces.mjs",
     "install-plugin": "node scripts/build.mjs --install",
-    "preview": "npm run build:web && node scripts/preview.mjs",
     "test:host": "npm run build && node scripts/test-host.mjs",
     "profile": "node scripts/profile.mjs",
     "serve": "npm run build:web && wrangler dev --ip 127.0.0.1 --port 8765",
