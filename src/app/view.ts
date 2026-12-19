@@ -1,5 +1,6 @@
 import { GAP_MAX, GAP_STEP, clampGap, gapFromDrag, labelOpacity, planMatrix, planOrigin, project, unproject, viewCentreZ, type Camera, type Vec3 } from "./camera.js";
 import { createElement } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { capture, h, icon, s } from "./dom.js";
 import { Legend } from "./components/Legend/Legend.js";
@@ -8,7 +9,8 @@ import type { MarkKind } from "./legend.js";
 import { EXPLODE_MM, explodeLayout, type Exploded } from "./pieces.js";
 import { DRAWER_SELECTOR, STRIP_GAP, STRIP_PX, type PlanFrame } from "./plan.js";
 import { createStore, type Store } from "./store.js";
-import { NO_SHAPE, createPreview, type PreviewSelection, type PreviewShape, type PreviewTile } from "./preview.js";
+import { selectionChange, type PreviewSelection, type PreviewShape, type PreviewTile } from "./preview.js";
+import { EMPTY_MODEL, Preview3D, createPreviewStore } from "./components/Preview3D/Preview3D.js";
 import { createViewState } from "./viewstate.js";
 import type { Rect } from "../core/index.js";
 import type { ColoredCell } from "./cellcolors.js";
@@ -85,7 +87,9 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     showMarks(kinds);
   };
   showMarks(shownMarks);
-  const preview = createPreview(modelLayer);
+  const preview = createPreviewStore();
+  const model3d = createRoot(modelLayer);
+  flushSync(() => model3d.render(createElement(Preview3D, { store: preview })));
   const state = createViewState();
 
   let model: ViewModel | null = null;
@@ -144,9 +148,7 @@ export function createView(host: HTMLElement, events: ViewEvents) {
 
     const opacity = state.opacity3d();
     modelLayer.style.opacity = String(opacity);
-    preview.setOffsets(new Map(ex.tiles.map((t) => [t.id, [t.dx, t.dy]])));
-    preview.setCamera(cam, W, H);
-    if (opacity > 0) preview.render();
+    preview.set({ frame: { cam, width: W, height: H, offsets: new Map(ex.tiles.map((t) => [t.id, [t.dx, t.dy]])), opacity } });
 
     const b = ex.bounds;
     const P = (p: Vec3) => project(cam!, p);
@@ -395,11 +397,19 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     setModel(next: ViewModel, meshes = true) {
       model = next;
       exploded = null;
-      if (meshes) preview.update(next.tiles, next.shape, next.cells);
-      update();
+      preview.batch(() => {
+        if (meshes) preview.set({ model: { tiles: next.tiles, shape: next.shape, cells: next.cells } });
+        update();
+      });
     },
     setSelection(next: PreviewSelection) {
-      if (preview.setSelection(next)) update();
+      const was = preview.get().selection;
+      const { divider, cell } = selectionChange(was, next);
+      if (!divider && !cell && next.cellId === was.cellId) return;
+      preview.batch(() => {
+        preview.set({ selection: next });
+        if (divider || cell) update();
+      });
     },
     setHighlight(next: CellHighlight) {
       highlight = next;
@@ -411,12 +421,11 @@ export function createView(host: HTMLElement, events: ViewEvents) {
       model = null;
       cam = null;
       exploded = null;
-      preview.update([], NO_SHAPE);
+      preview.set({ model: EMPTY_MODEL, frame: null });
       planView.set({ frame: undefined });
       marks.replaceChildren();
       hiLayer.replaceChildren();
       tab.hidden = chip.hidden = handle.hidden = resetBtn.hidden = true;
-      preview.render();
     },
     editable: () => state.editable(),
     resetZoom() {
