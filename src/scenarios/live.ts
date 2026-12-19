@@ -1,11 +1,16 @@
 import { planDesign, innerRegion, insertSize, loadDesign, setNotch, setStretchNotch, settleLayout, type Axis, type Design, type GenerateResult, type LayoutNode } from "../core/index.js";
 import { h } from "../app/dom.js";
-import type { Action } from "../app/actionbar.js";
+import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import type { Action, BarAt } from "../app/actionbar.js";
+import { ActionBar } from "../app/components/ActionBar/ActionBar.js";
+import { createStore } from "../app/store.js";
 import { PAD as STEP_PAD, planScale } from "./draw.js";
 import { printedPieceWall, type PieceWallDrag } from "../app/dragstart.js";
 import { createPlan, type PlanEvents, type PlanFrame, type Selection } from "../app/plan.js";
 import { splitBy, splitSelection, type PlanAction } from "../app/planactions.js";
-import { createPlanSession, kept, lettered, pieceWalls, placeBar, planInputOf } from "../app/plansession.js";
+import { barAt, createPlanSession, kept, lettered, pieceWalls, planInputOf } from "../app/plansession.js";
 import { explodeLayout } from "../app/pieces.js";
 import { wallDragStart } from "../app/walldrag.js";
 import type { SizeAxis, WallSide } from "../app/resize.js";
@@ -63,8 +68,10 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
   const k = planScale(size);
   const host = h("div", { class: "sc-live" });
   const planEl = h("div", { class: "sc-plan" });
-  const pill = h("div", { class: "abar", role: "toolbar", "aria-label": "Actions", hidden: true });
-  host.append(planEl, pill);
+  const barBox = h("div", { style: "display:contents" });
+  const bar = createStore<{ bar: BarAt | null }>({ bar: null });
+  flushSync(() => createRoot(barBox).render(createElement(ActionBar, { at: bar })));
+  host.append(planEl, barBox);
   const sizeEl = options.size ? host.appendChild(h("div", { class: "sc-sizes" })) : null;
   const selEl = host.appendChild(h("div", { class: "sc-panel" }));
   const split = splitUi();
@@ -207,7 +214,7 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
   };
   planEl.style.width = `${frame.width}px`;
   planEl.style.height = `${frame.height}px`;
-  plan.setAfterDraw(() => placeBar(pill, plan, host, () => session.actions(design, result, selection, wire)));
+  plan.setAfterDraw(() => flushSync(() => bar.set({ bar: barAt(plan, host, () => session.actions(design, result, selection, wire)) })));
   render();
 
   lives.set(host, {

@@ -6,7 +6,7 @@ import { bedTooSmall, example } from "./home.js";
 /** The editor's popovers over the plan: Export from the top bar, the Legend from its corner button. */
 export default { title: "Dialogs/Editor popovers", tags: ["play"], beforeEach: editorCleanup } satisfies Meta;
 
-const exportOf = (design = example("Cutlery tray")) => () => floating(offstageEditor(design), [".fpanel.right", ".popover.export"]);
+const exportOf = (design = example("Cutlery tray")) => () => floating(offstageEditor(design), [".ed-bars", ".popover.export"]);
 const legendOf = (design = example("Cutlery tray")) => () => floating(offstageEditor(design), [".lv-legendbox"], { w: 420, h: 300 });
 
 async function openExport(root: HTMLElement) {

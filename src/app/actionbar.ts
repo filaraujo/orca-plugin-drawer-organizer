@@ -1,5 +1,3 @@
-import { h } from "./dom.js";
-
 export interface Action {
   key: string;
   label: string;
@@ -24,25 +22,14 @@ export const ACTION_ICONS = {
 } as const;
 export type IconName = keyof typeof ACTION_ICONS;
 
-function iconEl(a: Action): HTMLElement {
-  const el = h("span", { class: "aic", "aria-hidden": "true" });
-  el.innerHTML = ACTION_ICONS[a.icon];
-  if (a.turn) el.style.transform = `rotate(${a.turn}deg)`;
-  return el;
+/** Where the action bar goes: its actions, and the selection's box and the plan area's size, in the area's pixels. */
+export interface BarAt {
+  acts: readonly Action[];
+  sel: { left: number; top: number; right: number; bottom: number };
+  area: { w: number; h: number };
 }
 
-export function pillButtons(acts: readonly Action[]): HTMLElement[] {
-  return acts.map((a) =>
-    h(
-      "button",
-      { type: "button", class: "pb", "aria-label": a.label, title: a.why ? `${a.label} · ${a.why}` : a.label, disabled: !!a.why, onClick: () => a.run() },
-      iconEl(a),
-      a.dot && h("span", { class: "badge", style: `background:${a.dot}` }),
-    ),
-  );
-}
-
-export function placePill(sel: { left: number; top: number; right: number; bottom: number }, pill: { w: number; h: number }, box: { w: number; h: number }, gap = 12) {
+export function placePill(sel: BarAt["sel"], pill: { w: number; h: number }, box: { w: number; h: number }, gap = 12) {
   const cx = (sel.left + sel.right) / 2;
   let top = sel.top - pill.h - gap;
   let below = false;
@@ -54,16 +41,4 @@ export function placePill(sel: { left: number; top: number; right: number; botto
   const left = Math.min(Math.max(4, cx - pill.w / 2), Math.max(4, box.w - pill.w - 4));
   const caret = Math.min(Math.max(cx - left, 22), pill.w - 22);
   return { left, top, below, caret };
-}
-
-export function showPill(pill: HTMLElement, acts: readonly Action[], box: DOMRect, area: HTMLElement) {
-  pill.replaceChildren(...pillButtons(acts), h("span", { class: "caret" }));
-  pill.hidden = false;
-  const a = area.getBoundingClientRect();
-  const sel = { left: box.left - a.left, right: box.right - a.left, top: box.top - a.top, bottom: box.bottom - a.top };
-  const at = placePill(sel, { w: pill.offsetWidth, h: pill.offsetHeight }, { w: a.width, h: a.height });
-  pill.style.left = `${at.left}px`;
-  pill.style.top = `${at.top}px`;
-  pill.classList.toggle("below", at.below);
-  (pill.lastElementChild as HTMLElement).style.left = `${at.caret}px`;
 }

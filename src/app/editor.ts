@@ -17,12 +17,15 @@ import {
   type LayoutNode,
   type Rect,
 } from "../core/index.js";
-import { createElement } from "react";
+import { createElement, Fragment } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { call } from "./bridge.js";
 import { createDesignRefit } from "./designform.js";
-import { h, icon, isTextEntry, menuItem, popMenu, type Child } from "./dom.js";
+import { h, icon, isTextEntry, type Child } from "./dom.js";
+import { ActionBar } from "./components/ActionBar/ActionBar.js";
 import { ExportPopover } from "./components/ExportPopover/ExportPopover.js";
+import { TopBar, type TopBarEvents } from "./components/TopBar/TopBar.js";
 import { SECTIONS, badSections, type SectionKey } from "./designsections.js";
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { drawerParams, track } from "./track.js";
@@ -35,7 +38,7 @@ import {
   laidOf,
   lettered,
   pieceWalls,
-  placeBar,
+  barAt,
   planInputOf,
   stripItems,
   withPiece as withPieceNow,
@@ -44,7 +47,7 @@ import {
 import { Inspector, type Built } from "./components/Inspector/Inspector.js";
 import { splitPreview as previewSplit, splitSpecOf } from "./split.js";
 import { printedPieceWall, tileSeamIds, type PieceWallDrag } from "./dragstart.js";
-import type { Action } from "./actionbar.js";
+import type { Action, BarAt } from "./actionbar.js";
 import {
   mergeAction as mergePlanAction,
   separateAction as separatePlanAction,
@@ -58,7 +61,7 @@ import { wallDragStart } from "./walldrag.js";
 import { sizedPieceSides, sizeMarks, sizeRowsOf } from "./sizerows.js";
 import { dividerFootprint } from "./wallpick.js";
 import type { SizeAxis } from "./resize.js";
-import { createEditorStore, type EditorState, type ExportUi } from "./store.js";
+import { createEditorStore, createStore, type EditorState, type ExportUi } from "./store.js";
 
 export interface EditorDeps {
   host: boolean;
@@ -72,22 +75,8 @@ export interface EditorDeps {
 }
 
 export function createEditor(root: HTMLElement, deps: EditorDeps) {
-  const nameSlot = h("div", { class: "name-slot" });
-  const savedEl = h("span", { class: "saved", hidden: true });
-  const undoBtn = h("button", { type: "button", class: "fb", "aria-label": "Undo", title: "Undo · Ctrl+Z", disabled: true }, icon("undo", 18));
-  const redoBtn = h("button", { type: "button", class: "fb", "aria-label": "Redo", title: "Redo · Ctrl+Y", disabled: true }, icon("redo", 18));
-  const exportBtn = h("button", { type: "button", class: "fexport" }, icon("download", 16, 2.2), "Export");
+  const barsBox = h("div", { class: "ed-bars" });
   const exportPop = h("div", { class: "popover export lv-over", role: "dialog", "aria-label": "Export", hidden: true });
-  const leftPanel = h(
-    "div",
-    { class: "fpanel left lv-over" },
-    h("button", { type: "button", class: "fb", "aria-label": "Designs", title: "Designs", onClick: () => leave() }, icon("back", 20)),
-    h("span", { class: "fsep" }),
-    nameSlot,
-    savedEl,
-  );
-  const helpBtn = h("button", { type: "button", class: "fb", "aria-label": "User guide", title: "User guide (F1)", onClick: () => leave(true) }, icon("help", 18));
-  const rightPanel = h("div", { class: "fpanel right lv-over" }, helpBtn, h("span", { class: "fsep" }), undoBtn, redoBtn, h("span", { class: "fgap" }), exportBtn);
   const planArea = h("div", { class: "plan-area" });
   const tilesBar = h("section", { class: "tilesbar", "aria-label": "Compartments" });
   const inspector = h("aside", { class: "inspector" });
@@ -134,11 +123,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     },
   });
   const plan = view.plan;
-  planArea.append(leftPanel, rightPanel, exportPop);
-  queueMicrotask(() => {
-    planArea.append(pill);
-    plan.setAfterDraw(() => renderBar());
-  });
+  planArea.append(barsBox, exportPop);
+  queueMicrotask(() => plan.setAfterDraw(() => renderBar()));
 
   function apply(candidate: Design, force = true, rough = false): boolean {
     let made: { design: Design; result: GenerateResult };
@@ -274,18 +260,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       apply(loadDesign(text));
     });
   }
-  undoBtn.addEventListener("click", () => step("undo"));
-  redoBtn.addEventListener("click", () => step("redo"));
 
   let lastSaved = "";
   let saveTimer: number | undefined;
   let saving: Promise<void> = Promise.resolve();
-  function renderSave() {
-    const { save } = st();
-    savedEl.hidden = save === "saved";
-    if (save === "saving") savedEl.replaceChildren("Saving…");
-    else if (save !== "saved") savedEl.replaceChildren(h("span", { class: "tag" }, "Not saved"));
-  }
   const showSaveState = (save: EditorState["save"]) => set({ save });
   function scheduleSave() {
     if (!deps.host) return showSaveState("off");
@@ -322,72 +300,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     closeExport();
     if (toGuide) deps.openGuide(st().design?.name ?? "design");
     else deps.goHome();
-  }
-
-  const nameText = h("span");
-  const nameBtn = h("button", { type: "button", class: "fname", "aria-haspopup": "menu", "aria-expanded": "false" }, nameText, icon("chevron", 16));
-  function renderName() {
-    const { design, renaming } = st();
-    if (!design || renaming) return;
-    nameText.textContent = design.name;
-    nameBtn.title = design.name;
-    if (nameSlot.firstChild !== nameBtn) nameSlot.replaceChildren(nameBtn);
-  }
-  let closeNameMenu: (() => void) | undefined;
-  nameBtn.addEventListener("click", () => {
-    if (nameBtn.getAttribute("aria-expanded") === "true") return closeNameMenu?.();
-    closeNameMenu = popMenu(
-      nameBtn,
-      (close) => [
-        menuItem("Rename", () => {
-          close();
-          rename();
-        }),
-        menuItem("Duplicate", () => {
-          close();
-          flushFormEdit();
-          const { design } = st();
-          if (design) deps.duplicate(structuredClone(design));
-        }),
-        menuItem("Open design file…", () => {
-          close();
-          deps.openFile();
-        }),
-      ],
-      "menu",
-      { align: "left", gap: 8 },
-    );
-  });
-
-  function rename() {
-    const { design } = st();
-    if (!design) return;
-    set({ renaming: true });
-    const input = h("input", { class: "fname-input", value: design.name, "aria-label": "Design name" });
-    let done = false;
-    const finish = (save: boolean, refocus: boolean) => {
-      if (done) return;
-      done = true;
-      const v = input.value.trim();
-      store.batch(() => {
-        set({ renaming: false });
-        const { design } = st();
-        if (save && v && design && v !== design.name) {
-          flushFormEdit();
-          apply({ ...st().design!, name: v });
-          commit();
-        }
-      });
-      if (refocus) nameBtn.focus();
-    };
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") finish(true, true);
-      if (e.key === "Escape") finish(false, true);
-    });
-    input.addEventListener("blur", () => finish(true, false));
-    nameSlot.replaceChildren(input);
-    input.focus();
-    input.select();
   }
 
   function splitPreview(d: Design, laid: ReturnType<typeof layoutOf>) {
@@ -711,9 +623,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return session.actions(good.design, good.result, selection, wired);
   }
 
-  const pill = h("div", { class: "abar lv-over", role: "toolbar", "aria-label": "Actions", hidden: true });
+  const bar = createStore<{ bar: BarAt | null }>({ bar: null });
   function renderBar() {
-    placeBar(pill, plan, planArea, actions, !view.editable() || st().tab !== "sel");
+    // Drawn before the plan's draw returns, as the plan is.
+    flushSync(() => bar.set({ bar: barAt(plan, planArea, actions, !view.editable() || st().tab !== "sel") }));
   }
 
   const clearSelection = () => set({ selection: null });
@@ -787,13 +700,38 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const setExp = (patch: Partial<ExportUi>) => set((s) => ({ exp: { ...s.exp, ...patch } }));
   const openExport = (picked: Set<string> | null) => setExp({ open: true, picked, fromTile: picked !== null, map: picked !== null ? false : st().exp.mapPref });
   const closeExport = () => setExp({ open: false });
-  exportBtn.addEventListener("click", () => (st().exp.open ? closeExport() : openExport(null)));
+  const topBar: TopBarEvents = {
+    back: () => void leave(),
+    guide: () => void leave(true),
+    undo: () => step("undo"),
+    redo: () => step("redo"),
+    exportToggle: () => (st().exp.open ? closeExport() : openExport(null)),
+    renamed: (name) =>
+      st().renaming &&
+      store.batch(() => {
+        set({ renaming: false });
+        const { design } = st();
+        if (name && design && name !== design.name) {
+          flushFormEdit();
+          apply({ ...st().design!, name });
+          commit();
+        }
+      }),
+    duplicate() {
+      flushFormEdit();
+      const { design } = st();
+      if (design) deps.duplicate(structuredClone(design));
+    },
+    openFile: () => deps.openFile(),
+  };
+  const bars = createRoot(barsBox);
+  // On the page once the Editor is made, as the rest of it is.
+  flushSync(() => bars.render(createElement(Fragment, null, createElement(TopBar, { store, on: topBar }), createElement(ActionBar, { at: bar, className: "abar lv-over" }))));
   createRoot(exportPop).render(
     createElement(ExportPopover, {
       store,
       show: (open) => {
         exportPop.hidden = !open;
-        exportBtn.setAttribute("aria-expanded", String(open));
       },
       onExport: () => void runExport(),
     }),
@@ -870,12 +808,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const changed = (...keys: (keyof EditorState)[]) => keys.some((k) => s[k] !== p[k]);
     const model = changed("design", "result", "good", "problems");
     const tabChanged = changed("tab");
-    if (model || changed("renaming")) renderName();
-    if (changed("canUndo", "canRedo")) {
-      undoBtn.disabled = !s.canUndo;
-      redoBtn.disabled = !s.canRedo;
-    }
-    if (changed("save")) renderSave();
     if (model || tabChanged || changed("selection", "split", "hoverAxis", "inspecting", "wallPick")) renderPlan();
     else if (changed("picked")) syncStrip();
     else if (changed("hoverPiece")) renderHighlight();

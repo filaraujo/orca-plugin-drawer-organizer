@@ -9,7 +9,7 @@ import {
   type PieceSide,
   type PlanPiece,
 } from "../core/index.js";
-import { showPill, type Action } from "./actionbar.js";
+import type { Action, BarAt } from "./actionbar.js";
 import { pieceColoredCells, type CellColor, type ColoredCell } from "./cellcolors.js";
 import { pieceWallLine, tileSeamIds } from "./dragstart.js";
 import { planActions, type PlanAction } from "./planactions.js";
@@ -137,18 +137,14 @@ export function pieceWalls(d: Design, r: GenerateResult, selection: Selection, o
   });
 }
 
-export function placeBar(pill: HTMLElement, plan: { dragging(): boolean; selectionBox(): DOMRect | null }, container: HTMLElement, acts: () => Action[], hidden = false) {
-  if (hidden || plan.dragging()) {
-    pill.hidden = true;
-    return;
-  }
+/** Where the action bar goes after the plan draws: over the selection, unless `hidden`, mid-drag, or there's nothing to do. */
+export function barAt(plan: { dragging(): boolean; selectionBox(): DOMRect | null }, container: HTMLElement, acts: () => Action[], hidden = false): BarAt | null {
+  if (hidden || plan.dragging()) return null;
   const all = acts();
   const box = all.length ? plan.selectionBox() : null;
-  if (!box) {
-    pill.hidden = true;
-    return;
-  }
-  showPill(pill, all, box, container);
+  if (!box) return null;
+  const a = container.getBoundingClientRect();
+  return { acts: all, sel: { left: box.left - a.left, right: box.right - a.left, top: box.top - a.top, bottom: box.bottom - a.top }, area: { w: a.width, h: a.height } };
 }
 
 export interface DragHooks {
