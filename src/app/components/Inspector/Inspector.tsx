@@ -18,7 +18,7 @@ export interface InspectorApi {
   /** Edits the layout and records it for undo; without `force`, a layout that can't be built is refused (`false`). */
   editLayout(layout: LayoutNode, force?: boolean): boolean;
   /** Edits the whole design (a stretch's notch) and records it for undo. */
-  editDesign(make: (d: Design) => Design): void;
+  editDesign(make: (d: Design) => Design, force?: boolean): boolean;
   /** A plan action as a button's action: its edit, then its selection. */
   wire(a: PlanAction): Action;
   /** A divider's actions; while `dragging`, the ones it had before the drag. */

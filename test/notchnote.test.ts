@@ -14,10 +14,11 @@ describe("typedNotch: a divider's own notch width and depth", () => {
     expect(typedNotch({ width: 25, depthRatio: 0.35 }, defaults, "width", "")).toEqual({ notch: { depthRatio: 0.35 } });
     expect(typedNotch({ width: 25 }, defaults, "width", "100")).toEqual({ notch: {} });
     expect(typedNotch({ depthRatio: 0.35 }, defaults, "depthRatio", "20")).toEqual({ notch: {} });
+    expect(typedNotch({}, { ...defaults, depthRatio: 1 / 3 }, "depthRatio", "33.3")).toEqual({ notch: {} });
   });
 
   it("refuses a width at or below 0 and a depth outside 0 to 100 %", () => {
-    for (const raw of ["0", "-5", "abc"]) expect(typedNotch({}, defaults, "width", raw)).toHaveProperty("error");
+    for (const raw of ["0", "-5", "abc", "Infinity"]) expect(typedNotch({}, defaults, "width", raw)).toHaveProperty("error");
     for (const raw of ["0", "100", "150", "x"]) expect(typedNotch({}, defaults, "depthRatio", raw)).toHaveProperty("error");
   });
 

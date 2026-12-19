@@ -76,7 +76,7 @@ export function SelectionTab({ store, api }: InspectorProps) {
   }
   if (selection?.kind === "divider") {
     const v = r.layout.dividers.find((x) => x.id === selection.id);
-    if (v) return !v.seam ? <DividerPanel key={v.id} {...p} v={v} /> : v.seamMode === "on" || selection.stretch ? <SeamPanel {...p} v={v} stretch={selection.stretch} /> : <AutoSeamPanel {...p} v={v} />;
+    if (v) return !v.seam ? <DividerPanel key={v.id} {...p} v={v} /> : v.seamMode === "on" || selection.stretch ? <SeamPanel key={`${v.id}:${selection.stretch?.join()}`} {...p} v={v} stretch={selection.stretch} /> : <AutoSeamPanel key={v.id} {...p} v={v} />;
   }
   if (selection?.kind === "forced") return <AutoSeamPanel {...p} v={null} />;
   if (selection?.kind === "gap") {
@@ -175,11 +175,12 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
   const override = stretch ? stretchNotchOn(d, stretch) : v.notch;
   const en = placed?.notch;
   const [typed, setTyped] = useState<{ field: NotchField; raw: string; text: string } | null>(null);
-  const put = (notch: NotchOverride | undefined) => {
+  /** Unforced, a notch that can't be built is refused and the design left as it was. */
+  const put = (notch: NotchOverride | undefined, force = true) => {
     const { design } = store.get();
-    if (!design) return;
-    if (!stretch) return void api.editLayout(setNotch(design.layout, v.id, notch), true);
-    api.editDesign((now) => setStretchNotch(now, stretch, notch));
+    if (!design) return false;
+    if (!stretch) return api.editLayout(setNotch(design.layout, v.id, notch), force);
+    return api.editDesign((now) => setStretchNotch(now, stretch, notch), force);
   };
   const pick = (x: "none" | "centre") => {
     setTyped(null);
@@ -189,21 +190,25 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
     if (!override) return;
     const out = typedNotch(override, d.defaultNotch, field, raw);
     if ("error" in out) return setTyped({ field, raw, text: out.error });
+    if (!put(out.notch, false)) return setTyped({ field, raw, text: "That notch can't be built on this divider." });
     setTyped(null);
-    put(out.notch);
+  };
+  const escape = (shown: string) => (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== "Escape") return;
+    e.currentTarget.value = shown;
+    setTyped(null);
   };
   const width = override?.width ?? d.defaultNotch.width;
   const depth = (override?.depthRatio ?? d.defaultNotch.depthRatio) * 100;
-  const own = override?.width !== undefined || override?.depthRatio !== undefined;
+  const own = !!override && Object.keys(override).length > 0;
   const useDesign = () => {
-    if (!override) return;
-    const { width: _w, depthRatio: _r, ...plain } = override;
     setTyped(null);
-    put(plain);
+    put({});
   };
   const field = (f: NotchField, prefix: string, label: string, unit: string, shown: string) => (
     <DimField
-      key={`${f}:${shown}`}
+      // A new key draws the field again from `shown` once the value it refused is dropped.
+      key={`${f}:${shown}:${typed?.field === f ? "typed" : ""}`}
       className="w-notch"
       prefix={prefix}
       unit={unit}
@@ -215,6 +220,7 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
       inputClassName={override?.[f] !== undefined ? "own" : undefined}
       title={override?.[f] !== undefined ? `Design: ${f === "width" ? `${mm(d.defaultNotch.width)} mm` : `${mm(d.defaultNotch.depthRatio * 100)} %`}` : undefined}
       onCommit={type(f)}
+      onKeyDown={escape(shown)}
     />
   );
   return (
@@ -242,7 +248,7 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
       {en ? (
         <p className="why">
           <b>{NOTCH_NAMES[en.shape]}</b>
-          {`, R ${mm(en.lip)} · set in Design`}
+          {`, R ${mm(en.lip)} · ${override?.shape !== undefined || override?.lip !== undefined ? "this divider's own" : "set in Design"}`}
         </p>
       ) : (
         override && notchLeftOut(v, stretch) && <p className="why">Left out: another divider meets this one where the notch would go.</p>

@@ -106,6 +106,14 @@ export const WallNotchSize: StoryObj = {
     await userEvent.click(reset!);
     await waitFor(() => expect(notchField(canvasElement, "width").value).toBe("50"));
     await expect(notchField(canvasElement, "width").className).not.toContain("own");
+    const wide = notchField(canvasElement, "width");
+    await userEvent.clear(wide);
+    await userEvent.type(wide, "500{enter}");
+    wide.blur();
+    await waitFor(() => expect(head(canvasElement)).toContain("That notch can't be built on this divider."));
+    await userEvent.type(notchField(canvasElement, "width"), "{Escape}");
+    await waitFor(() => expect(notchField(canvasElement, "width").value).toBe("50"));
+    await expect(head(canvasElement)).not.toContain("can't be built");
   },
 };
 
