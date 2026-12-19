@@ -1,0 +1,474 @@
+import { useEffect, useRef, useState } from "react";
+import type { AccountState, AccountView } from "../../accountstate.js";
+import { designStatus } from "../../designstatus.js";
+import { relativeTime } from "../../format.js";
+import type { SavedDesign } from "../../home.js";
+import type { HomeStore } from "../../homestore.js";
+import { useStore } from "../../store.js";
+import type { DesignSummary } from "../../thumb.js";
+import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
+import { hideTip, tipProps } from "../AccountSlot/tip.js";
+import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
+import { size } from "../Examples/Examples.js";
+import { Icon } from "../Icon/Icon.js";
+import { Menu } from "../Menu/Menu.js";
+import { Dots, MoveMenu, ProjectsColumn, type ProjectActions } from "../Projects/Projects.js";
+
+/** A design's plan and status once read; `s` is null when its file can't be read. */
+export interface RowSummary {
+  modified: number;
+  s: DesignSummary | null;
+}
+
+/** What the rows do with a design, through the host. */
+export interface DesignActions {
+  open(id: string): void;
+  openFile(): void;
+  rename(id: string, name: string): void;
+  duplicate(id: string): void;
+  remove(id: string): void;
+}
+
+/** The first sign-in's upload and its result, as the account state has them. */
+export type StripView = Pick<AccountView, "upload" | "result">;
+
+/**
+ * Home's "Your designs": the heading with Open design file…, the first sign-in's strip, and a row
+ * per saved design with its plan, size, tiles, warnings and sync marks. Signed in, the list sits in
+ * a card beside the projects column (#399), and designs left Not synced follow the rest under their
+ * own sub-header (FINAL · Home groups, #378).
+ */
+export function YourDesigns({
+  host,
+  designs,
+  summaries,
+  marks,
+  strip,
+  signedIn,
+  store,
+  account,
+  actions,
+  projectActions,
+}: {
+  host: boolean;
+  designs: readonly SavedDesign[];
+  summaries: ReadonlyMap<string, RowSummary>;
+  /** Why each Not synced design isn't synced, by id; synced ones are left out. */
+  marks: Readonly<Record<string, string>>;
+  strip: StripView | null;
+  signedIn: boolean;
+  store: HomeStore;
+  account?: AccountState;
+  actions: DesignActions;
+  projectActions: ProjectActions;
+}) {
+  const on = useStore(store, (s) => s.on);
+  const picked = useStore(store, (s) => s.picked);
+  const placed = useStore(store, (s) => s.placed);
+  const projects = useStore(store, (s) => s.projects);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ d: SavedDesign; anchor: HTMLElement } | null>(null);
+  const [stopping, setStopping] = useState<SavedDesign | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+
+  const shown = picked ? designs.filter((d) => placed[d.id] === picked) : designs;
+  /** Signed in with designs left Not synced: the list splits, synced first. Only in All designs. */
+  const grouped = signedIn && picked === null && designs.some((d) => marks[d.id]);
+  const projectName = (id: string | null) => (id ? projects.find((p) => p.id === id)?.name : undefined);
+
+  function showNotSynced() {
+    const at = list.current?.querySelector(".d-group") ?? list.current?.querySelector(".d-row.not-synced");
+    at?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  const row = (d: SavedDesign) => (
+    <DesignRow
+      key={d.id}
+      d={d}
+      known={summaries.get(d.id)}
+      why={marks[d.id]}
+      reasonOnly={grouped}
+      renaming={renaming === d.id}
+      onOpen={() => actions.open(d.id)}
+      onMore={(anchor) => setMenu(menu?.d.id === d.id ? null : { d, anchor })}
+      onRenamed={(name) => {
+        setRenaming(null);
+        if (name && name !== d.name) actions.rename(d.id, name);
+      }}
+    />
+  );
+
+  let rows;
+  if (!shown.length) {
+    const name = projectName(picked);
+    rows = <div className="nodesigns">{name ? `No designs in ${name} yet` : "No designs yet"}</div>;
+  } else if (!grouped) rows = shown.map(row);
+  else {
+    const left = shown.filter((d) => marks[d.id]);
+    rows = (
+      <>
+        {shown.filter((d) => !marks[d.id]).map(row)}
+        <h3 className="d-group">
+          <AccountGlyph name="offline" size={12} />
+          {`Not synced · ${left.length}`}
+          <span className="hint">only on this machine</span>
+        </h3>
+        {left.map(row)}
+      </>
+    );
+  }
+  const listEl = (
+    <div ref={list} className={on ? "d-list" : designs.length ? "card d-list" : undefined}>
+      {rows}
+    </div>
+  );
+
+  return (
+    <section className="col gap14">
+      <div className="row">
+        <h2 className="h2">Your designs</h2>
+        <button type="button" className="btn open" disabled={!host} onClick={() => actions.openFile()}>
+          <Icon name="folder" />
+          Open design file…
+        </button>
+      </div>
+      <div className="strip-slot" hidden={!strip}>
+        {strip && <SyncStrip view={strip} onShow={showNotSynced} onDismiss={() => account?.dismissResult()} />}
+      </div>
+      <div className={on ? "card d-card" : undefined}>
+        {on && (
+          <div className="d-side-host">
+            <ProjectsColumn store={store} actions={projectActions} />
+          </div>
+        )}
+        {listEl}
+      </div>
+      {menu && (
+        <RowMenu
+          key={menu.d.id}
+          d={menu.d}
+          anchor={menu.anchor}
+          account={account}
+          onClose={() => setMenu(null)}
+          onRename={() => setRenaming(menu.d.id)}
+          onDuplicate={() => actions.duplicate(menu.d.id)}
+          onDelete={() => actions.remove(menu.d.id)}
+          onNewProject={() => store.set({ naming: { id: null, move: menu.d.id } })}
+          onStopSync={() => setStopping(menu.d)}
+        />
+      )}
+      {stopping && account && (
+        <ConfirmDialog
+          title={`Stop syncing “${stopping.name}”?`}
+          action="Stop syncing"
+          onCancel={() => setStopping(null)}
+          onOk={() => {
+            setStopping(null);
+            void account.setSyncOn(stopping.id, false);
+          }}
+        >
+          <span className="s13">
+            {projectName(account.projectOf(stopping.id))
+              ? `It leaves ${projectName(account.projectOf(stopping.id))} and will only be available on this device.`
+              : "It leaves your other machines and stays on this one."}
+          </span>
+        </ConfirmDialog>
+      )}
+    </section>
+  );
+}
+
+function DesignRow({
+  d,
+  known,
+  why,
+  reasonOnly,
+  renaming,
+  onOpen,
+  onMore,
+  onRenamed,
+}: {
+  d: SavedDesign;
+  known?: RowSummary;
+  why?: string;
+  reasonOnly: boolean;
+  renaming: boolean;
+  onOpen: () => void;
+  onMore: (anchor: HTMLElement) => void;
+  onRenamed: (name: string | null) => void;
+}) {
+  const s = known?.s;
+  const status = s ? designStatus(s, size(s.drawer)) : null;
+  const mark = why && (
+    <>
+      {status?.sub ? " · " : ""}
+      <NotSyncedMark why={why} reasonOnly={reasonOnly} />
+    </>
+  );
+  return (
+    <div
+      className={`d-row${why ? " not-synced" : ""}`}
+      onClick={(e) => {
+        const t = e.target as Element;
+        if (!renaming && e.currentTarget.contains(t) && !t.closest(".d-more")) onOpen();
+      }}
+    >
+      <button type="button" className={`d-thumb${known && !s ? " empty" : ""}`} aria-label={status?.label ? `Open ${d.name}, ${status.label}` : `Open ${d.name}`}>
+        {s && <span style={{ display: "contents" }} dangerouslySetInnerHTML={{ __html: s.thumb }} />}
+        {status?.badge && (
+          <span className={`d-badge${status.badge.kind === "bad" ? " bad" : ""}`} title={status.label}>
+            {status.badge.text}
+          </span>
+        )}
+      </button>
+      <div className="d-text">
+        {renaming ? (
+          <RenameField name={d.name} onDone={onRenamed} />
+        ) : (
+          <span className="d-name" title={d.name}>
+            <DesignName name={d.name} />
+          </span>
+        )}
+        {known && !s ? (
+          <div className="d-sub bad">
+            {"Can't read this file"}
+            {mark}
+          </div>
+        ) : (
+          <div className={`d-sub${status?.bad ? " failed" : ""}`}>
+            {status?.sub ?? ""}
+            {mark}
+          </div>
+        )}
+      </div>
+      <span className="d-date">{relativeTime(d.modified)}</span>
+      <button type="button" className="ib ghost d-more" aria-label={`More actions for ${d.name}`} onClick={(e) => onMore(e.currentTarget)}>
+        <Dots size={18} />
+      </button>
+    </div>
+  );
+}
+
+/** The name typed in place: Enter or a click away keeps it, Esc (null) cancels. */
+function RenameField({ name, onDone }: { name: string; onDone: (name: string | null) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, []);
+  const finish = (v: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(v?.trim() || null);
+  };
+  return (
+    <input
+      ref={input}
+      className="d-name"
+      defaultValue={name}
+      aria-label="Design name"
+      onKeyDown={(e) => {
+        if (e.key === "Enter") finish(e.currentTarget.value);
+        if (e.key === "Escape") finish(null);
+      }}
+      onBlur={(e) => finish(e.currentTarget.value)}
+    />
+  );
+}
+
+/** A conflict copy's name, with "(conflict)" in grey (Design rows · A). */
+export function DesignName({ name }: { name: string }) {
+  const m = /^(.*) \(conflict\)$/.exec(name);
+  if (!m) return name;
+  return (
+    <>
+      {m[1]} <i>(conflict)</i>
+    </>
+  );
+}
+
+/**
+ * "Not synced" on a design row's size line (Design rows · A), with why on hover. Under the Not
+ * synced sub-header, `reasonOnly` shows just the reason ("Over 256 KB"), as the heading says the rest.
+ */
+function NotSyncedMark({ why, reasonOnly }: { why: string; reasonOnly: boolean }) {
+  return (
+    <span className="ns" tabIndex={0} {...tipProps(() => why)} onClick={hideTip}>
+      <AccountGlyph name="offline" size={12} />
+      {reasonOnly ? why.split(" · ")[0] : "Not synced"}
+    </span>
+  );
+}
+
+/**
+ * A design's ⋯ menu: Rename, Duplicate, Move to project and Sync when signed in, and Delete, which
+ * asks again in place for 3 s.
+ */
+function RowMenu({
+  d,
+  anchor,
+  account,
+  onClose,
+  onRename,
+  onDuplicate,
+  onDelete,
+  onNewProject,
+  onStopSync,
+}: {
+  d: SavedDesign;
+  anchor: HTMLElement;
+  account?: AccountState;
+  onClose: () => void;
+  onRename: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+  onNewProject: () => void;
+  onStopSync: () => void;
+}) {
+  // Read once, as the menu opens.
+  const [items] = useState(() => ({ sync: account?.syncItem(d.id) ?? null, move: account?.moveItem(d.id) ?? null, projects: account?.projects() ?? [] }));
+  const [armed, setArmed] = useState(false);
+  const [sub, setSub] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!armed) return;
+    const t = window.setTimeout(() => setArmed(false), 3000);
+    return () => window.clearTimeout(t);
+  }, [armed]);
+  const { sync, move } = items;
+  const syncOff = !!sync && !sync.on && !!sync.blocked;
+
+  return (
+    <Menu anchor={anchor} onClose={onClose}>
+      <button
+        type="button"
+        className="mi"
+        role="menuitem"
+        onClick={() => {
+          onClose();
+          onRename();
+        }}
+      >
+        Rename
+      </button>
+      <button
+        type="button"
+        className="mi"
+        role="menuitem"
+        onClick={() => {
+          onClose();
+          onDuplicate();
+        }}
+      >
+        Duplicate
+      </button>
+      {/* Move to project (#399), with the projects in a submenu beside it. A design that can't sync (over 256 KB) has it greyed. */}
+      {move &&
+        (move.blocked ? (
+          <button type="button" className="mi sw-mi off" role="menuitem" aria-disabled="true">
+            Move to project
+          </button>
+        ) : (
+          <button type="button" className="mi mv-mi" role="menuitem" aria-haspopup="menu" aria-expanded={!!sub} onClick={(e) => sub || setSub(e.currentTarget)}>
+            Move to project
+            <Icon name="chevron" size={12} strokeWidth={2.2} />
+          </button>
+        ))}
+      {sub && move && account && (
+        <MoveMenu
+          anchor={sub}
+          current={move.current}
+          projects={items.projects}
+          onPick={(project) => {
+            onClose();
+            if (project !== move.current) void account.moveToProject(d.id, project);
+          }}
+          onNew={() => {
+            onClose();
+            onNewProject();
+          }}
+          onClose={() => setSub(null)}
+        />
+      )}
+      {/* The Sync toggle (#379), set apart by separators; off asks first, since the design leaves every other machine. */}
+      {sync && account && (
+        <>
+          <div className="sep" />
+          <button
+            type="button"
+            className={`mi sw-mi${syncOff ? " off" : ""}`}
+            role="menuitemcheckbox"
+            aria-checked={sync.on}
+            aria-disabled={syncOff ? "true" : undefined}
+            onClick={() => {
+              if (syncOff) return;
+              onClose();
+              if (sync.on) onStopSync();
+              else void account.setSyncOn(d.id, true);
+            }}
+          >
+            <span className="sw-l">
+              Sync
+              {syncOff && <small>{sync.blocked}</small>}
+            </span>
+            <span className={`sw${sync.on ? " on" : ""}`} aria-hidden="true" />
+          </button>
+          <div className="sep" />
+        </>
+      )}
+      <button
+        type="button"
+        className={armed ? "mi danger armed" : "mi danger"}
+        role="menuitem"
+        onClick={() => {
+          if (!armed) return setArmed(true);
+          onClose();
+          onDelete();
+        }}
+      >
+        {armed ? "Confirm delete" : "Delete"}
+      </button>
+    </Menu>
+  );
+}
+
+/** Above "Your designs": the first sign-in's upload, then its result (First sign-in · A). */
+export function SyncStrip({ view, onShow, onDismiss }: { view: StripView; onShow: () => void; onDismiss: () => void }) {
+  const { upload, result } = view;
+  if (upload) {
+    return (
+      <div className="strip up" role="status">
+        <div className="strip-line">
+          <span className="ok">
+            <AccountGlyph name="syncing" />
+          </span>
+          <span className="strong">Uploading your designs</span>
+          <span className="grow" />
+          <span className="muted">{`${upload.done} of ${upload.total}`}</span>
+        </div>
+        <div className="bar">
+          <span style={{ width: `${upload.total ? (100 * upload.done) / upload.total : 0}%` }} />
+        </div>
+      </div>
+    );
+  }
+  if (!result) return null;
+  const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+  return (
+    <div className="strip" role="status">
+      <span className="ok">
+        <AccountGlyph name="cloudCheck" />
+      </span>
+      <span className="grow">
+        <b>{`${n(result.synced, "design", "designs")} synced.`}</b>
+        {` ${result.left} ${result.left === 1 ? "stays" : "stay"} on this machine only.`}
+      </span>
+      <button type="button" className="btn sm soft" onClick={onShow}>
+        Show them
+      </button>
+      <button type="button" className="ib ghost sm" aria-label="Dismiss" onClick={onDismiss}>
+        <AccountGlyph name="close" />
+      </button>
+    </div>
+  );
+}

@@ -1,6 +1,5 @@
 import { DEFAULTS, loadDesign, type Design, type UserDefaults } from "../core/index.js";
 import type { AccountState } from "../app/accountstate.js";
-import { accountHeader } from "../app/accountui.js";
 import { h } from "../app/dom.js";
 import { createHome, type SavedDesign } from "../app/home.js";
 import type { Devices } from "../app/devices.js";
@@ -62,17 +61,26 @@ export function mountHome(opts: { designs?: Saved[]; account?: AccountState; dev
     navigate() {},
     href: () => "#",
     toast() {},
-    account: opts.account && { state: opts.account, header: accountHeader(accountDeps(opts.account)), devices: opts.devices },
+    account: opts.account && { state: opts.account, ui: accountDeps(opts.account), devices: opts.devices },
   });
   home.show(list.map(({ id, name, modified }) => ({ id, name, modified })));
   return { root, home };
 }
 
-/** One part of a mounted Home (the real element, still live), on the page's background. */
+/**
+ * One part of a mounted Home (the real element, still live), on the page's background. Home stays
+ * mounted around it, as React handles events at its roots (docs/adr/0031): everything else is
+ * hidden, and the boxes around the part are left out of the layout.
+ */
 export function part(root: HTMLElement, selector: string, width = 400): HTMLElement {
   const el = root.querySelector<HTMLElement>(selector);
   if (!el) throw new Error(`no ${selector} on Home`);
-  return h("div", { style: `padding:24px; max-width:${width}px` }, el);
+  for (let at = el; at !== root; at = at.parentElement!) {
+    const up = at.parentElement!;
+    for (const sib of up.children) if (sib !== at) (sib as HTMLElement).style.display = "none";
+    up.style.display = "contents";
+  }
+  return h("div", { style: `padding:24px; max-width:${width}px` }, root);
 }
 
 /** Waits until every design row has its thumbnail drawn, or its file failed to read. */

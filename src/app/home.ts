@@ -1,24 +1,22 @@
-import { DEFAULTS, loadDefaults, loadDesign, newDesign, type Design, type UserDefaults } from "../core/index.js";
-import { h, icon, dimField, menuItem, popMenu, dots } from "./dom.js";
-import { mm, relativeTime } from "./format.js";
-import { guideLink, guidePage, guideView, markSection, scrollToSection } from "./guide.js";
-import { MEASURE, type GuideSpot } from "./guidelinks.js";
-import { estimateTiles, newDesignProblems, type NewDesignField } from "./newdesign.js";
+import { DEFAULTS, loadDefaults, type Design, type UserDefaults } from "../core/index.js";
+import { h } from "./dom.js";
+import { guidePage, guideView, markSection, scrollToSection } from "./guide.js";
+import type { GuideSpot } from "./guidelinks.js";
 import type { Route, SettingsPage } from "./route.js";
 import type { Devices } from "./devices.js";
-import { TEMPLATES } from "./templates.js";
-import { EXAMPLE_THUMB, ROW_THUMB, summarize, type DesignSummary } from "./thumb.js";
-import { drawerParams, track } from "./track.js";
-import { designStatus } from "./designstatus.js";
+import type { AccountUiDeps } from "./accountui.js";
+import { ROW_THUMB, summarize, type DesignSummary } from "./thumb.js";
+import { track } from "./track.js";
 import type { AccountState } from "./accountstate.js";
-import { confirmSyncOff, designName, notSyncedHeading, notSyncedMark, syncMenuItems, syncStrip } from "./accountui.js";
 import { createElement } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { MoveMenu, ProjectsColumn } from "./components/Projects/Projects.js";
+import { HomeDesigns } from "./components/HomeDesigns/HomeDesigns.js";
+import { HomeHeader } from "./components/HomeHeader/HomeHeader.js";
+import type { ProjectActions } from "./components/Projects/Projects.js";
 import { Settings } from "./components/Settings/Settings.js";
+import type { DesignActions, RowSummary } from "./components/YourDesigns/YourDesigns.js";
 import { createHomeStore } from "./homestore.js";
-import { APP_VERSION } from "./version.js";
-import { APP_MARK } from "./appmark.js";
 import meta from "./pagemeta.json";
 
 export interface SavedDesign {
@@ -48,8 +46,8 @@ export interface HomeDeps {
   navigate(route: Route): void;
   href(route: Route): string;
   toast(text: string, kind?: "ok" | "err"): void;
-  /** Signed-in accounts and sync (#323): the header's account slot, and the state behind the marks. */
-  account?: { state: AccountState; header: HTMLElement; devices?: Devices };
+  /** Signed-in accounts and sync (#323): what the header's account slot does, and the state behind the marks. */
+  account?: { state: AccountState; ui: AccountUiDeps; devices?: Devices };
 }
 
 export function createHome(root: HTMLElement, deps: HomeDeps) {
@@ -58,14 +56,11 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   let settingsAt: SettingsPage = "defaults";
   let backTo: BackTo | null = null;
   let designs: SavedDesign[] = [];
-  const summaries = new Map<string, { modified: number; s: DesignSummary | null }>();
-  let renaming: string | null = null;
+  /** Each design's plan and status once read; replaced, never changed, as React holds it. */
+  let summaries: ReadonlyMap<string, RowSummary> = new Map();
   let quiet = false;
   /** Projects (#399): shared with the React column, which sets the picked project. */
   const projects = createHomeStore();
-
-  const tabBtn = (v: typeof view, label: string) =>
-    h("button", { type: "button", class: `tab${view === v ? " on" : ""}`, "aria-current": String(view === v), onClick: () => go(v, v === "guide" ? { page: guideAt.page, anchor: "" } : undefined, true) }, label);
 
   function go(v: typeof view, spot?: GuideSpot, push = false) {
     const fromPage = view === "guide" ? guideAt.page : null;
@@ -99,304 +94,30 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     },
     { passive: true },
   );
-  const nav = h("nav");
+  const head = h("header", { class: "home-head" });
+  const headRoot = createRoot(head);
   const body = h("div", { class: "home-body" });
-  root.append(h("header", { class: "home-head" }, h("span", { class: "app" }, appMark(), h("span", { class: "name" }, "Drawer Organizer")), nav, h("span", { class: "ver" }, `v${APP_VERSION}`), deps.account?.header), body);
+  root.append(head, body);
+  // The header and the Designs tab are React (docs/adr/0031), each on a root of its own.
+  const grid = h("div", { class: "home-grid" });
+  const gridRoot = createRoot(grid);
 
-  const form = { name: "", w: "", d: "", h: "", bw: "", bd: "" };
-  const stripSlot = h("div", { class: "strip-slot" });
-  let bedTyped = false;
+  const projectActions: ProjectActions = {
+    createProject: (name) => deps.account!.state.createProject(name),
+    renameProject: (id, name) => deps.account!.state.renameProject(id, name),
+    deleteProject: (id) => deps.account!.state.deleteProject(id),
+    moveToProject: (id, p) => deps.account!.state.moveToProject(id, p),
+    designsIn: (p) => designs.filter((d) => projects.get().placed[d.id] === p).map((d) => d.name),
+    toast: deps.toast,
+  };
+  const designActions: DesignActions = {
+    open: (id) => deps.open(id),
+    openFile: () => deps.openFile(),
+    rename: (id, name) => deps.rename(id, name),
+    duplicate: (id) => deps.duplicate(id),
+    remove: (id) => deps.remove(id),
+  };
 
-  function newCard() {
-    if (!bedTyped) {
-      const { bed } = deps.defaults();
-      form.bw = String(bed.w);
-      form.bd = String(bed.d);
-    }
-    const num = (v: string) => {
-      if (v.trim() === "") return null;
-      const n = Number(v.trim().replace(",", "."));
-      return Number.isFinite(n) ? n : NaN;
-    };
-    const boxes = {} as Record<NewDesignField, HTMLElement>;
-    const drawerErr = h("p", { class: "errt", hidden: true });
-    const bedErr = h("p", { class: "errt", hidden: true });
-    const estimate = h("span", { class: "est" });
-    const create = h("button", { type: "button", class: "create" }, h("span", {}, "Create"), estimate);
-
-    const check = () => {
-      const drawer = { w: num(form.w), d: num(form.d), h: num(form.h) };
-      const bed = { w: num(form.bw), d: num(form.bd) };
-      return { drawer, bed, p: newDesignProblems({ drawer, bed, bedMargin: deps.defaults().bedMargin }) };
-    };
-    const valid = () => {
-      const { drawer, bed, p } = check();
-      if (p.fields.length || p.missing.length) return null;
-      return { drawer: drawer as Design["drawer"], bed: bed as Design["bed"] };
-    };
-    const refresh = () => {
-      const { p } = check();
-      for (const [k, el] of Object.entries(boxes)) el.classList.toggle("err", p.fields.includes(k as NewDesignField));
-      const drawerMsgs = p.messages.filter((m) => !/bed/i.test(m));
-      drawerErr.textContent = drawerMsgs.join(" ");
-      drawerErr.hidden = !drawerMsgs.length;
-      const bedMsg = p.messages.find((m) => /bed/i.test(m));
-      bedErr.textContent = bedMsg ?? "";
-      bedErr.hidden = !bedMsg;
-      const v = valid();
-      create.disabled = !v;
-      if (!v) return void (estimate.textContent = "");
-      const n = estimateTiles(v.drawer, v.bed, deps.defaults());
-      estimate.textContent = `≈ ${n} tile${n === 1 ? "" : "s"}`;
-    };
-    const box = (key: NewDesignField, prefix: string, label: string, prop: "w" | "d" | "h" | "bw" | "bd") => {
-      const f = dimField({
-        prefix,
-        label,
-        value: form[prop],
-        onInput: (raw) => {
-          form[prop] = raw;
-          if (prop === "bw" || prop === "bd") bedTyped = true;
-          refresh();
-        },
-      });
-      boxes[key] = f.el;
-      return f.el;
-    };
-    const times = () => h("span", { class: "x", "aria-hidden": "true" }, "×");
-    const unit = () => h("span", { class: "u" }, "mm");
-    const group = (label: string | HTMLElement, ...rows: HTMLElement[]) => h("div", { class: "grp" }, typeof label === "string" ? h("span", { class: "gl" }, label) : label, ...rows);
-    const name = dimField({ label: "Name", value: form.name, placeholder: "New design", numeric: false, onInput: (raw) => (form.name = raw) });
-    name.el.classList.add("name");
-
-    create.addEventListener("click", () => {
-      const v = valid();
-      if (!v) return;
-      const d = newDesign(form.name.trim() || "New design", v.drawer, v.bed, deps.defaults());
-      track("design_create", { source: "new", tiles: estimateTiles(v.drawer, v.bed, deps.defaults()), ...drawerParams(d) });
-      deps.create(d);
-    });
-
-    const card = h(
-      "section",
-      { class: "card new", "aria-label": "New design" },
-      group("Name", name.el),
-      group(
-        h("div", { class: "gl" }, h("span", {}, "Drawer, inside"), guideLink(guideDeps, MEASURE, "ilink", icon("help", 14), "How to measure")),
-        h("div", { class: "dims" }, box("w", "W", "Drawer width", "w"), times(), box("d", "D", "Drawer depth", "d"), times(), box("h", "H", "Drawer height", "h"), unit()),
-        drawerErr,
-      ),
-      group("Printer bed", h("div", { class: "dims" }, box("bedW", "W", "Bed width", "bw"), times(), box("bedD", "D", "Bed depth", "bd"), unit()), bedErr),
-      create,
-    );
-    refresh();
-    refreshAccount(false);
-    return card;
-  }
-
-  const size = (x: Design["drawer"]) => `${mm(x.w)} × ${mm(x.d)} × ${mm(x.h)}`;
-
-  let exampleSummaries: DesignSummary[] | undefined;
-  function intro() {
-    return h(
-      "section",
-      { class: "intro" },
-      h("h1", {}, meta.home.heading),
-      h("p", {}, `${meta.home.intro} `, guideLink(guideDeps, { page: "first-insert", anchor: "" }, "", "See how it works")),
-    );
-  }
-
-  function examples() {
-    exampleSummaries ??= TEMPLATES.map((t) => summarize(loadDesign(t.text), EXAMPLE_THUMB));
-    return h(
-      "section",
-      { class: "col gap14" },
-      h("h2", { class: "h2" }, "Start from an example"),
-      h(
-        "div",
-        { class: "examples" },
-        TEMPLATES.map((t, i) => {
-          const s = exampleSummaries![i];
-          const plan = h("span", { class: "ex-plan" });
-          plan.innerHTML = s.thumb;
-          return h(
-            "button",
-            { type: "button", class: "ex-card", "aria-label": `Start from ${t.name}`, onClick: () => {
-                const d = loadDesign(t.text);
-                track("design_create", { source: "example", example: t.name, ...drawerParams(d) });
-                deps.create(d);
-              },
-            },
-            plan,
-            h("span", { class: "ex-name" }, t.name),
-            h("span", { class: "ex-size" }, size(s.drawer)),
-          );
-        }),
-      ),
-    );
-  }
-
-  const rows = new Map<string, HTMLElement>();
-
-  function designRow(d: SavedDesign) {
-    const known = summaries.get(d.id);
-    const s = known?.s;
-    const status = s ? designStatus(s, size(s.drawer)) : null;
-    const thumb = h("button", {
-      type: "button",
-      class: `d-thumb${known && !s ? " empty" : ""}`,
-      "aria-label": status?.label ? `Open ${d.name}, ${status.label}` : `Open ${d.name}`,
-    });
-    if (s) thumb.innerHTML = s.thumb;
-    if (status?.badge) thumb.append(h("span", { class: `d-badge${status.badge.kind === "bad" ? " bad" : ""}`, title: status.label }, status.badge.text));
-    const more = h("button", { type: "button", class: "ib ghost d-more", "aria-label": `More actions for ${d.name}` }, dots());
-    let armed = false;
-    more.addEventListener("click", () => {
-      armed = false;
-      popMenu(more, (close, refresh) => [
-        menuItem("Rename", () => {
-          close();
-          renaming = d.id;
-          renderDesigns();
-        }),
-        menuItem("Duplicate", () => (close(), deps.duplicate(d.id))),
-        ...moveItem(d, close),
-        ...syncItem(d, close),
-        menuItem(
-          armed ? "Confirm delete" : "Delete",
-          () => {
-            if (armed) {
-              close();
-              deps.remove(d.id);
-            } else {
-              armed = true;
-              refresh();
-              window.setTimeout(() => {
-                if (!armed) return;
-                armed = false;
-                if (more.isConnected) refresh();
-              }, 3000);
-            }
-          },
-          armed ? "mi danger armed" : "mi danger",
-        ),
-      ]);
-    });
-    let name: HTMLElement;
-    if (renaming === d.id) {
-      const input = h("input", { class: "d-name", value: d.name, "aria-label": "Design name" });
-      let done = false;
-      const finish = (save: boolean) => {
-        if (done) return;
-        done = true;
-        renaming = null;
-        const v = input.value.trim();
-        if (save && v && v !== d.name) deps.rename(d.id, v);
-        else renderDesigns();
-      };
-      input.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") finish(true);
-        if (e.key === "Escape") finish(false);
-      });
-      input.addEventListener("blur", () => finish(true));
-      queueMicrotask(() => (input.focus(), input.select()));
-      name = input;
-    } else {
-      name = h("span", { class: "d-name", title: d.name }, designName(d.name));
-    }
-    const why = deps.account?.state.notSynced(d.id);
-    const mark = why ? [status?.sub ? " · " : "", notSyncedMark(why, grouped())] : null;
-    const sub =
-      known && !s
-        ? h("div", { class: "d-sub bad" }, "Can't read this file", mark)
-        : h("div", { class: `d-sub${status?.bad ? " failed" : ""}` }, status?.sub ?? "", mark);
-    const row = h("div", { class: `d-row${why ? " not-synced" : ""}` }, thumb, h("div", { class: "d-text" }, name, sub), h("span", { class: "d-date" }, relativeTime(d.modified)), more);
-    const editing = renaming === d.id;
-    row.addEventListener("click", (e) => {
-      if (!editing && !(e.target as Element).closest(".d-more")) deps.open(d.id);
-    });
-    rows.set(d.id, row);
-    return row;
-  }
-
-  /** The Sync toggle (#379); off asks first, since the design leaves every other machine. */
-  function syncItem(d: SavedDesign, close: () => void) {
-    const state = deps.account?.state;
-    const item = state?.syncItem(d.id);
-    if (!state || !item) return [];
-    return syncMenuItems(item, () => {
-      close();
-      if (item.on) confirmSyncOff(d.name, () => void state.setSyncOn(d.id, false), projectName(state.projectOf(d.id)));
-      else void state.setSyncOn(d.id, true);
-    });
-  }
-
-  /**
-   * Move to project in a design's menu (#399), with a submenu of the projects beside it. Moving a
-   * design that isn't synced turns its sync on; one that can't sync (over 256 KB) has it greyed, as
-   * the Sync item under it says why.
-   */
-  function moveItem(d: SavedDesign, close: () => void): HTMLElement[] {
-    const state = deps.account?.state;
-    const item = state?.moveItem(d.id);
-    if (!state || !item) return [];
-    if (item.blocked) {
-      return [h("button", { type: "button", class: "mi sw-mi off", role: "menuitem", "aria-disabled": "true" }, "Move to project")];
-    }
-    const open = h(
-      "button",
-      { type: "button", class: "mi mv-mi", role: "menuitem", "aria-haspopup": "menu", "aria-expanded": "false" },
-      "Move to project",
-      icon("chevron", 12, 2.2),
-    );
-    open.addEventListener("click", () => {
-      if (open.getAttribute("aria-expanded") === "true") return;
-      // The submenu is React (docs/adr/0031), on a root of its own while it's open.
-      const host = h("div");
-      document.body.append(host);
-      const root = createRoot(host);
-      const closeSub = () => queueMicrotask(() => (root.unmount(), host.remove()));
-      root.render(
-        createElement(MoveMenu, {
-          anchor: open,
-          current: item.current,
-          projects: state.projects(),
-          onPick: (project) => {
-            closeSub();
-            close();
-            if (project !== item.current) void state.moveToProject(d.id, project);
-          },
-          onNew: () => {
-            closeSub();
-            close();
-            projects.set({ naming: { id: null, move: d.id } });
-          },
-          onClose: closeSub,
-        }),
-      );
-    });
-    return [open];
-  }
-
-  const projectName = (id: string | null) => (id ? projects.get().projects.find((p) => p.id === id)?.name : undefined);
-
-  /** Signed in, the list sits in a card beside the projects column (#399); signed out it's the list alone. */
-  const designsBox = h("div");
-  const designsList = h("div");
-  const column = h("div", { class: "d-side-host" });
-  createRoot(column).render(
-    createElement(ProjectsColumn, {
-      store: projects,
-      actions: {
-        createProject: (name) => deps.account!.state.createProject(name),
-        renameProject: (id, name) => deps.account!.state.renameProject(id, name),
-        deleteProject: (id) => deps.account!.state.deleteProject(id),
-        moveToProject: (id, p) => deps.account!.state.moveToProject(id, p),
-        designsIn: (p) => designs.filter((d) => projects.get().placed[d.id] === p).map((d) => d.name),
-        toast: deps.toast,
-      },
-    }),
-  );
   /** Hands the column what the account says: the projects, and which designs are in each. */
   function publish() {
     const state = deps.account?.state;
@@ -413,51 +134,45 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       picked: was.picked && list.some((p) => p.id === was.picked) ? was.picked : null,
     });
   }
-  // The list follows the column: the project picked, and the designs in it.
-  projects.subscribe((next, prev) => {
-    if (next.picked !== prev.picked || next.placed !== prev.placed || next.on !== prev.on) {
-      if (renaming === null) renderDesigns();
-    }
-  });
 
-  /** The designs the list shows: All designs, or the picked project's. */
-  function shown(): SavedDesign[] {
-    const { picked, placed } = projects.get();
-    return picked ? designs.filter((d) => placed[d.id] === picked) : designs;
-  }
-
-  /** Signed in with designs left Not synced: the list splits, synced first (FINAL · Home groups, #378). Only in All designs. */
-  function grouped() {
-    const state = deps.account?.state;
-    return !!state?.view.account && projects.get().picked === null && designs.some((d) => state.notSynced(d.id));
-  }
-  /** Which designs are Not synced, to tell when the groups must be redrawn. */
-  const groupKey = () => (grouped() ? designs.filter((d) => deps.account?.state.notSynced(d.id)).map((d) => d.id).join() : "");
-  let drawnGroups = "";
-  /** Shows what the account state says: the strip above the list, the rows' marks. */
-  function refreshAccount(marks = true) {
-    const state = deps.account?.state;
-    if (!state) return;
-    const strip = syncStrip(state, showNotSynced);
-    if (strip) stripSlot.replaceChildren(strip);
-    else stripSlot.replaceChildren();
-    stripSlot.hidden = !strip;
+  /** Draws the Designs tab from what Home holds now, and what the account state says. */
+  function drawDesigns() {
     publish();
-    if (marks && renaming === null && groupKey() !== drawnGroups) renderDesigns();
-    else if (marks) for (const [id, old] of rows) {
-      const d = designs.find((x) => x.id === id);
-      if (d && renaming !== id) old.replaceWith(designRow(d));
+    const state = deps.account?.state;
+    const marks: Record<string, string> = {};
+    for (const d of designs) {
+      const why = state?.notSynced(d.id);
+      if (why) marks[d.id] = why;
     }
+    const v = state?.view;
+    const strip = v && (v.upload || v.result) ? { upload: v.upload && { ...v.upload }, result: v.result && { ...v.result } } : null;
+    flushSync(() =>
+      gridRoot.render(
+        createElement(HomeDesigns, {
+          host: deps.host,
+          intro: deps.intro,
+          defaults: deps.defaults(),
+          designs,
+          summaries,
+          marks,
+          strip,
+          signedIn: !!v?.account,
+          store: projects,
+          account: state,
+          guide: guideDeps,
+          create: deps.create,
+          actions: designActions,
+          projectActions,
+        }),
+      ),
+    );
   }
-  function showNotSynced() {
-    const at = designsList.querySelector(".d-group") ?? [...rows.values()].find((r) => r.classList.contains("not-synced"));
-    at?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
+
   const devices = deps.account?.devices;
   const signedIn = () => !!deps.account?.state.view.account;
   let wasSignedIn = signedIn();
   deps.account?.state.on(() => {
-    if (view === "designs") refreshAccount();
+    if (view === "designs") drawDesigns();
     const now = signedIn();
     if (now === wasSignedIn) return;
     wasSignedIn = now;
@@ -466,33 +181,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     if (!now && settingsAt === "devices") go("settings", undefined, false), deps.navigate({ view: "settings", page: (settingsAt = "defaults") });
     else render();
   });
-  function renderDesigns() {
-    rows.clear();
-    const state = deps.account?.state;
-    drawnGroups = groupKey();
-    const list = shown();
-    if (projects.get().on) {
-      designsBox.className = "card d-card";
-      designsList.className = "d-list";
-      designsBox.replaceChildren(column, designsList);
-    } else {
-      designsBox.className = "";
-      designsList.className = designs.length ? "card d-list" : "";
-      designsBox.replaceChildren(designsList);
-    }
-    if (!list.length) {
-      const name = projectName(projects.get().picked);
-      return designsList.replaceChildren(
-        name
-          ? h("div", { class: "nodesigns" }, `No designs in ${name} yet`)
-          : h("div", { class: "nodesigns" }, "No designs yet"),
-      );
-    }
-    if (!drawnGroups) return designsList.replaceChildren(...list.map(designRow));
-    const held = (d: SavedDesign) => !!state?.notSynced(d.id);
-    const left = list.filter(held);
-    designsList.replaceChildren(...list.filter((d) => !held(d)).map(designRow), notSyncedHeading(left.length), ...left.map(designRow));
-  }
 
   let summarizing = false;
   async function summarizeAll() {
@@ -502,15 +190,14 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       for (;;) {
         const todo = designs.find((d) => summaries.get(d.id)?.modified !== d.modified);
         if (!todo) break;
+        let s: DesignSummary | null = null;
         try {
-          const design = await deps.read(todo.id);
-          summaries.set(todo.id, { modified: todo.modified, s: summarize(design, ROW_THUMB) });
+          s = summarize(await deps.read(todo.id), ROW_THUMB);
         } catch {
-          summaries.set(todo.id, { modified: todo.modified, s: null });
+          s = null;
         }
-        const old = rows.get(todo.id);
-        const d = designs.find((x) => x.id === todo.id);
-        if (old && d && renaming !== d.id) old.replaceWith(designRow(d));
+        summaries = new Map(summaries).set(todo.id, { modified: todo.modified, s });
+        if (view === "designs") drawDesigns();
         await new Promise((r) => setTimeout(r));
       }
     } finally {
@@ -567,7 +254,15 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
 
   function render() {
     document.title = ((view === "guide" && (meta.guide as Record<string, { title: string }>)[guideAt.page]) || meta.home).title;
-    nav.replaceChildren(tabBtn("designs", "Designs"), tabBtn("settings", "Settings"), tabBtn("guide", "Guide"));
+    flushSync(() =>
+      headRoot.render(
+        createElement(HomeHeader, {
+          tab: view,
+          onTab: (v) => go(v, v === "guide" ? { page: guideAt.page, anchor: "" } : undefined, true),
+          account: deps.account?.ui,
+        }),
+      ),
+    );
     if (view !== "settings") settingsRoot.render(null);
     if (view === "guide") {
       body.replaceChildren(guideView(guideDeps, guideAt.page, guideAt.anchor));
@@ -578,39 +273,14 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       body.replaceChildren(settingsHost);
       return;
     }
-    renderDesigns();
-    body.replaceChildren(
-      h(
-        "div",
-        { class: "home-grid" },
-        deps.intro && !designs.length && intro(),
-        newCard(),
-        h(
-          "div",
-          { class: "home-right" },
-          examples(),
-          h(
-            "section",
-            { class: "col gap14" },
-            h(
-              "div",
-              { class: "row" },
-              h("h2", { class: "h2" }, "Your designs"),
-              h("button", { type: "button", class: "btn open", disabled: !deps.host, onClick: () => deps.openFile() }, icon("folder"), "Open design file…"),
-            ),
-            stripSlot,
-            designsBox,
-          ),
-        ),
-      ),
-    );
+    drawDesigns();
+    body.replaceChildren(grid);
   }
 
   return {
     show(list: SavedDesign[]) {
       designs = list;
-      publish();
-      for (const id of summaries.keys()) if (!list.some((d) => d.id === id)) summaries.delete(id);
+      summaries = new Map([...summaries].filter(([id]) => list.some((d) => d.id === id)));
       render();
       void summarizeAll();
     },
@@ -639,11 +309,4 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       quiet = false;
     },
   };
-}
-
-/** The app's icon beside its name in the header. */
-function appMark(): HTMLElement {
-  const mark = h("span", { class: "mark", "aria-hidden": "true" });
-  mark.innerHTML = APP_MARK;
-  return mark;
 }

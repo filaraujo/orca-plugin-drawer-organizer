@@ -13,6 +13,7 @@ export function Menu({
   align,
   width,
   beside = false,
+  className,
 }: {
   anchor: HTMLElement;
   onClose: () => void;
@@ -20,6 +21,8 @@ export function Menu({
   align?: "left" | "right";
   width?: number;
   beside?: boolean;
+  /** Classes besides `menu`, as `popMenu()`'s `cls`. */
+  className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
 
@@ -38,7 +41,8 @@ export function Menu({
   useEffect(() => {
     const outside = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (!box.current?.contains(t) && !anchor.contains(t)) onClose();
+      // A click in a submenu (`.menu.sub`) of this menu leaves it open; the submenu's item closes both.
+      if (!box.current?.contains(t) && !anchor.contains(t) && !(t instanceof Element && t.closest(".menu.sub"))) onClose();
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -54,7 +58,7 @@ export function Menu({
   }, [anchor, onClose]);
 
   return createPortal(
-    <div ref={box} className={`menu${beside ? " sub" : ""}`} role="menu" style={width ? { width } : undefined}>
+    <div ref={box} className={`menu${beside ? " sub" : ""}${className ? ` ${className}` : ""}`} role="menu" style={width ? { width } : undefined}>
       {children}
     </div>,
     document.body,

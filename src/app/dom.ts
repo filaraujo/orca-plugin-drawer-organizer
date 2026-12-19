@@ -80,12 +80,6 @@ export function icon(name: keyof typeof ICONS | string, size = 16, strokeWidth =
   return svg;
 }
 
-export function dots(size = 18): SVGSVGElement {
-  const svg = s("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "currentColor", "aria-hidden": "true" });
-  svg.innerHTML = '<circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>';
-  return svg;
-}
-
 export function seg<T extends string>(options: { value: T; label: Child }[], current: T, onPick: (v: T) => void, cls = "seg") {
   return h(
     "div",
