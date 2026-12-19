@@ -3,7 +3,7 @@ import type { Home } from "../../home.js";
 import { useRoute } from "../../router.js";
 import { ToastsView, type ToastStack } from "../../toasts.js";
 import { EditorPage } from "../EditorPage/EditorPage.js";
-import { HomePage } from "../Home/Home.js";
+import { HomeScreen } from "../Home/Home.js";
 
 /**
  * The app, on its one React root (#397): the router's route shows Home (Designs, the guide or
@@ -24,7 +24,7 @@ function Pages({ home, editor }: { home: Home; editor: Editor }) {
   const editing = route.view === "design";
   return (
     <>
-      <HomePage home={home} hidden={editing} />
+      <HomeScreen home={home} hidden={editing} />
       <EditorPage editor={editor} hidden={!editing} />
     </>
   );
