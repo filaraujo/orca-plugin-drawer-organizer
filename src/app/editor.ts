@@ -785,6 +785,21 @@ export function createEditor(deps: EditorDeps) {
       await saveNow();
     },
     currentId: () => st().currentId,
+    /**
+     * The open design was renamed outside the Editor (on Home) and saved there: take the name as an
+     * edit of its own, keeping selection and undo, with nothing left to save.
+     */
+    renamedElsewhere(name: string) {
+      const { design } = st();
+      if (!design || design.name === name) return;
+      store.batch(() => {
+        flushFormEdit();
+        apply({ ...st().design!, name });
+        commit();
+      });
+      lastSaved = snapshot();
+      showSaveState("saved");
+    },
     forget(id: string) {
       if (id !== st().currentId) return;
       clearTimeout(saveTimer);

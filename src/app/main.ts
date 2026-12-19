@@ -316,7 +316,20 @@ async function main() {
       }
       return to;
     }
-    if (to.id === null || to.id === editor.currentId()) return to;
+    if (to.id === null) return to;
+    if (to.id === editor.currentId()) {
+      // Back into the design the hidden Editor still holds: Home may have renamed it since (#447).
+      let name: string;
+      try {
+        const { text } = await call<{ text: string }>("readDesign", { designId: to.id });
+        name = openDesign(text).design.name;
+      } catch {
+        return to; // unreadable now: keep what the Editor holds
+      }
+      if (!latest()) return null;
+      editor.renamedElsewhere(name);
+      return to;
+    }
     try {
       const d = await readSaved(to.id);
       if (!latest()) return null;
