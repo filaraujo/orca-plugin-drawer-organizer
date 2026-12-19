@@ -1,8 +1,8 @@
-import { useLayoutEffect } from "react";
-import { allOrNone, exportSummary, isOn, MINI_PLAN, miniPlan, toggleTile } from "./exportpop.js";
-import { INK, TEAL } from "./modelface.js";
-import { useStore, type EditorStore, type ExportUi } from "./store.js";
-import { Icon, PictureToggles } from "./ui.js";
+import { useLayoutEffect, type ReactNode } from "react";
+import { allOrNone, exportSummary, isOn, MINI_PLAN, miniPlan, toggleTile } from "../../exportpop.js";
+import { INK, TEAL } from "../../modelface.js";
+import { useStore, type EditorStore, type ExportUi } from "../../store.js";
+import { Icon } from "../Icon/Icon.js";
 
 const OFF = { fill: "#F7F8FA", ink: "#C3C9D0", id: "#8A939E" };
 
@@ -104,6 +104,20 @@ function MiniPlan({ plan, picked, onPick }: { plan: ReturnType<typeof miniPlan>;
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** Buttons with a picture, each on or off by itself. */
+function PictureToggles({ options }: { options: { label: string; picture: ReactNode; on: boolean; onToggle: (on: boolean) => void }[] }) {
+  return (
+    <div className="pseg" role="group">
+      {options.map((o) => (
+        <button key={o.label} type="button" className={o.on ? "on" : ""} aria-pressed={o.on} onClick={() => o.onToggle(!o.on)}>
+          {o.picture}
+          <span>{o.label}</span>
+        </button>
+      ))}
     </div>
   );
 }

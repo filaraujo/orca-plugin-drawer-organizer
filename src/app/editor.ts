@@ -36,7 +36,7 @@ import { createRoot } from "react-dom/client";
 import { call } from "./bridge.js";
 import { createDesignRefit } from "./designform.js";
 import { dimField, h, icon, isTextEntry, menuItem, glyphSeg, popMenu, selectField, seg, type Child } from "./dom.js";
-import { ExportPopover } from "./exportpopover.js";
+import { ExportPopover } from "./components/ExportPopover/ExportPopover.js";
 import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from "./designsections.js";
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { drawerParams, track } from "./track.js";
