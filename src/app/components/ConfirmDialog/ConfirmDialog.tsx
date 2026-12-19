@@ -1,12 +1,16 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-/** A yes/no dialog over a scrim, on the page's body: Cancel, or `action`. Esc and a click outside cancel. */
+/**
+ * A yes/no dialog over a scrim, on the page's body: Cancel, or `action`. Esc and a click outside
+ * cancel. While `busy` (say "Signing out…") the action shows it and can't be pressed again.
+ */
 export function ConfirmDialog({
   title,
   children,
   action,
   danger = false,
+  busy,
   onOk,
   onCancel,
 }: {
@@ -14,6 +18,7 @@ export function ConfirmDialog({
   children?: ReactNode;
   action: string;
   danger?: boolean;
+  busy?: string;
   onOk: () => void;
   onCancel: () => void;
 }) {
@@ -39,8 +44,8 @@ export function ConfirmDialog({
           <button type="button" className="btn ghost" onClick={onCancel}>
             Cancel
           </button>
-          <button ref={go} type="button" className={`btn ${danger ? "danger" : "pri"}`} onClick={onOk}>
-            {action}
+          <button ref={go} type="button" className={`btn ${danger ? "danger" : "pri"}`} disabled={!!busy} onClick={onOk}>
+            {busy ?? action}
           </button>
         </div>
       </div>
