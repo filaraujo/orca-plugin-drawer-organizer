@@ -159,7 +159,8 @@ export interface PlanSession {
   cancel(): void;
   stop(): void;
   to(deltaMm: number, done: boolean, snapped: boolean): void;
-  seamTaps(d: Design, r: GenerateResult): Map<string, SeamTapTarget[]>;
+  /** The seams' tap targets; while `held` (a drag is running, by default), the ones from before it. */
+  seamTaps(d: Design, r: GenerateResult, held?: boolean): Map<string, SeamTapTarget[]>;
   actions(d: Design, r: GenerateResult, selection: Selection, wire: (a: PlanAction) => Action): Action[];
 }
 
@@ -188,7 +189,11 @@ export function createPlanSession(hooks: DragHooks): PlanSession {
       if (!drag || !base) return;
       const d = drag;
       const moved = draggedLayout(base, d, deltaMm, snapped);
-      if (!moved) return;
+      if (!moved) {
+        // Released where it can't go: the drag still ends.
+        if (done) drag = null;
+        return;
+      }
       const next = moved.layout;
       cancelAnimationFrame(frameId);
       if (done) {
@@ -201,9 +206,9 @@ export function createPlanSession(hooks: DragHooks): PlanSession {
         });
       } else d.limit = false;
     },
-    seamTaps(d, r) {
+    seamTaps(d, r, held = !!drag) {
       if (tapMemo?.design === d) return tapMemo.taps;
-      if (drag && tapMemo) return tapMemo.taps;
+      if (held && tapMemo) return tapMemo.taps;
       tapMemo = { design: d, taps: derived(d, r).taps };
       return tapMemo.taps;
     },

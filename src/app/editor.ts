@@ -208,7 +208,7 @@ export function createEditor(deps: EditorDeps) {
       if (ok) rough = true;
       return ok;
     },
-    release(base, next, drag, deltaMm) {
+    release(base, next, drag) {
       const wasRough = rough;
       rough = false;
       store.batch(() => {
@@ -406,13 +406,10 @@ export function createEditor(deps: EditorDeps) {
     return pieceWalls(good.design, good.result, selection, on);
   }
 
-  /**
-   * The seams' tap targets; mid-drag (`dragging`, while the session has its drag), the ones from
-   * before it, so the plan draws them again once `dragging` ends.
-   */
-  function seamTaps({ good, design }: Pick<EditorState, "good" | "design" | "dragging">): Map<string, SeamTapTarget[]> | undefined {
+  /** The seams' tap targets; mid-drag (`dragging`), the ones from before it, so the plan draws them again once it ends. */
+  function seamTaps({ good, design, dragging }: Pick<EditorState, "good" | "design" | "dragging">): Map<string, SeamTapTarget[]> | undefined {
     if (!good || !design || design !== good.design) return undefined;
-    return session.seamTaps(good.design, good.result);
+    return session.seamTaps(good.design, good.result, dragging);
   }
 
   function applyFix(p: BarProblem, item: BarItem) {
