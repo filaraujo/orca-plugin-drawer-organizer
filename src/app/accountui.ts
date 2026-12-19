@@ -1,8 +1,9 @@
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { GLYPHS } from "./accountglyphs.js";
 import type { Account, Provider, accountClient } from "./account.js";
-import type { Handoff } from "./account.js";
-import { copyText } from "./clipboard.js";
 import type { AccountState } from "./accountstate.js";
+import { SignInDialog } from "./components/SignInDialog/SignInDialog.js";
 import { h, popMenu, s } from "./dom.js";
 import type { SyncStatus } from "./sync.js";
 
@@ -16,12 +17,6 @@ export function glyph(name: keyof typeof GLYPHS, size = 16): SVGSVGElement {
 }
 
 const STATUS_GLYPH: Record<Exclude<SyncStatus, "signed-out">, keyof typeof GLYPHS> = { synced: "check", syncing: "syncing", offline: "offline" };
-
-const PROVIDERS: { id: Provider; label: string; mark: string }[] = [
-  { id: "google", label: "Google", mark: "G" },
-  { id: "github", label: "GitHub", mark: "GH" },
-  { id: "microsoft", label: "Microsoft", mark: "MS" },
-];
 
 let tipEl: HTMLElement | null = null;
 /** A dark hover tooltip under `el`, outside any clipping box. `text` is read on each hover. */
@@ -184,19 +179,12 @@ function accountMenu(anchor: HTMLElement, deps: AccountUiDeps) {
   });
 }
 
-/**
- * The sign-in dialog (Sign in · B). Orca's tab can't open the system browser and providers block
- * sign-in inside it, so there the dialog is the hand-off panel: a code to type at `/link` in any
- * browser, where the person picks the provider (ADR 0028).
- */
+/** Opens the sign-in dialog over the page (`SignInDialog`); Escape or a click outside closes it. */
 export function signInDialog(deps: AccountUiDeps) {
-  const dlg = h("div", { class: "dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "signin-h" });
-  const dim = h("div", { class: "scrim" }, dlg);
-  let abort: AbortController | null = null;
-  let available: Provider[] | null = null;
-
+  const dim = h("div", { class: "scrim" });
+  const root = createRoot(dim);
   const close = () => {
-    abort?.abort();
+    root.unmount();
     dim.remove();
     document.removeEventListener("keydown", esc, true);
   };
@@ -207,102 +195,8 @@ export function signInDialog(deps: AccountUiDeps) {
   };
   dim.addEventListener("pointerdown", (e) => e.target === dim && close());
   document.addEventListener("keydown", esc, true);
-
-  const closeBtn = () => h("button", { type: "button", class: "ib ghost", "aria-label": "Close", onClick: close }, glyph("close"));
-
-  function choose() {
-    dlg.className = "dlg";
-    const list = PROVIDERS.filter((p) => !available || available.includes(p.id));
-    dlg.replaceChildren(
-      h("div", { class: "dlg-head" }, h("h3", { id: "signin-h" }, "Sign in"), closeBtn()),
-      h("span", { class: "s13" }, "Your designs follow you to every machine you sign in on."),
-      h(
-        "div",
-        { class: "provs" },
-        list.length
-          ? list.map((p) => h("button", { type: "button", class: "prov", onClick: () => deps.signInHere(p.id) }, h("span", { class: "mk" }, p.mark), `Continue with ${p.label}`))
-          : h("span", { class: "s13" }, "Sign-in isn’t set up on this server."),
-      ),
-      h("span", { class: "muted" }, "We store your email, name and designs. ", h("a", { href: "/privacy", target: "_blank", rel: "noopener" }, "Privacy")),
-    );
-  }
-
-  async function handoff() {
-    abort = new AbortController();
-    const { signal } = abort;
-    starting();
-    try {
-      const h = await deps.client.startHandoff();
-      signal.throwIfAborted();
-      waiting(h);
-      const account = await h.wait({ signal });
-      if (!account) return failed("The code expired. Get a new one and try again.");
-      close();
-      deps.signedIn(account);
-    } catch {
-      if (signal.aborted) return;
-      failed("Couldn’t reach the sign-in server. Check your connection and try again.");
-    }
-  }
-
-  const cancelBtn = () => h("button", { type: "button", class: "btn ghost", onClick: close }, "Cancel");
-
-  function starting() {
-    dlg.className = "dlg wait";
-    dlg.replaceChildren(h("span", { class: "spin" }, glyph("spinner", 32)), h("h3", { id: "signin-h" }, "Sign in"), h("span", { class: "s13" }, "Getting a code…"));
-  }
-
-  function failed(message: string) {
-    dlg.className = "dlg";
-    dlg.replaceChildren(
-      h("div", { class: "dlg-head" }, h("h3", { id: "signin-h" }, "Sign in"), closeBtn()),
-      h("div", { class: "err", role: "alert" }, message),
-      h("div", { class: "dlg-acts" }, h("button", { type: "button", class: "btn soft", onClick: () => void handoff() }, "Try again"), cancelBtn()),
-    );
-  }
-
-  function waiting(handoff: Handoff) {
-    const copied = h("span", { class: "muted", role: "status" });
-    const copyBtn = h(
-      "button",
-      {
-        type: "button",
-        class: "btn soft",
-        onClick: async () => {
-          const ok = await copyText(handoff.url);
-          copied.textContent = ok ? "Link copied. Paste it in your browser." : `Couldn’t copy. Type ${handoff.page} instead.`;
-        },
-      },
-      glyph("copy"),
-      "Copy link",
-    );
-    dlg.className = "dlg wait";
-    dlg.replaceChildren(
-      h("span", { class: "spin" }, glyph("spinner", 32)),
-      h("h3", { id: "signin-h" }, "Sign in in your browser"),
-      h("span", { class: "s13" }, "Open ", h("b", { class: "link" }, handoff.page), " in your browser and enter"),
-      h("b", { class: "code big", "aria-label": `Code ${handoff.code.split("").join(" ")}` }, handoff.code),
-      h("span", { class: "muted" }, "Sign in there and this tab finishes by itself."),
-      h("div", { class: "dlg-acts" }, copyBtn, cancelBtn()),
-      copied,
-    );
-    copyBtn.focus();
-  }
-
   document.body.append(dim);
-  if (deps.orca) {
-    void handoff();
-    return;
-  }
-  choose();
-  (dlg.querySelector(".prov") as HTMLElement | null)?.focus();
-  deps.client.providers().then(
-    (ps) => {
-      available = ps;
-      if (dlg.className === "dlg" && dim.isConnected) choose();
-    },
-    () => {},
-  );
+  root.render(createElement(SignInDialog, { client: deps.client, orca: deps.orca, signInHere: deps.signInHere, signedIn: deps.signedIn, close }));
 }
 
 /** Above "Your designs": the first sign-in's upload, then its result (First sign-in · A). */
