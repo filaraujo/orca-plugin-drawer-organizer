@@ -271,14 +271,50 @@ function notchProblems(d: Design, name: string, height: number | undefined, notc
   const h = dividerHeight(d, height);
   const built = dividerNotch(d, h, n as NotchOverride)!;
   const span = notchSpan(built);
+  const mm1 = (v: number) => +v.toFixed(1);
+  // A size the notch takes from the defaults is the default's problem: it names that setting, so the
+  // Design tab shows it on the field, and the strip can offer this divider a size of its own (#454).
   if (span >= length) {
-    const what = span > built.width ? `${+span.toFixed(1)} mm with its lips` : `${built.width} mm`;
-    out.push(`${name} notch ${what} is not narrower than the ${name.includes(" part ") ? "part" : "divider"} (${+length.toFixed(1)} mm)`);
+    const what = span > built.width ? `${mm1(span)} mm with its lips` : `${mm1(built.width)} mm`;
+    const noun = name.includes(" part ") ? "part" : name.startsWith("stretch ") ? "stretch" : "divider";
+    out.push(
+      n.width === undefined
+        ? `defaultNotch.width ${d.defaultNotch.width} mm is too wide for ${name} (${what} in a ${mm1(length)} mm ${noun})`
+        : `${name} notch ${what} is not narrower than the ${noun} (${mm1(length)} mm)`,
+    );
   }
   if (h - built.depth <= d.floor) {
-    out.push(`${name} notch reaches the floor: ${+built.depth.toFixed(1)} mm deep in a ${+h.toFixed(1)} mm divider (floor ${d.floor} mm)`);
+    const how = `${mm1(built.depth)} mm deep in a ${mm1(h)} mm divider, floor ${d.floor} mm`;
+    out.push(
+      n.depthRatio === undefined
+        ? `defaultNotch.depthRatio is too deep for ${name}: it reaches the floor (${how})`
+        : `${name} notch reaches the floor: ${how.replace(/, floor (.*)$/, " (floor $1)")}`,
+    );
   }
   return out;
+}
+
+/**
+ * The notch override that makes divider `id`'s notch fit when the size it takes from the defaults
+ * doesn't (#454): its own width, the one `fittedNotch` gives a new notch on it, and its own depth,
+ * the deepest 5 % step clear of the floor. Undefined when it already fits or neither can be fitted.
+ */
+export function fitDividerNotch(d: Design, id: string): NotchOverride | undefined {
+  const v = layoutOf(d).dividers.find((x) => x.id === id);
+  if (!v?.notch) return undefined;
+  const h = dividerHeight(d, v.height);
+  const length = v.axis === "x" ? v.d : v.w;
+  const out: NotchOverride = { ...v.notch };
+  const built = dividerNotch(d, h, out)!;
+  if (out.width === undefined && notchSpan(built) >= length) {
+    const { width } = fittedNotch(d, h, length);
+    if (width !== undefined) out.width = width;
+  }
+  if (out.depthRatio === undefined && h - built.depth <= d.floor) {
+    const r = Math.floor((20 * (h - d.floor)) / h - 1e-9) / 20;
+    if (r > 0) out.depthRatio = r;
+  }
+  return out.width === v.notch.width && out.depthRatio === v.notch.depthRatio ? undefined : out;
 }
 
 function builtWalls(v: DividerBox): { name: string; height?: number; notch?: NotchOverride; length: number }[] {

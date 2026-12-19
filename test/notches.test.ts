@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { DesignError, generate, initGeometry, setDividerHeight, setNotch, splitCell, type Design } from "../src/core/index.js";
+import { DesignError, dividerHeight, fitDividerNotch, fittedNotch, generate, initGeometry, setDividerHeight, setNotch, splitCell, type Design } from "../src/core/index.js";
 import { plainDesign } from "./fixtures.js";
 import { readStl } from "./stl-reader.js";
 
@@ -122,5 +122,32 @@ describe("finger notches", () => {
     expect(problems(e)).toEqual([expect.stringMatching(/d2 notch depth/)]);
     e.layout = setDividerHeight(setNotch(e.layout, "d2", { depthRatio: 0.95 }), "d2", 20);
     expect(problems(e)).toEqual([expect.stringMatching(/d2 notch reaches the floor/)]);
+  });
+
+  it("a default notch too big for a divider that takes it names the default, and fitDividerNotch gives that divider one that fits (#454)", () => {
+    const problems = (d: Design) => {
+      try {
+        generate(d);
+        return [];
+      } catch (e) {
+        return (e as DesignError).problems;
+      }
+    };
+    const d = twoDividers();
+    d.layout = setNotch(d.layout, "d2", {});
+    d.defaultNotch = { ...d.defaultNotch, width: 120 };
+    expect(problems(d)).toEqual([expect.stringMatching(/^defaultNotch\.width 120 mm is too wide for divider d2 \(120 mm in a [\d.]+ mm divider\)$/)]);
+    const fit = fitDividerNotch(d, "d2")!;
+    const length = generate({ ...d, defaultNotch: { ...d.defaultNotch, width: 25 } }).layout.dividers.find((v) => v.id === "d2")!.w;
+    expect(fit).toEqual(fittedNotch(d, dividerHeight(d, undefined), length));
+    expect(problems({ ...d, layout: setNotch(d.layout, "d2", fit) })).toEqual([]);
+    expect(fitDividerNotch(d, "d1")).toBeUndefined();
+
+    const low = twoDividers();
+    low.layout = setDividerHeight(setNotch(low.layout, "d2", {}), "d2", 2);
+    expect(problems(low)).toEqual([expect.stringMatching(/^defaultNotch\.depthRatio is too deep for divider d2: it reaches the floor/)]);
+    const shallow = fitDividerNotch(low, "d2")!;
+    expect(shallow.width).toBeUndefined();
+    expect(problems({ ...low, layout: setNotch(low.layout, "d2", shallow) })).toEqual([]);
   });
 });

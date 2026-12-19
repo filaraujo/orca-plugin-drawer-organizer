@@ -1,4 +1,4 @@
-import { addDividerAtSeam, insertSize, layoutOf, pieceKeys, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
+import { addDividerAtSeam, fitDividerNotch, insertSize, layoutOf, pieceKeys, setNotch, setSeam, type Design, type GenerateResult, type LayoutNode, type Rect, type Tile, type Warning } from "../core/index.js";
 import { joinedGroups, pieceColors, type CellColor } from "./cellcolors.js";
 import { sizeTexts } from "./floorshape.js";
 import { mm } from "./format.js";
@@ -73,10 +73,19 @@ const seamNotPossible = (design: Design, dividerId: string): BarProblem => ({
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const humanize = (key: string) => cap(key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/\./g, " ").toLowerCase());
 
-function setting(problem: string, k: number): BarItem {
+function setting(design: Design, problem: string, k: number): BarItem {
   const m = problem.match(/^(?:divider (\S+)|([\w.]+):?)(?: (-?[\d.]+ mm))? (.+)$/);
   const label = m ? (m[1] ?? humanize(m[2])) : "Design";
-  return { kind: "setting", key: `setting:${k}`, label, value: m?.[3] ?? "", problems: [{ message: cap(m ? m[4] : problem) }] };
+  return { kind: "setting", key: `setting:${k}`, label, value: m?.[3] ?? "", problems: [{ message: cap(m ? m[4] : problem), ...ownNotch(design, problem) }] };
+}
+
+/** A default notch too big for one divider: give that divider a notch of its own that fits (#454). */
+function ownNotch(design: Design, problem: string): Pick<BarProblem, "fix" | "done"> {
+  const id = /^defaultNotch\.\w+ .* for divider ([^\s:]+)/.exec(problem)?.[1];
+  const notch = id && fitDividerNotch(design, id);
+  if (!id || !notch) return {};
+  const sizes = [notch.width !== undefined && `${mm(notch.width)} mm wide`, notch.depthRatio !== undefined && `${Math.round(notch.depthRatio * 100)} % deep`];
+  return { fix: () => setNotch(design.layout, id, notch), done: `${id} notch ${sizes.filter(Boolean).join(", ")}` };
 }
 
 
@@ -202,7 +211,7 @@ const inside = (v: Rect, r: Rect) => {
 };
 
 export function barItems(design: Design, result: GenerateResult | undefined, problems: string[], known?: { pieces: Piece[]; colors: Map<string, CellColor> }): BarItem[] {
-  if (!result) return problems.map(setting);
+  if (!result) return problems.map((p, k) => setting(design, p, k));
   const h = insertSize(design).h;
   const colors = known?.colors ?? pieceColors(design, result);
   const cells = result.layout.compartments;

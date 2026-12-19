@@ -425,15 +425,17 @@ export function createEditor(deps: EditorDeps) {
 
   function applyFix(p: BarProblem, item: BarItem) {
     const { design, result } = st();
-    if (!design || !result) return;
-    const before = new Set(result.layout.compartments.map((c) => c.id));
+    if (!design) return;
+    // An invalid design has no result to compare with: its fix only makes it draw, it adds no compartments.
+    const before = result && new Set(result.layout.compartments.map((c) => c.id));
     const now = store.batch(() => {
       set({ picked: null, selection: null });
-      if (!editLayout(p.fix!())) return null;
+      // Still invalid, as when another divider is too small for the default too: the fix is kept, say so.
+      if (!editLayout(p.fix!())) return before ? null : [];
       const { design, result, problems } = st();
       const now = stripItems(design!, result, problems).filter(
         (i): i is Extract<BarItem, { kind: "piece" }> =>
-          i.kind === "piece" && i.ids.some((id) => (item.kind === "piece" && item.ids.includes(id)) || !before.has(id)),
+          i.kind === "piece" && i.ids.some((id) => (item.kind === "piece" && item.ids.includes(id)) || (before && !before.has(id))),
       );
       if (now.length > 1) set({ fresh: new Set(now.map((i) => i.key)) });
       return now;

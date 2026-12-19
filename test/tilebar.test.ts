@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { equalParts, generate, initGeometry, insertSize, layoutOf, setSeam, splitCell, type Design } from "../src/core/index.js";
+import { DesignError, equalParts, generate, initGeometry, insertSize, layoutOf, setDividerHeight, setNotch, setSeam, splitCell, type Design } from "../src/core/index.js";
 import { compartmentColors, pieceColors } from "../src/app/cellcolors.js";
 import { planInput } from "../src/app/thumb.js";
 import { cellSelected } from "../src/app/plan.js";
@@ -147,6 +147,39 @@ describe("barItems: invalid design", () => {
   it("a problem without a value, or about a divider", () => {
     expect(setting("clearance leaves no tray (insert would be 0×10×5 mm)")).toEqual(["Clearance", "", ["Leaves no tray (insert would be 0×10×5 mm)", false]]);
     expect(setting("divider d3 height 1 mm is not above the floor (1.2 mm)")).toEqual(["d3", "", ["Height 1 mm is not above the floor (1.2 mm)", false]]);
+  });
+
+  it("a default notch too wide for one divider: the fix gives that divider its own notch, and the design draws again (#454)", () => {
+    const e = make({ w: 200, d: 150, h: 40 });
+    e.layout = setNotch(splitCell(splitCell(e.layout, "c1", "x", [{ mm: 100 }]), "c2", "y", [{ mm: 70 }]), "d2", {});
+    e.defaultNotch = { ...e.defaultNotch, width: 120 };
+    let problems: string[] = [];
+    try {
+      generate(e);
+    } catch (err) {
+      problems = (err as DesignError).problems;
+    }
+    const [i] = barItems(e, undefined, problems);
+    if (i.kind !== "setting") throw new Error("expected a setting item");
+    expect([i.label, i.value, ...rows(i)]).toEqual(["Default notch width", "120 mm", [expect.stringMatching(/^Is too wide for divider d2 /), true]]);
+    const d = fixed(e, i);
+    expect(generate(d).layout.dividers.find((v) => v.id === "d2")!.notch!.width).toBeLessThan(120);
+    expect(i.problems[0].done).toMatch(/^d2 notch \d+ mm wide$/);
+  });
+
+  it("a default notch too deep for one low divider: the fix gives that divider its own depth", () => {
+    const e = make({ w: 200, d: 150, h: 40 });
+    e.layout = setDividerHeight(setNotch(splitCell(splitCell(e.layout, "c1", "x", [{ mm: 100 }]), "c2", "y", [{ mm: 70 }]), "d2", {}), "d2", e.floor + 1);
+    let problems: string[] = [];
+    try {
+      generate(e);
+    } catch (err) {
+      problems = (err as DesignError).problems;
+    }
+    const [i] = barItems(e, undefined, problems);
+    expect(rows(i)).toEqual([[expect.stringMatching(/^Is too deep for divider d2: it reaches the floor/), true]]);
+    expect(() => generate(fixed(e, i))).not.toThrow();
+    expect(i.problems[0].done).toMatch(/^d2 notch \d+ % deep$/);
   });
 });
 
