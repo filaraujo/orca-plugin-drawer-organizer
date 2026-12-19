@@ -1,5 +1,6 @@
 import { GAP_MAX, GAP_STEP, clampGap, gapFromDrag, labelOpacity, planMatrix, planOrigin, project, unproject, viewCentreZ, type Camera, type Vec3 } from "./camera.js";
 import { createElement } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { capture, h, icon, s } from "./dom.js";
 import { Legend } from "./components/Legend/Legend.js";
@@ -87,7 +88,8 @@ export function createView(host: HTMLElement, events: ViewEvents) {
   };
   showMarks(shownMarks);
   const preview = createPreviewStore();
-  createRoot(modelLayer).render(createElement(Preview3D, { store: preview }));
+  const model3d = createRoot(modelLayer);
+  flushSync(() => model3d.render(createElement(Preview3D, { store: preview })));
   const state = createViewState();
 
   let model: ViewModel | null = null;
@@ -401,7 +403,9 @@ export function createView(host: HTMLElement, events: ViewEvents) {
       });
     },
     setSelection(next: PreviewSelection) {
-      const { divider, cell } = selectionChange(preview.get().selection, next);
+      const was = preview.get().selection;
+      const { divider, cell } = selectionChange(was, next);
+      if (!divider && !cell && next.cellId === was.cellId) return;
       preview.batch(() => {
         preview.set({ selection: next });
         if (divider || cell) update();
@@ -417,7 +421,7 @@ export function createView(host: HTMLElement, events: ViewEvents) {
       model = null;
       cam = null;
       exploded = null;
-      preview.set({ model: EMPTY_MODEL });
+      preview.set({ model: EMPTY_MODEL, frame: null });
       planView.set({ frame: undefined });
       marks.replaceChildren();
       hiLayer.replaceChildren();
