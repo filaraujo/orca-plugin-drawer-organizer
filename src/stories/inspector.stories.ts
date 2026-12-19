@@ -17,8 +17,18 @@ export default {
 
 const inspector = () => editorPart(offstageEditor(example("Cutlery tray")), "aside.inspector", "340px", true);
 const head = (root: HTMLElement) => root.querySelector(".insp-panel")?.textContent ?? "";
-const tab = (root: HTMLElement, label: string) => [...root.querySelectorAll<HTMLButtonElement>(".seg.tabs button")].find((b) => b.textContent === label)!;
-const section = (root: HTMLElement, key: string) => root.querySelector<HTMLElement>(`.dsec[data-sec="${key}"]`)!;
+/** The inspector's `label` tab, once React has drawn it. */
+const tab = (root: HTMLElement, label: string) =>
+  waitFor(() => {
+    const b = [...root.querySelectorAll<HTMLButtonElement>(".seg.tabs button")].find((x) => x.textContent === label);
+    if (!b) throw new Error(`no ${label} tab`);
+    return b;
+  });
+const section = (root: HTMLElement, key: string) => {
+  const el = root.querySelector<HTMLElement>(`.dsec[data-sec="${key}"]`);
+  if (!el) throw new Error(`no ${key} section`);
+  return el;
+};
 
 export const Drawer: StoryObj = {
   name: "Selection · nothing tapped, the pieces",
@@ -80,7 +90,7 @@ export const DesignTab: StoryObj = {
   name: "Design · sections closed",
   render: inspector,
   async play({ canvasElement }) {
-    await userEvent.click(tab(canvasElement, "Design"));
+    await userEvent.click(await tab(canvasElement, "Design"));
     await waitFor(() => expect([...canvasElement.querySelectorAll(".dsec-h .name")].map((n) => n.textContent)).toEqual(["Drawer", "Printer bed", "Clearance", "Walls", "Dividers", "Finish"]));
   },
 };
@@ -88,7 +98,7 @@ export const DesignTab: StoryObj = {
 /** The Design tab with the `key` section open. */
 const open = (key: string): StoryObj["play"] =>
   async function play({ canvasElement }) {
-    await userEvent.click(tab(canvasElement, "Design"));
+    await userEvent.click(await tab(canvasElement, "Design"));
     const sec = await waitFor(() => section(canvasElement, key));
     await userEvent.click(sec.querySelector<HTMLElement>(".dsec-h")!);
     await waitFor(() => expect(section(canvasElement, key).classList.contains("open")).toBe(true));

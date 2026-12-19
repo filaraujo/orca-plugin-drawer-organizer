@@ -109,6 +109,8 @@ export interface EditorState {
   tab: "sel" | "design";
   /** Bumped to draw the Design tab's form again from the design, not keep the one being typed in. */
   formKey: number;
+  /** The design with the Design tab's edits not yet applied: typed in the last moment, or picked and waiting a frame. */
+  draft: Design | undefined;
   /** The Design tab's open section. */
   openSec: SectionKey | null;
   /** The tiles bar item whose popover is open. */
@@ -117,6 +119,8 @@ export interface EditorState {
   hoverPiece: string | null;
   /** Tiles bar items just made by a fix, marked new the next time the bar draws. */
   fresh: ReadonlySet<string>;
+  /** A wall or piece is being dragged on the plan: the inspector holds its divider actions and doesn't try piece walls. */
+  dragging: boolean;
   /** The pointer or focus is in the inspector: the plan previews the split. */
   inspecting: boolean;
   split: SplitUi;
@@ -143,10 +147,12 @@ export const editorState = (): EditorState => ({
   selection: null,
   tab: "sel",
   formKey: 0,
+  draft: undefined,
   openSec: null,
   picked: null,
   hoverPiece: null,
   fresh: new Set(),
+  dragging: false,
   inspecting: false,
   split: { axis: "x", mode: "equal", n: "2", mm: "50", fromEnd: false, ratio: "1:1" },
   hoverAxis: null,

@@ -273,14 +273,16 @@ function drive() {
       return l.getAttribute("x1") === l.getAttribute("x2") ? "columns" : l.getAttribute("y1") === l.getAttribute("y2") ? "rows" : "slanted";
     };
     const segBtn = (name) => [...document.querySelectorAll(".selp .pseg button")].find((b) => b.textContent.includes(name));
+    // The pointer comes from outside the page; React hears enter and leave from over and out.
+    const hover = (el, on) => el.dispatchEvent(new PointerEvent(on ? "pointerover" : "pointerout", { bubbles: true }));
     out.preview = [way()];
-    segBtn("Rows").dispatchEvent(new PointerEvent("pointerenter"));
+    hover(segBtn("Rows"), true);
     out.preview.push(way());
-    segBtn("Rows").dispatchEvent(new PointerEvent("pointerleave"));
+    hover(segBtn("Rows"), false);
     out.preview.push(way());
     segBtn("Rows").click();
     out.preview.push(way());
-    segBtn("Columns").dispatchEvent(new PointerEvent("pointerenter"));
+    hover(segBtn("Columns"), true);
     out.preview.push(way());
     document.querySelector(".inspector").dispatchEvent(new MouseEvent("mouseleave"));
     await until(() => document.querySelector(".fexport"));

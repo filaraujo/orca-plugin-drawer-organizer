@@ -3,6 +3,16 @@ import { mm } from "./format.js";
 
 export type SectionKey = "drawer" | "bed" | "clearance" | "walls" | "dividers" | "finish";
 
+/** The Design tab's sections, in order, with their titles. */
+export const SECTIONS: readonly [SectionKey, string][] = [
+  ["drawer", "Drawer"],
+  ["bed", "Printer bed"],
+  ["clearance", "Clearance"],
+  ["walls", "Walls"],
+  ["dividers", "Dividers"],
+  ["finish", "Finish"],
+];
+
 const FIELDS = {
   "drawer.w": "drawer",
   "drawer.d": "drawer",
@@ -30,6 +40,9 @@ const FIELDS = {
 export type FieldKey = keyof typeof FIELDS;
 
 export const sectionOf = (field: FieldKey): SectionKey => FIELDS[field];
+
+/** The sections holding a field that `problems` name. */
+export const badSections = (problems: string[]) => new Set([...fieldErrors(problems).keys()].map(sectionOf));
 
 const isField = (k: string): k is FieldKey => k in FIELDS;
 

@@ -1,47 +1,32 @@
 import {
   DesignError,
-  canRemoveDivider,
   createHistory,
-  dividerRange,
-  enableSeam,
   generate,
   planDesign,
-  dividerHeight,
   insertSize,
   layoutOf,
   loadDesign,
-  moveDivider,
-  removeDivider,
   innerRegion,
   seamWallThickness,
-  segmentKey,
   serializeDesign,
-  setDividerHeight,
-  setNotch,
-  setStretchNotch,
-  stretchNotchOn,
-  splitAt,
-  type Axis,
   settleLayout,
   type PieceSide,
   type Design,
   type GenerateResult,
   type GeneratedDivider,
   type LayoutNode,
-  type Position,
   type Rect,
 } from "../core/index.js";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { call } from "./bridge.js";
 import { createDesignRefit } from "./designform.js";
-import { dimField, h, icon, isTextEntry, menuItem, glyphSeg, popMenu, selectField, seg, type Child } from "./dom.js";
+import { h, icon, isTextEntry, menuItem, popMenu, type Child } from "./dom.js";
 import { ExportPopover } from "./components/ExportPopover/ExportPopover.js";
-import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from "./designsections.js";
+import { SECTIONS, badSections, type SectionKey } from "./designsections.js";
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { drawerParams, track } from "./track.js";
 import { mm } from "./format.js";
-import { notchOffNote } from "./notchnote.js";
 import type { SeamTapTarget, Selection } from "./plan.js";
 import {
   createPlanSession,
@@ -56,36 +41,23 @@ import {
   withPiece as withPieceNow,
   type PieceWall,
 } from "./plansession.js";
-import { mmAfter, NOTCH_NAMES, properties, times } from "./properties.js";
-import { MAX_PARTS, MIN_PARTS, isRatioSide, planSplit, splitPreview as previewSplit, type SplitPlan, type SplitSpec } from "./split.js";
-import { glyph } from "./glyphs.js";
-import { dragPieceWall, printedPieceWall, tileSeamIds, type PieceWallDrag } from "./dragstart.js";
-import { ACTION_ICONS, actionTray, type Action } from "./actionbar.js";
+import { Inspector, type Built } from "./components/Inspector/Inspector.js";
+import { splitPreview as previewSplit, splitSpecOf } from "./split.js";
+import { printedPieceWall, tileSeamIds, type PieceWallDrag } from "./dragstart.js";
+import type { Action } from "./actionbar.js";
 import {
-  joinAction as joinPlanAction,
-  makeSeamAction as makeSeamPlanAction,
   mergeAction as mergePlanAction,
   separateAction as separatePlanAction,
-  stretchJoinAction as stretchJoinPlanAction,
-  planActions,
-  seamMergeActions,
-  splitBy,
-  splitSelection,
   type PlanAction,
 } from "./planactions.js";
-import { picture } from "./pictures.js";
 import { itemModel } from "./itemModel.js";
 import { pieceOf, planPick, type BarItem, type BarProblem, type Dim } from "./tilebar.js";
 import { assemblyMap } from "./tiles.js";
-import { sizeTexts } from "./floorshape.js";
-
-const mainCentre = (c: Rect): [number, number] => [c.x + c.w / 2, c.y + c.d / 2];
 import { createView } from "./view.js";
 import { wallDragStart } from "./walldrag.js";
-import { wallPicture } from "./wallpicture.js";
-import { CANT_BUILD, sizedPieceSides, sizeMarks, sizeRowsOf, typedSize, wallStates } from "./sizerows.js";
+import { sizedPieceSides, sizeMarks, sizeRowsOf } from "./sizerows.js";
 import { dividerFootprint } from "./wallpick.js";
-import { sizeFail, type SizeAxis, type WallSide } from "./resize.js";
+import type { SizeAxis } from "./resize.js";
 import { createEditorStore, type EditorState, type ExportUi } from "./store.js";
 
 export interface EditorDeps {
@@ -141,7 +113,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       const { design, good } = st();
       if (!design || !good) return;
       set({ posError: null, sizeError: null });
-      session.start(wallDragStart(design, divider).drag);
+      startDrag(wallDragStart(design, divider).drag);
     },
     pieceWallStart(index) {
       session.cancel();
@@ -151,11 +123,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       const w = selectedPieceWalls(good.design)[index];
       if (!w) return;
       const piece = pieceWallMemo(good.design, w.ids, w.side);
-      if (piece) session.start({ layout: good.design.layout, piece, limit: false });
+      if (piece) startDrag({ layout: good.design.layout, piece, limit: false });
     },
     drag: (delta, done, snapped) => {
       session.to(delta, done, !!snapped);
-      if (done && trayHeld) renderInspector();
+      if (done) set({ dragging: false });
     },
     outerWall() {
       deps.toast("Outer wall · Set in Design › Walls");
@@ -240,11 +212,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         commit();
       });
       // A tap, not a drag: the design is the same, but the plan and inspector were drawn mid-drag.
-      if (deltaMm === 0) setTimeout(() => (renderPlan(), renderInspector()));
+      if (deltaMm === 0) setTimeout(renderPlan);
     },
   });
+  function startDrag(drag: Parameters<typeof session.start>[0]) {
+    session.start(drag);
+    set({ dragging: !!drag });
+  }
   function stopDrag() {
     session.stop();
+    set({ dragging: false });
     const { design } = st();
     if (rough && design) {
       rough = false;
@@ -252,25 +229,25 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     }
   }
 
-  let draft: Design | undefined;
   let formTimer: number | undefined;
   const refitForm = createDesignRefit();
   function formEdit(change: (d: Design) => void) {
-    const { design } = st();
+    const { design, draft } = st();
     if (!design) return;
-    draft ??= structuredClone(design);
-    change(draft);
+    const next = structuredClone(draft ?? design);
+    change(next);
+    set({ draft: next });
     clearTimeout(formTimer);
     formTimer = window.setTimeout(flushFormEdit, 150);
   }
   function flushFormEdit() {
     clearTimeout(formTimer);
     formTimer = undefined;
+    const { design, draft } = st();
     if (!draft) return;
-    const { design } = st();
     const d = design ? refitForm(design, draft) : draft;
-    draft = undefined;
     store.batch(() => {
+      set({ draft: undefined });
       apply(d);
       commit();
     });
@@ -413,19 +390,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     input.select();
   }
 
-  const tileAt = (r: GenerateResult, x: number, y: number) =>
-    r.tiles.find((t) => x >= t.footprint.x && x <= t.footprint.x + t.footprint.w && y >= t.footprint.y && y <= t.footprint.y + t.footprint.d)?.id;
-
-  function rawCells(d: Design) {
-    return new Map<string, Rect>(laidOf(d).compartments.map((c) => [c.id, c]));
-  }
-
   function splitPreview(d: Design, laid: ReturnType<typeof layoutOf>) {
     const { inspecting, tab, selection, hoverAxis, split } = st();
     if (!inspecting || tab !== "sel" || selection?.kind !== "cell") return null;
     const id = selection.id;
     const c = laid.compartments.find((x) => x.id === id && !x.empty);
-    return c ? previewSplit(c, d.wall, hoverAxis ?? split.axis, splitSpec()) : null;
+    return c ? previewSplit(c, d.wall, hoverAxis ?? split.axis, splitSpecOf(split)) : null;
   }
 
   function renderPlan() {
@@ -461,29 +431,32 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     syncStrip();
   }
 
-  let rowsMemo: { good: NonNullable<EditorState["good"]>; selection: Selection; picks: string; probe: boolean; rows: SizeAxis[] } | null = null;
-  function sizeRows(): SizeAxis[] {
-    const { good, selection, wallPick } = st();
+  let rowsMemo: { good: Built; selection: Selection; picks: string; probe: boolean; rows: SizeAxis[] } | null = null;
+  /** The selected compartment's size rows; while `dragging`, without trying how far its piece's walls go. */
+  function rowsFor(good: Built | undefined, selection: Selection, wallPick: EditorState["wallPick"], dragging: boolean): SizeAxis[] {
     if (!good || selection?.kind !== "cell") return [];
     const id = selection.id;
     const picks = `${wallPick[`${id}:x`]}:${wallPick[`${id}:y`]}`;
-    const probe = !session.drag;
+    const probe = !dragging;
     const m = rowsMemo;
     if (m && m.good === good && m.selection === selection && m.picks === picks && m.probe === probe) return m.rows;
     const d = good.design;
     const rows = sizeRowsOf(d, good.result, selection, (cell, axis) => wallPick[`${cell}:${axis}`], {
-      pieceWall: (ids, side) => pieceWallMemo(d, ids, side),
+      pieceWall: (ids, side) => pieceWallMemo(d, ids, side, probe),
     });
     rowsMemo = { good, selection, picks, probe, rows };
     return rows;
   }
+  const sizeRows = () => {
+    const { good, selection, wallPick, dragging } = st();
+    return rowsFor(good, selection, wallPick, dragging);
+  };
 
   let pieceWallCache: { layout: LayoutNode; key: string; walls: Map<string, PieceWallDrag | null> } | null = null;
-  function pieceWallMemo(d: Design, ids: readonly string[], side: PieceSide): PieceWallDrag | null {
+  function pieceWallMemo(d: Design, ids: readonly string[], side: PieceSide, probe = !st().dragging): PieceWallDrag | null {
     const { good } = st();
     if (!good || good.design !== d) return null;
     const dividers = good.result.layout.dividers;
-    const probe = !session.drag;
     const key = JSON.stringify([innerRegion(d), d.wall, tileSeamIds(dividers), probe]);
     if (pieceWallCache?.layout !== d.layout || pieceWallCache.key !== key) pieceWallCache = { layout: d.layout, key, walls: new Map() };
     const wall = `${[...ids].sort().join(",")}:${side.axis}:${side.high}`;
@@ -719,90 +692,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   trackInspector("focusin", "focus", () => true);
   trackInspector("focusout", "focus", (e) => inspector.contains((e as FocusEvent).relatedTarget as Node | null));
 
-  const tabs = h("div");
-  const panel = h("div", { class: "insp-panel" });
-  inspector.append(tabs, panel);
-  let designTabLive: (() => void) | undefined;
-
-  function renderDesignLive() {
-    designTabLive?.();
-  }
-
-  let pressing = false;
-  let waiting: { rebuildDesign: boolean } | null = null;
-  inspector.addEventListener("pointerdown", (e) => (pressing = !!(e.target as Element).closest?.("button")), true);
-  const release = () => {
-    if (!pressing) return;
-    pressing = false;
-    const w = waiting;
-    waiting = null;
-    if (w) setTimeout(() => renderInspector(w.rebuildDesign));
-  };
-  document.addEventListener("pointerup", release, true);
-  document.addEventListener("pointercancel", release, true);
-  window.addEventListener("blur", release);
-
-  /** Draws the inspector from the store; the Design tab's form is kept, only its live parts updated, unless `rebuildDesign`. */
-  function renderInspector(rebuildDesign = false) {
-    if (pressing) {
-      waiting = { rebuildDesign: rebuildDesign || !!waiting?.rebuildDesign };
-      if (st().tab === "design") renderDesignLive();
-      return;
-    }
-    set({ hoverAxis: null });
-    trayHeld = false;
-    const { tab, selection } = st();
-    tabs.replaceChildren(
-      seg(
-        [
-          { value: "sel", label: "Selection" },
-          { value: "design", label: "Design" },
-        ],
-        tab,
-        (v) => set({ tab: v as EditorState["tab"] }),
-        "seg tabs",
-      ),
-    );
-    root.classList.toggle("has-sel", !!selection || tab === "design");
-    if (tab === "design") {
-      if (rebuildDesign || !panel.dataset.design) {
-        panel.dataset.design = "1";
-        panel.replaceChildren(designTab());
-      } else renderDesignLive();
-      return;
-    }
-    delete panel.dataset.design;
-    designTabLive = undefined;
-    panel.replaceChildren(selectionTab());
-  }
-
-  function selectionTab(): HTMLElement {
-    const { design, good, selection } = st();
-    if (!design || !good) return h("div");
-    const r = good.result;
-    if (selection?.kind === "cell") {
-      const c = r.layout.compartments.find((x) => x.id === selection!.id);
-      const raw = rawCells(good.design).get(selection.id);
-      if (c && raw) return compartmentPanel(c, raw);
-    }
-    if (selection?.kind === "divider") {
-      const v = r.layout.dividers.find((x) => x.id === selection!.id);
-      if (v) return !v.seam ? dividerPanel(v) : v.seamMode === "on" || selection.stretch ? seamPanel(v) : autoSeamPanel(v);
-    }
-    if (selection?.kind === "forced") return autoSeamPanel(null);
-    if (selection?.kind === "gap") {
-      const g = r.layout.gaps.find((x) => x.id === selection!.id);
-      if (g) return gapPanel(g);
-    }
-    return drawerPanel();
-  }
-
   /** The design that built and its result; only called where the plan or inspector shows them. */
   const built = () => st().good!;
-  const pieceColor = (id: string) => {
-    const { good } = st();
-    return (good ? derived(good.design, good.result).colors.get(id)?.solid : undefined) ?? "#ccc";
-  };
 
   function act(next: LayoutNode | null, then?: () => Selection) {
     if (!next || !st().design) return;
@@ -813,10 +704,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   }
 
   const wired = ({ next, then, ...a }: PlanAction): Action => ({ ...a, run: () => act(next(), then && (() => then(built().result))) });
-  const joinAction = (v: GeneratedDivider) => wired(joinPlanAction(built().design, built().result, v));
-  const seamMergeAction = (v: GeneratedDivider) => seamMergeActions(built().design, built().result, v).map(wired);
-  const makeSeamAction = (v: GeneratedDivider | null) => wired(makeSeamPlanAction(built().design, built().result, v, st().selection));
-  const gapActions = (id: string) => planActions(built().design, built().result, { kind: "gap", id }).map(wired);
 
   function actions(): Action[] {
     const { good, design, selection } = st();
@@ -829,534 +716,73 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     placeBar(pill, plan, planArea, actions, !view.editable() || st().tab !== "sel");
   }
 
-  function drawerPanel(): HTMLElement {
-    const d = built().design;
-    const all = pieces();
-    const colors = derived(d, built().result).colors;
-    return h(
-      "div",
-      { class: "selp" },
-      panelHead("Drawer", [`${mm(d.drawer.w)} × ${mm(d.drawer.d)}`, h("small", {}, "mm")], ["Tap a compartment, a wall, a seam or a gap."], []),
-      section(
-        "Pieces",
-        null,
-        h(
-          "div",
-          { class: "prows" },
-          all.map((p) => h("div", { class: "prow" }, h("b", { class: "pc", style: `--pc:${colors.get(p.id)?.solid ?? "#ccc"}` }, p.name), h("span", { class: "m" }, `${p.size[0]} × ${p.size[1]} mm`))),
-        ),
-      ),
-    );
-  }
-
-  function pieceRow(id: string): Child {
-    const p = pieceOf(pieces(), id);
-    if (!p) return null;
-    return h("div", { class: "prow" }, h("b", { class: "pc", style: `--pc:${pieceColor(id)}` }, p.name), h("span", { class: "m" }, `${p.size[0]} × ${p.size[1]} mm`));
-  }
-
-  function seamPanel(v: GeneratedDivider): HTMLElement {
-    const d = built().design;
-    const laid = laidOf(d);
-    const all = pieces();
-    const { selection } = st();
-    const stretch = selection?.kind === "divider" ? selection.stretch : undefined;
-    const side = (k: 0 | 1) => {
-      const segs = laid.segments.filter((x) => x.dividerId === v.id && (!stretch || stretch.includes(segmentKey(x.cells))));
-      const ids = [...new Set(segs.map((x) => x.cells[k]))];
-      const byName = new Map<string, string | null>();
-      for (const id of ids) {
-        const empty = laid.compartments.some((c) => c.id === id && c.empty);
-        const name = empty ? "Empty" : (pieceOf(all, id)?.name ?? "");
-        if (!byName.has(name)) byName.set(name, empty ? null : id);
-      }
-      return [...byName].flatMap(([name, id], i) => [
-        i > 0 ? " · " : null,
-        id ? h("span", { class: "pc", style: `--pc:${pieceColor(id)}` }, name) : h("span", { class: "pc empty" }, name),
-      ]);
-    };
-    return h(
-      "div",
-      { class: "selp" },
-      panelHead("Seam", [side(0), h("span", { class: "sep" }, "|"), side(1)], ["Two walls back to back"], [clearBtn()]),
-      section("Pieces", null, actionTray(stretch ? [wired(stretchJoinPlanAction(d, built().result, v, stretch))] : [joinAction(v), ...seamMergeAction(v)])),
-      notchSection(v, stretch),
-    );
-  }
-
-  function notchSection(v: GeneratedDivider, stretch?: readonly string[]): HTMLElement {
-    const d = built().design;
-    const placed = stretch ? v.notches.find((n) => n.on?.some((k) => stretch.includes(k))) : v.notches.find((n) => !n.on);
-    const override = stretch ? stretchNotchOn(d, stretch) : v.notch;
-    const en = placed?.notch;
-    const shape =
-      en &&
-      h(
-        "p",
-        { class: "why" },
-        h("b", {}, NOTCH_NAMES[en.shape]),
-        `, ${mm(en.width)} mm × ${Math.round((override?.depthRatio ?? d.defaultNotch.depthRatio) * 100)} %, R ${mm(en.lip)} · set in Design`,
-      );
-    const pick = seg(
-      [
-        { value: "none", label: "None" },
-        { value: "centre", label: "Centre" },
-      ],
-      override ? "centre" : "none",
-      (x) => {
-        const { design } = st();
-        if (!design) return;
-        if (!stretch) return void editLayout(setNotch(design.layout, v.id, x === "centre" ? {} : undefined), true);
-        store.batch(() => {
-          stopDrag();
-          flushFormEdit();
-          apply(setStretchNotch(st().design!, stretch, x === "centre" ? {} : undefined), true);
-          commit();
-        });
-      },
-    );
-    return section("Finger notch", null, pick, shape || (override ? notchOffNote(v, stretch) : null));
-  }
-
-  function autoSeamPanel(v: GeneratedDivider | null): HTMLElement {
-    return h(
-      "div",
-      { class: "selp" },
-      panelHead("Auto seam", [v ? (v.axis === "x" ? "Front to back" : "Left to right") : "Through a floor"], ["Over the print bed, so the piece prints in tiles."], [clearBtn()]),
-      v ? section("Pieces", null, actionTray([joinAction(v), ...seamMergeAction(v)])) : null,
-      section("Seam", null, actionTray([makeSeamAction(v)]), h("p", { class: "why" }, "It becomes a normal seam.")),
-      v ? notchSection(v) : null,
-    );
-  }
-
-  function gapPanel(g: Rect & { id: string }): HTMLElement {
-    const acts = gapActions(g.id);
-    return h(
-      "div",
-      { class: "selp" },
-      panelHead("Empty gap", [`${mm(g.w)} × ${mm(g.d)}`, h("small", {}, "mm")], ["Not printed"], [clearBtn()]),
-      section("Fill", null, actionTray(acts)),
-    );
-  }
-
-  const clearBtn = () =>
-    h("button", { type: "button", class: "ib hb", "aria-label": "Clear selection", title: "Clear selection · Esc", onClick: () => plan && clearSelection() }, icon("close", 16));
   const clearSelection = () => set({ selection: null });
 
-  const parseNum = (raw: string) => (raw.trim() === "" ? NaN : Number(raw.trim().replace(",", ".")));
-
-  function splitSpec(): SplitSpec {
-    const { split } = st();
-    if (split.mode === "equal") return { mode: "equal", n: parseNum(split.n) };
-    if (split.mode === "mm") return { mode: "mm", mm: parseNum(split.mm), fromEnd: split.fromEnd };
-    return { mode: "ratio", text: split.ratio };
-  }
-
-  function tileTag(x: number, y: number): Child {
-    const r = built().result;
-    if (r.tiles.length < 2) return null;
-    const id = tileAt(r, x, y);
-    if (!id || !r.tiles.some((t) => t.id === id)) return null;
-    const piece = pieces().find((p) => p.name === id.split(".")[0]);
-    return h("span", { class: "pc", style: `--pc:${piece ? pieceColor(piece.id) : "#ccc"}` }, id);
-  }
-
-  const panelHead = (kind: string, title: Child, sub: Child[], buttons: HTMLElement[]) =>
-    h(
-      "div",
-      { class: "insp-head" },
-      h("div", {}, h("p", { class: "ey" }, kind), h("h2", {}, title), sub.some(Boolean) && h("p", { class: "sub" }, sub)),
-      h("div", { class: "hbtns" }, buttons),
-    );
-
-  const section = (title: string, action: HTMLElement | null, ...body: Child[]) =>
-    h("section", { class: "ssec" }, h("div", { class: "st" }, h("span", {}, title), action), body);
-
-  const addRemove = (on: boolean, label: string, onClick: () => void) =>
-    h("button", { type: "button", class: "ib hb sm", "aria-label": label, title: label, onClick }, icon(on ? "minus" : "plus", 16));
-
-  const ctlRow = (...controls: Child[]) => h("div", { class: "srow" }, controls);
-  const errLine = (text = "") => h("p", { class: "errt", hidden: !text }, text);
-  const showErr = (el: HTMLElement, text: string) => ((el.textContent = text), (el.hidden = !text));
-
-  function compartmentPanel(c: Rect & { id: string }, raw: Rect): HTMLElement {
-    const d = st().design!;
-    if (st().split.mode === "ratio") set((s) => ({ split: { ...s.split, mode: "equal" } }));
-    const split = st().split;
-    const len = () => (st().split.axis === "x" ? raw.w : raw.d);
-    const err = errLine();
-    const doSplit = h("button", { type: "button", class: "spl" }, "Split");
-    let sync: (p: SplitPlan) => void = () => {};
-    /** Typing in the split fields: the store redraws the plan's preview, this panel shows the parts and any error. */
-    const typed = (patch: Partial<EditorState["split"]>) => {
-      set((s) => ({ split: { ...s.split, ...patch } }));
-      showPlan();
-    };
-    const showPlan = () => {
-      const p = planSplit(len(), d.wall, splitSpec());
-      showErr(err, p.error ?? "");
-      doSplit.disabled = !!p.error;
-      sync(p);
-    };
-
-    doSplit.addEventListener("click", () => {
-      const { design, result: before } = st();
-      if (!design) return;
-      const next = splitBy(design, c.id, st().split.axis, splitSpec(), raw).next();
-      if (!next) return;
-      store.batch(() => {
-        if (editLayout(next)) set({ selection: splitSelection(before, st().result) });
-      });
+  function editDesign(make: (d: Design) => Design) {
+    store.batch(() => {
+      stopDrag();
+      flushFormEdit();
+      apply(make(st().design!), true);
+      commit();
     });
-
-    let controls: Child[];
-    if (split.mode === "equal") {
-      const f = dimField({ prefix: "÷", label: "Parts", value: split.n, readout: "", onInput: (n) => typed({ n }) });
-      f.el.classList.add("w-count");
-      f.input.addEventListener("keydown", (e) => {
-        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-        e.preventDefault();
-        const n = Math.round(parseNum(st().split.n));
-        const next = String(Math.min(MAX_PARTS, Math.max(MIN_PARTS, Number.isFinite(n) ? n + (e.key === "ArrowUp" ? 1 : -1) : MIN_PARTS)));
-        f.input.value = next;
-        typed({ n: next });
-      });
-      const ro = f.el.querySelector(".ro")!;
-      sync = (p) => {
-        f.el.classList.toggle("err", !!p.error);
-        ro.textContent = p.error ? "" : mm(p.parts[0]);
-      };
-      controls = [f.el];
-    } else if (split.mode === "mm") {
-      const [a, b] = split.axis === "x" ? ["L", "R"] : ["F", "B"];
-      const [na, nb] = split.axis === "x" ? ["Left part", "Right part"] : ["Front part", "Back part"];
-      const typing = (fromEnd: boolean) => (mm: string) => typed({ mm, fromEnd });
-      const first = dimField({ prefix: a, unit: "mm", label: na, value: split.fromEnd ? "" : split.mm, placeholder: "—", onInput: typing(false) });
-      const second = dimField({ prefix: b, unit: "mm", label: nb, value: split.fromEnd ? split.mm : "", placeholder: "—", onInput: typing(true) });
-      first.el.classList.add("w-part");
-      second.el.classList.add("w-part");
-      sync = (p) => {
-        const { fromEnd } = st().split;
-        const [typed, other] = fromEnd ? [second, first] : [first, second];
-        typed.el.classList.toggle("err", !!p.error);
-        other.el.classList.remove("err");
-        other.input.value = p.error ? "" : mm(fromEnd ? p.parts[0] : p.parts[1]);
-      };
-      controls = [first.el, second.el];
-    } else {
-      const [ra = "", rb = ""] = split.ratio.split(":");
-      const typing = () => typed({ ratio: `${fa.input.value}:${fb.input.value}` });
-      const fa = dimField({ label: "Ratio, first part", value: ra.trim(), onInput: typing });
-      const fb = dimField({ label: "Ratio, second part", value: rb.trim(), onInput: typing });
-      fa.el.classList.add("w-ratio");
-      fb.el.classList.add("w-ratio");
-      sync = (p) => {
-        const bad = (s: string) => !isRatioSide(s);
-        const both = !!p.error && !bad(fa.input.value) && !bad(fb.input.value);
-        fa.el.classList.toggle("err", both || bad(fa.input.value));
-        fb.el.classList.toggle("err", both || bad(fb.input.value));
-      };
-      controls = [fa.el, h("i", { class: "colon", "aria-hidden": "true" }, ":"), fb.el];
-    }
-
-    const panelEl = h(
-      "div",
-      { class: "selp" },
-      panelHead("Compartment", [sizeTexts([c]).join(" × "), h("small", {}, "mm")], [tileTag(...mainCentre(c))], [clearBtn()]),
-      sizeSection(c.id, raw),
-      section(
-        "Split",
-        null,
-        h(
-          "div",
-          { class: "pwrap" },
-          glyphSeg(
-            [
-              { value: "x", label: "Columns", glyph: (on) => glyph("cols", on) },
-              { value: "y", label: "Rows", glyph: (on) => glyph("rows", on) },
-            ],
-            split.axis,
-            (v) => set((s) => ({ split: { ...s.split, axis: v as Axis } })),
-            (v) => set({ hoverAxis: v as Axis | null }),
-          ),
-        ),
-        ctlRow(
-          selectField({
-            label: "Split method",
-            options: [
-              { value: "equal", label: "Equal" },
-              { value: "mm", label: "By size" },
-            ],
-            current: split.mode,
-            onPick: (v) => set((s) => ({ split: { ...s.split, mode: v } })),
-          }),
-        ),
-        ctlRow(controls, doSplit),
-        err,
-      ),
-      section("Piece", null, pieceRow(c.id)),
-    );
-    queueMicrotask(showPlan);
-    return panelEl;
-  }
-
-  function sizeSection(id: string, raw: Rect): HTMLElement | null {
-    const rows = sizeRows();
-    if (!rows.length) return null;
-    const d = built().design;
-    const pic = wallPicture(
-      {
-        fill: derived(d, built().result).colors.get(id)?.tint ?? "#fff",
-        walls: wallStates(d, id, rows),
-      },
-      (key) => {
-        set((s) => ({
-          wallPick: { ...s.wallPick, [`${id}:${key[0]}`]: Number(key[1]) as WallSide },
-          sizeError: s.sizeError?.id === id && s.sizeError.axis === key[0] ? null : s.sizeError,
-        }));
-        panel.querySelector<SVGElement>(`.wpic .zone[data-wall="${key}"]`)?.focus();
-      },
-    );
-    return section(
-      "Size",
-      null,
-      h("div", { class: "sgrid" }, h("div", { class: "srows" }, rows.map((row) => sizeRow(id, raw, row))), h("div", { class: "spic" }, pic)),
-    );
-  }
-
-  function sizeRow(id: string, raw: Rect, row: SizeAxis): Child[] {
-    const width = row.axis === "x";
-    const { sizeError } = st();
-    const typed = sizeError?.id === id && sizeError.axis === row.axis ? sizeError : null;
-    const err = errLine(typed?.text);
-    const shown = mm(row.size);
-    const f = dimField({
-      prefix: width ? "W" : "D",
-      unit: "mm",
-      label: width ? "Width" : "Depth",
-      value: typed?.raw ?? shown,
-      onChange: (rawText) => {
-        const { design, good } = st();
-        if (!design || !good) return;
-        const base = good.design;
-        const out = typedSize(base, row, id, rawText, (ids, side) => pieceWallMemo(base, ids, side));
-        const fail = "fail" in out ? out.fail : editLayout(out.layout, false) ? null : sizeFail("range", CANT_BUILD);
-        if (!fail) return;
-        set({ sizeError: { id, axis: row.axis, raw: rawText, text: fail.text } });
-        showErr(err, fail.text);
-        f.el.classList.add("err");
-        if (fail.toast) deps.toast(fail.toast, "err");
-      },
-    });
-    f.el.classList.add("w-size");
-    f.el.classList.toggle("err", !!typed);
-    const before = width ? raw.w : raw.d;
-    if (Math.abs(before - row.size) > 1e-6) {
-      f.input.classList.add("shr");
-      f.el.title = `${mm(before)} mm before the seam wall`;
-      const fit = () => (f.input.style.width = `${Math.max(2, f.input.value.length) + 0.5}ch`);
-      fit();
-      f.input.addEventListener("input", fit);
-    }
-    f.input.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape") return;
-      f.input.value = shown;
-      f.input.dispatchEvent(new Event("input"));
-      f.el.classList.remove("err");
-      showErr(err, "");
-      const typed = st().sizeError;
-      if (typed?.id === id && typed.axis === row.axis) set({ sizeError: null });
-    });
-    return [ctlRow(f.el), err];
-  }
-
-  function dividerPanel(v: GeneratedDivider): HTMLElement {
-    const { posError } = st();
-    const d = st().design!;
-    const vertical = v.axis === "x";
-    const length = vertical ? v.d : v.w;
-
-    const typedPos = posError?.id === v.id ? posError : null;
-    const posErr = errLine(typedPos?.text);
-    const pos = dimField({
-      prefix: vertical ? "X" : "Y",
-      label: vertical ? "Position from the left" : "Position from the front",
-      unit: "mm",
-      value: typedPos?.raw ?? mm(v.u),
-      onChange: (raw) => {
-        const { design } = st();
-        if (!design) return;
-        const n = parseNum(raw);
-        const at: Position = { mm: n };
-        if (Number.isFinite(n) && editLayout(moveDivider(design.layout, v.id, at), false)) return;
-        const range = dividerRange(built().design.layout, built().result.layout.dividers, v.id);
-        const text = !range ? "Between its neighbours." : `Between ${mm(range.min)} and ${mm(range.max)} mm.`;
-        set({ posError: { id: v.id, raw, text } });
-        showErr(posErr, text);
-        pos.el.classList.add("err");
-      },
-    });
-    pos.el.classList.add("w-wide");
-    pos.el.classList.toggle("err", !!typedPos);
-
-    const setHeight = (root: LayoutNode, height: number | undefined) => setDividerHeight(root, v.id, height);
-
-    const full = dividerHeight(d, undefined);
-    const low = Math.max(Math.round((full / 2) * 10) / 10, Math.round((d.floor + 1) * 10) / 10);
-    const heightNow = v.height === undefined ? "full" : Math.abs(v.height - low) < 0.05 ? "low" : "custom";
-    const heightSeg = seg(
-      [
-        { value: "full", label: `Full · ${mm(full)} mm` },
-        { value: "low", label: `Low · ${mm(low)} mm` },
-      ],
-      heightNow,
-      (v) => {
-        const { design } = st();
-        if (design) editLayout(setHeight(design.layout, v === "full" ? undefined : low));
-      },
-    );
-    const customNote = heightNow === "custom" && h("p", { class: "why" }, `Custom · ${mm(v.height!)} mm`);
-
-    const tag = tileTag(v.x + v.w / 2, v.y + v.d / 2);
-    return h(
-      "div",
-      { class: "selp" },
-      panelHead("Divider", [mm(length), h("small", {}, "mm")], [tag, tag && " · ", vertical ? "Front to back" : "Left to right"], [clearBtn()]),
-      section("Position", null, ctlRow(pos.el), posErr),
-      section("Height", null, heightSeg, customNote),
-      notchSection(v),
-      section("Divider", null, actionTray(dividerActions(v))),
-    );
   }
 
   let trayMemo: { key: string; acts: Action[] } | null = null;
-  let trayHeld = false;
-  function dividerActions(v: GeneratedDivider): Action[] {
-    const key = JSON.stringify([v.id, st().selection]);
-    trayHeld = !!session.drag && trayMemo?.key === key;
-    if (trayHeld) return trayMemo!.acts;
-    const acts = [wired(mergePlanAction(built().design, v)), wired(separatePlanAction(built().design, built().result, v))];
+  function dividerActions(good: Built, v: GeneratedDivider, selection: Selection, dragging: boolean): Action[] {
+    const key = JSON.stringify([v.id, selection]);
+    if (dragging && trayMemo?.key === key) return trayMemo.acts;
+    const acts = [wired(mergePlanAction(good.design, v)), wired(separatePlanAction(good.design, good.result, v))];
     trayMemo = { key, acts };
     return acts;
   }
 
-  const SECTIONS: [SectionKey, string][] = [
-    ["drawer", "Drawer"],
-    ["bed", "Printer bed"],
-    ["clearance", "Clearance"],
-    ["walls", "Walls"],
-    ["dividers", "Dividers"],
-    ["finish", "Finish"],
-  ];
-
-  const toggleSection = (key: SectionKey) => set((s) => ({ openSec: s.openSec === key ? null : key }));
-  function showOpenSec() {
-    const { openSec } = st();
-    for (const el of panel.querySelectorAll<HTMLElement>(".dsec")) {
-      const open = el.dataset.sec === openSec;
-      el.classList.toggle("open", open);
-      el.querySelector(".dsec-h")!.setAttribute("aria-expanded", String(open));
-      (el.querySelector(".dsec-b") as HTMLElement).hidden = !open;
-    }
-  }
-
   const redrawForm = () => set((s) => ({ formKey: s.formKey + 1 }));
-
-  function designTab(): HTMLElement {
-    const { design, problems, openSec: was } = st();
-    const d = draft ?? design!;
-    if (d.scoop > 0) lastScoop.mm = d.scoop;
-    const bad = new Set([...fieldErrors(problems).keys()].map(sectionOf));
-    const fresh = SECTIONS.find(([k]) => bad.has(k) && !errorSecs.has(k))?.[0];
-    if (fresh && !(was && bad.has(was))) set({ openSec: fresh });
-    const { openSec } = st();
-    errorSecs = bad;
-    const p = properties<Design>({
-      values: d,
-      type: (change) => formEdit(change),
-      pick(change) {
-        formEdit(change);
-        clearTimeout(formTimer);
+  function formPick(change: (d: Design) => void) {
+    formEdit(change);
+    clearTimeout(formTimer);
+    redrawForm();
+    const run = () => {
+      if (!st().draft) return;
+      store.batch(() => {
+        flushFormEdit();
         redrawForm();
-        const run = () => {
-          if (!draft) return;
-          store.batch(() => {
-            flushFormEdit();
-            redrawForm();
-          });
-        };
-        formTimer = window.setTimeout(run, 100);
-        requestAnimationFrame(() => {
-          clearTimeout(formTimer);
-          formTimer = window.setTimeout(run);
-        });
-      },
-      live: true,
-      prefixAll: true,
-      lastScoop,
+      });
+    };
+    formTimer = window.setTimeout(run, 100);
+    requestAnimationFrame(() => {
+      clearTimeout(formTimer);
+      formTimer = window.setTimeout(run);
     });
-    const sub = (title: string) => h("span", { class: "sub" }, title);
-    const line = (controls: Child[]) => h("div", { class: "line" }, controls, h("p", { class: "errt", hidden: true }));
-    const sums = new Map<SectionKey, HTMLElement>();
-    const titles = new Map(SECTIONS);
-    const sec = (key: SectionKey, ...body: HTMLElement[]) => {
-      const open = openSec === key;
-      const sum = h("span", { class: "sum" });
-      sums.set(key, sum);
-      return h(
-        "section",
-        { class: `dsec${open ? " open" : ""}`, "data-sec": key },
-        h(
-          "button",
-          { type: "button", class: "dsec-h", "aria-expanded": String(open), "aria-controls": `dsec-${key}`, onClick: () => toggleSection(key) },
-          h("span", { class: "name" }, titles.get(key)),
-          sum,
-          icon("chevron", 16),
-        ),
-        h("div", { class: "dsec-b", id: `dsec-${key}`, hidden: !open }, body),
-      );
-    };
-    const el = h(
-      "div",
-      { class: "design-tab" },
-      sec(
-        "drawer",
-        line([
-          p.box("drawer.w", "Drawer width", d.drawer.w, (x, v) => (x.drawer.w = v), { pre: "W" }),
-          times(),
-          p.box("drawer.d", "Drawer depth", d.drawer.d, (x, v) => (x.drawer.d = v), { pre: "D" }),
-          times(),
-          p.box("drawer.h", "Drawer height", d.drawer.h, (x, v) => (x.drawer.h = v), { pre: "H" }),
-          mmAfter(),
-        ]),
-      ),
-      sec("bed", line(p.bedSize()), line(p.bedMargin())),
-      sec("clearance", line(p.clearance()), line(p.gap())),
-      sec("walls", line(p.thickness()), sub("Seam walls"), line(p.seamWall()), line(p.corner())),
-      sec("dividers", sub("Height"), line(p.dividerHeight()), sub("Finger notch"), line([...p.notchShape(), ...p.notchSize()]), sub("Junctions"), line(p.junctions())),
-      sec("finish", sub("Floor"), line(p.floor()), sub("Top edge"), line(p.topEdge())),
-    );
-    designTabLive = () => {
-      const { design, problems } = st();
-      const cur = draft ?? design;
-      if (!cur) return;
-      for (const [key, sum] of sums) sum.textContent = summary(key, cur);
-      const errs = fieldErrors(problems);
-      for (const box of el.querySelectorAll<HTMLElement>("[data-field]")) box.classList.toggle("err", errs.has(box.dataset.field as FieldKey));
-      for (const row of el.querySelectorAll<HTMLElement>(".line")) {
-        const fields = [...row.querySelectorAll<HTMLElement>("[data-field]")].map((b) => b.dataset.field as FieldKey);
-        const text = fields.map((f) => errs.get(f)).find(Boolean) ?? "";
-        const errLine = row.querySelector<HTMLElement>(".errt")!;
-        errLine.textContent = text;
-        errLine.hidden = !text;
-      }
-      const bad = new Set([...errs.keys()].map(sectionOf));
-      for (const [key] of SECTIONS) el.querySelector(`[data-sec="${key}"]`)!.classList.toggle("bad", bad.has(key));
-      errorSecs = bad;
-    };
-    designTabLive();
-    return el;
   }
+
+  /** The Design tab's form is drawn again: open a section that has newly gone wrong, unless the open one is wrong too. */
+  function openBadSection() {
+    const { design, draft, problems, openSec } = st();
+    const d = draft ?? design;
+    if (d && d.scoop > 0) lastScoop.mm = d.scoop;
+    const bad = badSections(problems);
+    const fresh = SECTIONS.find(([k]) => bad.has(k) && !errorSecs.has(k))?.[0];
+    errorSecs = bad;
+    if (fresh && !(openSec && bad.has(openSec))) set({ openSec: fresh });
+  }
+
+  createRoot(inspector).render(
+    createElement(Inspector, {
+      store,
+      api: {
+        editLayout,
+        editDesign,
+        wire: wired,
+        dividerActions,
+        sizeRows: rowsFor,
+        pieceWall: (d, ids, side) => pieceWallMemo(d, ids, side),
+        formEdit,
+        formPick,
+        lastScoop,
+        toast: deps.toast,
+      },
+    }),
+  );
 
   const setExp = (patch: Partial<ExportUi>) => set((s) => ({ exp: { ...s.exp, ...patch } }));
   const openExport = (picked: Set<string> | null) => setExp({ open: true, picked, fromTile: picked !== null, map: picked !== null ? false : st().exp.mapPref });
@@ -1453,9 +879,13 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (model || tabChanged || changed("selection", "split", "hoverAxis", "inspecting", "wallPick")) renderPlan();
     else if (changed("picked")) syncStrip();
     else if (changed("hoverPiece")) renderHighlight();
-    const splitUi = s.split.axis !== p.split.axis || s.split.mode !== p.split.mode;
-    if (model || tabChanged || splitUi || changed("selection", "wallPick", "formKey")) renderInspector(tabChanged || changed("formKey"));
-    else if (changed("openSec")) showOpenSec();
+    if (changed("selection") || tabChanged) {
+      root.classList.toggle("has-sel", !!s.selection || s.tab === "design");
+      // The inspector drew a new panel: the split button under the pointer may be gone without a pointerleave.
+      if (s.hoverAxis) set({ hoverAxis: null });
+    }
+    if (s.tab === "design" && (tabChanged || changed("formKey"))) openBadSection();
+    else if (s.tab === "design" && changed("problems")) errorSecs = badSections(s.problems);
     if (model || changed("picked")) renderTiles();
   });
 
@@ -1468,7 +898,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       stopDrag();
       clearTimeout(formTimer);
       formTimer = undefined;
-      draft = undefined;
       clearTimeout(saveTimer);
       errorSecs = new Set();
       store.batch(() => {
@@ -1477,6 +906,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
           selection: null,
           tab: "sel",
           formKey: s.formKey + 1,
+          draft: undefined,
           openSec: null,
           hoverPiece: null,
           picked: null,
