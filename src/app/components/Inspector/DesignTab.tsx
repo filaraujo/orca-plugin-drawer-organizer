@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Design } from "../../../core/index.js";
 import { SECTIONS, badSections, fieldErrors, summary, type SectionKey } from "../../designsections.js";
 import { useStore } from "../../store.js";
@@ -9,9 +9,9 @@ import type { InspectorProps } from "./Inspector.js";
 const TITLES = new Map(SECTIONS);
 
 /**
- * The Design tab: the design's settings in sections, one open at a time. Its fields show the
- * design as it was when the form was last drawn (`formKey`), so typing isn't redrawn under the
- * caret; the summaries and errors follow the design as it changes.
+ * The Design tab: the design's settings in sections, one open at a time. Its form shows the
+ * design as it was when last drawn (`formKey`), so typing isn't redrawn under the caret; the
+ * summaries and errors follow the design as it changes.
  */
 export function DesignTab({ store, api }: InspectorProps) {
   const design = useStore(store, (s) => s.design);
@@ -19,11 +19,16 @@ export function DesignTab({ store, api }: InspectorProps) {
   const problems = useStore(store, (s) => s.problems);
   const openSec = useStore(store, (s) => s.openSec);
   const formKey = useStore(store, (s) => s.formKey);
-  const d = draft ?? design;
-  if (!d) return null;
+  const now = draft ?? design;
+  // The form as last drawn: what it shows (which fields, which option is on) changes with
+  // `formKey`, not with each keystroke, so a field being typed in stays.
+  const [form, setForm] = useState({ key: formKey, values: now });
+  if (form.key !== formKey) setForm({ key: formKey, values: now });
+  const d = form.key === formKey ? (form.values ?? now) : now;
+  if (!d || !now) return null;
   const errs = fieldErrors(problems);
   const bad = badSections(problems);
-  const p = propertyRows<Design>({ values: d, type: api.formEdit, pick: api.formPick, live: true, prefixAll: true, lastScoop: api.lastScoop, errs });
+  const p = propertyRows<Design>({ values: d, type: api.formEdit, pick: api.formPick, live: true, prefixAll: true, lastScoop: api.lastScoop, errs, formKey });
   const toggle = (key: SectionKey) => store.set((s) => ({ openSec: s.openSec === key ? null : key }));
   const sec = (key: SectionKey, body: ReactNode) => {
     const open = openSec === key;
@@ -31,7 +36,7 @@ export function DesignTab({ store, api }: InspectorProps) {
       <section className={`dsec${open ? " open" : ""}${bad.has(key) ? " bad" : ""}`} data-sec={key}>
         <button type="button" className="dsec-h" aria-expanded={open} aria-controls={`dsec-${key}`} onClick={() => toggle(key)}>
           <span className="name">{TITLES.get(key)}</span>
-          <span className="sum">{summary(key, d)}</span>
+          <span className="sum">{summary(key, now)}</span>
           <Icon name="chevron" size={16} />
         </button>
         <div className="dsec-b" id={`dsec-${key}`} hidden={!open}>
@@ -55,7 +60,7 @@ export function DesignTab({ store, api }: InspectorProps) {
     ),
   };
   return (
-    <div className="design-tab" key={formKey}>
+    <div className="design-tab">
       {sec("drawer", <Line rows={[drawer]} errs={errs} />)}
       {sec(
         "bed",

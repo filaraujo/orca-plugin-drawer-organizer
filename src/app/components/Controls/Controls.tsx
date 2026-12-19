@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { glyphMarkup, type GlyphName } from "../../glyphs.js";
 import { pictureMarkup, type PictureName } from "../../pictures.js";
 import { Icon } from "../Icon/Icon.js";
@@ -81,6 +81,7 @@ export function DimField({
   title,
   inputClassName,
   inputStyle,
+  inputRef,
 }: {
   prefix?: string;
   unit?: string;
@@ -99,6 +100,8 @@ export function DimField({
   title?: string;
   inputClassName?: string;
   inputStyle?: CSSProperties;
+  /** Also given the input, to set its value by hand. */
+  inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const input = useRef<HTMLInputElement>(null);
   // React's onChange is the input event; a commit is the native change event.
@@ -117,7 +120,10 @@ export function DimField({
         </span>
       )}
       <input
-        ref={input}
+        ref={(el) => {
+          input.current = el;
+          if (inputRef) inputRef.current = el;
+        }}
         type="text"
         value={value}
         defaultValue={defaultValue}

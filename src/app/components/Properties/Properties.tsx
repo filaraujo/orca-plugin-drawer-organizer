@@ -40,10 +40,10 @@ export function Line({ rows, errs }: { rows: Row[]; errs: Map<FieldKey, string> 
 
 /**
  * `properties()` from `properties.ts` (still Settings' until it moves), as rows of React
- * controls. Its fields aren't controlled: they show `values` when drawn, so draw them again
- * with a new `key` to show new values.
+ * controls. Its fields aren't controlled: they show `values` when drawn, and again when
+ * `formKey` changes; the buttons stay, so a click on one isn't lost to a redraw.
  */
-export function propertyRows<T extends UserDefaults>(host: PropertyHost<T> & { errs: Map<FieldKey, string> }) {
+export function propertyRows<T extends UserDefaults>(host: PropertyHost<T> & { errs: Map<FieldKey, string>; formKey?: number }) {
   const d = host.values;
   const box = (
     field: FieldKey,
@@ -58,6 +58,7 @@ export function propertyRows<T extends UserDefaults>(host: PropertyHost<T> & { e
     };
     return (
       <DimField
+        key={host.formKey}
         prefix={opts.pre ?? (host.prefixAll ? opts.own : undefined)}
         unit={opts.unit}
         label={label}

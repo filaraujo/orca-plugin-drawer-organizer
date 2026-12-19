@@ -448,12 +448,12 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return rows;
   }
   const sizeRows = () => {
-    const { good, selection, wallPick } = st();
-    return rowsFor(good, selection, wallPick, !!session.drag);
+    const { good, selection, wallPick, dragging } = st();
+    return rowsFor(good, selection, wallPick, dragging);
   };
 
   let pieceWallCache: { layout: LayoutNode; key: string; walls: Map<string, PieceWallDrag | null> } | null = null;
-  function pieceWallMemo(d: Design, ids: readonly string[], side: PieceSide, probe = !session.drag): PieceWallDrag | null {
+  function pieceWallMemo(d: Design, ids: readonly string[], side: PieceSide, probe = !st().dragging): PieceWallDrag | null {
     const { good } = st();
     if (!good || good.design !== d) return null;
     const dividers = good.result.layout.dividers;

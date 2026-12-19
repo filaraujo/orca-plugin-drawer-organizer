@@ -79,7 +79,8 @@ function drive() {
     const field = '#editor input[aria-label="Drawer width"]';
     await until(() => document.querySelector(field));
     const dw = document.querySelector(field);
-    dw.value = "460";
+    // The Design tab's fields are React's: set the value past its tracker, or React hears no change.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(dw, "460");
     dw.dispatchEvent(new Event("input", { bubbles: true }));
     dw.dispatchEvent(new Event("change", { bubbles: true }));
     await sleep(800);

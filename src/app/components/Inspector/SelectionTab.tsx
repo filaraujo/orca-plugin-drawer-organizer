@@ -1,4 +1,4 @@
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
+import { useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import {
   dividerHeight,
   dividerRange,
@@ -40,6 +40,19 @@ interface PanelProps extends InspectorProps {
 
 const UNKNOWN = "#ccc";
 const colorOf = (good: Built, id: string) => derived(good.design, good.result).colors.get(id)?.solid ?? UNKNOWN;
+/** The split as typed; the panel offers Equal and By size, so a ratio is split equally. */
+const specOf = (split: EditorState["split"]) => splitSpecOf({ ...split, mode: split.mode === "mm" ? "mm" : "equal" });
+
+/** A ref for an uncontrolled field that puts `shown` back in it once the typed text it refused is forgotten. */
+function useShownAgain(refused: boolean, shown: string) {
+  const input = useRef<HTMLInputElement | null>(null);
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!refused && el && el.value !== shown) el.value = shown;
+  }, [refused, shown]);
+  return input;
+}
+
 const mmTitle = (text: ReactNode) => (
   <>
     {text}
@@ -224,12 +237,12 @@ function GapPanel({ good, api, onClear, g }: PanelProps & { g: Rect & { id: stri
 function CompartmentPanel({ c, raw, ...p }: PanelProps & { c: Rect & { id: string }; raw: Rect }) {
   const { store, api, design: d, good } = p;
   const split = useStore(store, (s) => s.split);
-  const plan = planSplit(split.axis === "x" ? raw.w : raw.d, d.wall, splitSpecOf(split));
+  const plan = planSplit(split.axis === "x" ? raw.w : raw.d, d.wall, specOf(split));
   const typed = (patch: Partial<EditorState["split"]>) => store.set((s) => ({ split: { ...s.split, ...patch } }));
   const doSplit = () => {
     const { design, result: before, split } = store.get();
     if (!design) return;
-    const next = splitBy(design, c.id, split.axis, splitSpecOf(split), raw).next();
+    const next = splitBy(design, c.id, split.axis, specOf(split), raw).next();
     if (!next) return;
     store.batch(() => {
       if (api.editLayout(next)) store.set({ selection: splitSelection(before, store.get().result) });
@@ -367,6 +380,7 @@ function SizeRow({ store, api, id, raw, row }: InspectorProps & { id: string; ra
   const shrunk = Math.abs(before - row.size) > 1e-6;
   const fit = (el: HTMLInputElement) => (el.style.width = `${Math.max(2, el.value.length) + 0.5}ch`);
   const value = typed?.raw ?? shown;
+  const input = useShownAgain(!!typed, shown);
   const commit = (rawText: string) => {
     const { design, good } = store.get();
     if (!design || !good) return;
@@ -401,6 +415,7 @@ function SizeRow({ store, api, id, raw, row }: InspectorProps & { id: string; ra
           onInput={shrunk ? (_, el) => fit(el) : undefined}
           onCommit={commit}
           onKeyDown={escape}
+          inputRef={input}
         />
       </div>
       <ErrLine text={typed?.text} />
@@ -415,6 +430,7 @@ function DividerPanel({ v, ...p }: PanelProps & { v: GeneratedDivider }) {
   const dragging = useStore(store, (s) => s.dragging);
   const vertical = v.axis === "x";
   const typedPos = posError?.id === v.id ? posError : null;
+  const posInput = useShownAgain(!!typedPos, mm(v.u));
   const move = (raw: string) => {
     const { design } = store.get();
     if (!design) return;
@@ -459,6 +475,7 @@ function DividerPanel({ v, ...p }: PanelProps & { v: GeneratedDivider }) {
             defaultValue={typedPos?.raw ?? mm(v.u)}
             err={!!typedPos}
             onCommit={move}
+            inputRef={posInput}
           />
         </div>
         <ErrLine text={typedPos?.text} />
