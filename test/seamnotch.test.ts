@@ -67,7 +67,7 @@ describe("stretch notches (#306)", () => {
     const gone = { ...d, stretchNotches: [{ on: ["zz|zz"] }] };
     expect(generate(gone).layout.dividers.every((v) => !v.notches.length)).toBe(true);
     expect(() => validateDesign({ ...d, stretchNotches: [{ on: [] }] })).toThrow(DesignError);
-    expect(() => validateDesign({ ...d, stretchNotches: [{ on: AB, width: 500 }] })).toThrow(/stretch notch c7\|c2 .* narrower than the compartment/);
+    expect(() => validateDesign({ ...d, stretchNotches: [{ on: AB, width: 500 }] })).toThrow(/stretch notch c7\|c2 .* narrower than the stretch/);
   });
 });
 
@@ -94,6 +94,12 @@ describe("stretch notches, one per compartment (#455)", () => {
     expect(mids(seam([100, 200], [150]))).toEqual([50, 250]);
     expect(mids(seam([100], [150]))).toEqual([50, 225]);
     expect(mids(seam([100, 200], []))).toEqual([]);
+  });
+
+  it("counts the whole seam line, so a compartment split later or one meeting two stretches takes none", () => {
+    expect(mids(seam([100, 200], [100, 150, 200]))).toEqual([50, 250]);
+    const segs = seam([], [100]);
+    expect(stretchSpans([segmentKey(segs[0].cells)], segs)).toEqual([]);
   });
 
   it("only the stretch's own segments", () => {

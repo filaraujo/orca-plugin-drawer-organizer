@@ -19,7 +19,7 @@ import {
 } from "../../../core/index.js";
 import { sizeTexts } from "../../floorshape.js";
 import { mm } from "../../format.js";
-import { notchLeftOut, typedNotch, type NotchField } from "../../notchnote.js";
+import { notchNote, typedNotch, type NotchField } from "../../notchnote.js";
 import { joinAction, makeSeamAction, planActions, seamMergeActions, splitBy, splitSelection, stretchJoinAction } from "../../planactions.js";
 import { derived, laidOf } from "../../plansession.js";
 import { NOTCH_NAMES } from "../../properties.js";
@@ -176,6 +176,7 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
   const placed = stretch ? v.notches.find((n) => n.on?.some((k) => stretch.includes(k))) : v.notches.find((n) => !n.on);
   const override = stretch ? stretchNotchOn(d, stretch) : v.notch;
   const en = placed?.notch;
+  const note = override ? notchNote(v, laidOf(d).segments, stretch, stretch ? stretchNotchOn(d, stretch)?.on : undefined) : undefined;
   const [typed, setTyped] = useState<{ field: NotchField; raw: string; text: string } | null>(null);
   /** Unforced, a notch that can't be built is refused and the design left as it was. */
   const put = (notch: NotchOverride | undefined, force = true) => {
@@ -260,16 +261,13 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
         </div>
       )}
       <ErrLine text={typed?.text} />
-      {en ? (
+      {en && (
         <p className="why">
           <b>{NOTCH_NAMES[en.shape]}</b>
           {`, R ${mm(en.lip)} · ${override?.shape !== undefined || override?.lip !== undefined ? "this divider's own" : "set in Design"}`}
         </p>
-      ) : override && stretch && !stretchSpans(stretch, laidOf(d).segments).length ? (
-        <p className="why">Left out: every compartment here would take two notches, one per compartment across the seam.</p>
-      ) : (
-        override && notchLeftOut(v, stretch) && <p className="why">Left out: another divider meets this one where the notch would go.</p>
       )}
+      {note && <p className="why">{note}</p>}
     </Section>
   );
 }

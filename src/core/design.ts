@@ -188,11 +188,13 @@ export function stretchSpans(on: readonly string[], segments: readonly WallSegme
     for (const s of segs) for (const c of s.cells) n.set(c, (n.get(c) ?? 0) + 1);
     return n;
   };
+  // Counted along the whole seam line, not just this stretch, so a compartment split later or one meeting two stretches
+  // is still seen to take two.
   const along = count(line);
-  const whole = line.filter((s) => on.includes(segmentKey(s.cells)) && s.cells.some((c) => along.get(c) === 1));
+  const whole = line.filter((s) => s.cells.some((c) => along.get(c) === 1));
   const kept = count(whole);
   return whole
-    .filter((s) => s.cells.every((c) => kept.get(c) === 1))
+    .filter((s) => on.includes(segmentKey(s.cells)) && s.cells.every((c) => kept.get(c) === 1))
     .sort((a, b) => a.from - b.from)
     .map((s) => ({ dividerId: s.dividerId, from: s.from, to: s.to }));
 }
@@ -313,11 +315,12 @@ function stretchNotchProblems(d: Design, notches: unknown, laid: { dividers: rea
   return notches.flatMap((n, k) => {
     const on = (n as { on?: unknown } | null)?.on;
     if (!Array.isArray(on) || !on.length || !on.every((x) => typeof x === "string")) return [`stretchNotches[${k}] on must be a list of wall segments`];
-    const spans = stretchSpans(on, laid.segments);
-    const v = spans.length ? laid.dividers.find((x) => x.id === spans[0].dividerId) : undefined;
+    // Checked against the whole stretch: a notch too wide for one compartment's segment meets the dividers at its ends
+    // and is left out there (a T), so an older file with a stretch-wide notch still loads.
+    const span = stretchSpan(on, laid.segments);
+    const v = span && laid.dividers.find((x) => x.id === span.dividerId);
     const { on: _on, ...notch } = n as StretchNotch;
-    const shortest = Math.min(...spans.map((s) => s.to - s.from));
-    return v ? notchProblems(d, `stretch notch ${on.join(", ")}`, v.height, notch, shortest).map((p) => p.replace("than the divider", "than the compartment")) : [];
+    return v ? notchProblems(d, `stretch notch ${on.join(", ")}`, v.height, notch, span.to - span.from).map((p) => p.replace("than the divider", "than the stretch")) : [];
   });
 }
 
