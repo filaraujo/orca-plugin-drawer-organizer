@@ -39,13 +39,6 @@ export function TilesBar({ store, pick, onFix }: { store: EditorStore; pick: (ke
   const pop = useRef<HTMLDivElement>(null);
   const shown = items.find((i) => i.key === picked);
 
-  // Focus in the bar moves into a popover as it opens.
-  useLayoutEffect(() => {
-    const el = pop.current;
-    if (!el?.parentElement?.contains(document.activeElement)) return;
-    (el.querySelector<HTMLElement>(".btn.fix") ?? el.querySelector<HTMLElement>(".tpop-x"))?.focus();
-  }, [picked, items]);
-
   // The popover is placed from the bar's layout, so it moves when the window does.
   useLayoutEffect(() => {
     const el = pop.current;
@@ -74,6 +67,13 @@ export function TilesBar({ store, pick, onFix }: { store: EditorStore; pick: (ke
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
   }, [shown]);
+
+  // Focus in the bar moves into a popover as it opens, once it is placed.
+  useLayoutEffect(() => {
+    const el = pop.current;
+    if (!el?.parentElement?.contains(document.activeElement)) return;
+    (el.querySelector<HTMLElement>(".btn.fix") ?? el.querySelector<HTMLElement>(".tpop-x"))?.focus();
+  }, [picked, items]);
 
   if (!design) return null;
   return (
