@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import type { Account, Handoff, Provider, accountClient } from "../../account.js";
 import { copyText } from "../../clipboard.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
@@ -45,7 +45,6 @@ function Providers({ client, signInHere, close }: SignInProps) {
   const [available, setAvailable] = useState<Provider[] | null>(null);
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    first.current?.focus();
     let live = true;
     client.providers().then(
       (ps) => live && setAvailable(ps),
@@ -56,6 +55,8 @@ function Providers({ client, signInHere, close }: SignInProps) {
     };
   }, [client]);
   const list = PROVIDERS.filter((p) => !available || available.includes(p.id));
+  // The server's list can leave out the button that had focus.
+  useEffect(() => first.current?.focus(), [available]);
   return (
     <div className="dlg" role="dialog" aria-modal="true" aria-labelledby="signin-h">
       <div className="dlg-head">
@@ -91,6 +92,10 @@ type Step = { at: "starting" } | { at: "waiting"; handoff: Handoff } | { at: "fa
 function OrcaCode({ client, signedIn, close }: SignInProps) {
   const [step, setStep] = useState<Step>({ at: "starting" });
   const [attempt, setAttempt] = useState(0);
+  const done = useEffectEvent((account: Account) => {
+    close();
+    signedIn(account);
+  });
   useEffect(() => {
     const abort = new AbortController();
     const { signal } = abort;
@@ -102,14 +107,13 @@ function OrcaCode({ client, signedIn, close }: SignInProps) {
         const account = await handoff.wait({ signal });
         if (signal.aborted) return;
         if (!account) return setStep({ at: "failed", message: EXPIRED });
-        close();
-        signedIn(account);
+        done(account);
       } catch {
         if (!signal.aborted) setStep({ at: "failed", message: UNREACHABLE });
       }
     })();
     return () => abort.abort();
-  }, [client, signedIn, close, attempt]);
+  }, [client, attempt]);
 
   if (step.at === "starting") {
     return (

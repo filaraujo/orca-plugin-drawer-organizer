@@ -37,6 +37,7 @@ export const SomeProviders: StoryObj = {
   render: open(fakeClient({ providers: ["github"] })),
   async play() {
     await waitFor(() => expect(dialog()!.querySelectorAll(".prov")).toHaveLength(1));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("GHContinue with GitHub"));
   },
 };
 
@@ -121,7 +122,7 @@ function unreachableOnce() {
 }
 export const OrcaTryAgain: StoryObj = {
   name: "Orca · try again",
-  render: open(unreachableOnce(), true),
+  render: () => open(unreachableOnce(), true)(),
   async play() {
     const again = await waitFor(() => [...(dialog()?.querySelectorAll<HTMLElement>(".btn") ?? [])].find((b) => b.textContent === "Try again") ?? Promise.reject(new Error("no Try again")));
     await userEvent.click(again);
