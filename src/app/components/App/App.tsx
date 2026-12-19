@@ -1,31 +1,39 @@
+import { AppContext, EditorContext, HomeContext, useApp } from "../../contexts.js";
 import type { Editor } from "../../editor.js";
 import type { Home } from "../../home.js";
-import { useRoute } from "../../router.js";
+import { useRoute, type Router } from "../../router.js";
 import { ToastsView, type ToastStack } from "../../toasts.js";
 import { EditorPage } from "../EditorPage/EditorPage.js";
 import { HomeScreen } from "../Home/Home.js";
 
 /**
  * The app, on its one React root (#397): the router's route shows Home (Designs, the guide or
- * Settings) or the Editor; the other stays mounted, hidden. `home` and `editor` are missing until
- * the app has started, while only the toasts show.
+ * Settings) or the Editor; the other stays mounted, hidden. It gives the router and toasts, Home
+ * and the Editor to the components under it as contexts (#437). `home` and `editor` are missing
+ * until the app has started, while only the toasts show.
  */
-export function App({ toasts, home, editor }: { toasts: ToastStack; home?: Home; editor?: Editor }) {
+export function App({ toasts, router, home, editor }: { toasts: ToastStack; router: Router; home?: Home; editor?: Editor }) {
   return (
-    <>
-      {home && editor && <Pages home={home} editor={editor} />}
+    <AppContext value={{ router, toast: toasts.toast }}>
+      {home && editor && (
+        <HomeContext value={home}>
+          <EditorContext value={editor}>
+            <Pages />
+          </EditorContext>
+        </HomeContext>
+      )}
       <ToastsView stack={toasts} />
-    </>
+    </AppContext>
   );
 }
 
-function Pages({ home, editor }: { home: Home; editor: Editor }) {
-  const { route } = useRoute(home.router);
+function Pages() {
+  const { route } = useRoute(useApp().router);
   const editing = route.view === "design";
   return (
     <>
-      <HomeScreen home={home} hidden={editing} />
-      <EditorPage editor={editor} hidden={!editing} />
+      <HomeScreen hidden={editing} />
+      <EditorPage hidden={!editing} />
     </>
   );
 }

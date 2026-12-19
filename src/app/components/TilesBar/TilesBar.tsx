@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { mm } from "../../format.js";
 import { itemModel } from "../../itemModel.js";
 import { stripItems } from "../../plansession.js";
-import { useStore, type EditorStore } from "../../store.js";
+import { useEditor } from "../../contexts.js";
+import { useStore } from "../../store.js";
 import type { BarItem, BarProblem, Dim } from "../../tilebar.js";
 import { Icon } from "../Icon/Icon.js";
 import "./TilesBar.css";
@@ -15,7 +16,9 @@ const nameOf = (item: BarItem) => (item.kind === "setting" ? item.label : item.k
  * The tiles bar under the plan: an item per printed piece, problems in red, and the picked
  * item's details in a popover above it. `pick` opens an item's popover, or closes it with `null`.
  */
-export function TilesBar({ store, pick, onFix }: { store: EditorStore; pick: (key: string | null) => void; onFix: (p: BarProblem, item: BarItem) => void }) {
+export function TilesBar() {
+  const { store, tiles } = useEditor();
+  const { pick, fix: onFix } = tiles;
   const design = useStore(store, (s) => s.design);
   const result = useStore(store, (s) => s.result);
   const problems = useStore(store, (s) => s.problems);

@@ -1,7 +1,7 @@
 import { Activity, useEffect, useLayoutEffect, useRef } from "react";
 import { markSection, scrollToSection } from "../../guide.js";
 import { pageMeta } from "../../pages/meta.js";
-import type { Home } from "../../home.js";
+import { useApp, useHome } from "../../contexts.js";
 import type { PageRoute } from "../../route.js";
 import { useRoute } from "../../router.js";
 import { useStore } from "../../store.js";
@@ -16,14 +16,16 @@ const TAB: Record<PageRoute["view"], HomeTab> = { home: "designs", guide: "guide
 /**
  * Home: the header and the router's page under it (`pages/`), Designs, the guide or Settings (#397). It stays
  * mounted, `hidden`, while the Editor is open; the Designs tab keeps what was typed in it while
- * another page is open.
+ * another page is open. Home and the router come from `HomeContext` and `AppContext`.
  */
-export function HomeScreen({ home, hidden = false }: { home: Home; hidden?: boolean }) {
-  const { page } = useRoute(home.router);
+export function HomeScreen({ hidden = false }: { hidden?: boolean }) {
+  const home = useHome();
+  const { router } = useApp();
+  const { page } = useRoute(router);
   const s = useStore(home.store, (x) => x);
   const body = useRef<HTMLDivElement>(null);
   const tab = TAB[page.view];
-  const { deps, router, guide, devices } = home;
+  const { deps, guide, devices } = home;
 
   useEffect(() => {
     document.title = pageMeta(page).title;
@@ -60,12 +62,10 @@ export function HomeScreen({ home, hidden = false }: { home: Home; hidden?: bool
           marks={s.marks}
           strip={s.strip}
           signedIn={!!s.account}
-          store={home.projects}
           account={deps.account?.state}
           guide={guide}
           create={deps.create}
           actions={home.designActions}
-          projectActions={home.projectActions}
         />
       </Activity>
       {page.view === "guide" && <GuidePage deps={guide} slug={page.page} back={s.backTo && { name: s.backTo.name, resume: home.back }} path={s.path} />}

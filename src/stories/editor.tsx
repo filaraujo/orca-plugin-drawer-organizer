@@ -3,6 +3,11 @@ import { expect, waitFor } from "storybook/test";
 import type { Design } from "../core/index.js";
 import { createEditor } from "../app/editor.js";
 import { EditorPage } from "../app/components/EditorPage/EditorPage.js";
+import { AppContext, EditorContext } from "../app/contexts.js";
+import { createRouter } from "../app/router.js";
+
+/** What the app gives every story's Editor: a router in memory, and toasts that go nowhere. */
+const app = { router: createRouter(false), toast() {} };
 
 /** The editor as the app makes it, on `design`, outside Orca (no host: nothing saves, no files). */
 function storyEditor(design: Design) {
@@ -33,7 +38,11 @@ function EditorParts({ design, selectors, style }: { design: Design; selectors: 
       <div ref={box} style={style} />
       <div ref={offstage} style={{ position: "fixed", left: -5000, top: 0 }} aria-hidden="true">
         <div style={{ width: 1200, height: 800 }}>
-          <EditorPage editor={editor} />
+          <AppContext value={app}>
+            <EditorContext value={editor}>
+              <EditorPage />
+            </EditorContext>
+          </AppContext>
         </div>
       </div>
     </>

@@ -1,25 +1,16 @@
-import type { MarkKind } from "../../legend.js";
-import type { PlanEvents, PlanHandle, PlanInput } from "../../plan.js";
-import { useStore, type EditorState, type EditorStore, type Store } from "../../store.js";
-import type { PlanView } from "../../view.js";
+import { useEditor } from "../../contexts.js";
+import { useStore, type EditorState } from "../../store.js";
 import { Plan } from "./Plan.js";
 
 /** The Editor state the plan is drawn from. */
 export type PlanState = Pick<EditorState, "good" | "design" | "selection" | "tab" | "split" | "hoverAxis" | "inspecting" | "wallPick" | "dragging">;
 
-export interface EditorPlanProps {
-  store: EditorStore;
-  view: Store<PlanView>;
-  /** The plan's input from the Editor state, and nothing else: `undefined` while no design has built. */
-  input(s: PlanState): PlanInput | undefined;
-  events: PlanEvents;
-  handle: PlanHandle;
-  onDrawn(): void;
-  onMarks(kinds: MarkKind[]): void;
-}
-
 /** The Editor's plan: the open design from the Editor store, at the frame the view sets. */
-export function EditorPlan({ store, view, input, events, handle, onDrawn, onMarks }: EditorPlanProps) {
+export function EditorPlan() {
+  const { store, view: live, plan } = useEditor();
+  const { input, events, handle, drawn: onDrawn } = plan;
+  const view = live.plan.view;
+  const onMarks = live.plan.marks;
   const good = useStore(store, (s) => s.good);
   const design = useStore(store, (s) => s.design);
   const selection = useStore(store, (s) => s.selection);

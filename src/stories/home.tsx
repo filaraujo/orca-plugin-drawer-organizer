@@ -1,6 +1,7 @@
 import { DEFAULTS, loadDesign, type Design, type UserDefaults } from "../core/index.js";
 import type { AccountState } from "../app/accountstate.js";
 import { HomeScreen } from "../app/components/Home/Home.js";
+import { AppContext, HomeContext } from "../app/contexts.js";
 import { createHome, type SavedDesign } from "../app/home.js";
 import { createRouter } from "../app/router.js";
 import { Mounted } from "./mount.js";
@@ -71,7 +72,11 @@ export function storyHome(opts: { designs?: Saved[]; account?: AccountState; dev
 export function HomeStory({ home, then }: { home: ReturnType<typeof storyHome>; then?: (root: HTMLElement) => void }) {
   return (
     <Mounted then={then}>
-      <HomeScreen home={home} />
+      <AppContext value={{ router: home.router, toast: home.deps.toast }}>
+        <HomeContext value={home}>
+          <HomeScreen />
+        </HomeContext>
+      </AppContext>
     </Mounted>
   );
 }

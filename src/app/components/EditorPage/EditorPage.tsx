@@ -1,16 +1,23 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import type { Editor } from "../../editor.js";
+import { useEditor } from "../../contexts.js";
 import { useStore } from "../../store.js";
+import { ActionBar } from "../ActionBar/ActionBar.js";
+import { ExportPopover } from "../ExportPopover/ExportPopover.js";
+import { Inspector } from "../Inspector/Inspector.js";
 import { LiveView } from "../LiveView/LiveView.js";
+import { EditorPlan } from "../Plan/EditorPlan.js";
+import { TilesBar } from "../TilesBar/TilesBar.js";
+import { TopBar } from "../TopBar/TopBar.js";
 import "./EditorPage.css";
 
 /**
  * The Editor on the page (#397): the live view with the plan, the bars and the Export popover over
  * it, the tiles bar under it, and the inspector beside it. It stays mounted, `hidden`, while Home is
- * shown, so the open design keeps its view and history.
+ * shown, so the open design keeps its view and history. The Editor comes from `EditorContext`.
  */
-export function EditorPage({ editor, hidden = false }: { editor: Editor; hidden?: boolean }) {
-  const { store, parts, view, trackInspector } = editor;
+export function EditorPage({ hidden = false }: { hidden?: boolean }) {
+  const editor = useEditor();
+  const { store, view, bar, trackInspector } = editor;
   const hasSel = useStore(store, (s) => !!s.selection || s.tab === "design");
   const [exportOpen, showExport] = useState(false);
 
@@ -25,21 +32,24 @@ export function EditorPage({ editor, hidden = false }: { editor: Editor; hidden?
 
   return (
     <div id="editor" hidden={hidden} className={hasSel ? "has-sel" : undefined}>
-      <ViewSelection editor={editor} />
+      <ViewSelection />
       <div className="ed-body">
         <main className="ed-main">
-          <LiveView view={view} plan={parts.plan}>
-            <div className="ed-bars">{parts.bars}</div>
+          <LiveView view={view} plan={<EditorPlan />}>
+            <div className="ed-bars">
+              <TopBar />
+              <ActionBar at={bar} className="abar lv-over" />
+            </div>
             <div className="popover export lv-over" role="dialog" aria-label="Export" hidden={!exportOpen}>
-              {parts.exportPopover(showExport)}
+              <ExportPopover show={showExport} />
             </div>
           </LiveView>
           <section className="tilesbar" aria-label="Compartments">
-            {parts.tiles}
+            <TilesBar />
           </section>
         </main>
         <aside className="inspector" ref={trackInspector}>
-          {parts.inspector}
+          <Inspector />
         </aside>
       </div>
     </div>
@@ -51,7 +61,8 @@ export function EditorPage({ editor, hidden = false }: { editor: Editor; hidden?
  * drawn and handed to the live view (`view.ts`, which draws them each frame) before the page paints.
  * A component of its own that draws nothing, so a drag frame or a hover draws only it, not the page.
  */
-function ViewSelection({ editor }: { editor: Editor }) {
+function ViewSelection() {
+  const editor = useEditor();
   const { store, view } = editor;
   const good = useStore(store, (s) => s.good);
   const selection = useStore(store, (s) => s.selection);

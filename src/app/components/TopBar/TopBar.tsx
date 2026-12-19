@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useStore, type EditorStore } from "../../store.js";
+import { useEditor } from "../../contexts.js";
+import { useStore } from "../../store.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu } from "../Menu/Menu.js";
 import "./TopBar.css";
@@ -18,7 +19,8 @@ export interface TopBarEvents {
 }
 
 /** The bars floating at the top of the plan: back, the design's name and save state; guide, undo, redo, Export. */
-export function TopBar({ store, on }: { store: EditorStore; on: TopBarEvents }) {
+export function TopBar() {
+  const { store, topBar: on } = useEditor();
   const design = useStore(store, (s) => s.design);
   const renaming = useStore(store, (s) => s.renaming);
   const save = useStore(store, (s) => s.save);
