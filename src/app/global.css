@@ -1,5 +1,6 @@
 /* The primitives and helpers several components or modules share, in the components layer (ADR 0033): a utility wins over any rule here. They go as components convert to utilities; the last one takes this file with it. */
 @layer components {
+button:disabled { opacity:.45; cursor:not-allowed; }
 .grow { flex:1; min-width:0; }
 .muted { color:var(--muted); font-size:12px; }
 .col { display:flex; flex-direction:column; gap:8px; }

@@ -79,10 +79,14 @@
   --shadow-panel: var(--shadow);
 }
 
-/* What the app sets on top of preflight. Preflight gives buttons and inputs `color: inherit`; the app's are ink. */
+/*
+ * What the app sets on top of preflight. Preflight gives buttons and inputs `color: inherit`; the app's
+ * are ink. It also hides the tap highlight, which the app keeps as a touch's only feedback.
+ * `button:disabled` sits in global.css, beside the primitives whose cursor it overrides.
+ */
 @layer base {
+  html { -webkit-tap-highlight-color: initial; }
   html, body { height: 100%; }
   body { font: 14px Inter, system-ui, "Segoe UI", sans-serif; color: var(--ink); background: var(--ground); }
   button, input { color: var(--ink); }
-  button:disabled { opacity: .45; cursor: not-allowed; }
 }
