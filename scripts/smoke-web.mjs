@@ -30,11 +30,15 @@ function drive() {
     pre.textContent = JSON.stringify(out);
     document.body.append(pre);
   };
-  const planDraws = (fn) => {
-    const seen = new MutationObserver(() => {});
-    seen.observe(document.querySelector("svg.plan"), { childList: true });
+  // React draws a change made outside its own events a microtask later.
+  const tick = () => new Promise((resolve) => setTimeout(resolve));
+  // Each draw of the plan is one batch of changes to its SVG.
+  const planDraws = async (fn) => {
+    let n = 0;
+    const seen = new MutationObserver(() => n++);
+    seen.observe(document.querySelector("svg.plan"), { childList: true, attributes: true, characterData: true, subtree: true });
     fn();
-    const n = seen.takeRecords().filter((r) => r.addedNodes.length > 0).length;
+    await tick();
     seen.disconnect();
     return n;
   };
@@ -157,7 +161,7 @@ function drive() {
       await until(() => document.querySelector(".abar:not([hidden]) .pb"));
       out.bar = [...document.querySelectorAll(".abar .pb")].map((b) => b.getAttribute("aria-label"));
       const cells = () => new Set([...document.querySelectorAll("svg.plan rect.cmp")].map((e) => e.getAttribute("data-cell"))).size;
-      out.barSplitDraws = planDraws(() => document.querySelector('.abar .pb[aria-label="Split into rows"]').click());
+      out.barSplitDraws = await planDraws(() => document.querySelector('.abar .pb[aria-label="Split into rows"]').click());
       await until(() => cells() === 3, 5000).catch(() => {});
       out.barSplit = cells();
       document.querySelector('[aria-label="Undo"]').click();
@@ -194,24 +198,24 @@ function drive() {
             .map((e) => ({ e, r: e.getBoundingClientRect() }))
             .filter(({ r }) => r.height > r.width)
             .sort((a, b) => Math.abs(a.r.left + a.r.width / 2 - seamX()) - Math.abs(b.r.left + b.r.width / 2 - seamX()))[0];
-        const press = (dx) => {
+        const press = async (dx) => {
           const { e, r } = grip();
           const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height * 0.3, button: 0, bubbles: true, pointerId: 1 };
           e.dispatchEvent(new PointerEvent("pointerdown", at));
           const svg = document.querySelector("svg.plan");
           if (dx) svg.dispatchEvent(new PointerEvent("pointermove", { ...at, clientX: at.clientX + dx }));
-          const draws = planDraws(() => svg.dispatchEvent(new PointerEvent("pointerup", { ...at, clientX: at.clientX + dx })));
+          const draws = await planDraws(() => svg.dispatchEvent(new PointerEvent("pointerup", { ...at, clientX: at.clientX + dx })));
           if (dx) out.releaseDraws = draws;
           svg.dispatchEvent(new MouseEvent("click", { ...at, clientX: at.clientX + dx }));
         };
         const bar = () => [...document.querySelectorAll(".abar:not([hidden]) .pb")].map((b) => b.getAttribute("aria-label"));
-        press(0);
+        await press(0);
         await until(() => bar().includes("Merge"), 5000).catch(() => {});
         out.gripTap = { bar: bar(), seam: document.querySelector(".selp")?.textContent?.includes("seam") ?? false };
         await pickC1();
         const width = () => document.querySelector('svg.plan rect.cmp[data-cell="c1"]').getBoundingClientRect().width;
         const before = width();
-        press(-60);
+        await press(-60);
         await until(() => Math.abs(width() - before) > 5, 5000).catch(() => {});
         out.gripDrag = { moved: Math.round(before - width()), bar: bar() };
         document.querySelector('[aria-label="Undo"]').click();
@@ -277,15 +281,16 @@ function drive() {
     const segBtn = (name) => [...document.querySelectorAll(".selp .pseg button")].find((b) => b.textContent.includes(name));
     // The pointer comes from outside the page; React hears enter and leave from over and out.
     const hover = (el, on) => el.dispatchEvent(new PointerEvent(on ? "pointerover" : "pointerout", { bubbles: true }));
-    out.preview = [way()];
+    const shown = async () => (await tick(), way());
+    out.preview = [await shown()];
     hover(segBtn("Rows"), true);
-    out.preview.push(way());
+    out.preview.push(await shown());
     hover(segBtn("Rows"), false);
-    out.preview.push(way());
+    out.preview.push(await shown());
     segBtn("Rows").click();
-    out.preview.push(way());
+    out.preview.push(await shown());
     hover(segBtn("Columns"), true);
-    out.preview.push(way());
+    out.preview.push(await shown());
     document.querySelector(".inspector").dispatchEvent(new MouseEvent("mouseleave"));
     await until(() => document.querySelector(".fexport"));
     document.querySelector(".fexport").click();

@@ -8,8 +8,9 @@ import { ActionBar } from "../app/components/ActionBar/ActionBar.js";
 import { createStore } from "../app/store.js";
 import { PAD as STEP_PAD, planScale } from "./draw.js";
 import { printedPieceWall, type PieceWallDrag } from "../app/dragstart.js";
-import { createPlan, type PlanEvents, type PlanFrame, type Selection } from "../app/plan.js";
+import { type PlanEvents, type PlanFrame, type Selection } from "../app/plan.js";
 import { splitBy, splitSelection, type PlanAction } from "../app/planactions.js";
+import { mountPlan } from "./mountplan.js";
 import { barAt, createPlanSession, kept, lettered, pieceWalls, planInputOf } from "../app/plansession.js";
 import { explodeLayout } from "../app/pieces.js";
 import { wallDragStart } from "../app/walldrag.js";
@@ -202,7 +203,7 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
     outerWall() {},
   };
 
-  const plan = createPlan(planEl, events, () => {});
+  const plan = mountPlan(planEl, events, () => flushSync(() => bar.set({ bar: barAt(plan.handle, host, () => session.actions(design, result, selection, wire)) })));
   const frame: Omit<PlanFrame, "exploded"> = {
     width: Math.ceil(PAD.l + size.w * k + PAD.r),
     height: Math.ceil(PAD.t + size.d * k + PAD.b),
@@ -210,11 +211,9 @@ export function drawLive(start: Design, options: LiveOptions = {}): HTMLElement 
     ox: PAD.l,
     oy: PAD.t + size.d * k,
     editable: true,
-    labelOpacity: 1,
   };
   planEl.style.width = `${frame.width}px`;
   planEl.style.height = `${frame.height}px`;
-  plan.setAfterDraw(() => flushSync(() => bar.set({ bar: barAt(plan, host, () => session.actions(design, result, selection, wire)) })));
   render();
 
   lives.set(host, {

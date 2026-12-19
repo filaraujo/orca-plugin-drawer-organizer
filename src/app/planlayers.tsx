@@ -1,5 +1,5 @@
+import type { ReactElement } from "react";
 import { notchSpan, type Compartment, type GeneratedDivider, type Rect, type WallSegment } from "../core/index.js";
-import { s } from "./dom.js";
 import { mm } from "./format.js";
 import { isShrunk, type MarkKind } from "./legend.js";
 import { INK, TEAL } from "./modelface.js";
@@ -45,7 +45,10 @@ export function gapBox(g: Rect, size: { w: number; d: number }, wall: number): R
   return { x: x0, y: y0, w: x1 - x0, d: y1 - y0 };
 }
 
-export const noMarks = (): Record<MarkKind, SVGElement[]> => ({ seam: [], forced: [], notch: [], height: [], shrunk: [] });
+/** A layer of the plan: SVG elements, drawn in order. */
+export type Els = ReactElement[];
+
+export const noMarks = (): Record<MarkKind, Els> => ({ seam: [], forced: [], notch: [], height: [], shrunk: [] });
 
 type Line = { x1: number; y1: number; x2: number; y2: number };
 
@@ -79,81 +82,98 @@ export const wallOutlinesOf = (ctx: PlanCtx) => {
   return (rect: Rect) => wallOutlines(rect, ctx.tiles.map((p) => p.t), walls, ctx.X, ctx.Y, { radius: ctx.radius, stroke: DIV_PX });
 };
 
-export function groundLayer(ctx: PlanCtx): SVGElement[] {
+export function groundLayer(ctx: PlanCtx): Els {
   const { X, Y, k, radius: r } = ctx;
   const radii = ({ outer: o }: Pick<ExplodedTile, "outer">) => [o.left && o.back, o.right && o.back, o.right && o.front, o.left && o.front].map((round) => (round ? r : 0));
   return ctx.tiles.map(({ t }) => {
     const g = t.region;
-    return s("path", { d: roundRect(X(g.x0 + t.dx), Y(g.y1 + t.dy), (g.x1 - g.x0) * k, (g.y1 - g.y0) * k, radii(t)), fill: "#fff", "data-drawer": "" });
+    return <path d={roundRect(X(g.x0 + t.dx), Y(g.y1 + t.dy), (g.x1 - g.x0) * k, (g.y1 - g.y0) * k, radii(t))} fill="#fff" data-drawer="" />;
   });
 }
 
-export function floorsLayer(ctx: PlanCtx): SVGElement[] {
+export function floorsLayer(ctx: PlanCtx): Els {
   const { input } = ctx;
-  const out: SVGElement[] = [];
+  const out: Els = [];
   for (const [id, c] of input.raw) {
     const fill = input.colors.get(id)?.tint;
     if (!fill) continue;
-    for (const p of floorPieces(ctx, c)) out.push(s("rect", { ...rectOf(ctx, p), fill, class: "nohit", "data-cell-fill": id }));
+    for (const p of floorPieces(ctx, c)) out.push(<rect {...rectOf(ctx, p)} fill={fill} className="nohit" data-cell-fill={id} />);
   }
   if (!input.resize?.resized.length) return out;
-  const hatch = s("line", { x1: 0, y1: 0, x2: 0, y2: 8, stroke: TEAL, "stroke-opacity": 0.28, "stroke-width": 3 });
-  out.push(s("defs", {}, s("pattern", { id: "rz-hatch", width: 8, height: 8, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, hatch)));
+  out.push(
+    <defs>
+      <pattern id="rz-hatch" width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <line x1={0} y1={0} x2={0} y2={8} stroke={TEAL} strokeOpacity={0.28} strokeWidth={3} />
+      </pattern>
+    </defs>,
+  );
   for (const id of input.resize.resized) {
     const c = input.raw.get(id);
     if (!c) continue;
-    for (const p of floorPieces(ctx, c)) out.push(s("rect", { ...rectOf(ctx, p), fill: "url(#rz-hatch)", class: "nohit resized" }));
+    for (const p of floorPieces(ctx, c)) out.push(<rect {...rectOf(ctx, p)} fill="url(#rz-hatch)" className="nohit resized" />);
   }
   return out;
 }
 
-export function gapsLayer(ctx: PlanCtx): { defs: SVGElement[]; areas: SVGElement[] } {
+export function gapsLayer(ctx: PlanCtx): { defs: Els; areas: Els } {
   const { input, X, Y, k } = ctx;
   if (!input.gaps?.length) return { defs: [], areas: [] };
-  const hatch = s(
-    "pattern",
-    { id: "gap-hatch", width: 8, height: 8, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" },
-    s("rect", { width: 8, height: 8, fill: "#F4F5F7" }),
-    s("rect", { width: 1.3, height: 8, fill: "#C3C9D1" }),
-  );
-  const areas: SVGElement[] = [];
+  const areas: Els = [];
   for (const g of input.gaps) {
     const r = gapBox(g, input.size, input.wall);
-    areas.push(s("rect", { x: X(r.x), y: Y(r.y + r.d), width: r.w * k, height: r.d * k, fill: "url(#gap-hatch)", class: "gap", "data-gap": g.id }));
-    if (r.w * k > 110 && r.d * k > 30) areas.push(s("text", { x: X(r.x + r.w / 2), y: Y(r.y + r.d / 2) + 4, class: "gap-t" }, `Empty · ${mm(g.w)} × ${mm(g.d)}`));
+    areas.push(<rect x={X(r.x)} y={Y(r.y + r.d)} width={r.w * k} height={r.d * k} fill="url(#gap-hatch)" className="gap" data-gap={g.id} />);
+    if (r.w * k > 110 && r.d * k > 30) {
+      areas.push(
+        <text x={X(r.x + r.w / 2)} y={Y(r.y + r.d / 2) + 4} className="gap-t">
+          {`Empty · ${mm(g.w)} × ${mm(g.d)}`}
+        </text>,
+      );
+    }
   }
-  return { defs: [s("defs", {}, hatch)], areas };
+  const defs = (
+    <defs>
+      <pattern id="gap-hatch" width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width={8} height={8} fill="#F4F5F7" />
+        <rect width={1.3} height={8} fill="#C3C9D1" />
+      </pattern>
+    </defs>
+  );
+  return { defs: [defs], areas };
 }
 
-export function tileIdsLayer(ctx: PlanCtx): { ids: SVGElement[]; outlines: SVGElement[]; boxes: Box[] } {
-  const ids: SVGElement[] = [];
-  const outlines: SVGElement[] = [];
+export function tileIdsLayer(ctx: PlanCtx): { ids: Els; outlines: Els; boxes: Box[] } {
+  const ids: Els = [];
+  const outlines: Els = [];
   const boxes: Box[] = [];
   for (const t of ctx.input.tiles) {
     const p = ctx.tiles.find((x) => x.t.id === t.id);
     if (!p) continue;
     const b = p.drawn;
-    ids.push(s("text", { x: b.r - TILE_ID_INSET, y: b.b - TILE_ID_INSET, "text-anchor": "end", class: "tile-id" }, t.id));
+    ids.push(
+      <text x={b.r - TILE_ID_INSET} y={b.b - TILE_ID_INSET} textAnchor="end" className="tile-id">
+        {t.id}
+      </text>,
+    );
     boxes.push({ l: b.r - TILE_ID_INSET - t.id.length * 6.5, r: b.r - TILE_ID_INSET, t: b.b - TILE_ID_INSET - 9, b: b.b - TILE_ID_INSET + 2 });
-    if (!t.fits) outlines.push(s("rect", { ...box({ l: b.l + 1.5, t: b.t + 1.5, r: b.r - 1.5, b: b.b - 1.5 }), fill: "none", stroke: ORANGE, "stroke-width": 3, class: "nohit" }));
+    if (!t.fits) outlines.push(<rect {...box({ l: b.l + 1.5, t: b.t + 1.5, r: b.r - 1.5, b: b.b - 1.5 })} fill="none" stroke={ORANGE} strokeWidth={3} className="nohit" />);
   }
   return { ids, outlines, boxes };
 }
 
-export function cellHitsLayer(ctx: PlanCtx): SVGElement[] {
+export function cellHitsLayer(ctx: PlanCtx): Els {
   const { input } = ctx;
   return [...input.raw].flatMap(([id, c]) => {
     const sel = cellSelected(input.selection, id);
-    return floorPieces(ctx, c).map((p) => s("rect", { class: `cmp${sel ? " selected" : ""}`, ...rectOf(ctx, p), "data-cell": id }));
+    return floorPieces(ctx, c).map((p) => <rect className={`cmp${sel ? " selected" : ""}`} {...rectOf(ctx, p)} data-cell={id} />);
   });
 }
 
-export function previewLines(ctx: PlanCtx): SVGElement[] {
+export function previewLines(ctx: PlanCtx): Els {
   if (!ctx.input.preview) return [];
   const { cell: c, axis, centres } = ctx.input.preview;
   const vertical = axis === "x";
   return centres.flatMap((at) =>
-    ctx.lineParts(vertical, at, ...across(c, vertical)).map((p) => s("line", { ...ctx.lineAt(vertical, at, p.a, p.b, p.dx, p.dy), stroke: TEAL, "stroke-width": 2, "stroke-dasharray": "6 4", class: "nohit" })),
+    ctx.lineParts(vertical, at, ...across(c, vertical)).map((p) => <line {...ctx.lineAt(vertical, at, p.a, p.b, p.dx, p.dy)} stroke={TEAL} strokeWidth={2} strokeDasharray="6 4" className="nohit" />),
   );
 }
 
@@ -175,21 +195,39 @@ export const tagRoom = (labels: readonly SizeLabel[], tileIds: readonly Box[]): 
   ...tileIds,
 ];
 
-export function labelsLayer(ctx: PlanCtx, labels: readonly SizeLabel[]): SVGElement[] {
-  const els: SVGElement[] = [];
+export function labelsLayer(ctx: PlanCtx, labels: readonly SizeLabel[]): Els {
+  const els: Els = [];
   for (const { c, sel, text, cx, cy, fits } of labels) {
     const raw = ctx.input.raw.get(c.id);
-    const g = s("g", { class: `lbl${fits || sel ? "" : " small"}${sel ? " sel" : ""}`, "data-cell": c.id });
-    g.append(s("text", { x: cx, y: cy }, text));
-    if (isShrunk(c, raw)) {
-      const tw = text.length * 6.1;
-      const underline = s("line", { x1: cx - tw / 2, x2: cx + tw / 2, y1: cy + 8, y2: cy + 8, class: "dotted" });
-      g.append(underline);
-      g.append(s("title", {}, `${mm(raw!.w)} × ${mm(raw!.d)} before the seam wall`));
-      g.classList.add("shrunk");
-      ctx.hi.shrunk.push(s("g", { class: "lbl" }, s("text", { x: cx, y: cy }, text), underline.cloneNode()));
+    const cls = `lbl${fits || sel ? "" : " small"}${sel ? " sel" : ""}`;
+    const label = (
+      <text x={cx} y={cy}>
+        {text}
+      </text>
+    );
+    if (!isShrunk(c, raw)) {
+      els.push(
+        <g className={cls} data-cell={c.id}>
+          {label}
+        </g>,
+      );
+      continue;
     }
-    els.push(g);
+    const tw = text.length * 6.1;
+    const underline = <line x1={cx - tw / 2} x2={cx + tw / 2} y1={cy + 8} y2={cy + 8} className="dotted" />;
+    els.push(
+      <g className={`${cls} shrunk`} data-cell={c.id}>
+        {label}
+        {underline}
+        <title>{`${mm(raw!.w)} × ${mm(raw!.d)} before the seam wall`}</title>
+      </g>,
+    );
+    ctx.hi.shrunk.push(
+      <g className="lbl">
+        {label}
+        {underline}
+      </g>,
+    );
   }
   return els;
 }
@@ -212,26 +250,27 @@ function dividerGeom(ctx: PlanCtx, v: GeneratedDivider) {
 const wallPx = (vertical: boolean, side: -1 | 1) => (vertical ? side : -side) * (SEAM_GAP_PX / 2 + DIV_PX / 2);
 const nudge = <L extends Line>(l: L, vertical: boolean, px: number): L => (vertical ? { ...l, x1: l.x1 + px, x2: l.x2 + px } : { ...l, y1: l.y1 + px, y2: l.y2 + px });
 
-function dividerWalls(g: DividerGeom): SVGElement[] {
+function dividerWalls(g: DividerGeom): Els {
   const { v, sel } = g;
-  return v.seam ? [] : g.parts.map(({ l }) => s("line", { ...l, stroke: sel ? TEAL : INK, "stroke-width": DIV_PX }));
+  return v.seam ? [] : g.parts.map(({ l }) => <line {...l} stroke={sel ? TEAL : INK} strokeWidth={DIV_PX} />);
 }
 
-function dividerHits(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
+function dividerHits(ctx: PlanCtx, g: DividerGeom): Els {
   const { v, vertical, c } = g;
-  const out: SVGElement[] = [];
+  const out: Els = [];
   const taps = v.seam ? ctx.input.seamTaps?.get(v.id) : undefined;
   const whole = taps?.find((x) => !x.stretch);
-  const seamHit = (l: Line, tap?: { label: string; stretch?: readonly string[] }) =>
-    s("line", {
-      ...l,
-      class: `dv-hit seam-hit${tap ? " tap" : ""}`,
-      "data-div": v.id,
-      "data-seam": v.seamMode === "on" ? "on" : "auto",
-      ...(tap ? { tabindex: "0", role: "button", "aria-label": tap.label } : {}),
-      ...(tap?.stretch ? { "data-stretch": tap.stretch.join(" ") } : {}),
-      style: `stroke-width:${tap ? ctx.seamHitPx : ctx.hitPx}px`,
-    });
+  const seamHit = (l: Line, tap?: { label: string; stretch?: readonly string[] }) => (
+    <line
+      {...l}
+      className={`dv-hit seam-hit${tap ? " tap" : ""}`}
+      data-div={v.id}
+      data-seam={v.seamMode === "on" ? "on" : "auto"}
+      {...(tap ? { tabIndex: 0, role: "button", "aria-label": tap.label } : {})}
+      {...(tap?.stretch ? { "data-stretch": tap.stretch.join(" ") } : {})}
+      style={{ strokeWidth: `${tap ? ctx.seamHitPx : ctx.hitPx}px` }}
+    />
+  );
   const onSeam = v.seam ? g.parts : [];
   for (const line of onSeam) {
     out.push(seamHit(line.l, whole && { label: whole.label }));
@@ -242,16 +281,16 @@ function dividerHits(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
       if (to > from) out.push(seamHit(ctx.lineAt(vertical, c, from, to, line.dx, line.dy), tap));
     }
   }
-  for (const { l } of v.seam ? [] : g.parts) out.push(s("line", { ...l, class: `dv-hit ${v.axis}`, "data-div": v.id, style: `stroke-width:${ctx.hitPx}px` }));
+  for (const { l } of v.seam ? [] : g.parts) out.push(<line {...l} className={`dv-hit ${v.axis}`} data-div={v.id} style={{ strokeWidth: `${ctx.hitPx}px` }} />);
   return out;
 }
 
-function dividerSelection(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
+function dividerSelection(ctx: PlanCtx, g: DividerGeom): Els {
   const { input } = ctx;
   const { v, picked, sel, vertical, c, a, b } = g;
-  const out: SVGElement[] = [];
+  const out: Els = [];
   if (input.resize?.moving.some((m) => m.id === v.id)) {
-    for (const { l } of g.parts) out.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit moving" }));
+    for (const { l } of g.parts) out.push(<line {...l} stroke={TEAL} strokeWidth={DIV_PX} className="nohit moving" />);
   }
   if (!sel) return out;
   const stretchKeys = picked?.id === v.id && v.seam ? picked.stretch : undefined;
@@ -264,12 +303,23 @@ function dividerSelection(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
       .map((p) => ({ ...p, l: nudge(p.l, vertical, wallPx(vertical, side)) }));
   const lines = !v.seam ? [g.parts] : [wallParts(-1, stretch && [stretch]), wallParts(1, stretch && [stretch])];
   for (const ps of lines) {
-    for (const { l } of ps) out.push(s("line", { ...l, stroke: TEAL, "stroke-width": v.seam ? DIV_PX : DIV_PX + 2, class: v.seam ? "nohit" : "nohit sel-anchor" }));
+    for (const { l } of ps) out.push(<line {...l} stroke={TEAL} strokeWidth={v.seam ? DIV_PX : DIV_PX + 2} className={v.seam ? "nohit" : "nohit sel-anchor"} />);
   }
   if (v.seam) {
     const m = stretch ? (stretch[0] + stretch[1]) / 2 : (a + b) / 2;
     const [dx, dy] = ctx.ex.offsetAt(vertical ? c : m, vertical ? m : c);
-    out.push(s("rect", { x: ctx.X((vertical ? c : m) + dx), y: ctx.Y((vertical ? m : c) + dy), width: 0.01, height: 0.01, fill: "none", class: "nohit sel-anchor seam-anchor", tabindex: "-1", "data-seam": v.id }));
+    out.push(
+      <rect
+        x={ctx.X((vertical ? c : m) + dx)}
+        y={ctx.Y((vertical ? m : c) + dy)}
+        width={0.01}
+        height={0.01}
+        fill="none"
+        className="nohit sel-anchor seam-anchor"
+        tabIndex={-1}
+        data-seam={v.id}
+      />,
+    );
   }
   return out;
 }
@@ -287,25 +337,25 @@ function alongPx(ctx: PlanCtx, g: DividerGeom, along: number, side = 0) {
   return vertical ? { x: ctx.X(cc + dx), y: ctx.Y(along + dy) } : { x: ctx.X(along + dx), y: ctx.Y(cc + dy) };
 }
 
-function dividerNotches(ctx: PlanCtx, g: DividerGeom): SVGElement[] {
-  const out: SVGElement[] = [];
+function dividerNotches(ctx: PlanCtx, g: DividerGeom): Els {
+  const out: Els = [];
   for (const mark of g.v.notches) {
     const n = notchSpan(mark.notch) * ctx.k;
     for (const side of g.v.seam ? ([-1, 1] as const) : ([0] as const)) {
       const m = alongPx(ctx, g, mark.along, side);
       const off = side ? wallPx(g.vertical, side) : 0;
       const r = g.vertical ? { x: m.x + off - DIV_PX / 2, y: m.y - n / 2, width: DIV_PX, height: n } : { x: m.x - n / 2, y: m.y + off - DIV_PX / 2, width: n, height: DIV_PX };
-      out.push(s("rect", { ...r, fill: g.sel ? NOTCH_SEL : NOTCH, class: "nohit" }));
+      out.push(<rect {...r} fill={g.sel ? NOTCH_SEL : NOTCH} className="nohit" />);
       const ring = { x: r.x - RING_GAP, y: r.y - RING_GAP, width: r.width + 2 * RING_GAP, height: r.height + 2 * RING_GAP };
-      ctx.hi.notch.push(s("rect", { ...r, fill: TEAL }), s("rect", { ...ring, rx: RING_GAP, fill: "none", stroke: TEAL, "stroke-width": RING_PX }));
+      ctx.hi.notch.push(<rect {...r} fill={TEAL} />, <rect {...ring} rx={RING_GAP} fill="none" stroke={TEAL} strokeWidth={RING_PX} />);
     }
   }
   return out;
 }
 
-function dividerHeights(ctx: PlanCtx, g: DividerGeom, taken: Box[]): SVGElement[] {
+function dividerHeights(ctx: PlanCtx, g: DividerGeom, taken: Box[]): Els {
   const { vertical } = g;
-  const out: SVGElement[] = [];
+  const out: Els = [];
   for (const mark of marksOf(g)) {
     if (mark.height === undefined) continue;
     const m = alongPx(ctx, g, mark.at);
@@ -314,19 +364,24 @@ function dividerHeights(ctx: PlanCtx, g: DividerGeom, taken: Box[]): SVGElement[
     const ends = [alongPx(ctx, g, mark.from), alongPx(ctx, g, mark.to)].map((p) => (vertical ? p.y : p.x));
     const slide = tagSlide(box, vertical ? "y" : "x", [ends[0], ends[1]], taken);
     taken.push(vertical ? { ...box, t: box.t + slide, b: box.b + slide } : { ...box, l: box.l + slide, r: box.r + slide });
-    const pos = vertical ? { x: m.x + DIV_PX / 2 + 4.5, y: m.y + slide, "text-anchor": "start" } : { x: m.x + slide, y: m.y - 11, "text-anchor": "middle" };
-    const tag = s("text", { ...pos, class: "hlbl" }, s("tspan", { class: "hlbl-h" }, "H"), s("tspan", { class: "hlbl-v" }, mm(mark.height)));
+    const pos = vertical ? { x: m.x + DIV_PX / 2 + 4.5, y: m.y + slide, textAnchor: "start" as const } : { x: m.x + slide, y: m.y - 11, textAnchor: "middle" as const };
+    const tag = (
+      <text {...pos} className="hlbl">
+        <tspan className="hlbl-h">H</tspan>
+        <tspan className="hlbl-v">{mm(mark.height)}</tspan>
+      </text>
+    );
     out.push(tag);
-    ctx.hi.height.push(tag.cloneNode(true) as SVGElement);
+    ctx.hi.height.push(tag);
   }
   return out;
 }
 
 export function dividersLayer(ctx: PlanCtx, taken: Box[]) {
-  const walls: SVGElement[] = [];
-  const overlays: SVGElement[] = [];
-  const tags: SVGElement[] = [];
-  const hits: SVGElement[] = [];
+  const walls: Els = [];
+  const overlays: Els = [];
+  const tags: Els = [];
+  const hits: Els = [];
   for (const v of ctx.input.dividers) {
     const g = dividerGeom(ctx, v);
     walls.push(...dividerWalls(g));
@@ -337,9 +392,9 @@ export function dividersLayer(ctx: PlanCtx, taken: Box[]) {
   return { walls, overlays, tags, hits };
 }
 
-export function pieceWallsLayer(ctx: PlanCtx): { overlays: SVGElement[]; hits: SVGElement[] } {
-  const overlays: SVGElement[] = [];
-  const hits: SVGElement[] = [];
+export function pieceWallsLayer(ctx: PlanCtx): { overlays: Els; hits: Els } {
+  const overlays: Els = [];
+  const hits: Els = [];
   (ctx.input.pieceWalls ?? []).forEach((pw, i) => {
     const vertical = pw.axis === "x";
     for (const q of ctx.lineParts(vertical, pw.probe, pw.a, pw.b)) {
@@ -347,54 +402,54 @@ export function pieceWallsLayer(ctx: PlanCtx): { overlays: SVGElement[]; hits: S
       const mx = (l.x1 + l.x2) / 2;
       const my = (l.y1 + l.y2) / 2;
       const [gw, gh] = vertical ? [8, 26] : [26, 8];
-      if (pw.on) overlays.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX, class: "nohit moving" }));
-      hits.push(s("rect", { x: mx - gw / 2, y: my - gh / 2, width: gw, height: gh, rx: 4, class: `handle piece-grip${pw.on ? " on" : ""}` }));
-      hits.push(s("line", { ...l, class: `dv-hit piece-hit ${pw.axis}`, "data-piece-wall": String(i), style: `stroke-width:${ctx.hitPx}px` }));
+      if (pw.on) overlays.push(<line {...l} stroke={TEAL} strokeWidth={DIV_PX} className="nohit moving" />);
+      hits.push(<rect x={mx - gw / 2} y={my - gh / 2} width={gw} height={gh} rx={4} className={`handle piece-grip${pw.on ? " on" : ""}`} />);
+      hits.push(<line {...l} className={`dv-hit piece-hit ${pw.axis}`} data-piece-wall={String(i)} style={{ strokeWidth: `${ctx.hitPx}px` }} />);
     }
   });
   return { overlays, hits };
 }
 
-export function seamsLayer(ctx: PlanCtx): { under: SVGElement[]; drawerHits: SVGElement[] } {
-  const under: SVGElement[] = [];
+export function seamsLayer(ctx: PlanCtx): { under: Els; drawerHits: Els } {
+  const under: Els = [];
   for (const p of ctx.tiles) {
     for (const g of p.strips) {
-      under.push(s("rect", { ...box(g), fill: "#fff", class: "nohit" }));
-      ctx.hi.seam.push(s("rect", { ...box(g), fill: TEAL }));
+      under.push(<rect {...box(g)} fill="#fff" className="nohit" />);
+      ctx.hi.seam.push(<rect {...box(g)} fill={TEAL} />);
     }
   }
-  for (const p of ctx.tiles) under.push(s("path", { d: p.wall, fill: "none", stroke: INK, "stroke-width": DIV_PX, class: "nohit" }));
-  const drawerHits = ctx.tiles.flatMap((p) => outerWallLines(p.drawn, p.t.outer, DIV_PX).map((l) => s("line", { ...l, class: "drawer-hit", "data-drawer-wall": "" })));
+  for (const p of ctx.tiles) under.push(<path d={p.wall} fill="none" stroke={INK} strokeWidth={DIV_PX} className="nohit" />);
+  const drawerHits = ctx.tiles.flatMap((p) => outerWallLines(p.drawn, p.t.outer, DIV_PX).map((l) => <line {...l} className="drawer-hit" data-drawer-wall="" />));
   return { under, drawerHits };
 }
 
-export function floorSeamsLayer(ctx: PlanCtx): { overlays: SVGElement[]; hits: SVGElement[]; ticks: SVGElement[] } {
+export function floorSeamsLayer(ctx: PlanCtx): { overlays: Els; hits: Els; ticks: Els } {
   const { input, lineParts, lineAt } = ctx;
-  const overlays: SVGElement[] = [];
-  const hits: SVGElement[] = [];
-  const ticks: SVGElement[] = [];
+  const overlays: Els = [];
+  const hits: Els = [];
+  const ticks: Els = [];
   input.forcedSeams.forEach((f, i) => {
     const vertical = f.axis === "x";
     const on = input.selection?.kind === "forced" && input.selection.id === String(i);
     for (const q of lineParts(vertical, f.position, ...f.span)) {
       const l = lineAt(vertical, f.position, q.a, q.b, q.dx, q.dy);
-      ctx.hi.forced.push(s("line", { ...l, stroke: TEAL, "stroke-width": SEAM_GAP_PX }));
-      overlays.push(s("line", { ...l, stroke: on ? TEAL : INK, "stroke-width": on ? DIV_PX : 1.6, "stroke-dasharray": "7 5", class: `nohit floor-seam${on ? " sel-anchor" : ""}` }));
-      hits.push(s("line", { ...l, class: "dv-hit seam-hit", "data-forced": String(i), style: `stroke-width:${ctx.hitPx}px` }));
+      ctx.hi.forced.push(<line {...l} stroke={TEAL} strokeWidth={SEAM_GAP_PX} />);
+      overlays.push(<line {...l} stroke={on ? TEAL : INK} strokeWidth={on ? DIV_PX : 1.6} strokeDasharray="7 5" className={`nohit floor-seam${on ? " sel-anchor" : ""}`} />);
+      hits.push(<line {...l} className="dv-hit seam-hit" data-forced={String(i)} style={{ strokeWidth: `${ctx.hitPx}px` }} />);
     }
   });
   if (!ctx.ex.split) {
     for (const f of input.forcedSeams) {
       for (const l of forcedTicks(f, input.size, ctx.X, ctx.Y, DIV_PX, input.forcedSeams)) {
-        ticks.push(s("line", { ...l, stroke: INK, "stroke-width": DIV_PX, class: "nohit" }));
-        ctx.hi.forced.push(s("line", { ...l, stroke: TEAL, "stroke-width": DIV_PX }));
+        ticks.push(<line {...l} stroke={INK} strokeWidth={DIV_PX} className="nohit" />);
+        ctx.hi.forced.push(<line {...l} stroke={TEAL} strokeWidth={DIV_PX} />);
       }
     }
   }
   return { overlays, hits, ticks };
 }
 
-export function selectionOutline(ctx: PlanCtx, outlinesOf: (rect: Rect) => string[]): SVGElement[] {
+export function selectionOutline(ctx: PlanCtx, outlinesOf: (rect: Rect) => string[]): Els {
   const { input } = ctx;
   if (input.selection?.kind !== "cell") return [];
   const ids = selectedCells(input.selection);
@@ -403,10 +458,10 @@ export function selectionOutline(ctx: PlanCtx, outlinesOf: (rect: Rect) => strin
   const x0 = Math.min(...cells.map((c) => c.x));
   const y0 = Math.min(...cells.map((c) => c.y));
   const rect = { x: x0, y: y0, w: Math.max(...cells.map((c) => c.x + c.w)) - x0, d: Math.max(...cells.map((c) => c.y + c.d)) - y0 };
-  return outlinesOf(rect).map((d) => s("path", { d, fill: "none", stroke: TEAL, "stroke-width": DIV_PX, class: "nohit sel-outline sel-anchor" }));
+  return outlinesOf(rect).map((d) => <path d={d} fill="none" stroke={TEAL} strokeWidth={DIV_PX} className="nohit sel-outline sel-anchor" />);
 }
 
-export function gapSelection(ctx: PlanCtx): SVGElement[] {
+export function gapSelection(ctx: PlanCtx): Els {
   const { input, X, Y, k } = ctx;
   const sel = input.selection;
   const g = sel?.kind === "gap" ? input.gaps?.find((x) => x.id === sel.id) : undefined;
@@ -414,22 +469,22 @@ export function gapSelection(ctx: PlanCtx): SVGElement[] {
   const r = gapBox(g, input.size, input.wall);
   const inset = 3;
   return [
-    s("rect", {
-      x: X(r.x) + inset,
-      y: Y(r.y + r.d) + inset,
-      width: Math.max(r.w * k - 2 * inset, 0),
-      height: Math.max(r.d * k - 2 * inset, 0),
-      rx: 4,
-      fill: "rgba(11,122,112,.07)",
-      stroke: TEAL,
-      "stroke-width": 2.5,
-      "stroke-dasharray": "6 4",
-      class: "nohit sel-anchor",
-    }),
+    <rect
+      x={X(r.x) + inset}
+      y={Y(r.y + r.d) + inset}
+      width={Math.max(r.w * k - 2 * inset, 0)}
+      height={Math.max(r.d * k - 2 * inset, 0)}
+      rx={4}
+      fill="rgba(11,122,112,.07)"
+      stroke={TEAL}
+      strokeWidth={2.5}
+      strokeDasharray="6 4"
+      className="nohit sel-anchor"
+    />,
   ];
 }
 
-export function rulers(ctx: PlanCtx): SVGElement[] {
+export function rulers(ctx: PlanCtx): Els {
   const { w, d } = ctx.input.size;
   const b = ctx.ex.bounds;
   const L = ctx.X(b.x0);
@@ -441,11 +496,17 @@ export function rulers(ctx: PlanCtx): SVGElement[] {
   const mid = (near + far) / 2;
   const left = L - mid;
   return [
-    s("rect", { x: L, y: F + near, width: R - L, height: STRIP_PX, class: "strip" }),
-    s("rect", { x: L - far, y: B, width: STRIP_PX, height: F - B, class: "strip" }),
-    s("rect", { x: L - far, y: F + near, width: STRIP_PX, height: STRIP_PX, class: "strip-corner" }),
-    s("text", { x: L + 10, y: F + mid, class: "strip-t front" }, "FRONT"),
-    s("text", { x: R - 10, y: F + mid, class: "strip-t", "text-anchor": "end" }, `${mm(w)} mm`),
-    s("text", { x: left, y: (B + F) / 2, class: "strip-t", "text-anchor": "middle", transform: `rotate(-90 ${left} ${(B + F) / 2})` }, `${mm(d)} mm`),
+    <rect x={L} y={F + near} width={R - L} height={STRIP_PX} className="strip" />,
+    <rect x={L - far} y={B} width={STRIP_PX} height={F - B} className="strip" />,
+    <rect x={L - far} y={F + near} width={STRIP_PX} height={STRIP_PX} className="strip-corner" />,
+    <text x={L + 10} y={F + mid} className="strip-t front">
+      FRONT
+    </text>,
+    <text x={R - 10} y={F + mid} className="strip-t" textAnchor="end">
+      {`${mm(w)} mm`}
+    </text>,
+    <text x={left} y={(B + F) / 2} className="strip-t" textAnchor="middle" transform={`rotate(-90 ${left} ${(B + F) / 2})`}>
+      {`${mm(d)} mm`}
+    </text>,
   ];
 }

@@ -6,7 +6,8 @@ import { Legend } from "./components/Legend/Legend.js";
 import { mm } from "./format.js";
 import type { MarkKind } from "./legend.js";
 import { EXPLODE_MM, explodeLayout, type Exploded } from "./pieces.js";
-import { DRAWER_SELECTOR, STRIP_GAP, STRIP_PX, createPlan, type PlanEvents } from "./plan.js";
+import { DRAWER_SELECTOR, STRIP_GAP, STRIP_PX, type PlanFrame } from "./plan.js";
+import { createStore, type Store } from "./store.js";
 import { NO_SHAPE, createPreview, type PreviewSelection, type PreviewShape, type PreviewTile } from "./preview.js";
 import { createViewState } from "./viewstate.js";
 import type { Rect } from "../core/index.js";
@@ -40,9 +41,25 @@ const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w
 
 const footprints = (m: ViewModel) => m.tiles.map((t) => ({ id: t.id, ...t.footprint }));
 
-export interface ViewEvents extends PlanEvents {
+export interface ViewEvents {
   pickCell(id: string | null): void;
 }
+
+/** What the view tells the plan: the frame it's drawn at, and what is shown over it from elsewhere. */
+export interface PlanView {
+  frame: PlanFrame | undefined;
+  /** The size labels fade as the view tilts. */
+  labelOpacity: number;
+  /** A compartment under the pointer in the tiles bar. */
+  hover: Rect | null;
+  /** The Legend row under the pointer. */
+  highlight: MarkKind | null;
+  /** Bumped to draw the plan again when what it shows changed outside the stores (a tap on a wall, no drag). */
+  rev: number;
+}
+
+const sameFrame = (a: PlanFrame, b: PlanFrame) =>
+  a.width === b.width && a.height === b.height && a.k === b.k && a.ox === b.ox && a.oy === b.oy && a.exploded === b.exploded && a.editable === b.editable;
 
 export function createView(host: HTMLElement, events: ViewEvents) {
   const planLayer = h("div", { class: "lv-plan" });
@@ -58,15 +75,16 @@ export function createView(host: HTMLElement, events: ViewEvents) {
   host.append(planLayer, modelLayer, marks, hiLayer, tab, chip, handle, resetBtn, legendBox);
 
   const legend = createRoot(legendBox);
-  const highlightKind = (kind: MarkKind | null) => plan.setHighlight(kind);
+  const planView: Store<PlanView> = createStore<PlanView>({ frame: undefined, labelOpacity: 1, hover: null, highlight: null, rev: 0 });
+  const highlightKind = (kind: MarkKind | null) => planView.set({ highlight: kind });
   let shownMarks: MarkKind[] = [];
   const showMarks = (kinds: MarkKind[]) => legend.render(createElement(Legend, { marks: kinds, highlight: highlightKind }));
-  const plan = createPlan(planLayer, events, (kinds) => {
+  const planMarks = (kinds: MarkKind[]) => {
     if (kinds.join() === shownMarks.join()) return;
     shownMarks = kinds;
     showMarks(kinds);
-  });
-  if (!shownMarks.length) showMarks(shownMarks);
+  };
+  showMarks(shownMarks);
   const preview = createPreview(modelLayer);
   const state = createViewState();
 
@@ -97,7 +115,7 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     return apartCache.bounds;
   }
 
-  function update(redraw = true) {
+  function update() {
     const W = host.clientWidth;
     const H = host.clientHeight;
     if (!model || !W || !H) return;
@@ -117,7 +135,9 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     const nowEditable = state.editable();
 
     const { ox, oy } = planOrigin(cam);
-    plan.setFrame({ width: W, height: H, k, ox, oy, exploded: ex, editable: nowEditable, labelOpacity: labelOpacity(state.pitch) }, redraw);
+    const was = planView.get().frame;
+    const frame: PlanFrame = { width: W, height: H, k, ox, oy, exploded: ex, editable: nowEditable };
+    planView.set({ frame: was && sameFrame(was, frame) ? was : frame, labelOpacity: labelOpacity(state.pitch) });
     const m = planMatrix(cam, -gap);
     const identity = Math.abs(m[0] - 1) + Math.abs(m[1]) + Math.abs(m[2]) + Math.abs(m[3] - 1) + Math.abs(m[4]) + Math.abs(m[5]) < 1e-6;
     planLayer.style.transform = identity ? "" : `matrix(${m.join(",")})`;
@@ -364,12 +384,19 @@ export function createView(host: HTMLElement, events: ViewEvents) {
   new ResizeObserver(() => update()).observe(host);
 
   return {
-    plan,
+    /** Where the plan is drawn, and what the view tells it. */
+    plan: {
+      el: planLayer,
+      view: planView,
+      marks: planMarks,
+      /** Draws the plan again: what it shows changed outside the stores. */
+      redraw: () => planView.set((v) => ({ rev: v.rev + 1 })),
+    },
     setModel(next: ViewModel, meshes = true) {
       model = next;
       exploded = null;
       if (meshes) preview.update(next.tiles, next.shape, next.cells);
-      update(false);
+      update();
     },
     setSelection(next: PreviewSelection) {
       if (preview.setSelection(next)) update();
@@ -377,7 +404,7 @@ export function createView(host: HTMLElement, events: ViewEvents) {
     setHighlight(next: CellHighlight) {
       highlight = next;
       const { selected, hover } = next;
-      plan.setHover(hover && !(selected && sameRect(hover.rect, selected.rect)) ? hover.raw : null);
+      planView.set({ hover: hover && !(selected && sameRect(hover.rect, selected.rect)) ? hover.raw : null });
       update();
     },
     clearModel() {
@@ -385,7 +412,7 @@ export function createView(host: HTMLElement, events: ViewEvents) {
       cam = null;
       exploded = null;
       preview.update([], NO_SHAPE);
-      plan.clear();
+      planView.set({ frame: undefined });
       marks.replaceChildren();
       hiLayer.replaceChildren();
       tab.hidden = chip.hidden = handle.hidden = resetBtn.hidden = true;

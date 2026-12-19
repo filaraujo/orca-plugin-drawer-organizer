@@ -1,6 +1,7 @@
 import { planDesign, insertSize, type Design } from "../core/index.js";
 import { h } from "../app/dom.js";
-import { createPlan, STRIP_GAP, STRIP_PX, type PlanEvents, type PlanFrame, type Selection } from "../app/plan.js";
+import { STRIP_GAP, STRIP_PX, type PlanEvents, type PlanFrame, type Selection } from "../app/plan.js";
+import { mountPlan } from "./mountplan.js";
 import { planInput } from "../app/planinput.js";
 import { explodeLayout } from "../app/pieces.js";
 import { withTileNames } from "../app/tilebar.js";
@@ -25,12 +26,11 @@ export function drawPlan(design: Design, selection: Selection = null): HTMLEleme
     oy: PAD.t + size.d * k,
     exploded: explodeLayout(r.tiles.map((t) => ({ id: t.id, ...t.footprint })), size, design.tileGap, 0),
     editable: false,
-    labelOpacity: 1,
   };
   const host = h("div", { class: "sc-plan" });
   host.style.width = `${frame.width}px`;
   host.style.height = `${frame.height}px`;
-  const plan = createPlan(host, inert, () => {});
+  const plan = mountPlan(host, inert);
   plan.setFrame(frame);
   plan.render(planInput(design, r, selection));
   return host;
