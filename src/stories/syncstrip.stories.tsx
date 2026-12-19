@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/html-vite";
 import { expect } from "storybook/test";
-import { syncStrip } from "../app/accountui.js";
-import { h } from "../app/dom.js";
+import { SyncStrip } from "../app/components/YourDesigns/YourDesigns.js";
 import { type Held, SAM, fakeAccount } from "./account.js";
+import { mount } from "./mount.js";
 
 /** The strip above "Your designs" after a first sign-in (#323): the upload, then what stayed on this machine. */
 export default { title: "Home/First sign-in strip", tags: ["play"] } satisfies Meta;
@@ -14,7 +14,9 @@ function strip(held: Record<string, Held>, run: (emit: ReturnType<typeof fakeAcc
     state.signedIn(SAM, true);
     emit({ type: "status", status: "syncing" });
     run(emit);
-    return h("div", { class: "home-right", style: "padding:24px; max-width:720px" }, syncStrip(state, () => {}) ?? "");
+    const el = mount(<SyncStrip view={state.view} onShow={() => {}} onDismiss={() => state.dismissResult()} />, "padding:24px; max-width:720px");
+    el.className = "home-right";
+    return el;
   };
 }
 const over = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`d${i}`, "too-large" as const]));

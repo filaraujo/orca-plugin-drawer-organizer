@@ -126,7 +126,8 @@ function drive() {
     out.openCancelled = true;
     const typeIn = (label, v) => {
       const i = document.querySelector(`.card.new input[aria-label="${label}"]`);
-      i.value = v;
+      // The prototype's setter, as typing does: React's field misses a plain `i.value = v`.
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, v);
       i.dispatchEvent(new Event("input", { bubbles: true }));
     };
     for (const [label, v] of [["Drawer width", "400"], ["Drawer depth", "400"], ["Drawer height", "50"], ["Bed width", "256"], ["Bed depth", "256"]]) typeIn(label, v);

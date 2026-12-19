@@ -3,7 +3,7 @@ import { DEFAULTS, initGeometry, loadDefaults, openDesign, serializeDesign, type
 import { hasOrca } from "../web/orca.js";
 import { accountClient, type Account } from "./account.js";
 import { accountState } from "./accountstate.js";
-import { accountHeader } from "./accountui.js";
+import type { AccountUiDeps } from "./accountui.js";
 import { call, hasHost, hostCall, onDesignsChanged } from "./bridge.js";
 import { createEditor } from "./editor.js";
 import { EDITOR_HELP } from "./guidelinks.js";
@@ -160,9 +160,9 @@ async function main() {
     account!.signedIn(a, viaSignIn);
   }
   const devices = sync && account ? createDevices({ client, toast: (text, kind) => toast(text, kind), sessionGone: () => void sync.sync() }) : undefined;
-  const header =
+  const accountUi: AccountUiDeps | undefined =
     sync && account
-      ? accountHeader({
+      ? {
           state: account,
           client,
           orca: hasOrca(),
@@ -179,12 +179,12 @@ async function main() {
             if (!editorEl.hidden) void editor.flush().then(() => (showHome(), home.openDevices()));
             else home.openDevices();
           },
-        })
+        }
       : undefined;
 
   const home = createHome(homeEl, {
     intro: !hasOrca(),
-    account: account && header ? { state: account, header, devices } : undefined,
+    account: account && accountUi ? { state: account, ui: accountUi, devices } : undefined,
     host,
     navigate,
     href: routeHref,
