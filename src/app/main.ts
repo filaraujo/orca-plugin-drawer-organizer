@@ -77,7 +77,11 @@ async function main() {
     home.show(designs);
   }
 
+  /** The project a design opened with no id goes into once it's saved (#399): the one Home was filtered to. */
+  let newInto: string | null = null;
+
   function showEditor(d: Design, id: string | null) {
+    newInto = id === null ? home.project() : null;
     homeEl.hidden = true;
     editorEl.hidden = false;
     navigate({ view: "home" });
@@ -115,10 +119,13 @@ async function main() {
     }
   }
 
-  async function saveCopy(d: Design): Promise<string | undefined> {
+  /** Saves a copy of `d`; it goes into the project of `from`, the design it copies (#399). */
+  async function saveCopy(d: Design, from: string | null): Promise<string | undefined> {
     d.name = `${d.name} copy`;
     try {
       const { id } = await call<{ id: string }>("writeDesign", { designId: null, text: serializeDesign(d) });
+      const project = from && sync?.projectOf(from);
+      if (project) void sync!.moveToProject(id, project);
       await listDesigns();
       return id;
     } catch (e) {
@@ -201,7 +208,7 @@ async function main() {
     },
     async duplicate(id) {
       try {
-        await saveCopy(await readSaved(id));
+        await saveCopy(await readSaved(id), id);
       } catch (e) {
         toast(`Duplicate failed: ${(e as Error).message}`, "err");
       }
@@ -229,9 +236,13 @@ async function main() {
       home.openGuide(EDITOR_HELP, { name, resume: resumeEditor });
     },
     openFile: () => void openFile(),
+    created(id) {
+      if (newInto) void sync?.moveToProject(id, newInto);
+      newInto = null;
+    },
     async duplicate(d) {
       await editor.flush();
-      const id = await saveCopy(d);
+      const id = await saveCopy(d, editor.currentId());
       if (id) showEditor(d, id);
     },
   });

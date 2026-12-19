@@ -43,3 +43,5 @@ Problems turn a card red in the strip under the plan; click it to read them. **F
 **Signed in on a computer you no longer use?** Open **Devices** in your avatar's menu (or **Settings › Devices**) and press **Sign out** on it, or **Sign out everywhere else**. The account is cut off from that device at once, but its files only change the next time the app opens or syncs there: synced designs leave it, and designs that never synced, or whose edits it couldn't push, stay on it marked "Not synced". A device that is never opened again keeps its files on disk.
 
 **Keep a design on one machine only?** Turn off **Sync** in its **⋯** menu on Home: the design leaves your other machines and stays on this one, marked "Not synced". An account holds any number of designs; only a design over 256 KB can't sync.
+
+**Group designs by room or job?** Signed in, use the **Projects** column on Home: **New project** makes one, and **Move to project** in a design's **⋯** menu puts a design in it (and turns its Sync on). New designs go into the picked project. Deleting a project deletes its designs on every device.

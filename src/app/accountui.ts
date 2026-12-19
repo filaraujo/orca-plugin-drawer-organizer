@@ -362,8 +362,11 @@ export function syncMenuItems(item: { on: boolean; blocked: string | null }, tog
   return [h("div", { class: "sep" }), el, h("div", { class: "sep" })];
 }
 
-/** Asks before turning sync off for a design: it leaves every other machine (#379). */
-export function confirmSyncOff(name: string, ok: () => void) {
+/**
+ * Asks before turning sync off for a design: it leaves every other machine (#379), and its project
+ * when it's in one (#399).
+ */
+export function confirmSyncOff(name: string, ok: () => void, project?: string) {
   const dlg = h("div", { class: "dlg", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "so-confirm-h" });
   const dim = h("div", { class: "scrim" }, dlg);
   const close = () => {
@@ -380,7 +383,7 @@ export function confirmSyncOff(name: string, ok: () => void) {
   const go = h("button", { type: "button", class: "btn pri", onClick: () => (close(), ok()) }, "Stop syncing");
   dlg.replaceChildren(
     h("h3", { id: "so-confirm-h" }, `Stop syncing “${name}”?`),
-    h("span", { class: "s13" }, "It leaves your other machines and stays on this one."),
+    h("span", { class: "s13" }, project ? `It leaves ${project} and will only be available on this device.` : "It leaves your other machines and stays on this one."),
     h("div", { class: "dlg-acts end" }, h("button", { type: "button", class: "btn ghost", onClick: close }, "Cancel"), go),
   );
   document.body.append(dim);

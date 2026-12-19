@@ -25,6 +25,16 @@ function fakeSync() {
     async setSyncOn(id: string, on: boolean) {
       f.turned.push([id, on]);
     },
+    placed: {} as Record<string, string>,
+    projects: () => [{ id: "p1", name: "Kitchen" }],
+    projectOf: (id: string) => f.placed[id] ?? null,
+    async moveToProject(id: string, p: string | null) {
+      if (p) f.placed[id] = p;
+      else delete f.placed[id];
+    },
+    createProject: async (name: string) => ({ id: "p2", name }),
+    async renameProject() {},
+    async deleteProject() {},
     emit(e: SyncEvent) {
       if (e.type === "status") f.status = e.status;
       listeners.forEach((l) => l(e));

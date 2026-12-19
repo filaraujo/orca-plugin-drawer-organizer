@@ -14,6 +14,10 @@ import { accountClient } from "./account.js";
  * A design the user turned sync off for (#379) leaves the account in step 1, like a delete, and
  * stays on this machine; step 4 skips it until it's turned back on.
  *
+ * Projects (#399) come with the index, and so does each design's project. A move asked for here
+ * is kept until a pass sends it (after step 3); a design with no copy yet takes its project along
+ * with its first upload in step 4.
+ *
  * A design is "dirty" when its `modified` differs from the one recorded at its last sync,
  * so saves need no hook beyond `changed()`, and a design deleted while the app was closed
  * is still noticed.
@@ -34,7 +38,15 @@ export type SyncEvent =
   /** A pull overwrote this local design with the account's copy; an editor showing it should reload it. */
   | { type: "replaced"; id: string }
   /** Designs with no copy in the account are uploading: `done` of `total`. */
-  | { type: "uploading"; done: number; total: number };
+  | { type: "uploading"; done: number; total: number }
+  /** The account's projects, or which project a design is in, changed (#399). */
+  | { type: "projects" };
+
+/** One of the account's projects (#399). */
+export interface Project {
+  id: string;
+  name: string;
+}
 
 export type HostCall = (type: string, payload?: Record<string, unknown>) => Promise<unknown>;
 
@@ -71,6 +83,7 @@ interface RemoteDesign {
   rev: number;
   modified: number;
   deleted: boolean;
+  project?: string | null;
 }
 
 /**
@@ -82,6 +95,10 @@ interface Link {
   syncId: string;
   rev: number;
   modified: number;
+  /** The project the server has it in (#399). */
+  project?: string | null;
+  /** Its project was deleted here (#399): the pull deletes this copy even with edits not pushed. */
+  gone?: boolean;
 }
 
 interface State {
@@ -90,6 +107,10 @@ interface State {
   synced?: number;
   /** Local designs the user turned sync off for (#379): never uploaded until turned back on. */
   off?: string[];
+  /** The account's projects at the last pass, by name (#399). */
+  projects?: Project[];
+  /** Moves between projects not yet sent, by local id; null takes a design out of its project. */
+  want?: Record<string, string | null>;
 }
 
 const STATE_KEY = (userId: string) => `drawer-organizer:sync:${userId}`;
@@ -104,6 +125,7 @@ class Offline extends Error {}
 class SignedOut extends Error {}
 
 const syncId = () => crypto.randomUUID();
+const byName = (a: Project, b: Project) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || (a.id < b.id ? -1 : 1);
 
 function renamed(text: string, suffix: string): string {
   const d = JSON.parse(text) as { name?: unknown };
@@ -138,6 +160,23 @@ export function createSync(deps: SyncDeps) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** The push `changed()` scheduled, resolved once it has run. */
   let scheduled: { done: Promise<void>; resolve: () => void } | null = null;
+
+  /**
+   * A request to the server outside a pass, for the UI: its JSON body, if any. Throws an `Error`
+   * whose message is for a toast when it's refused or the server can't be reached.
+   */
+  async function direct(send: () => Promise<Response>): Promise<unknown> {
+    if (!userId) throw new Error("Signed out");
+    let res: Response;
+    try {
+      res = await send();
+    } catch (e) {
+      if (e instanceof SignedOut) void run(); // the pass finds the session gone and signs out here
+      throw new Error(e instanceof SignedOut ? "signed out" : "you’re offline");
+    }
+    if (!res.ok) throw new Error(res.status === 404 ? "it’s gone" : "the server refused it");
+    return res.status === 204 ? null : res.json();
+  }
 
   function readJson<T>(key: string): T | null {
     try {
@@ -178,19 +217,23 @@ export function createSync(deps: SyncDeps) {
   }
   const json = { "Content-Type": "application/json" };
   /** The account's index, or null when it still matches `since` (an `ETag`). */
-  async function index(since?: string): Promise<{ designs: RemoteDesign[]; etag: string | null; time?: number; purgedBefore?: number } | null> {
+  async function index(
+    since?: string,
+  ): Promise<{ designs: RemoteDesign[]; projects?: Project[]; etag: string | null; time?: number; purgedBefore?: number } | null> {
     const res = await api("/api/designs", since ? { headers: { "If-None-Match": since } } : {});
     if (res.status === 304) return null;
     if (!res.ok) throw new Offline();
-    const { designs, time, purgedBefore } = (await res.json()) as { designs: RemoteDesign[]; time?: number; purgedBefore?: number };
-    return { designs, etag: res.headers.get("ETag"), time, purgedBefore };
+    const { designs, projects, time, purgedBefore } = (await res.json()) as { designs: RemoteDesign[]; projects?: Project[]; time?: number; purgedBefore?: number };
+    return { designs, projects, etag: res.headers.get("ETag"), time, purgedBefore };
   }
   async function download(id: string): Promise<{ text: string; rev: number; modified: number } | null> {
     const res = await api(`/api/designs/${encodeURIComponent(id)}`);
     return res.ok ? ((await res.json()) as { text: string; rev: number; modified: number }) : null;
   }
-  const upload = (id: string, text: string, baseRev: number, modified: number) =>
-    api(`/api/designs/${encodeURIComponent(id)}`, { method: "PUT", headers: json, body: JSON.stringify({ text, baseRev, modified }) });
+  const upload = (id: string, text: string, baseRev: number, modified: number, project?: string) =>
+    api(`/api/designs/${encodeURIComponent(id)}`, { method: "PUT", headers: json, body: JSON.stringify({ text, baseRev, modified, project }) });
+  /** Who's in which project, to tell when to emit `projects`. */
+  const placement = () => JSON.stringify([state.projects ?? [], Object.entries(state.links).map(([id, l]) => [id, l.project ?? null]), state.want ?? {}]);
 
   const listLocal = async () => (await host("listDesigns")) as LocalDesign[];
   const readLocal = async (id: string) => ((await host("readDesign", { designId: id })) as { text: string }).text;
@@ -210,7 +253,9 @@ export function createSync(deps: SyncDeps) {
     /** Local ids this pass wrote; their `modified` is read back at the end. */
     const wrote = new Set<string>();
     const links = state.links;
-    const dirty = (l: Link, d: LocalDesign | undefined) => !!d && d.modified !== l.modified;
+    const want = (state.want ??= {});
+    const placed = placement();
+    const dirty = (l: Link, d: LocalDesign | undefined) => !!d && !l.gone && d.modified !== l.modified;
 
     let got: Awaited<ReturnType<typeof index>>;
     let local: Map<string, LocalDesign>;
@@ -233,6 +278,7 @@ export function createSync(deps: SyncDeps) {
     for (const id of off) if (!local.has(id)) off.delete(id);
     for (const [localId, link] of Object.entries(links)) {
       if (local.has(localId) && !off.has(localId)) continue;
+      delete want[localId];
       if (remoteById.get(link.syncId)?.deleted === false) {
         await api(`/api/designs/${encodeURIComponent(link.syncId)}`, { method: "DELETE" });
         pushed = true;
@@ -282,7 +328,7 @@ export function createSync(deps: SyncDeps) {
           hostFull = true;
           continue;
         }
-        links[id] = { syncId: r.id, rev: got.rev, modified: NaN };
+        links[id] = { syncId: r.id, rev: got.rev, modified: NaN, project: r.project ?? null };
         wrote.add(id);
         changedLocally = true;
         continue;
@@ -291,6 +337,7 @@ export function createSync(deps: SyncDeps) {
         link.rev = 1; // this machine's own first upload, whose reply was lost: a new design starts at rev 1 (worker/designs.ts)
         emit({ type: "synced", id: localId });
       }
+      link.project = r.project ?? null;
       if (r.rev === link.rev) continue;
       if (dirty(link, local.get(localId))) {
         await conflict(localId, link, r, local.get(localId)!, wrote);
@@ -305,6 +352,12 @@ export function createSync(deps: SyncDeps) {
       changedLocally = true;
     }
     if (changedLocally) local = await refresh(wrote);
+    if (got.projects) state.projects = got.projects;
+    const known = new Set((state.projects ?? []).map((p) => p.id));
+    const fileIn = (localId: string) => {
+      const p = want[localId];
+      return p && known.has(p) ? p : undefined;
+    };
 
     // 3. Push edits.
     const large = new Set<string>();
@@ -332,6 +385,22 @@ export function createSync(deps: SyncDeps) {
       }
     }
 
+    // Moves between projects. A design with no copy yet takes its project along in step 4.
+    for (const [localId, p] of Object.entries(want)) {
+      const link = links[localId];
+      if (!local.has(localId) || off.has(localId) || (p !== null && !known.has(p))) {
+        delete want[localId];
+        continue;
+      }
+      if (!link || link.rev === 0) continue;
+      if ((link.project ?? null) !== p) {
+        const res = await api(`/api/designs/${encodeURIComponent(link.syncId)}/project`, { method: "PUT", headers: json, body: JSON.stringify({ project: p }) });
+        pushed = true;
+        if (res.ok) link.project = p;
+      }
+      delete want[localId]; // sent, or refused because the design or project is gone: nothing to retry
+    }
+
     // 4. Upload designs with no copy on the server, most recently changed first.
     const unlinked = [...local.values()].filter((d) => (!links[d.id] || links[d.id].rev === 0) && !off.has(d.id)).sort((a, b) => b.modified - a.modified);
     let live = [...remoteById.values()].filter((r) => !r.deleted).length;
@@ -343,10 +412,12 @@ export function createSync(deps: SyncDeps) {
       // stays the first attempt's until one succeeds: the server may hold that text, and then an edit
       // since is still dirty once the next pass finds it there.
       const link = (links[d.id] ??= { syncId: syncId(), rev: 0, modified: d.modified });
-      const res = await upload(link.syncId, await readLocal(d.id), 0, d.modified);
+      const project = fileIn(d.id);
+      const res = await upload(link.syncId, await readLocal(d.id), 0, d.modified, project);
       if (res.ok) {
         pushed = true;
-        Object.assign(link, { rev: ((await res.json()) as { rev: number }).rev, modified: d.modified });
+        Object.assign(link, { rev: ((await res.json()) as { rev: number }).rev, modified: d.modified, project: project ?? null });
+        delete want[d.id];
         live++;
         emit({ type: "synced", id: d.id });
       } else if (res.status !== 409 && res.status !== 410) {
@@ -363,6 +434,7 @@ export function createSync(deps: SyncDeps) {
     tooLarge = large;
     setNotSynced(new Set([...local.keys()].filter((id) => !links[id] || links[id].rev === 0 || large.has(id))));
     if (changedLocally) emit({ type: "designs-changed" });
+    if (placement() !== placed) emit({ type: "projects" });
     if (!pushed) etag = got.etag;
   }
 
@@ -567,6 +639,71 @@ export function createSync(deps: SyncDeps) {
       return notSynced.has(id) || tooLarge.has(id);
     },
 
+    /** The account's projects, by name (#399); none while signed out. */
+    projects(): readonly Project[] {
+      return userId ? (state.projects ?? []) : [];
+    },
+
+    /** The project a local design is in, counting a move not yet sent; null when unfiled or signed out. */
+    projectOf(id: string): string | null {
+      if (!userId) return null;
+      const want = state.want ?? {};
+      if (id in want) return want[id];
+      return state.links[id]?.project ?? null;
+    },
+
+    /**
+     * Puts a local design in a project, or takes it out with null (#399), then runs a pass that sends
+     * it. A design with no copy in the account yet, like one just made, goes in with its first upload;
+     * one whose sync was off has it turned on, since only synced designs are in projects.
+     */
+    async moveToProject(id: string, project: string | null): Promise<void> {
+      if (!userId) return;
+      const put = () => {
+        (state.want ??= {})[id] = project;
+        if (project !== null) off.delete(id);
+      };
+      put();
+      emit({ type: "projects" });
+      await run(false, put);
+    },
+
+    /** Makes a project (#399) and returns it; throws when the server can't be reached. */
+    async createProject(name: string): Promise<Project> {
+      const p = (await direct(() => api("/api/projects", { method: "POST", headers: json, body: JSON.stringify({ id: syncId(), name }) }))) as Project;
+      const add = () => (state.projects = [...(state.projects ?? []).filter((x) => x.id !== p.id), p].sort(byName));
+      add();
+      emit({ type: "projects" });
+      void run(false, add);
+      return p;
+    },
+
+    /** Renames a project (#399); throws when the server can't be reached. */
+    async renameProject(id: string, name: string): Promise<void> {
+      const p = (await direct(() =>
+        api(`/api/projects/${encodeURIComponent(id)}`, { method: "PATCH", headers: json, body: JSON.stringify({ name }) }),
+      )) as Project;
+      const set = () => (state.projects = (state.projects ?? []).map((x) => (x.id === id ? p : x)).sort(byName));
+      set();
+      emit({ type: "projects" });
+      void run(false, set);
+    },
+
+    /**
+     * Deletes a project and its designs, on every machine (#399): the server keeps tombstones, so
+     * the pass that follows deletes this machine's copies, edits not yet pushed included.
+     */
+    async deleteProject(id: string): Promise<void> {
+      await direct(() => api(`/api/projects/${encodeURIComponent(id)}`, { method: "DELETE" }));
+      const drop = () => {
+        state.projects = (state.projects ?? []).filter((x) => x.id !== id);
+        for (const l of Object.values(state.links)) if (l.project === id) l.gone = true;
+      };
+      drop();
+      emit({ type: "projects" });
+      await run(false, drop);
+    },
+
     /** Sync turned off for this design on this machine (#379). */
     isSyncOff(id: string): boolean {
       return off.has(id);
@@ -582,6 +719,9 @@ export function createSync(deps: SyncDeps) {
       if (on) off.delete(id);
       else {
         off.add(id);
+        if (state.links[id]?.project || state.want?.[id]) emit({ type: "projects" });
+        delete state.want?.[id];
+        if (state.links[id]) state.links[id].project = null;
         setNotSynced(new Set([...notSynced, id]));
       }
       await run(false, () => (on ? off.delete(id) : off.add(id)));
