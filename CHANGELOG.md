@@ -2,6 +2,25 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## [0.44.0](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.43.0...v0.44.0) (2026-12-19)
+
+
+### Features
+
+* **editor:** give one divider its own finger notch width and depth ([#433](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/433)) ([#446](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/446)) ([4252388](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/425238866c0914fea9baf94bf1b3cdcd0ba6d2ff))
+* every route is a landing page with its own head ([#397](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/397)) ([#426](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/426)) ([d1b2e10](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/d1b2e1011175d35da4104ec23b52e593ada22c18))
+* **home:** group designs into projects ([#399](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/399)) ([#414](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/414)) ([a523fb5](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/a523fb57a2597f84303fa96c17eaff53c315662f))
+* **home:** tell new visitors what the app does ([#401](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/401)) ([7fbb998](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/7fbb998cfb766bcb9bb4c4a15d3c371099a1b34a))
+
+
+### Bug Fixes
+
+* a new design uploads once when the reply to its upload is lost ([#395](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/395)) ([#402](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/402)) ([41bff6d](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/41bff6dd29eff10f390b8e5e676ddbce3e4fb394))
+* back keeps a home rename, project delete keeps moved-out designs ([#447](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/447)) ([#449](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/449)) ([2cde4aa](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/2cde4aa57c05e46b2ff0f81ca3a49e9146bf658d))
+* **home:** remove the account cap on synced designs ([#398](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/398)) ([#408](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/408)) ([c49b279](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/c49b279aa1fd81c1456fa799f4bc3698d472c5fa))
+* **home:** sign in fits on phone screens ([#403](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/403)) ([d41501d](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/d41501de37608eb15c35c578993e78acc01a9781))
+* **settings:** controls fit on phone screens ([#407](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/407)) ([#406](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/406)) ([7e658ab](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/7e658abffd58946406fc8dee68b1a2f99496f2df))
+
 ## [0.43.0](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.42.0...v0.43.0) (2026-12-18)
 
 
