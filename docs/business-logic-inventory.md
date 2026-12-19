@@ -251,7 +251,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | K2 | Plugin file `drawer-organizer_any.py` (one file for every OS); plugin key stays `drawer_insert`. | `scripts/build.mjs:20`, `:52` | `test/build.test.ts:60`, `:66` | |
 | K3 | App URL must be http(s) with no spaces or quotes, at build and at run time. | `scripts/build.mjs:24`, `host/drawer_insert.py:36` | `test/build.test.ts:47`, `test/host/smoke.py:35` | Same regex in JavaScript and Python. |
 | K4 | `install-plugin` installs as `drawer_insert/drawer_insert.py` and removes dialog-installed copies (duplicate-key rule). | `scripts/build.mjs:36` | `test/build.test.ts:75` | |
-| K5 | The web build is one self-contained HTML page (bundle, WASM, guide inline). | `scripts/build-web.mjs:1` | `test/build.test.ts:94` | |
+| K5 | The web build is a page per route, all sharing one script, its CSS and the WASM, hashed under `/assets`, with no lazy chunk (ADR 0032). | `vite.config.ts:1` | `test/build.test.ts:92` | |
 | K6 | Release notes are the version's `CHANGELOG.md` section; a release needs one. | `scripts/release-notes.mjs` | `test/release-notes.test.ts:10`–`:20` | |
 
 ---

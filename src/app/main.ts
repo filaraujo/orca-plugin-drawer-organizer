@@ -1,7 +1,7 @@
 // The app's tokens and shared rules come first; each component imports its own CSS after them (#424).
 import "./tokens.css";
 import "./global.css";
-import wasmBytes from "manifold-3d/manifold.wasm";
+import wasmUrl from "manifold-3d/manifold.wasm?url";
 import { DEFAULTS, initGeometry, loadDefaults, openDesign, serializeDesign, type Design, type UserDefaults } from "../core/index.js";
 import { hasOrca } from "../web/orca.js";
 import { accountClient, type Account } from "./account.js";
@@ -38,7 +38,8 @@ const router = createRouter(canRoute);
 
 async function main() {
   try {
-    await initGeometry(wasmBytes);
+    // Fetched from its URL, a file of its own beside the script (ADR 0032).
+    await initGeometry(new Uint8Array(await (await fetch(wasmUrl)).arrayBuffer()));
   } catch (e) {
     toast(`WASM failed to load: ${(e as Error).message}`, "err");
     return;

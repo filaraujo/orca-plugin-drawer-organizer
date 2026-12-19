@@ -1,7 +1,8 @@
-import { execFile } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+import { serveSite } from "./site.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const template = (name) => JSON.parse(readFileSync(join(root, "src/templates", `${name}.json`), "utf8"));
@@ -72,15 +73,13 @@ function fakeHost(store) {
   };
 }
 
-const page = readFileSync(join(root, "dist/web/index.html"), "utf8");
-if (!page.includes("<body>")) throw new Error("dist/web/index.html has no <body> tag to put the fake host after");
-const script = `<script>(${fakeHost})(${JSON.stringify(seed).replaceAll("</", "<\\/")});</script>`;
-const out = join(root, "dist/preview.html");
-writeFileSync(out, page.replace("<body>", () => `<body>${script}`));
-console.log(`wrote ${out}`);
-
-if (process.argv.includes("--no-open")) process.exit(0);
-const [cmd, args] = process.platform === "win32" ? ["cmd", ["/c", "start", "", out]] : [process.platform === "darwin" ? "open" : "xdg-open", [out]];
-execFile(cmd, args, (err) => {
-  if (err) console.log(`open it by hand: ${out}`);
-});
+// The built site as Cloudflare serves it (scripts/site.mjs), in a browser window with the fake plugin
+// installed ahead of the app, as OrcaSlicer's tab has its host. Closing the window stops the server.
+const site = await serveSite();
+const browser = await chromium.launch({ headless: false });
+const context = await browser.newContext({ viewport: null });
+await context.addInitScript(`(${fakeHost})(${JSON.stringify(seed)});`);
+await (await context.newPage()).goto(site.url);
+console.log(`the app with a fake plugin at ${site.url}: close the window to stop`);
+await new Promise((done) => browser.on("disconnected", done));
+await site.close();

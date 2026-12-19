@@ -1,13 +1,15 @@
-import { renderToString } from "react-dom/server";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { GUIDE } from "../guidecontent.js";
 import { href, type PageRoute } from "../route.js";
 import { DEFAULTS, type UserDefaults } from "../../core/index.js";
 import type { Devices, DevicesView } from "../devices.js";
 import type { GuideSpot } from "../guidelinks.js";
 import { GuidePage } from "./GuidePage.js";
+import { HomeStatic, PageHead } from "./Head.js";
 import { PageFrame } from "./PageFrame.js";
 import { SettingsPage } from "./SettingsPage.js";
 import { pageMeta, type PageMeta } from "./meta.js";
+import meta from "../pagemeta.json";
 
 /** A page built for a route: its path on the site, its `<head>`'s title and description, and its content ahead of the bundle. */
 export interface BuiltPage {
@@ -15,8 +17,10 @@ export interface BuiltPage {
   /** "" for Home, then `guide`, `guide/faq`, `settings`, `settings/devices`: href() at the root, without the slash. */
   path: string;
   meta: PageMeta;
-  /** The route's content as static HTML; Home's is null, it draws nothing without the app. */
-  html: string | null;
+  /** The page's `<head>` tags for search engines and link previews. */
+  head: string;
+  /** The route's content as static HTML; Home's is what readers without JavaScript see, as the app draws nothing then. */
+  html: string;
 }
 
 /** Every page `route.ts` knows: Home, each guide page, and Settings' two pages; the Editor's designs aren't pages to land on. */
@@ -65,10 +69,18 @@ function Landing({ route }: { route: Exclude<PageRoute, { view: "home" }> }) {
   );
 }
 
-export const landingPages = (): BuiltPage[] =>
-  LANDING_ROUTES.map((route) => ({
-    route,
-    path: href("/", route).slice(1),
-    meta: pageMeta(route),
-    html: route.view === "home" ? null : renderToString(<Landing route={route} />),
-  }));
+/** Every landing page with its head and content; `siteUrl` is where the site lives, for canonical and Open Graph URLs. */
+export const landingPages = (siteUrl: string): BuiltPage[] =>
+  LANDING_ROUTES.map((route) => {
+    const path = href("/", route).slice(1);
+    return {
+      route,
+      path,
+      meta: pageMeta(route),
+      head: renderToStaticMarkup(<PageHead meta={pageMeta(route)} path={path} siteUrl={siteUrl} />),
+      html:
+        route.view === "home"
+          ? renderToStaticMarkup(<HomeStatic heading={meta.home.heading} intro={meta.home.intro} pages={GUIDE} />)
+          : renderToString(<Landing route={route} />),
+    };
+  });

@@ -74,20 +74,41 @@ describe("npm run build", () => {
 
 describe("npm run build:web", () => {
   let site = "";
+  let script = "";
+  const assets = () => readdirSync(join(root, "dist/web/assets"));
   beforeAll(() => {
     execFileSync(process.execPath, [join(root, "scripts/build-web.mjs")], { cwd: root });
     site = readFileSync(join(root, "dist/web/index.html"), "utf8");
+    script = readFileSync(join(root, "dist/web/assets", assets().find((f) => f.endsWith(".js"))!), "utf8");
   }, 60_000);
 
-  it("puts package.json's version in the site", () => {
-    expect(site).toContain(JSON.stringify(pkg.version));
-    expect(site).not.toContain("__APP_VERSION__");
+  it("puts package.json's version in the app", () => {
+    expect(script).toMatch(new RegExp(`[\`"]${pkg.version.replaceAll(".", "\\.")}[\`"]`));
+    expect(script).not.toContain("__APP_VERSION__");
+    // React's production build, whoever runs the build (Vitest sets NODE_ENV=test).
+    expect(script).not.toContain("_debugHookTypes");
   });
 
-  it("is one self-contained page", () => {
-    const external = [...site.matchAll(/<script[^>]+src="([^"]+)"|<link[^>]+href="([^"]+)"/g)].map((m) => m[1] ?? m[2]);
-    expect(external).toEqual([DEFAULT_APP_URL, "/favicon.svg", "/apple-touch-icon.png", "https://www.googletagmanager.com/gtm.js?id=GTM-TJ88VLWQ"]);
-    expect(site).not.toContain("/*BUNDLE*/");
+  it("links one script and its CSS, hashed under /assets, that every route shares (ADR 0032)", () => {
+    const linked = [...site.matchAll(/<script[^>]+src="([^"]+)"|<link[^>]+href="([^"]+)"/g)].map((m) => m[1] ?? m[2]);
+    expect(linked).toEqual([
+      DEFAULT_APP_URL,
+      "/favicon.svg",
+      "/apple-touch-icon.png",
+      "https://www.googletagmanager.com/gtm.js?id=GTM-TJ88VLWQ",
+      expect.stringMatching(/^\/assets\/index-[\w-]+\.js$/),
+      expect.stringMatching(/^\/assets\/index-[\w-]+\.css$/),
+    ]);
+    for (const path of linked.filter((p) => p.startsWith("/assets/"))) expect(existsSync(join(root, "dist/web", path)), path).toBe(true);
+    for (const path of landing) expect(builtPage(path), path).toContain(`src="${linked[4]}"`);
+  });
+
+  it("has no lazy chunk for a tab opened before a deploy to ask for, and fetches the WASM by its URL", () => {
+    expect(assets().filter((f) => f.endsWith(".js"))).toHaveLength(1);
+    expect(script).not.toMatch(/import\(["'`]\.{0,2}\/assets\//);
+    const wasm = assets().filter((f) => f.endsWith(".wasm"));
+    expect(wasm).toHaveLength(1);
+    expect(script).toContain(`assets/${wasm[0]}`);
   });
 
   /** Every route route.ts knows, as its built page's path: Home, each guide page, Settings and Settings › Devices. */
@@ -102,11 +123,11 @@ describe("npm run build:web", () => {
       const top = ahead(builtPage(path));
       const route = parseUrl(`/${path}`, "").route;
       const { title, description } = pageMeta(route);
-      const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+      const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
       expect(top, path).toContain(`<title>${esc(title)}</title>`);
-      expect(top, path).toContain(`<meta name="description" content="${esc(description)}">`);
+      expect(top, path).toContain(`<meta name="description" content="${esc(description)}"/>`);
       expect(description.length, path).toBeGreaterThanOrEqual(50);
-      expect(top, path).toContain(`<link rel="canonical" href="${DEFAULT_APP_URL}${path}">`);
+      expect(top, path).toContain(`<link rel="canonical" href="${DEFAULT_APP_URL}${path}"/>`);
       expect(top.match(/<link rel="canonical"/g), path).toHaveLength(1);
       titles.add(title);
       if (!path) continue;

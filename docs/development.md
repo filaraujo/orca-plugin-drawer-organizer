@@ -12,10 +12,10 @@ npm run typecheck
 npm run lint        # eslint-plugin-react-hooks (and the React Compiler's rules) over src/app and the .tsx stories (docs/adr/0031)
 npm run test:host   # Python shim smoke test (stub orca module; PYTHON=… to pick the interpreter)
 npm run build       # → dist/drawer-organizer/drawer-organizer_any.py, the plugin (`-- --app-url <url>` loads the app from elsewhere)
-npm run build:web   # → dist/web/index.html, the app (one file, plus a copy per guide page for search engines; deploy.yml deploys it to Cloudflare Workers from main)
-npm run serve       # build:web, then serve it at http://127.0.0.1:8765/: the app run locally, no hosted site needed
+npm run build:web   # → dist/web (a page per route, the app's hashed files under /assets) and dist/worker; deploy.yml deploys them to Cloudflare Workers from main
+npm run serve       # build:web, then wrangler dev at http://127.0.0.1:8765/: the site and its Worker routes as deployed, no hosted site needed
 npm run test:web    # build:web, then drive it in headless Chrome, with browser storage and with a fake plugin: example → autosave → export, then free pieces: wall drags and a drawer resize (CHROME=… to pick the browser)
-npm run preview     # build:web, then open dist/preview.html in a browser with a fake plugin (sample designs, in memory; `-- --no-open` only writes it)
+npm run preview     # build:web, then open the site in a browser window with a fake plugin (sample designs, in memory); close it to stop
 npm run guide-images  # redraw the user guide's pictures in docs/guide/img (CI checks them with -- --check)
 npm run icons       # redraw assets/icon.svg, icon-512.png (the hub listing) and favicon.svg from src/app/appmark.ts (needs Chrome)
 npm run profile     # generate() ms per template × finish setting (-- --runs N, -- --phases [setting])

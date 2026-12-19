@@ -1,114 +1,82 @@
-import { build } from "esbuild";
-import { copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+// The site (ADR 0032): three Vite builds, then a page per route.
+//   1. The app, src/app/index.html → dist/web: the page, one script, its CSS and the WASM, hashed under /assets.
+//   2. The prerender (SSR) of src/app/pages/prerender.tsx, imported here to draw each route's <head> and content.
+//   3. The Worker, src/worker/index.ts → dist/worker/index.js, which wrangler.jsonc deploys.
+// Then every route gets Vite's index.html with its own <head> and content, plus the sitemap, robots.txt and icons.
+import { createHash } from "node:crypto";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "vite";
+import { appConfig, appShared } from "../vite.config.ts";
 import { DEFAULT_APP_URL } from "./app-url.mjs";
-import { guidePages } from "./guide-pages.mjs";
-import { reactCompiler } from "./react-compiler.mjs";
-import { headTags, homeStatic, robots, sitemap } from "./seo.mjs";
+import { robots, sitemap } from "./seo.mjs";
+
+// Vite keeps a NODE_ENV it finds set, and Vitest sets "test": the site always gets React's production build.
+process.env.NODE_ENV = "production";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const outDir = join(root, "dist", "web");
-const guide = guidePages(join(root, "docs", "guide"));
 
-const bundle = await build({
-  entryPoints: [join(root, "src/web/main.ts")],
-  bundle: true,
-  write: false,
-  // Components import their CSS (#424): esbuild writes it as a second output, which needs an outdir.
-  outdir: join(root, "node_modules", ".cache", "build-web", "app"),
-  format: "iife",
-  platform: "browser",
-  target: "es2022",
-  minify: true,
-  loader: { ".wasm": "binary" },
-  external: ["node:module"],
-  plugins: [reactCompiler],
-  define: { __APP_VERSION__: JSON.stringify(version), __GUIDE__: JSON.stringify(guide) },
-  logLevel: "warning",
-});
-const output = (ext) => {
-  const file = bundle.outputFiles.find((f) => f.path.endsWith(ext));
-  if (!file) throw new Error(`build-web: the app bundle has no ${ext} output`);
-  return file.text;
+// The guide's pictures, hashed like Vite's assets: the app's guide and the built guide pages both link these.
+const imgDir = join(root, "docs", "guide", "img");
+const pictures = new Map(
+  readdirSync(imgDir).map((f) => {
+    const hash = createHash("sha256").update(readFileSync(join(imgDir, f))).digest("hex").slice(0, 8);
+    return [`img/${f}`, { from: join(imgDir, f), url: `/assets/${basename(f, extname(f))}-${hash}${extname(f)}` }];
+  }),
+);
+const pictureUrl = (src) => {
+  const p = pictures.get(src);
+  if (!p) throw new Error(`the guide links ${src}, which docs/guide/img doesn't have`);
+  return p.url;
 };
-const js = output(".js").replaceAll("</script", "<\\/script");
-const css = output(".css").replaceAll("</style", "<\\/style");
 
-const html = readFileSync(join(root, "src/app/index.html"), "utf8");
-for (const marker of ["<!--HEAD-->", "<!--STATIC-->", "/*STYLE*/", "/*BUNDLE*/"]) if (!html.includes(marker)) throw new Error(`index.html is missing the ${marker} marker`);
-const render = (head, content) =>
-  html
-    .replace("<!--HEAD-->", () => head)
-    .replace("<!--STATIC-->", () => content)
-    .replace("/*STYLE*/", () => css)
-    .replace("/*BUNDLE*/", () => js);
-const linked = guidePages(join(root, "docs", "guide"), (src) => `/guide/${src}`);
+await build({ ...appConfig(pictureUrl), configFile: false });
 
-// Every route is a page a visitor can land on (#397): src/app/pages renders each one's content as the
-// app draws it, with its title and description from pagemeta.json. Built for Node, react and the rest
-// left to node_modules, then imported.
-const prerenderFile = join(root, "node_modules", ".cache", "build-web", "prerender.mjs");
+const prerenderDir = join(root, "node_modules", ".cache", "build-web");
 await build({
-  entryPoints: [join(root, "src/app/pages/prerender.tsx")],
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  target: "node20",
-  packages: "external",
-  loader: { ".wasm": "binary" },
-  outfile: prerenderFile,
-  define: { __APP_VERSION__: JSON.stringify(version), __GUIDE__: JSON.stringify(linked) },
-  logLevel: "warning",
+  ...appShared(pictureUrl),
+  configFile: false,
+  root,
+  logLevel: "warn",
+  build: { ssr: join(root, "src/app/pages/prerender.tsx"), outDir: prerenderDir, emptyOutDir: true, target: "node20" },
 });
-const { landingPages } = await import(`${pathToFileURL(prerenderFile).href}?${Date.now()}`);
-const pages = landingPages();
-const meta = JSON.parse(readFileSync(join(root, "src/app/pagemeta.json"), "utf8"));
-const page = render(headTags(meta.home, "", DEFAULT_APP_URL), homeStatic(meta.home, linked));
+const { landingPages } = await import(`${pathToFileURL(join(prerenderDir, "prerender.js")).href}?${Date.now()}`);
 
-// `?raw` imports a file as text, the way Vite and Vitest read it (src/worker/pages.ts takes the app's tokens so).
-const raw = {
-  name: "raw",
-  setup(b) {
-    b.onResolve({ filter: /\?raw$/ }, (args) => {
-      if (!args.path.startsWith(".")) throw new Error(`build-web: only relative ?raw imports are supported, not ${args.path}`);
-      return { path: join(args.resolveDir, args.path.slice(0, -"?raw".length)), namespace: "raw" };
-    });
-    b.onLoad({ filter: /.*/, namespace: "raw" }, (args) => ({ contents: readFileSync(args.path, "utf8"), loader: "text" }));
+await build({
+  configFile: false,
+  root,
+  logLevel: "warn",
+  ssr: { target: "webworker", noExternal: true, resolve: { conditions: ["worker", "browser"], externalConditions: ["worker", "browser"] } },
+  build: {
+    ssr: join(root, "src/worker/index.ts"),
+    outDir: join(root, "dist", "worker"),
+    emptyOutDir: true,
+    target: "es2022",
+    rolldownOptions: { output: { entryFileNames: "index.js", codeSplitting: false } },
   },
-};
-
-const worker = await build({
-  entryPoints: [join(root, "src/worker/index.ts")],
-  bundle: true,
-  write: false,
-  format: "esm",
-  platform: "browser",
-  target: "es2022",
-  conditions: ["worker", "browser"],
-  plugins: [raw],
-  logLevel: "warning",
 });
-const workerDir = join(root, "dist", "worker");
-mkdirSync(workerDir, { recursive: true });
-writeFileSync(join(workerDir, "index.js"), worker.outputFiles[0].text);
 
-mkdirSync(outDir, { recursive: true });
-writeFileSync(join(outDir, "index.html"), page);
-// Every other route is the same app with its own <head> and content, so it can be found and previewed
-// on its own; Workers assets serve guide.html at /guide, guide/faq.html at /guide/faq and
-// settings/devices.html at /settings/devices.
-for (const p of pages.filter((p) => p.path)) {
-  mkdirSync(dirname(join(outDir, p.path)), { recursive: true });
-  writeFileSync(join(outDir, `${p.path}.html`), render(headTags(p.meta, p.path, DEFAULT_APP_URL), p.html));
+const html = readFileSync(join(outDir, "index.html"), "utf8");
+for (const marker of ["<!--HEAD-->", "<!--STATIC-->"]) if (!html.includes(marker)) throw new Error(`index.html is missing the ${marker} marker`);
+const render = (head, content) => html.replace("<!--HEAD-->", () => head).replace("<!--STATIC-->", () => content);
+
+// Every route is a page a visitor can land on (#397), with its title and description from pagemeta.json
+// and its content as the app draws it. Workers assets serve guide.html at /guide, guide/faq.html at
+// /guide/faq and settings/devices.html at /settings/devices.
+const pages = landingPages(DEFAULT_APP_URL);
+for (const p of pages) {
+  const file = join(outDir, `${p.path || "index"}.html`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, render(p.head, p.html));
 }
-cpSync(join(root, "docs/guide/img"), join(outDir, "guide/img"), { recursive: true });
+for (const { from, url } of pictures.values()) copyFileSync(from, join(outDir, url));
 copyFileSync(join(root, "assets/og.png"), join(outDir, "og.png"));
 writeFileSync(join(outDir, "sitemap.xml"), sitemap(pages.map((p) => p.path), DEFAULT_APP_URL));
 writeFileSync(join(outDir, "robots.txt"), robots(DEFAULT_APP_URL));
 // The site's icons (npm run icons draws them), linked from every page's <head>.
 copyFileSync(join(root, "assets/favicon.svg"), join(outDir, "favicon.svg"));
 copyFileSync(join(root, "assets/icon-512.png"), join(outDir, "apple-touch-icon.png"));
-console.log(`built ${join(outDir, "index.html")} v${version} (${(page.length / 1024).toFixed(0)} KiB)`);
+console.log(`built ${outDir} v${version}: ${pages.length} pages`);

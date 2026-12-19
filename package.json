@@ -13,7 +13,7 @@
     "preview": "npm run build:web && node scripts/preview.mjs",
     "test:host": "npm run build && node scripts/test-host.mjs",
     "profile": "node scripts/profile.mjs",
-    "serve": "npm run build:web && node scripts/serve.mjs",
+    "serve": "npm run build:web && wrangler dev --ip 127.0.0.1 --port 8765",
     "guide-images": "node scripts/guide-images.mjs",
     "hub-images": "node scripts/hub-images.mjs",
     "icons": "node scripts/icons.mjs",
@@ -52,7 +52,8 @@
     "storybook": "^11.0.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "4.171.0"
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.2",

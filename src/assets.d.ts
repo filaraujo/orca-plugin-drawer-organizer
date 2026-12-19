@@ -1,7 +1,7 @@
-// A component imports its CSS for the bundle (#424); esbuild and Vite add it to the page.
+// A component imports its CSS for the bundle (#424); Vite adds it to the page.
 declare module "*.css";
 
-// `?raw` imports a file as text: Vite and Vitest do it themselves, scripts/build-web.mjs with its `raw` plugin.
+// `?raw` imports a file as text (Vite, in every build and in Vitest).
 declare module "*?raw" {
   const text: string;
   export default text;
