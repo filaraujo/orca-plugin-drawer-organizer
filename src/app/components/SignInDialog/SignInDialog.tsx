@@ -1,0 +1,193 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Account, Handoff, Provider, accountClient } from "../../account.js";
+import { copyText } from "../../clipboard.js";
+import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
+
+const PROVIDERS: { id: Provider; label: string; mark: string }[] = [
+  { id: "google", label: "Google", mark: "G" },
+  { id: "github", label: "GitHub", mark: "GH" },
+  { id: "microsoft", label: "Microsoft", mark: "MS" },
+];
+
+const EXPIRED = "The code expired. Get a new one and try again.";
+const UNREACHABLE = "Couldn’t reach the sign-in server. Check your connection and try again.";
+
+export interface SignInProps {
+  client: Pick<ReturnType<typeof accountClient>, "providers" | "startHandoff">;
+  /** In Orca's tab: the person finishes sign-in in a browser at `/link` with a code (ADR 0028). */
+  orca: boolean;
+  /** On the web: leave for the provider; the page comes back signed in. */
+  signInHere(provider: Provider): void;
+  /** In Orca: the browser finished; start syncing as this account. */
+  signedIn(account: Account): void;
+  close(): void;
+}
+
+/**
+ * The sign-in dialog (Sign in · B). Orca's tab can't open the system browser and providers block
+ * sign-in inside it, so there the dialog is the hand-off panel: a code to type at `/link` in any
+ * browser, where the person picks the provider (ADR 0028).
+ */
+export function SignInDialog(props: SignInProps) {
+  return props.orca ? <OrcaCode {...props} /> : <Providers {...props} />;
+}
+
+function CloseButton({ close }: { close(): void }) {
+  return (
+    <button type="button" className="ib ghost" aria-label="Close" onClick={close}>
+      <AccountGlyph name="close" />
+    </button>
+  );
+}
+
+/** On the web: one button per provider the server has set up, all three until it says. */
+function Providers({ client, signInHere, close }: SignInProps) {
+  const [available, setAvailable] = useState<Provider[] | null>(null);
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    first.current?.focus();
+    let live = true;
+    client.providers().then(
+      (ps) => live && setAvailable(ps),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [client]);
+  const list = PROVIDERS.filter((p) => !available || available.includes(p.id));
+  return (
+    <div className="dlg" role="dialog" aria-modal="true" aria-labelledby="signin-h">
+      <div className="dlg-head">
+        <h3 id="signin-h">Sign in</h3>
+        <CloseButton close={close} />
+      </div>
+      <span className="s13">Your designs follow you to every machine you sign in on.</span>
+      <div className="provs">
+        {list.length ? (
+          list.map((p, i) => (
+            <button key={p.id} ref={i === 0 ? first : undefined} type="button" className="prov" onClick={() => signInHere(p.id)}>
+              <span className="mk">{p.mark}</span>
+              {`Continue with ${p.label}`}
+            </button>
+          ))
+        ) : (
+          <span className="s13">Sign-in isn’t set up on this server.</span>
+        )}
+      </div>
+      <span className="muted">
+        We store your email, name and designs.{" "}
+        <a href="/privacy" target="_blank" rel="noopener">
+          Privacy
+        </a>
+      </span>
+    </div>
+  );
+}
+
+type Step = { at: "starting" } | { at: "waiting"; handoff: Handoff } | { at: "failed"; message: string };
+
+/** In Orca's tab: gets a code, shows it, and waits for the browser to finish; "Try again" gets a new one. */
+function OrcaCode({ client, signedIn, close }: SignInProps) {
+  const [step, setStep] = useState<Step>({ at: "starting" });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const abort = new AbortController();
+    const { signal } = abort;
+    (async () => {
+      try {
+        const handoff = await client.startHandoff();
+        signal.throwIfAborted();
+        setStep({ at: "waiting", handoff });
+        const account = await handoff.wait({ signal });
+        if (signal.aborted) return;
+        if (!account) return setStep({ at: "failed", message: EXPIRED });
+        close();
+        signedIn(account);
+      } catch {
+        if (!signal.aborted) setStep({ at: "failed", message: UNREACHABLE });
+      }
+    })();
+    return () => abort.abort();
+  }, [client, signedIn, close, attempt]);
+
+  if (step.at === "starting") {
+    return (
+      <div className="dlg wait" role="dialog" aria-modal="true" aria-labelledby="signin-h">
+        <span className="spin">
+          <AccountGlyph name="spinner" size={32} />
+        </span>
+        <h3 id="signin-h">Sign in</h3>
+        <span className="s13">Getting a code…</span>
+      </div>
+    );
+  }
+  const cancel = (
+    <button type="button" className="btn ghost" onClick={close}>
+      Cancel
+    </button>
+  );
+  if (step.at === "failed") {
+    return (
+      <div className="dlg" role="dialog" aria-modal="true" aria-labelledby="signin-h">
+        <div className="dlg-head">
+          <h3 id="signin-h">Sign in</h3>
+          <CloseButton close={close} />
+        </div>
+        <div className="err" role="alert">
+          {step.message}
+        </div>
+        <div className="dlg-acts">
+          <button type="button" className="btn soft" onClick={() => {
+              setStep({ at: "starting" });
+              setAttempt((n) => n + 1);
+            }}>
+            Try again
+          </button>
+          {cancel}
+        </div>
+      </div>
+    );
+  }
+  return <Waiting handoff={step.handoff} cancel={cancel} />;
+}
+
+/** The code to type at `/link`, with "Copy link" for the whole address. */
+function Waiting({ handoff, cancel }: { handoff: Handoff; cancel: ReactNode }) {
+  const [copied, setCopied] = useState("");
+  const copy = useRef<HTMLButtonElement>(null);
+  useEffect(() => copy.current?.focus(), []);
+  return (
+    <div className="dlg wait" role="dialog" aria-modal="true" aria-labelledby="signin-h">
+      <span className="spin">
+        <AccountGlyph name="spinner" size={32} />
+      </span>
+      <h3 id="signin-h">Sign in in your browser</h3>
+      <span className="s13">
+        Open <b className="link">{handoff.page}</b> in your browser and enter
+      </span>
+      <b className="code big" aria-label={`Code ${handoff.code.split("").join(" ")}`}>
+        {handoff.code}
+      </b>
+      <span className="muted">Sign in there and this tab finishes by itself.</span>
+      <div className="dlg-acts">
+        <button
+          ref={copy}
+          type="button"
+          className="btn soft"
+          onClick={async () => {
+            const ok = await copyText(handoff.url);
+            setCopied(ok ? "Link copied. Paste it in your browser." : `Couldn’t copy. Type ${handoff.page} instead.`);
+          }}
+        >
+          <AccountGlyph name="copy" />
+          Copy link
+        </button>
+        {cancel}
+      </div>
+      <span className="muted" role="status">
+        {copied}
+      </span>
+    </div>
+  );
+}

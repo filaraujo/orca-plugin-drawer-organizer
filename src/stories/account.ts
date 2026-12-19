@@ -87,14 +87,15 @@ export function fakeAccount(
 }
 
 /** A sign-in server that answers as told; a step left out never answers. */
-export function fakeClient(opts: { providers?: Provider[]; handoff?: "waits" | "expires" | "unreachable" } = {}) {
+export function fakeClient(opts: { providers?: Provider[]; handoff?: "waits" | "expires" | "confirms" | "unreachable" } = {}) {
   const never = <T>(signal?: AbortSignal) =>
     new Promise<T>((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason)));
   const handoff: Handoff = {
     code: "K7QP-42",
     page: "drawers.exactfit.design/link",
     url: "https://drawers.exactfit.design/link?code=K7QP-42",
-    wait: ({ signal } = {}) => (opts.handoff === "expires" ? Promise.resolve(null) : never(signal)),
+    wait: ({ signal } = {}) =>
+      opts.handoff === "expires" ? Promise.resolve(null) : opts.handoff === "confirms" ? new Promise((ok) => setTimeout(() => ok(SAM), 300)) : never(signal),
   };
   return {
     providers: () => (opts.providers ? Promise.resolve(opts.providers) : never<Provider[]>()),
