@@ -308,6 +308,8 @@ function drive() {
     const title = () => document.querySelector(".prose h1").textContent;
     out.guide = [title()];
     document.querySelector(".pg.next").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    // A page opens in React's next render (the router doesn't flush every route).
+    await until(() => title() !== out.guide[0]);
     out.guide.push(title());
     document.querySelector(".guide-back").click();
     await until(() => !document.getElementById("editor").hidden);

@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { UserDefaults } from "../../../core/index.js";
 import type { Devices, DevicesView } from "../../devices.js";
+import { createStore, useStore } from "../../store.js";
 import { appTakesClick, SETTINGS_SECTIONS, type GuideSpot } from "../../guidelinks.js";
 import type { SettingsPage } from "../../route.js";
 import { sectionAtTop } from "../../sectionattop.js";
@@ -44,15 +45,14 @@ export interface SettingsProps {
 
 const SECTIONS = Object.keys(SETTINGS_SECTIONS);
 const NO_DEVICES: DevicesView = { list: null, failed: false, busy: new Set() };
-const noDevices = () => NO_DEVICES;
-const unsubscribed = () => () => {};
+/** Signed out: no devices, and nothing that changes them. */
+const NONE = createStore<DevicesView>(NO_DEVICES);
 
 /** Settings (#338): a side list like the User guide's, with General and, while signed in, Devices. */
 export function Settings(props: SettingsProps) {
   const { page, devices } = props;
   // The same view when built ahead of the app (src/app/pages), so the page's static HTML matches.
-  const view = devices?.devices.view ?? noDevices;
-  const { list } = useSyncExternalStore(devices?.devices.on ?? unsubscribed, view, view);
+  const list = useStore(devices?.devices.store ?? NONE, (s) => s.list);
   const cards = useRef<HTMLDivElement>(null);
   // The list loads the first time it shows, and again after signing out and in (`reset`).
   useEffect(() => devices?.devices.ensure(), [devices, list]);

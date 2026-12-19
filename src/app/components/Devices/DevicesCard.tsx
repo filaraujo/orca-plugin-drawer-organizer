@@ -1,13 +1,14 @@
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import type { Session } from "../../account.js";
 import { kindWord, signedInWords, usedWords, type Devices } from "../../devices.js";
+import { useStore } from "../../store.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 import "./DevicesCard.css";
 
 /** Settings › Devices, from the locked artboard "FINAL · Settings · Devices" (#338): the card for the account `email`. */
 export function DevicesCard({ devices, email }: { devices: Devices; email: string }) {
-  const { list, failed, busy } = useSyncExternalStore(devices.on, devices.view, devices.view);
+  const { list, failed, busy } = useStore(devices.store, (s) => s);
   const [asking, setAsking] = useState(false);
   const others = list?.filter((s) => !s.current).length ?? 0;
 

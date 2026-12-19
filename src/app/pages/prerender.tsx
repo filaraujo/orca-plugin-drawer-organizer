@@ -4,6 +4,7 @@ import { href, type PageRoute } from "../route.js";
 import { DEFAULTS, type UserDefaults } from "../../core/index.js";
 import type { Devices, DevicesView } from "../devices.js";
 import type { GuideSpot } from "../guidelinks.js";
+import { createStore } from "../store.js";
 import { GuidePage } from "./GuidePage.js";
 import { HomeStatic, PageHead } from "./Head.js";
 import { PageFrame } from "./PageFrame.js";
@@ -38,7 +39,7 @@ const guide = { go: nothing, href: (spot: GuideSpot) => link({ view: "guide", ..
 
 /** Devices before the list loads: what Settings › Devices shows a visitor until the app asks the account. */
 const LOADING: DevicesView = { list: null, failed: false, busy: new Set() };
-const loading = { on: () => nothing, view: () => LOADING, ensure: nothing } as unknown as Devices;
+const loading = { store: createStore(LOADING), ensure: nothing } as unknown as Devices;
 
 /**
  * A Guide or Settings route drawn by the router's own page in Home's frame, as a visitor first sees

@@ -127,7 +127,7 @@ export function createHome(deps: HomeDeps) {
 
   const signedIn = () => !!state?.view.account;
   let wasSignedIn = signedIn();
-  state?.on(() => {
+  state?.store.subscribe(() => {
     publish();
     store.set(marked());
     const now = signedIn();

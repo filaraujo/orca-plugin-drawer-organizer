@@ -63,7 +63,7 @@ export const Tooltip: StoryObj = {
   render: signedIn("synced"),
   async play({ canvasElement }) {
     await userEvent.hover(avatar(canvasElement));
-    await expect(document.querySelector(".tip")?.textContent).toBe("Synced · just now");
+    await waitFor(() => expect(document.querySelector(".tip")?.textContent).toBe("Synced · just now"));
   },
 };
 
@@ -72,7 +72,7 @@ export const TooltipOffline: StoryObj = {
   render: signedIn("offline"),
   async play({ canvasElement }) {
     await userEvent.hover(avatar(canvasElement));
-    await expect(document.querySelector(".tip")?.textContent).toBe("Offline · changes sync when you’re back");
+    await waitFor(() => expect(document.querySelector(".tip")?.textContent).toBe("Offline · changes sync when you’re back"));
   },
 };
 

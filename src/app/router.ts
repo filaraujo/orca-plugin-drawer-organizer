@@ -1,4 +1,3 @@
-import { flushSync } from "react-dom";
 import { href as hrefOf, parseUrl, type PageRoute, type Route } from "./route.js";
 import { createStore, useStore, type Store } from "./store.js";
 
@@ -45,8 +44,9 @@ export function createRouter(url: boolean): Router {
       const to = hrefOf(start.base, route);
       if (to !== here() || (push && !replace)) history[replace ? "replaceState" : "pushState"](null, "", to);
     }
-    // Drawn at once, as a page is opened: the guide scrolls to its section, and what follows finds the page in place.
-    flushSync(() => store.set((s) => ({ route, page: route.view === "design" ? s.page : route })));
+    // Drawn in React's next render; a caller that needs the page in place at once (the Editor, which
+    // fits a design to the size it's shown at) wraps the call in `flushSync`.
+    store.set((s) => ({ route, page: route.view === "design" ? s.page : route }));
   }
 
   let popped: (to: Route, from: Route, latest: () => boolean) => Route | null | Promise<Route | null> = (to) => to;
