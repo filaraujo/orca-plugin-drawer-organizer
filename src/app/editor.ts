@@ -54,7 +54,8 @@ import {
 } from "./planactions.js";
 import { pieceOf, planPick, type BarItem, type BarProblem } from "./tilebar.js";
 import { assemblyMap } from "./tiles.js";
-import { createView } from "./view.js";
+import { createView, type CellHighlight } from "./view.js";
+import type { PreviewSelection } from "./preview.js";
 import { wallDragStart } from "./walldrag.js";
 import { sizedPieceSides, sizeMarks, sizeRowsOf } from "./sizerows.js";
 import { dividerFootprint } from "./wallpick.js";
@@ -81,6 +82,11 @@ const isTextEntry = (el: EventTarget | null) =>
     el instanceof HTMLTextAreaElement ||
     (el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "range", "color"].includes(el.type)));
 
+/** The Editor state the 3D preview's selection is drawn from. */
+export type ViewSelectionState = Pick<EditorState, "good" | "selection" | "tab" | "wallPick" | "dragging">;
+/** The Editor state the compartment outlines over the 3D preview are drawn from. */
+export type ViewHighlightState = Pick<EditorState, "good" | "selection" | "hoverPiece" | "picked">;
+
 /** The Editor's React views, each in its region of the page that `EditorPage` draws. */
 export interface EditorParts {
   bars: ReactNode;
@@ -93,8 +99,6 @@ export interface EditorParts {
 /** The Editor: its state, what edits it, and its views (`parts`), which `EditorPage` puts on the page. */
 export function createEditor(deps: EditorDeps) {
   const parts = {} as EditorParts;
-  /** `EditorPage`'s body, while it's on the page. */
-  let body: HTMLElement | null = null;
 
   const store = createEditorStore();
   const st = store.get;
@@ -174,6 +178,7 @@ export function createEditor(deps: EditorDeps) {
       selection: kept(selection, r),
       exp: tiles && tiles.length !== exp.picked!.size ? { ...exp, picked: new Set(tiles) } : exp,
     });
+    keepStretch();
     scheduleSave();
     return true;
   }
@@ -211,8 +216,8 @@ export function createEditor(deps: EditorDeps) {
         if (!drag.piece && ((refused && base.layout !== next) || drag.limit)) deps.toast("Can't move it further: a compartment would be under 5 mm.", "err");
         commit();
       });
-      // A tap, not a drag: the design is the same, but the plan and inspector were drawn mid-drag.
-      if (deltaMm === 0) setTimeout(() => (view.plan.redraw(), showSelection()));
+      // A tap, not a drag: the design is the same, but the plan was drawn mid-drag.
+      if (deltaMm === 0) setTimeout(() => view.plan.redraw());
     },
   });
   function startDrag(drag: Parameters<typeof session.start>[0]) {
@@ -346,12 +351,12 @@ export function createEditor(deps: EditorDeps) {
     }
   }
 
-  /** The selection in the 3D preview and the tiles bar. */
-  function showSelection() {
-    const { good, selection } = st();
-    if (!good) return;
+  /** The selection in the 3D preview, from the state `EditorPage` drew; `null` while no design has built. */
+  function viewSelection(s: ViewSelectionState): PreviewSelection | null {
+    const { good, selection } = s;
+    if (!good) return null;
     const { design: d, result: r } = good;
-    const resize = resizeMarks();
+    const resize = resizeMarks(s);
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
     const cell = find("cell", r.layout.compartments);
     const moving = (resize?.moving ?? []).flatMap((m) => {
@@ -360,8 +365,7 @@ export function createEditor(deps: EditorDeps) {
     });
     const v = selection?.kind === "divider" ? r.layout.dividers.find((x) => x.id === selection!.id) : undefined;
     const divider = v ? { ...v, pieces: dividerFootprint(v, d.wall, d.tileGap, seamWallThickness(d)) } : null;
-    view.setSelection({ cell, cellId: selection?.kind === "cell" ? selection.id : null, divider, moving });
-    renderHighlight();
+    return { cell, cellId: selection?.kind === "cell" ? selection.id : null, divider, moving };
   }
 
   let rowsMemo: { good: Built; selection: Selection; picks: string; probe: boolean; rows: SizeAxis[] } | null = null;
@@ -398,12 +402,9 @@ export function createEditor(deps: EditorDeps) {
     return memo.get(wall)!;
   }
 
-  const resizeMarks = () => (st().tab === "sel" ? sizeMarks(sizeRows()) : null);
+  const resizeMarks = (s: ViewSelectionState = st()) =>
+    s.tab === "sel" ? sizeMarks(rowsFor(s.good, s.selection, s.wallPick, s.dragging)) : null;
 
-  function pieces() {
-    const { good } = st();
-    return good ? derived(good.design, good.result).pieces : [];
-  }
   function selectedPieceWalls(d: Design): PieceWall[] {
     const { good, tab, selection } = st();
     if (!good || good.design !== d) return [];
@@ -417,11 +418,6 @@ export function createEditor(deps: EditorDeps) {
     if (!good || !design || design !== good.design) return undefined;
     return session.seamTaps(good.design, good.result);
   }
-
-  const withPiece = (sel: Selection): Selection => {
-    const { good } = st();
-    return good ? withPieceNow(good.design, good.result, sel) : sel;
-  };
 
   function applyFix(p: BarProblem, item: BarItem) {
     const { design, result } = st();
@@ -452,44 +448,26 @@ export function createEditor(deps: EditorDeps) {
   }
 
   function selectCell(sel: Selection, key: string | null) {
-    pickedNow();
     set({ selection: sel, posError: null, sizeError: null, tab: "sel", picked: key });
   }
 
-  let justPicked = false;
-  function pickedNow() {
-    justPicked = true;
-    setTimeout(() => (justPicked = false));
-  }
-
-  function renderHighlight() {
-    const { good, selection, hoverPiece, picked } = st();
-    if (!good) return;
+  /** The compartment outlines over the 3D model, from the state `EditorPage` drew; `null` while no design has built. */
+  function viewHighlight({ good, selection, hoverPiece, picked }: ViewHighlightState): CellHighlight | null {
+    if (!good) return null;
     const cells = good.result.layout.compartments;
-    const all = pieces();
-    const sel = withPiece(selection);
+    const all = derived(good.design, good.result).pieces;
+    const sel = withPieceNow(good.design, good.result, selection);
     const cell = sel?.kind === "cell" ? cells.find((c) => c.id === sel.id) : undefined;
     const of = cell && pieceOf(all, cell.id);
     const shown = hoverPiece ?? (picked?.startsWith("piece:") ? picked.slice("piece:".length) : null);
     const hover = shown ? all.find((p) => p.id === shown) : undefined;
-    view.setHighlight({
+    return {
       selected: cell && of ? { rect: sel?.kind === "cell" && sel.piece ? of.rect : cell, name: of.name } : null,
       hover: hover && hover !== of ? { rect: hover.rect, raw: hover.raw } : null,
-    });
+    };
   }
 
-  parts.tiles = createElement(TilesBar, {
-      store,
-      pick: (key) => {
-        if (key) pickedNow();
-        pick(key);
-      },
-      onFix: applyFix,
-  });
-
-  document.addEventListener("click", (e) => {
-    if (st().picked && !justPicked && !(e.target as Element).closest?.(".titem, .tpop")) pick(null);
-  });
+  parts.tiles = createElement(TilesBar, { store, pick, onFix: applyFix });
 
   /**
    * Hears the pointer and focus in the inspector (`el`): while either is in it, the plan draws the
@@ -581,8 +559,8 @@ export function createEditor(deps: EditorDeps) {
     });
   }
 
-  /** The Design tab's form is drawn again: open a section that has newly gone wrong, unless the open one is wrong too. */
-  function openBadSection() {
+  /** The Design tab's form was drawn again: open a section that has newly gone wrong, unless the open one is wrong too. */
+  function formDrawn() {
     const { design, draft, problems, openSec } = st();
     const d = draft ?? design;
     if (d && d.scoop > 0) lastScoop.mm = d.scoop;
@@ -605,6 +583,8 @@ export function createEditor(deps: EditorDeps) {
         formPick,
         lastScoop,
         toast: deps.toast,
+        formDrawn,
+        problemsShown: (problems) => void (errorSecs = badSections(problems)),
       },
   });
 
@@ -684,9 +664,10 @@ export function createEditor(deps: EditorDeps) {
     }
   }
 
-  document.addEventListener("keydown", (e) => {
+  /** A key pressed while the Editor shows (`EditorPage` hears them): F1, undo and redo, Escape, Delete. */
+  function keydown(e: KeyboardEvent) {
     const { design, picked, exp, selection } = st();
-    if (!body?.isConnected || body.closest("[hidden]") || !design) return;
+    if (!design) return;
     if (e.key === "F1") {
       e.preventDefault();
       void leave(true);
@@ -712,24 +693,7 @@ export function createEditor(deps: EditorDeps) {
       const merge = actions().find((a) => a.key === "merge");
       if (merge && !merge.why) merge.run();
     }
-  });
-
-  // Each part of the Editor draws again when the state it shows changes, in this order.
-  store.subscribe((s, p) => {
-    const changed = (...keys: (keyof EditorState)[]) => keys.some((k) => s[k] !== p[k]);
-    const model = changed("design", "result", "good", "problems");
-    const tabChanged = changed("tab");
-    if (model || tabChanged || changed("selection", "split", "hoverAxis", "inspecting", "wallPick")) {
-      keepStretch();
-      showSelection();
-    } else if (changed("picked", "hoverPiece")) renderHighlight();
-    if (changed("selection") || tabChanged) {
-      // The inspector drew a new panel: the split button under the pointer may be gone without a pointerleave.
-      if (s.hoverAxis) set({ hoverAxis: null });
-    }
-    if (s.tab === "design" && (tabChanged || changed("formKey"))) openBadSection();
-    else if (s.tab === "design" && changed("problems")) errorSecs = badSections(s.problems);
-  });
+  }
 
   return {
     store,
@@ -739,10 +703,9 @@ export function createEditor(deps: EditorDeps) {
     view,
     /** The inspector's `aside`: the Editor hears the pointer and focus in it. */
     trackInspector,
-    /** `EditorPage`'s body, while it's on the page: keys go to the Editor only while it shows. */
-    setBody(el: HTMLElement | null) {
-      body = el;
-    },
+    keydown,
+    viewSelection,
+    viewHighlight,
     /** Shows the saved copy of the open design again, keeping the view: sync pulled a newer one (#323). */
     reload(d: Design) {
       this.open(d, st().currentId, true);

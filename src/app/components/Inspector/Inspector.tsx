@@ -34,6 +34,10 @@ export interface InspectorApi {
   /** The scoop radius to bring back when the floor's scoop is picked again. */
   lastScoop: { mm: number };
   toast(text: string, kind?: "ok" | "err"): void;
+  /** The Design tab's form was drawn again (shown, or `formKey` bumped): opens a section that has newly gone wrong. */
+  formDrawn(): void;
+  /** The Design tab shows `problems`: they're no longer new when the form is next drawn. */
+  problemsShown(problems: string[]): void;
 }
 
 export interface InspectorProps {
