@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.mjs",
     "build:web": "node scripts/build-web.mjs",
-    "test:web": "npm run build:web && node scripts/smoke-web.mjs",
+    "test:web": "npm run build:web && node scripts/smoke-web.mjs && node scripts/smoke-pieces.mjs",
     "install-plugin": "node scripts/build.mjs --install",
     "preview": "npm run build:web && node scripts/preview.mjs",
     "test:host": "npm run build && node scripts/test-host.mjs",
