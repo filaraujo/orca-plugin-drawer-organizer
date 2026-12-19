@@ -959,3 +959,110 @@ describe("tombstones purged after 30 days (#383)", () => {
     expect(await b.names()).toEqual(["Kitchen"]);
   });
 });
+
+describe("projects in sync (#399)", () => {
+  it("moves a design into a project, and another machine sees it there", async () => {
+    const w = world();
+    const a = await w.machine();
+    const id = await a.save("Kitchen cutlery");
+    await a.sync.sync();
+    const kitchen = await a.sync.createProject("Kitchen");
+    expect(a.sync.projects()).toEqual([kitchen]);
+    await a.sync.moveToProject(id, kitchen.id);
+    expect(a.sync.projectOf(id)).toBe(kitchen.id);
+    expect(a.events).toContainEqual({ type: "projects" });
+
+    const b = await w.machine({ orca: true });
+    expect(b.sync.projects()).toEqual([kitchen]);
+    expect(b.sync.projectOf(await b.idOf("Kitchen cutlery"))).toBe(kitchen.id);
+    expect(b.sent.filter((t) => t === "writeDesign")).toHaveLength(1);
+
+    await b.sync.moveToProject(await b.idOf("Kitchen cutlery"), null);
+    await a.sync.poll();
+    expect(a.sync.projectOf(id)).toBeNull();
+    expect(await a.names()).toEqual(["Kitchen cutlery"]);
+  });
+
+  it("files a new design in its project with its first upload", async () => {
+    const w = world();
+    const a = await w.machine();
+    const garage = await a.sync.createProject("Garage");
+    const id = await a.save("Shelf bins");
+    await a.sync.moveToProject(id, garage.id);
+    expect(a.sync.projectOf(id)).toBe(garage.id);
+    const b = await w.machine();
+    expect(b.sync.projectOf(await b.idOf("Shelf bins"))).toBe(garage.id);
+    expect(a.requests.filter((r) => r.includes("/project "))).toEqual([]);
+  });
+
+  it("renames a project on every machine", async () => {
+    const w = world();
+    const a = await w.machine();
+    const p = await a.sync.createProject("Kitchen");
+    const b = await w.machine();
+    await a.sync.renameProject(p.id, "Pantry");
+    expect(a.sync.projects()).toEqual([{ id: p.id, name: "Pantry" }]);
+    await b.sync.poll();
+    expect(b.sync.projects()).toEqual([{ id: p.id, name: "Pantry" }]);
+  });
+
+  it("deletes a project's designs on every machine, edits not yet pushed here too", async () => {
+    const w = world();
+    const a = await w.machine();
+    const p = await a.sync.createProject("Garage");
+    const bins = await a.save("Shelf bins");
+    const pegs = await a.save("Wall pegs");
+    await a.save("Desk");
+    await a.sync.moveToProject(bins, p.id);
+    await a.sync.moveToProject(pegs, p.id);
+    const b = await w.machine();
+    expect(await b.names()).toEqual(["Desk", "Shelf bins", "Wall pegs"]);
+
+    await a.save("Shelf bins", bins, "taller"); // not pushed yet
+    await a.sync.deleteProject(p.id);
+    expect(await a.names()).toEqual(["Desk"]);
+    expect(a.sync.projects()).toEqual([]);
+    await b.sync.poll();
+    expect(await b.names()).toEqual(["Desk"]);
+    expect(b.sync.projects()).toEqual([]);
+  });
+
+  it("takes a design out of its project when its sync goes off", async () => {
+    const w = world();
+    const a = await w.machine();
+    const p = await a.sync.createProject("Kitchen");
+    const id = await a.save("Kitchen cutlery");
+    await a.sync.moveToProject(id, p.id);
+    await a.sync.setSyncOn(id, false);
+    expect(a.sync.projectOf(id)).toBeNull();
+    await a.sync.setSyncOn(id, true);
+    expect(a.sync.projectOf(id)).toBeNull();
+    const b = await w.machine();
+    expect(b.sync.projectOf(await b.idOf("Kitchen cutlery"))).toBeNull();
+  });
+
+  it("syncs a design whose sync was off when it moves into a project", async () => {
+    const w = world();
+    const a = await w.machine();
+    const p = await a.sync.createProject("Kitchen");
+    const id = await a.save("Kitchen cutlery");
+    await a.sync.setSyncOn(id, false);
+    expect(a.sync.isNotSynced(id)).toBe(true);
+    await a.sync.moveToProject(id, p.id);
+    expect(a.sync.isSyncOff(id)).toBe(false);
+    expect(a.sync.isNotSynced(id)).toBe(false);
+    const b = await w.machine();
+    expect(b.sync.projectOf(await b.idOf("Kitchen cutlery"))).toBe(p.id);
+  });
+
+  it("has no projects signed out, and fails to make one offline", async () => {
+    const w = world();
+    const a = await w.machine();
+    await a.sync.createProject("Kitchen");
+    a.net.offline = true;
+    await expect(a.sync.createProject("Garage")).rejects.toThrow("offline");
+    a.net.offline = false;
+    await a.sync.signOut();
+    expect(a.sync.projects()).toEqual([]);
+  });
+});

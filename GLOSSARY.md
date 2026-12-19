@@ -115,4 +115,6 @@ _Avoid_: template (code-only name)
 
 **Tombstone**: the server's record that a design was deleted, so every machine deletes it too.
 
+**Project**: a named group of synced designs; a design is in one or none. Deleting a project deletes its designs everywhere.
+
 **Device**: one signed-in session, named for where it signed in ("OrcaSlicer on macOS", "Chrome on Windows"). Settings › Devices lists them; signing a device out ends its session, and its synced designs leave it the next time it opens.

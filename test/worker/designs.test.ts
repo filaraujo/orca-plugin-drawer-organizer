@@ -35,7 +35,7 @@ describe("the design store on the Worker", () => {
     const res = await put(b, "a", design("Kitchen"), 0, 1234);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ rev: 1 });
-    expect(await index(b)).toEqual([{ id: "a", name: "Kitchen", rev: 1, modified: 1234, deleted: false }]);
+    expect(await index(b)).toEqual([{ id: "a", name: "Kitchen", rev: 1, modified: 1234, deleted: false, project: null }]);
     const one = await b.fetch("/api/designs/a");
     expect(await one.json()).toEqual({ id: "a", name: "Kitchen", rev: 1, modified: 1234, text: design("Kitchen") });
   });
@@ -78,7 +78,7 @@ describe("the design store on the Worker", () => {
     const { b } = await signedIn();
     await put(b, "a", design("A"));
     expect((await b.fetch("/api/designs/a", { method: "DELETE" })).status).toBe(204);
-    expect(await index(b)).toEqual([{ id: "a", name: "A", rev: 2, modified: 1, deleted: true }]);
+    expect(await index(b)).toEqual([{ id: "a", name: "A", rev: 2, modified: 1, deleted: true, project: null }]);
     expect((await b.fetch("/api/designs/a")).status).toBe(410);
     expect((await put(b, "a", design("A again"), 2)).status).toBe(410);
   });

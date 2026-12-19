@@ -95,6 +95,8 @@ export interface EditorDeps {
   openGuide(name: string): void;
   openFile(): void;
   duplicate(design: Design): void;
+  /** A design opened with no id was saved for the first time, as `id`. */
+  created?(id: string): void;
 }
 
 export function createEditor(root: HTMLElement, deps: EditorDeps) {
@@ -328,6 +330,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         const res = await call<{ id: string }>("writeDesign", { designId: currentId, text });
         lastSaved = text;
         set({ currentId: res.id, save: "saved" });
+        if (currentId === null) deps.created?.(res.id);
       } catch (e) {
         showSaveState("failed");
         deps.toast(`Autosave failed: ${(e as Error).message}`, "err");

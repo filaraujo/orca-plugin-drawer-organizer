@@ -13,7 +13,8 @@ import { EXAMPLE_THUMB, ROW_THUMB, summarize, type DesignSummary } from "./thumb
 import { drawerParams, track } from "./track.js";
 import { designStatus } from "./designstatus.js";
 import type { AccountState } from "./accountstate.js";
-import { confirmSyncOff, designName, notSyncedHeading, notSyncedMark, syncMenuItems, syncStrip } from "./accountui.js";
+import { confirmDeleteProject, confirmSyncOff, designName, notSyncedHeading, notSyncedMark, syncMenuItems, syncStrip } from "./accountui.js";
+import type { Project } from "./sync.js";
 import { APP_VERSION } from "./version.js";
 import { APP_MARK } from "./appmark.js";
 import meta from "./pagemeta.json";
@@ -58,6 +59,10 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   const summaries = new Map<string, { modified: number; s: DesignSummary | null }>();
   let renaming: string | null = null;
   let quiet = false;
+  /** The project Home is filtered to (#399), or null for All designs. */
+  let picked: string | null = null;
+  /** A project's name being typed in the column: a new one (`id` null), or a rename; `move` goes into a new one. */
+  let naming: { id: string | null; move?: string } | null = null;
 
   const tabBtn = (v: typeof view, label: string) =>
     h("button", { type: "button", class: `tab${view === v ? " on" : ""}`, "aria-current": String(view === v), onClick: () => go(v, v === "guide" ? { page: guideAt.page, anchor: "" } : undefined, true) }, label);
@@ -256,6 +261,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
           renderDesigns();
         }),
         menuItem("Duplicate", () => (close(), deps.duplicate(d.id))),
+        ...moveItem(d, close),
         ...syncItem(d, close),
         menuItem(
           armed ? "Confirm delete" : "Delete",
@@ -321,21 +327,216 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     if (!state || !item) return [];
     return syncMenuItems(item, () => {
       close();
-      if (item.on) confirmSyncOff(d.name, () => void state.setSyncOn(d.id, false));
+      if (item.on) confirmSyncOff(d.name, () => void state.setSyncOn(d.id, false), projectName(state.projectOf(d.id)));
       else void state.setSyncOn(d.id, true);
     });
   }
 
+  /**
+   * Move to project in a design's menu (#399), with a submenu of the projects beside it. Moving a
+   * design that isn't synced turns its sync on; one that can't sync (over 256 KB) has it greyed, as
+   * the Sync item under it says why.
+   */
+  function moveItem(d: SavedDesign, close: () => void): HTMLElement[] {
+    const state = deps.account?.state;
+    const item = state?.moveItem(d.id);
+    if (!state || !item) return [];
+    if (item.blocked) {
+      return [h("button", { type: "button", class: "mi sw-mi off", role: "menuitem", "aria-disabled": "true" }, "Move to project")];
+    }
+    const open = h(
+      "button",
+      { type: "button", class: "mi mv-mi", role: "menuitem", "aria-haspopup": "menu", "aria-expanded": "false" },
+      "Move to project",
+      icon("chevron", 12, 2.2),
+    );
+    open.addEventListener("click", () => {
+      if (open.getAttribute("aria-expanded") === "true") return;
+      const pick = (closeSub: () => void, project: string | null) => () => {
+        closeSub();
+        close();
+        if (project !== item.current) void state.moveToProject(d.id, project);
+      };
+      const radio = (label: string, on: boolean, run: () => void) =>
+        h("button", { type: "button", class: "mi ck-mi", role: "menuitemradio", "aria-checked": String(on), onClick: run }, h("span", { class: "ck" }, on && icon("check", 14, 2.4)), label);
+      popMenu(
+        open,
+        (closeSub) => [
+          radio("No project", item.current === null, pick(closeSub, null)),
+          h("div", { class: "sep" }),
+          ...state.projects().map((p) => radio(p.name, item.current === p.id, pick(closeSub, p.id))),
+          ...(state.projects().length ? [h("div", { class: "sep" })] : []),
+          h(
+            "button",
+            {
+              type: "button",
+              class: "mi ck-mi",
+              role: "menuitem",
+              onClick: () => {
+                closeSub();
+                close();
+                naming = { id: null, move: d.id };
+                renderDesigns();
+              },
+            },
+            h("span", { class: "ck" }),
+            "New project…",
+          ),
+        ],
+        "menu",
+        { beside: true },
+      );
+    });
+    return [open];
+  }
+
+  const projectName = (id: string | null) => (id ? deps.account?.state.projects().find((p) => p.id === id)?.name : undefined);
+
+  /** Signed in, the list sits in a card beside the projects column (#399); signed out it's the list alone. */
+  const designsBox = h("div");
   const designsList = h("div");
 
-  /** Signed in with designs left Not synced: the list splits, synced first (FINAL · Home groups, #378). */
+  /** The designs the list shows: All designs, or the picked project's. */
+  function shown(): SavedDesign[] {
+    const state = deps.account?.state;
+    return picked && state ? designs.filter((d) => state.projectOf(d.id) === picked) : designs;
+  }
+
+  /** Signed in with designs left Not synced: the list splits, synced first (FINAL · Home groups, #378). Only in All designs. */
   function grouped() {
     const state = deps.account?.state;
-    return !!state?.view.account && designs.some((d) => state.notSynced(d.id));
+    return !!state?.view.account && picked === null && designs.some((d) => state.notSynced(d.id));
   }
   /** Which designs are Not synced, to tell when the groups must be redrawn. */
   const groupKey = () => (grouped() ? designs.filter((d) => deps.account?.state.notSynced(d.id)).map((d) => d.id).join() : "");
   let drawnGroups = "";
+  /** The projects, the picked one and each design's project, to tell when the column and list must be redrawn. */
+  const projectKey = () => {
+    const state = deps.account?.state;
+    return state?.view.account ? JSON.stringify([picked, state.projects(), designs.map((d) => state.projectOf(d.id))]) : "";
+  };
+  let drawnProjects = "";
+
+  /**
+   * The projects column (FINAL · Home projects): All designs, each project with its count and a ⋯
+   * on hover for Rename and Delete, and New project, which turns into a name field in place.
+   */
+  function side(): HTMLElement {
+    const state = deps.account!.state;
+    const projects = state.projects();
+    const pick = (id: string | null) => () => {
+      picked = id;
+      renderDesigns();
+    };
+    const entry = (label: string, n: number, on: boolean, onClick: () => void) =>
+      h(
+        "button",
+        { type: "button", class: `si${on ? " on" : ""}`, "aria-current": on ? "true" : undefined, onClick },
+        h("span", { class: "si-n", title: label }, label),
+        h("span", { class: "n" }, String(n)),
+      );
+    const rows = projects.map((p) => {
+      if (naming?.id === p.id) return nameField(p.name);
+      const more = h("button", { type: "button", class: "ib ghost pj-more", "aria-label": `${p.name} actions`, "aria-expanded": "false" }, dots(14));
+      more.addEventListener("click", () =>
+        popMenu(
+          more,
+          (close) => [
+            menuItem("Rename", () => {
+              close();
+              naming = { id: p.id };
+              renderDesigns();
+            }),
+            h("div", { class: "sep" }),
+            menuItem("Delete project…", () => (close(), askDelete(p)), "mi danger"),
+          ],
+          "menu",
+          { align: "left", width: 170 },
+        ),
+      );
+      const n = designs.filter((d) => state.projectOf(d.id) === p.id).length;
+      return h("div", { class: "pj" }, entry(p.name, n, picked === p.id, pick(p.id)), more);
+    });
+    const add =
+      naming?.id === null
+        ? nameField("")
+        : h(
+            "button",
+            {
+              type: "button",
+              class: "si add",
+              onClick: () => {
+                naming = { id: null };
+                renderDesigns();
+              },
+            },
+            icon("plus", 14, 2),
+            "New project",
+          );
+    // The column is drawn again on each pick: it keeps where it was scrolled to.
+    const list = h("div", { class: "d-projs" }, rows);
+    const was = designsBox.querySelector(".d-projs")?.scrollTop ?? 0;
+    queueMicrotask(() => (list.scrollTop = was));
+    return h(
+      "nav",
+      { class: "d-side", "aria-label": "Projects" },
+      entry("All designs", designs.length, picked === null, pick(null)),
+      h("span", { class: "sl" }, projects.length > 8 ? `Projects · ${projects.length}` : "Projects"),
+      list,
+      add,
+    );
+  }
+
+  /** A project's name, typed in place: Enter keeps it (a new project is made and picked), Esc cancels. */
+  function nameField(initial: string): HTMLInputElement {
+    const was = naming;
+    const input = h("input", { class: "si-inp", value: initial, maxlength: "80", "aria-label": was?.id ? "Project name" : "New project name" });
+    let done = false;
+    const finish = async (save: boolean) => {
+      if (done) return;
+      done = true;
+      naming = null;
+      const name = input.value.trim();
+      const state = deps.account?.state;
+      if (!save || !name || !was || !state || name === initial) return renderDesigns();
+      try {
+        if (was.id) await state.renameProject(was.id, name);
+        else {
+          const p = await state.createProject(name);
+          picked = p.id;
+          if (was.move) void state.moveToProject(was.move, p.id);
+        }
+      } catch (e) {
+        deps.toast(`Couldn’t ${was.id ? "rename" : "make"} the project: ${(e as Error).message}`, "err");
+      }
+      renderDesigns();
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") void finish(true);
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        void finish(false);
+      }
+    });
+    input.addEventListener("blur", () => void finish(true));
+    queueMicrotask(() => (input.focus(), input.select()));
+    return input;
+  }
+
+  /** Delete project… asks first, naming the designs that go with it everywhere. */
+  function askDelete(p: Project) {
+    const state = deps.account!.state;
+    const inIt = designs.filter((d) => state.projectOf(d.id) === p.id).map((d) => d.name);
+    confirmDeleteProject(p.name, inIt, async () => {
+      try {
+        await state.deleteProject(p.id);
+        if (picked === p.id) picked = null;
+      } catch (e) {
+        deps.toast(`Couldn’t delete the project: ${(e as Error).message}`, "err");
+      }
+      renderDesigns();
+    });
+  }
 
   /** Shows what the account state says: the strip above the list, the rows' marks. */
   function refreshAccount(marks = true) {
@@ -345,7 +546,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     if (strip) stripSlot.replaceChildren(strip);
     else stripSlot.replaceChildren();
     stripSlot.hidden = !strip;
-    if (marks && renaming === null && groupKey() !== drawnGroups) renderDesigns();
+    if (marks && renaming === null && naming === null && (groupKey() !== drawnGroups || projectKey() !== drawnProjects)) renderDesigns();
     else if (marks) for (const [id, old] of rows) {
       const d = designs.find((x) => x.id === id);
       if (d && renaming !== id) old.replaceWith(designRow(d));
@@ -371,13 +572,34 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   devices?.on(() => view === "settings" && render());
   function renderDesigns() {
     rows.clear();
-    designsList.className = designs.length ? "card d-list" : "";
+    const state = deps.account?.state;
+    const projects = !!state?.view.account;
+    if (!projects) picked = null;
+    else if (picked && !state.projects().some((p) => p.id === picked)) picked = null;
     drawnGroups = groupKey();
-    if (!designs.length) return designsList.replaceChildren(h("div", { class: "nodesigns" }, "No designs yet"));
-    if (!drawnGroups) return designsList.replaceChildren(...designs.map(designRow));
-    const held = (d: SavedDesign) => !!deps.account?.state.notSynced(d.id);
-    const left = designs.filter(held);
-    designsList.replaceChildren(...designs.filter((d) => !held(d)).map(designRow), notSyncedHeading(left.length), ...left.map(designRow));
+    drawnProjects = projectKey();
+    const list = shown();
+    if (projects) {
+      designsBox.className = "card d-card";
+      designsList.className = "d-list";
+      designsBox.replaceChildren(side(), designsList);
+    } else {
+      designsBox.className = "";
+      designsList.className = designs.length ? "card d-list" : "";
+      designsBox.replaceChildren(designsList);
+    }
+    if (!list.length) {
+      const name = projectName(picked);
+      return designsList.replaceChildren(
+        name
+          ? h("div", { class: "nodesigns" }, `No designs in ${name} yet`)
+          : h("div", { class: "nodesigns" }, "No designs yet"),
+      );
+    }
+    if (!drawnGroups) return designsList.replaceChildren(...list.map(designRow));
+    const held = (d: SavedDesign) => !!state?.notSynced(d.id);
+    const left = list.filter(held);
+    designsList.replaceChildren(...list.filter((d) => !held(d)).map(designRow), notSyncedHeading(left.length), ...left.map(designRow));
   }
 
   let summarizing = false;
@@ -561,7 +783,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
               h("button", { type: "button", class: "btn open", disabled: !deps.host, onClick: () => deps.openFile() }, icon("folder"), "Open design file…"),
             ),
             stripSlot,
-            designsList,
+            designsBox,
           ),
         ),
       ),
@@ -590,6 +812,10 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     openGuide(spot: GuideSpot, back?: BackTo) {
       backTo = back ?? null;
       go("guide", spot, true);
+    },
+    /** The project a new design goes into (#399): the one Home is filtered to, or null. */
+    project(): string | null {
+      return deps.account?.state.view.account ? picked : null;
     },
     defaultsChanged() {
       if (view === "settings" && !quiet) render();

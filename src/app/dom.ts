@@ -229,7 +229,8 @@ export function popMenu(
   anchor: HTMLElement,
   items: (close: () => void, refresh: () => void) => HTMLElement[],
   cls = "menu",
-  at: { align?: "left" | "right"; gap?: number; width?: number } = {},
+  /** `beside`: a submenu, opened from an item of another menu and placed to that menu's left. */
+  at: { align?: "left" | "right"; gap?: number; width?: number; beside?: boolean } = {},
 ) {
   const box = h("div", { class: cls, role: "menu" });
   const close = () => {
@@ -240,7 +241,9 @@ export function popMenu(
   };
   const refresh = () => box.replaceChildren(...items(close, refresh));
   const outside = (e: Event) => {
-    if (!box.contains(e.target as Node) && !anchor.contains(e.target as Node)) close();
+    // A click in a submenu (`beside`) of this menu leaves it open; the submenu's item closes both.
+    const t = e.target as Node;
+    if (!box.contains(t) && !anchor.contains(t) && !(t instanceof Element && t.closest(".menu.sub"))) close();
   };
   const esc = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -250,9 +253,24 @@ export function popMenu(
   };
   refresh();
   const r = anchor.getBoundingClientRect();
-  box.style.top = `${r.bottom + (at.gap ?? 4)}px`;
-  box.style.left = `${Math.max(8, at.align === "left" ? r.left : r.right - (at.width ?? 190))}px`;
+  if (at.beside) {
+    box.classList.add("sub");
+    const parent = (anchor.closest(".menu") ?? anchor).getBoundingClientRect();
+    const w = at.width ?? 190;
+    box.style.top = `${r.top - 5}px`;
+    box.style.left = `${parent.left - w - 4 >= 8 ? parent.left - w - 4 : Math.min(parent.right + 4, window.innerWidth - w - 8)}px`;
+  } else {
+    box.style.top = `${r.bottom + (at.gap ?? 4)}px`;
+    box.style.left = `${Math.max(8, at.align === "left" ? r.left : r.right - (at.width ?? 190))}px`;
+  }
   document.body.append(box);
+  // No room below: open above the anchor (a submenu moves up), never past the viewport's edges.
+  const tall = box.offsetHeight;
+  const room = window.innerHeight - 8;
+  if (parseFloat(box.style.top) + tall > room) {
+    const above = at.beside ? room - tall : r.top - (at.gap ?? 4) - tall;
+    box.style.top = `${Math.max(8, above)}px`;
+  }
   anchor.setAttribute("aria-expanded", "true");
   document.addEventListener("pointerdown", outside, true);
   document.addEventListener("keydown", esc, true);

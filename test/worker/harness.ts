@@ -1,5 +1,6 @@
 import { handleAuth } from "../../src/worker/auth.js";
 import { handleDesigns } from "../../src/worker/designs.js";
+import { handleProjects } from "../../src/worker/projects.js";
 import type { OAuthProvider } from "../../src/worker/oauth.js";
 import type { Identity, Provider } from "../../src/worker/store.js";
 import { memoryD1 } from "./d1.js";
@@ -38,7 +39,7 @@ export function harness({ providers: on = ["google", "github", "microsoft"] as P
 
   async function serve(request: Request): Promise<Response> {
     const deps = { db, providers, now: () => clock.now };
-    const res = (await handleAuth(request, deps)) ?? (await handleDesigns(request, deps));
+    const res = (await handleAuth(request, deps)) ?? (await handleDesigns(request, deps)) ?? (await handleProjects(request, deps));
     return res ?? new Response("app", { status: 200 });
   }
 

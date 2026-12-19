@@ -1,7 +1,7 @@
 import type { Account, Handoff, Provider } from "../app/account.js";
 import { type AccountState, accountState } from "../app/accountstate.js";
 import type { AccountUiDeps } from "../app/accountui.js";
-import type { SyncEvent, SyncStatus } from "../app/sync.js";
+import type { Project, SyncEvent, SyncStatus } from "../app/sync.js";
 
 /** The fake clock every account story reads: sync "just now" is this instant. */
 export const NOW = Date.UTC(2026, 0, 15, 12);
@@ -16,10 +16,24 @@ export type Held = "too-large" | "not-synced" | "sync-off";
  * is the engine's, `count` the designs the account holds, `held` the designs it reports Not synced.
  */
 export function fakeAccount(
-  opts: { status?: SyncStatus; account?: Account | null; count?: number; held?: Record<string, Held>; names?: Record<string, string>; toast?: (text: string) => void } = {},
+  opts: {
+    status?: SyncStatus;
+    account?: Account | null;
+    count?: number;
+    held?: Record<string, Held>;
+    names?: Record<string, string>;
+    toast?: (text: string) => void;
+    /** The account's projects (#399), and which project each design id is in. */
+    projects?: Project[];
+    placed?: Record<string, string>;
+  } = {},
 ) {
   const listeners = new Set<(e: SyncEvent) => void>();
   const held = opts.held ?? {};
+  let projects = [...(opts.projects ?? [])];
+  const placed: Record<string, string> = { ...opts.placed };
+  let n = 0;
+  const byName = (a: Project, b: Project) => a.name.localeCompare(b.name);
   const sync = {
     status: "signed-out" as SyncStatus,
     count: opts.count ?? 0,
@@ -35,6 +49,32 @@ export function fakeAccount(
       if (on) delete held[id];
       else held[id] = "sync-off";
       emit({ type: "not-synced", ids: Object.keys(held) });
+    },
+    projects: () => projects,
+    projectOf: (id: string) => placed[id] ?? null,
+    async moveToProject(id: string, p: string | null) {
+      if (p) placed[id] = p;
+      else delete placed[id];
+      if (p && held[id] && held[id] !== "too-large") {
+        delete held[id]; // moving into a project syncs it
+        emit({ type: "not-synced", ids: Object.keys(held) });
+      }
+      emit({ type: "projects" });
+    },
+    async createProject(name: string) {
+      const p = { id: `new${++n}`, name };
+      projects = [...projects, p].sort(byName);
+      emit({ type: "projects" });
+      return p;
+    },
+    async renameProject(id: string, name: string) {
+      projects = projects.map((p) => (p.id === id ? { id, name } : p)).sort(byName);
+      emit({ type: "projects" });
+    },
+    async deleteProject(id: string) {
+      projects = projects.filter((p) => p.id !== id);
+      for (const [d, p] of Object.entries(placed)) if (p === id) delete placed[d];
+      emit({ type: "projects" });
     },
   };
   const state = accountState(sync, { now: () => NOW, nameOf: (id) => opts.names?.[id], toast: opts.toast ?? (() => {}) });

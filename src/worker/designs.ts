@@ -22,6 +22,8 @@ export interface DesignEntry {
   rev: number;
   modified: number;
   deleted: boolean;
+  /** The project it's in (#399), or null when unfiled or deleted. */
+  project: string | null;
 }
 
 export interface DesignsDeps {
@@ -29,10 +31,15 @@ export interface DesignsDeps {
   now?: () => number;
 }
 
-const json = (body: unknown, status = 200) =>
+export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
-const ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** A design's or project's id, made by the client. */
+export const ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Whether `id` is one of the account's projects. */
+export const projectExists = async (db: D1Database, userId: string, id: string) =>
+  !!(await db.prepare("SELECT 1 AS x FROM projects WHERE user_id = ? AND id = ?").bind(userId, id).first());
 
 /** A JSON object's `name`, or null when the text isn't a JSON object. */
 function designName(text: string): string | null {
@@ -47,12 +54,13 @@ function designName(text: string): string | null {
 }
 
 /**
- * The design store: `GET /api/designs` (the index, tombstones included), and
- * `GET|PUT|DELETE /api/designs/<id>`. Returns null for any other path.
+ * The design store: `GET /api/designs` (the index, tombstones included, and the account's projects),
+ * `GET|PUT|DELETE /api/designs/<id>`, and `PUT /api/designs/<id>/project` to move a design between
+ * projects (#399). Returns null for any other path.
  */
 export async function handleDesigns(request: Request, deps: DesignsDeps): Promise<Response | null> {
   const url = new URL(request.url);
-  const m = /^\/api\/designs(?:\/([^/]+))?\/?$/.exec(url.pathname);
+  const m = /^\/api\/designs(?:\/([^/]+)(\/project)?)?\/?$/.exec(url.pathname);
   if (!m) return null;
   const { db } = deps;
   const now = (deps.now ?? Date.now)();
@@ -69,22 +77,35 @@ export async function handleDesigns(request: Request, deps: DesignsDeps): Promis
     // Every write adds a row or bumps a `rev`, so the row count and the sum of revisions change
     // with any change to the index: an unchanged account costs this one small query and a 304 (#337).
     // A purge lowers both, so the latest write's time is in it too: no later state repeats an earlier one.
+    // Projects (#399) count the same way: a move between them bumps the design's `moves`, not its
+    // `rev`, and a rename bumps the project's `rev`.
     const marker = await db
-      .prepare("SELECT COUNT(*) AS n, COALESCE(SUM(rev), 0) AS s, COALESCE(MAX(updated_at), 0) AS t FROM designs WHERE user_id = ?")
+      .prepare(
+        `SELECT COUNT(*) AS n, COALESCE(SUM(rev), 0) + COALESCE(SUM(moves), 0) AS s, COALESCE(MAX(updated_at), 0) AS t,
+           (SELECT COUNT(*) FROM projects WHERE user_id = ?1) AS pn,
+           (SELECT COALESCE(SUM(rev), 0) FROM projects WHERE user_id = ?1) AS ps,
+           (SELECT COALESCE(MAX(updated_at), 0) FROM projects WHERE user_id = ?1) AS pt
+         FROM designs WHERE user_id = ?1`,
+      )
       .bind(userId)
-      .first<{ n: number; s: number; t: number }>();
-    const etag = `"${marker?.n ?? 0}-${marker?.s ?? 0}-${marker?.t ?? 0}"`;
+      .first<{ n: number; s: number; t: number; pn: number; ps: number; pt: number }>();
+    const etag = `"${[marker?.n, marker?.s, marker?.t, marker?.pn, marker?.ps, marker?.pt].map((v) => v ?? 0).join("-")}"`;
     if (request.headers.get("If-None-Match") === etag) {
       return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "no-store" } });
     }
     const { results } = await db
-      .prepare("SELECT id, name, rev, modified, deleted FROM designs WHERE user_id = ? ORDER BY modified DESC, id")
+      .prepare("SELECT id, name, rev, modified, deleted, project_id AS project FROM designs WHERE user_id = ? ORDER BY modified DESC, id")
       .bind(userId)
       .all<Omit<DesignEntry, "deleted"> & { deleted: number }>();
+    const projects = await db
+      .prepare("SELECT id, name FROM projects WHERE user_id = ? ORDER BY name COLLATE NOCASE, id")
+      .bind(userId)
+      .all<{ id: string; name: string }>();
     // `time` and `purgedBefore` are the server's clock: a machine whose last sync is before
     // `purgedBefore` may have links to designs deleted, then purged, while it was away.
     const res = json({
       designs: results.map((r) => ({ ...r, deleted: r.deleted === 1 })),
+      projects: projects.results,
       time: now,
       purgedBefore: now - TOMBSTONE_MS,
     });
@@ -98,6 +119,19 @@ export async function handleDesigns(request: Request, deps: DesignsDeps): Promis
     .bind(userId, id)
     .first<{ name: string; rev: number; modified: number; text: string | null; deleted: number }>();
 
+  if (m[2]) {
+    // A move keeps the revision: the design's JSON didn't change, so no machine downloads it again.
+    if (method !== "PUT") return json({ error: "not found" }, 404);
+    if (!row) return json({ error: "not found" }, 404);
+    if (row.deleted) return json({ error: "deleted" }, 410);
+    const body = (await request.json().catch(() => null)) as { project?: unknown } | null;
+    const project = body?.project;
+    if (project !== null && typeof project !== "string") return json({ error: "bad request" }, 400);
+    if (project !== null && !(await projectExists(db, userId, project))) return json({ error: "no such project" }, 404);
+    await db.prepare("UPDATE designs SET project_id = ?, moves = moves + 1, updated_at = ? WHERE user_id = ? AND id = ?").bind(project, now, userId, id).run();
+    return new Response(null, { status: 204 });
+  }
+
   if (method === "GET") {
     if (!row) return json({ error: "not found" }, 404);
     if (row.deleted) return json({ error: "deleted" }, 410);
@@ -107,7 +141,7 @@ export async function handleDesigns(request: Request, deps: DesignsDeps): Promis
   if (method === "DELETE") {
     if (row && !row.deleted) {
       await db
-        .prepare("UPDATE designs SET text = NULL, deleted = 1, rev = rev + 1, updated_at = ? WHERE user_id = ? AND id = ?")
+        .prepare("UPDATE designs SET text = NULL, deleted = 1, project_id = NULL, rev = rev + 1, updated_at = ? WHERE user_id = ? AND id = ?")
         .bind(now, userId, id)
         .run();
     }
@@ -116,7 +150,7 @@ export async function handleDesigns(request: Request, deps: DesignsDeps): Promis
 
   if (method !== "PUT") return json({ error: "not found" }, 404);
   if (row?.deleted) return json({ error: "deleted" }, 410);
-  const body = (await request.json().catch(() => null)) as { text?: unknown; baseRev?: unknown; modified?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { text?: unknown; baseRev?: unknown; modified?: unknown; project?: unknown } | null;
   const { text, baseRev, modified } = body ?? {};
   if (typeof text !== "string" || typeof baseRev !== "number" || typeof modified !== "number") {
     return json({ error: "bad request" }, 400);
@@ -136,13 +170,15 @@ export async function handleDesigns(request: Request, deps: DesignsDeps): Promis
       .first<{ rev: number }>();
     return done ? json({ rev: done.rev }) : conflict();
   }
+  // A first upload may name its project (a design made while one was picked); an unknown one files it nowhere.
+  const project = typeof body?.project === "string" && (await projectExists(db, userId, body.project)) ? body.project : null;
   const added = await db
     .prepare(
-      `INSERT INTO designs (user_id, id, name, rev, modified, text, deleted, updated_at)
-       VALUES (?, ?, ?, 1, ?, ?, 0, ?)
+      `INSERT INTO designs (user_id, id, name, rev, modified, text, deleted, updated_at, project_id)
+       VALUES (?, ?, ?, 1, ?, ?, 0, ?, ?)
        ON CONFLICT DO NOTHING RETURNING rev`,
     )
-    .bind(userId, id, name, modified, text, now)
+    .bind(userId, id, name, modified, text, now, project)
     .first<{ rev: number }>();
   if (added) return json({ rev: added.rev });
   // The same id inserted since the read above: a retried first upload whose first attempt just landed.

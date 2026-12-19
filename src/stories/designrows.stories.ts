@@ -170,7 +170,7 @@ export const SyncMenu: StoryObj = {
   render: list(plain(), {}),
   async play({ canvasElement }) {
     const sync = await openMenu(canvasElement);
-    await expect(menuItems().map(label)).toEqual(["Rename", "Duplicate", "Sync", "Delete"]);
+    await expect(menuItems().map(label)).toEqual(["Rename", "Duplicate", "Move to project", "Sync", "Delete"]);
     await expect(document.querySelectorAll(".menu .sep").length).toBe(2);
     await expect(sync.getAttribute("aria-checked")).toBe("true");
     await expect(sync.querySelector(".sw.on")).not.toBeNull();

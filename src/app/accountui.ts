@@ -3,7 +3,7 @@ import type { Account, Provider, accountClient } from "./account.js";
 import type { Handoff } from "./account.js";
 import { copyText } from "./clipboard.js";
 import type { AccountState } from "./accountstate.js";
-import { h, popMenu, s } from "./dom.js";
+import { h, popMenu, s, type Child } from "./dom.js";
 import type { SyncStatus } from "./sync.js";
 
 /** The account UI from the locked artboard "FINAL · Accounts" (#330, #323). */
@@ -362,10 +362,37 @@ export function syncMenuItems(item: { on: boolean; blocked: string | null }, tog
   return [h("div", { class: "sep" }), el, h("div", { class: "sep" })];
 }
 
-/** Asks before turning sync off for a design: it leaves every other machine (#379). */
-export function confirmSyncOff(name: string, ok: () => void) {
-  const dlg = h("div", { class: "dlg", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "so-confirm-h" });
-  const dim = h("div", { class: "scrim" }, dlg);
+/**
+ * Asks before turning sync off for a design: it leaves every other machine (#379), and its project
+ * when it's in one (#399).
+ */
+export function confirmSyncOff(name: string, ok: () => void, project?: string) {
+  confirm({
+    title: `Stop syncing “${name}”?`,
+    body: [h("span", { class: "s13" }, project ? `It leaves ${project} and will only be available on this device.` : "It leaves your other machines and stays on this one.")],
+    action: "Stop syncing",
+    ok,
+  });
+}
+
+/**
+ * Asks before deleting a project (#399), naming the designs that go with it, on every machine
+ * (FINAL · Home projects, other states).
+ */
+export function confirmDeleteProject(name: string, designs: string[], ok: () => void) {
+  const n = designs.length;
+  const them = `${n} design${n === 1 ? "" : "s"}`;
+  confirm({
+    title: `Delete “${name}”?`,
+    body: n ? [h("span", { class: "s13" }, `Its ${them} are deleted on every device.`), h("ul", { class: "dlg-list" }, designs.map((d) => h("li", {}, d)))] : [],
+    action: "Delete",
+    danger: true,
+    ok,
+  });
+}
+
+/** A yes/no dialog: Cancel, or `action`, which runs `ok`. Esc and a click outside cancel. */
+function confirm(o: { title: string; body: Child[]; action: string; danger?: boolean; ok: () => void }) {
   const close = () => {
     dim.remove();
     document.removeEventListener("keydown", esc, true);
@@ -375,14 +402,17 @@ export function confirmSyncOff(name: string, ok: () => void) {
     e.stopPropagation();
     close();
   };
-  dim.addEventListener("pointerdown", (e) => e.target === dim && close());
-  document.addEventListener("keydown", esc, true);
-  const go = h("button", { type: "button", class: "btn pri", onClick: () => (close(), ok()) }, "Stop syncing");
-  dlg.replaceChildren(
-    h("h3", { id: "so-confirm-h" }, `Stop syncing “${name}”?`),
-    h("span", { class: "s13" }, "It leaves your other machines and stays on this one."),
+  const go = h("button", { type: "button", class: `btn ${o.danger ? "danger" : "pri"}`, onClick: () => (close(), o.ok()) }, o.action);
+  const dlg = h(
+    "div",
+    { class: "dlg", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "so-confirm-h" },
+    h("h3", { id: "so-confirm-h" }, o.title),
+    o.body,
     h("div", { class: "dlg-acts end" }, h("button", { type: "button", class: "btn ghost", onClick: close }, "Cancel"), go),
   );
+  const dim = h("div", { class: "scrim" }, dlg);
+  dim.addEventListener("pointerdown", (e) => e.target === dim && close());
+  document.addEventListener("keydown", esc, true);
   document.body.append(dim);
   go.focus();
 }
