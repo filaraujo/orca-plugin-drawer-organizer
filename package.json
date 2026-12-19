@@ -64,6 +64,9 @@
     "react-dom": "^19.3.1",
     "three": "^0.187.0"
   },
+  "engines": {
+    "node": ">=22.18"
+  },
   "private": true,
   "type": "module"
 }

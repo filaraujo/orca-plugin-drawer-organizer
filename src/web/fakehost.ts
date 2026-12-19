@@ -28,7 +28,7 @@ declare global {
  * the page as `(${installFakeHost})(designs)`.
  */
 export function installFakeHost(seed: FakeDesign[] = []): FakeHostState {
-  const designs = new Map(seed.map((d) => [d.id, { text: d.text, modified: d.modified ?? 0 }]));
+  const designs = new Map(seed.map((d) => [d.id, { text: d.text, modified: d.modified ?? Date.now() }]));
   const seen: string[] = [];
   let defaults: unknown = null;
   let next = 1;
@@ -42,6 +42,22 @@ export function installFakeHost(seed: FakeDesign[] = []): FakeHostState {
       // not JSON
     }
     return `${id} (unreadable)`;
+  };
+  // The plugin's checks (host/drawer_insert.py), so a save it would refuse fails here too.
+  const checkId = (id: unknown) => {
+    if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error(`Bad design id: ${JSON.stringify(id)}`);
+    return id;
+  };
+  const isObject = (v: unknown) => typeof v === "object" && v !== null && !Array.isArray(v);
+  const checkText = (text: unknown) => {
+    let value;
+    try {
+      value = typeof text === "string" ? JSON.parse(text) : null;
+    } catch {
+      // not JSON
+    }
+    if (!isObject(value)) throw new Error("Design must be a JSON object");
+    return text as string;
   };
   const fresh = () => {
     let id;
@@ -59,23 +75,25 @@ export function installFakeHost(seed: FakeDesign[] = []): FakeHostState {
           .sort(([a, x], [b, y]) => y.modified - x.modified || (a < b ? -1 : a > b ? 1 : 0))
           .map(([id, d]) => ({ id, name: nameOf(id, d.text), modified: d.modified }));
       case "readDesign": {
-        const d = designs.get(m.designId);
+        const d = designs.get(checkId(m.designId));
         if (!d) throw new Error("No such design");
         return { id: m.designId, text: d.text };
       }
       case "writeDesign": {
-        const id = m.designId || fresh();
-        designs.set(id, { text: m.text, modified: Date.now() });
+        const text = checkText(m.text);
+        const id = m.designId ? checkId(m.designId) : fresh();
+        designs.set(id, { text, modified: Date.now() });
         return { id };
       }
       case "deleteDesign":
-        designs.delete(m.designId);
-        return {};
+        designs.delete(checkId(m.designId));
+        return null;
       case "getDefaults":
         return defaults;
       case "setDefaults":
+        if (!isObject(m.defaults)) throw new Error("defaults must be an object");
         defaults = m.defaults;
-        return {};
+        return null;
       default:
         throw new Error(`Unknown request: ${m.type}`);
     }

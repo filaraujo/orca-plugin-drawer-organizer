@@ -40,6 +40,9 @@ export const appConfig = (imageUrl?: (src: string) => string): UserConfig => ({
   },
 });
 
+/** What `wrangler.jsonc` runs the Worker first for; the dev server sends them to `wrangler dev`. */
+const WORKER_ROUTES = ["/api", "/auth", "/link", "/privacy"];
+
 /**
  * The page on the dev server. It is served from src/app, so its `../web/` scripts, outside that root,
  * are named by file path. With `fakeHost`, src/web/fakehost-dev.ts goes ahead of the app's script, so
@@ -49,9 +52,12 @@ const devPage = (fakeHost: boolean): Plugin => ({
   name: "dev-page",
   apply: "serve",
   // Every page is the app, as the Worker's assets serve it: /guide is the page, not src/app/guide.ts.
+  // The Worker's own routes (WORKER_ROUTES) go on to the proxy.
   configureServer: (server) =>
     void server.middlewares.use((req, _res, next) => {
-      if (req.headers["sec-fetch-dest"] === "document" && !req.url?.startsWith("/@")) req.url = "/index.html";
+      const path = req.url ?? "/";
+      const worker = WORKER_ROUTES.some((r) => path === r || path.startsWith(`${r}/`) || path.startsWith(`${r}?`));
+      if (req.headers["sec-fetch-dest"] === "document" && !worker && !path.startsWith("/@")) req.url = "/index.html";
       next();
     }),
   transformIndexHtml: {
@@ -60,7 +66,10 @@ const devPage = (fakeHost: boolean): Plugin => ({
       const app = '<script type="module" src="../web/main.ts"></script>';
       if (!html.includes(app)) throw new Error("src/app/index.html no longer loads ../web/main.ts, as vite.config.ts expects");
       const script = (file: string) => `<script type="module" src="/@fs/${normalizePath(join(root, "src", "web", file)).replace(/^\//, "")}"></script>`;
-      return html.replace(app, () => (fakeHost ? `${script("fakehost-dev.ts")}\n` : "") + script("main.ts"));
+      // No analytics from a dev server: the Google Tag Manager snippet goes.
+      const page = html.replace(/<script>\s*window\.dataLayer[\s\S]*?<\/script>\s*<script async src="https:\/\/www\.googletagmanager\.com[^"]*"><\/script>\n?/, "");
+      if (page.includes("googletagmanager")) throw new Error("src/app/index.html's Google Tag Manager snippet changed: vite.config.ts can't take it out of the dev page");
+      return page.replace(app, () => (fakeHost ? `${script("fakehost-dev.ts")}\n` : "") + script("main.ts"));
     },
   },
 });
@@ -76,6 +85,6 @@ export default defineConfig(({ mode }) => {
     ...app,
     logLevel: "info",
     plugins: [...(app.plugins ?? []), devPage(mode === "plugin")],
-    server: { host: "localhost", proxy: { "/api": worker, "/auth": worker, "/link": worker } },
+    server: { host: "localhost", proxy: Object.fromEntries(WORKER_ROUTES.map((r) => [`^${r}(/|\\?|$)`, worker])) },
   };
 });
