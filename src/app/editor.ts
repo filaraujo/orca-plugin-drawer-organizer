@@ -26,6 +26,7 @@ import { h, icon, isTextEntry, type Child } from "./dom.js";
 import { ActionBar } from "./components/ActionBar/ActionBar.js";
 import { ExportPopover } from "./components/ExportPopover/ExportPopover.js";
 import { TopBar, type TopBarEvents } from "./components/TopBar/TopBar.js";
+import { TilesBar } from "./components/TilesBar/TilesBar.js";
 import { SECTIONS, badSections, type SectionKey } from "./designsections.js";
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { drawerParams, track } from "./track.js";
@@ -53,8 +54,7 @@ import {
   separateAction as separatePlanAction,
   type PlanAction,
 } from "./planactions.js";
-import { itemModel } from "./itemModel.js";
-import { pieceOf, planPick, type BarItem, type BarProblem, type Dim } from "./tilebar.js";
+import { pieceOf, planPick, type BarItem, type BarProblem } from "./tilebar.js";
 import { assemblyMap } from "./tiles.js";
 import { createView } from "./view.js";
 import { wallDragStart } from "./walldrag.js";
@@ -340,7 +340,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const v = selection?.kind === "divider" ? r.layout.dividers.find((x) => x.id === selection!.id) : undefined;
     const divider = v ? { ...v, pieces: dividerFootprint(v, d.wall, d.tileGap, seamWallThickness(d)) } : null;
     view.setSelection({ cell, cellId: selection?.kind === "cell" ? selection.id : null, divider, moving });
-    syncStrip();
+    renderHighlight();
   }
 
   let rowsMemo: { good: Built; selection: Selection; picks: string; probe: boolean; rows: SizeAxis[] } | null = null;
@@ -402,16 +402,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return good ? withPieceNow(good.design, good.result, sel) : sel;
   };
 
-  function syncStrip() {
-    renderHighlight();
-    const { picked } = st();
-    for (const el of tilesBar.querySelectorAll<HTMLElement>(".titem.cell, .titem[data-key^='piece:']")) {
-      const yes = !!el.dataset.key && el.dataset.key === picked;
-      el.classList.toggle("on", yes);
-      el.querySelector(".ti-main")?.setAttribute("aria-pressed", String(yes));
-    }
-  }
-
   function applyFix(p: BarProblem, item: BarItem) {
     const { design, result } = st();
     if (!design || !result) return;
@@ -465,129 +455,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     });
   }
 
-  const modelEl = (item: BarItem, box: { w: number; h: number }) => {
-    const el = h("span", { class: "ti-pic" });
-    if (item.model) el.innerHTML = itemModel(item.model, box);
-    return el;
-  };
-  const nameOf = (item: BarItem) => (item.kind === "setting" ? item.label : item.kind === "piece" ? item.name : item.id);
-  const sizeEl = (item: BarItem & { dims: Dim[] }, cls: string, unit = "") =>
-    h("span", { class: cls }, item.dims.flatMap((x, k) => [k ? " × " : "", x.big ? h("b", {}, x.text) : x.text]), unit);
-
-  function itemEl(item: BarItem, picked: string | null, fresh: ReadonlySet<string>) {
-    const bad = item.problems.length > 0;
-    const cell = item.kind === "piece";
-    const on = picked === item.key;
-    const body: Child[] =
-      item.kind === "setting"
-        ? [h("span", { class: "ti-label" }, item.label), h("b", { class: "ti-value" }, item.value)]
-        : [modelEl(item, { w: 56, h: 38 }), h("b", { class: "ti-id" }, nameOf(item)), sizeEl(item, "ti-size")];
-    const el = h(
-      "div",
-      {
-        class: `titem${bad ? " problem" : ""}${cell && !bad ? " cell" : ""}${on ? " on" : ""}${fresh.has(item.key) ? " new" : ""}`,
-        "data-key": item.key,
-        style: cell && !bad ? `--solid:${item.color.solid}` : "",
+  createRoot(tilesBar).render(
+    createElement(TilesBar, {
+      store,
+      pick: (key) => {
+        if (key) pickedNow();
+        pick(key);
       },
-      h(
-        "button",
-        {
-          type: "button",
-          class: "ti-main",
-          "aria-pressed": String(on),
-          "aria-expanded": String(picked === item.key),
-          "aria-label": `${nameOf(item)}${bad ? ", has a problem" : ""}`,
-          onClick: () => {
-            if (st().picked === item.key) pick(null);
-            else {
-              pickedNow();
-              pick(item.key);
-            }
-          },
-        },
-        body,
-      ),
-    );
-    if (cell) {
-      el.addEventListener("mouseenter", () => set({ hoverPiece: item.id }));
-      el.addEventListener("mouseleave", () => set({ hoverPiece: null }));
-    }
-    return el;
-  }
-
-  function popoverEl(item: BarItem, anchor: HTMLElement) {
-    const facts = item.kind === "piece" && !item.problems.length ? item : null;
-    const head: Child[] =
-      item.kind === "setting"
-        ? [h("b", {}, item.label), h("span", { class: "num" }, item.value)]
-        : [
-            facts ? h("span", { class: "sw", style: `background:${facts.color.solid}` }) : modelEl(item, { w: 40, h: 30 }),
-            h("b", {}, nameOf(item)),
-            sizeEl(item, "num", " mm"),
-          ];
-    const row = (k: string, v: string) => h("div", { class: "tpop-row" }, h("span", { class: "k" }, k), h("span", { class: "v num" }, v));
-    const caret = h("span", { class: "tpop-caret" });
-    const pop = h(
-      "div",
-      { class: "tpop", role: "dialog", "aria-label": nameOf(item) },
-      h(
-        "div",
-        { class: "tpop-head" },
-        head,
-        h("span", { class: "grow" }),
-        h("button", { type: "button", class: "tpop-x", "aria-label": "Close", onClick: () => pick(null) }, icon("close", 14)),
-      ),
-      facts
-        ? [row("Height", `${mm(facts.height)} mm`), facts.ids.length > 1 && row("Compartments", String(facts.ids.length))]
-        : item.problems.map((p) =>
-            h(
-              "div",
-              { class: "tpop-row" },
-              h("span", {}, p.message),
-              p.fix && h("button", { type: "button", class: "btn fix", onClick: () => applyFix(p, item) }, "Fix"),
-            ),
-          ),
-      caret,
-    );
-    tilesBar.append(pop);
-    const bar = tilesBar.getBoundingClientRect();
-    const ox = bar.left + tilesBar.clientLeft;
-    const oy = bar.top + tilesBar.clientTop;
-    const a = anchor.getBoundingClientRect();
-    const cx = a.left + a.width / 2 - ox;
-    const left = Math.max(0, Math.min(cx - 58, tilesBar.clientWidth - pop.offsetWidth));
-    const scroller = tilesBar.parentElement!.getBoundingClientRect();
-    const below = a.top - pop.offsetHeight - 10 < scroller.top;
-    pop.classList.toggle("below", below);
-    pop.style.left = `${left}px`;
-    pop.style.top = `${below ? a.bottom - oy + 10 : a.top - oy - pop.offsetHeight - 10}px`;
-    caret.style.left = `${cx - left - 6}px`;
-    return pop;
-  }
-
-  function renderTiles() {
-    const { design, result, problems, fresh } = st();
-    if (!design) return (renderHighlight(), tilesBar.replaceChildren());
-    const focused = tilesBar.contains(document.activeElement) ? (document.activeElement!.closest(".titem")?.getAttribute("data-key") ?? "") : null;
-    const items = stripItems(design, result, problems);
-    const { picked, hoverPiece } = st();
-    set({
-      picked: picked && !items.some((i) => i.key === picked) ? null : picked,
-      hoverPiece: hoverPiece && !items.some((i) => i.kind === "piece" && i.id === hoverPiece) ? null : hoverPiece,
-      fresh: fresh.size ? new Set() : fresh,
-    });
-    renderHighlight();
-    const els = items.map((i) => itemEl(i, st().picked, fresh));
-    tilesBar.replaceChildren(...els);
-    const k = items.findIndex((i) => i.key === st().picked);
-    const pop = k >= 0 ? popoverEl(items[k], els[k]) : null;
-    if (focused === null) return;
-    const target = pop ? (pop.querySelector<HTMLElement>(".btn.fix") ?? pop.querySelector<HTMLElement>(".tpop-x")) : els[items.findIndex((i) => i.key === focused)]?.querySelector<HTMLElement>(".ti-main");
-    target?.focus();
-  }
-
-  // The popover is placed from the bar's layout, so it moves when the window does.
-  window.addEventListener("resize", () => st().picked && renderTiles());
+      onFix: applyFix,
+    }),
+  );
 
   document.addEventListener("click", (e) => {
     if (st().picked && !justPicked && !(e.target as Element).closest?.(".titem, .tpop")) pick(null);
@@ -809,8 +686,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const model = changed("design", "result", "good", "problems");
     const tabChanged = changed("tab");
     if (model || tabChanged || changed("selection", "split", "hoverAxis", "inspecting", "wallPick")) renderPlan();
-    else if (changed("picked")) syncStrip();
-    else if (changed("hoverPiece")) renderHighlight();
+    else if (changed("picked", "hoverPiece")) renderHighlight();
     if (changed("selection") || tabChanged) {
       root.classList.toggle("has-sel", !!s.selection || s.tab === "design");
       // The inspector drew a new panel: the split button under the pointer may be gone without a pointerleave.
@@ -818,7 +694,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     }
     if (s.tab === "design" && (tabChanged || changed("formKey"))) openBadSection();
     else if (s.tab === "design" && changed("problems")) errorSecs = badSections(s.problems);
-    if (model || changed("picked")) renderTiles();
   });
 
   return {
