@@ -27,11 +27,12 @@ import { ActionBar } from "./components/ActionBar/ActionBar.js";
 import { ExportPopover } from "./components/ExportPopover/ExportPopover.js";
 import { TopBar, type TopBarEvents } from "./components/TopBar/TopBar.js";
 import { TilesBar } from "./components/TilesBar/TilesBar.js";
+import { EditorPlan, type PlanState } from "./components/Plan/EditorPlan.js";
 import { SECTIONS, badSections, type SectionKey } from "./designsections.js";
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { drawerParams, track } from "./track.js";
 import { mm } from "./format.js";
-import type { SeamTapTarget, Selection } from "./plan.js";
+import { planHandle, type PlanEvents, type PlanInput, type SeamTapTarget, type Selection } from "./plan.js";
 import {
   createPlanSession,
   derived,
@@ -88,14 +89,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const lastScoop = { mm: 8 };
   let errorSecs = new Set<SectionKey>();
 
-  const view = createView(planArea, {
+  const planEvents: PlanEvents = {
     select(sel) {
       if (sel?.kind === "cell") return pickCell(sel.id);
       const { picked, tab } = st();
       set({ selection: sel, posError: null, sizeError: null, tab: sel ? "sel" : tab, picked: picked?.startsWith("piece:") ? null : picked });
-    },
-    pickCell(id) {
-      if (id) pickCell(id);
     },
     dragStart(divider) {
       session.cancel();
@@ -121,10 +119,14 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     outerWall() {
       deps.toast("Outer wall · Set in Design › Walls");
     },
+  };
+  const view = createView(planArea, {
+    pickCell(id) {
+      if (id) pickCell(id);
+    },
   });
-  const plan = view.plan;
+  const plan = planHandle();
   planArea.append(barsBox, exportPop);
-  queueMicrotask(() => plan.setAfterDraw(() => renderBar()));
 
   function apply(candidate: Design, force = true, rough = false): boolean {
     let made: { design: Design; result: GenerateResult };
@@ -198,7 +200,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         commit();
       });
       // A tap, not a drag: the design is the same, but the plan and inspector were drawn mid-drag.
-      if (deltaMm === 0) setTimeout(renderPlan);
+      if (deltaMm === 0) setTimeout(() => (view.plan.redraw(), showSelection()));
     },
   });
   function startDrag(drag: Parameters<typeof session.start>[0]) {
@@ -310,27 +312,34 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     return c ? previewSplit(c, d.wall, hoverAxis ?? split.axis, splitSpecOf(split)) : null;
   }
 
-  function renderPlan() {
-    const { good } = st();
-    if (!good) return plan.clear();
+  /** The plan's input, drawn by `EditorPlan` from the state it reads from the store. */
+  function planInput({ good, selection }: PlanState): PlanInput | undefined {
+    if (!good) return undefined;
     const { design: d, result: r } = good;
-    const laid = laidOf(d);
+    return planInputOf(d, r, selection, {
+      preview: splitPreview(d, laidOf(d)),
+      resize: resizeMarks(),
+      pieceWalls: selectedPieceWalls(d).map((w) => w.mark),
+      seamTaps: seamTaps() ?? new Map(),
+    });
+  }
+
+  /** A seam stretch stays selected only while the seam still has it. */
+  function keepStretch() {
     const taps = seamTaps();
     const was = st().selection;
     if (was?.kind === "divider" && was.stretch && taps) {
       const keys = was.stretch.join();
       if (!taps.get(was.id)?.some((x) => x.stretch?.join() === keys)) set({ selection: { kind: "divider", id: was.id } });
     }
-    const { selection } = st();
+  }
+
+  /** The selection in the 3D preview and the tiles bar. */
+  function showSelection() {
+    const { good, selection } = st();
+    if (!good) return;
+    const { design: d, result: r } = good;
     const resize = resizeMarks();
-    plan.render(
-      planInputOf(d, r, selection, {
-        preview: splitPreview(d, laid),
-        resize,
-        pieceWalls: selectedPieceWalls(d).map((w) => w.mark),
-        seamTaps: taps ?? new Map(),
-      }),
-    );
     const find = (kind: "cell" | "divider", all: (Rect & { id: string })[]) => (selection?.kind === kind ? (all.find((x) => x.id === selection!.id) ?? null) : null);
     const cell = find("cell", r.layout.compartments);
     const moving = (resize?.moving ?? []).flatMap((m) => {
@@ -502,8 +511,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   const bar = createStore<{ bar: BarAt | null }>({ bar: null });
   function renderBar() {
-    // Drawn before the plan's draw returns, as the plan is.
-    flushSync(() => bar.set({ bar: barAt(plan, planArea, actions, !view.editable() || st().tab !== "sel") }));
+    // Called in the plan's commit: React draws the bar before that commit returns.
+    bar.set({ bar: barAt(plan, planArea, actions, !view.editable() || st().tab !== "sel") });
   }
 
   const clearSelection = () => set({ selection: null });
@@ -604,6 +613,17 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const bars = createRoot(barsBox);
   // On the page once the Editor is made, as the rest of it is.
   flushSync(() => bars.render(createElement(Fragment, null, createElement(TopBar, { store, on: topBar }), createElement(ActionBar, { at: bar, className: "abar lv-over" }))));
+  createRoot(view.plan.el).render(
+    createElement(EditorPlan, {
+      store,
+      view: view.plan.view,
+      input: planInput,
+      events: planEvents,
+      handle: plan,
+      onDrawn: () => renderBar(),
+      onMarks: view.plan.marks,
+    }),
+  );
   createRoot(exportPop).render(
     createElement(ExportPopover, {
       store,
@@ -685,8 +705,10 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     const changed = (...keys: (keyof EditorState)[]) => keys.some((k) => s[k] !== p[k]);
     const model = changed("design", "result", "good", "problems");
     const tabChanged = changed("tab");
-    if (model || tabChanged || changed("selection", "split", "hoverAxis", "inspecting", "wallPick")) renderPlan();
-    else if (changed("picked", "hoverPiece")) renderHighlight();
+    if (model || tabChanged || changed("selection", "split", "hoverAxis", "inspecting", "wallPick")) {
+      keepStretch();
+      showSelection();
+    } else if (changed("picked", "hoverPiece")) renderHighlight();
     if (changed("selection") || tabChanged) {
       root.classList.toggle("has-sel", !!s.selection || s.tab === "design");
       // The inspector drew a new panel: the split button under the pointer may be gone without a pointerleave.
