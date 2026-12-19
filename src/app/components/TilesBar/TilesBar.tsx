@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { mm } from "../../format.js";
 import { itemModel } from "../../itemModel.js";
 import { stripItems } from "../../plansession.js";
@@ -36,6 +36,17 @@ export function TilesBar({ store, pick, onFix }: { store: EditorStore; pick: (ke
       fresh: fresh.size ? new Set() : fresh,
     });
   }, [store, items, freshNow]);
+
+  // A click outside the bar and its popover closes the popover. Heard before React's handlers, so a
+  // click that picks a compartment on the plan closes it and then opens the one that compartment is in.
+  useEffect(() => {
+    if (!picked) return;
+    const outside = (e: MouseEvent) => {
+      if (!(e.target as Element).closest?.(".titem, .tpop")) pick(null);
+    };
+    document.addEventListener("click", outside, true);
+    return () => document.removeEventListener("click", outside, true);
+  }, [picked, pick]);
 
   const pop = useRef<HTMLDivElement>(null);
   const shown = items.find((i) => i.key === picked);

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import type { Design } from "../../../core/index.js";
 import { SECTIONS, badSections, fieldErrors, summary, type SectionKey } from "../../designsections.js";
 import { useStore } from "../../store.js";
@@ -25,6 +25,10 @@ export function DesignTab({ store, api }: InspectorProps) {
   const [form, setForm] = useState({ key: formKey, values: now });
   if (form.key !== formKey) setForm({ key: formKey, values: now });
   const d = form.key === formKey ? (form.values ?? now) : now;
+  // Shown, or drawn again from the design: a section that has newly gone wrong opens, before it paints.
+  useLayoutEffect(() => api.formDrawn(), [api, formKey]);
+  // Problems that come and go while the form stays aren't new when it's next drawn.
+  useLayoutEffect(() => api.problemsShown(problems), [api, problems]);
   if (!d || !now) return null;
   const errs = fieldErrors(problems);
   const bad = badSections(problems);

@@ -69,6 +69,8 @@ export function SelectionTab({ store, api }: InspectorProps) {
   const design = useStore(store, (s) => s.design);
   const good = useStore(store, (s) => s.good);
   const selection = useStore(store, (s) => s.selection);
+  // A new panel, or the Design tab: the split button under the pointer may be gone without a pointerleave.
+  useLayoutEffect(() => () => store.set({ hoverAxis: null }), [store, selection]);
   if (!design || !good) return <div />;
   const p: PanelProps = { store, api, good, design, onClear: () => store.set({ selection: null }) };
   const r = good.result;
