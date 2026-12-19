@@ -15,8 +15,9 @@ export interface AccountView {
   status: SyncStatus;
   lastSynced: number;
   /**
-   * Bumped when the sync engine's designs, marks or projects change: what `notSynced`, `projects` and
-   * the other methods read isn't held here, so this is how their readers hear it.
+   * Bumped on every event, so the store tells its subscribers even when none of the fields above
+   * changed: what `notSynced`, `projects` and the other methods read lives in the sync engine, and
+   * Home's subscriber reads it again on each one.
    */
   rev: number;
 }

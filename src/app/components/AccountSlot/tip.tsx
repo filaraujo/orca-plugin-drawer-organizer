@@ -1,5 +1,9 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { createStore, useStore } from "../../store.js";
+
+/** The one tooltip on the page, and whose it is: showing another takes its place. */
+const shown = createStore<{ tip: { owner: string; text: string; style: CSSProperties } | null }>({ tip: null });
 
 /**
  * A dark hover tooltip under an element, drawn on the page's body so no clipping box cuts it off.
@@ -7,7 +11,8 @@ import { createPortal } from "react-dom";
  * anywhere in the component; `hide` takes it away, as a click on the element does.
  */
 export function useTip(text: () => string | null, align: "left" | "right" = "left"): { props: TipProps; tip: ReactNode; hide: () => void } {
-  const [shown, setShown] = useState<{ text: string; style: CSSProperties } | null>(null);
+  const owner = useId();
+  const current = useStore(shown, (s) => s.tip);
   const show = (e: { currentTarget: Element }) => {
     const t = text();
     if (!t) return;
@@ -15,14 +20,14 @@ export function useTip(text: () => string | null, align: "left" | "right" = "lef
     const top = r.bottom + 6;
     const style: CSSProperties =
       align === "left" ? { top, left: Math.max(8, r.left) } : { top, right: Math.max(8, document.documentElement.clientWidth - r.right) };
-    setShown({ text: t, style });
+    shown.set({ tip: { owner, text: t, style } });
   };
-  const hide = () => setShown(null);
+  const hide = () => shown.set((s) => (s.tip?.owner === owner ? { tip: null } : {}));
   const tip =
-    shown &&
+    current?.owner === owner &&
     createPortal(
-      <div className="tip" role="tooltip" style={shown.style}>
-        {shown.text}
+      <div className="tip" role="tooltip" style={current.style}>
+        {current.text}
       </div>,
       document.body,
     );
