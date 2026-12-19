@@ -1,14 +1,13 @@
 import { GAP_MAX, GAP_STEP, clampGap, gapFromDrag, labelOpacity, planMatrix, planOrigin, project, unproject, viewCentreZ, type Camera, type Vec3 } from "./camera.js";
 import { createElement } from "react";
-import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
+import { createPortal } from "react-dom";
 import { capture, h, icon, s } from "./dom.js";
 import { Legend } from "./components/Legend/Legend.js";
 import { mm } from "./format.js";
 import type { MarkKind } from "./legend.js";
 import { EXPLODE_MM, explodeLayout, type Exploded } from "./pieces.js";
 import { DRAWER_SELECTOR, STRIP_GAP, STRIP_PX, type PlanFrame } from "./plan.js";
-import { createStore, type Store } from "./store.js";
+import { createStore, useStore, type Store } from "./store.js";
 import { selectionChange, type PreviewSelection, type PreviewShape, type PreviewTile } from "./preview.js";
 import { EMPTY_MODEL, Preview3D, createPreviewStore } from "./components/Preview3D/Preview3D.js";
 import { createViewState } from "./viewstate.js";
@@ -76,20 +75,13 @@ export function createView(host: HTMLElement, events: ViewEvents) {
   const legendBox = h("div", { class: "lv-legendbox" });
   host.append(planLayer, modelLayer, marks, hiLayer, tab, chip, handle, resetBtn, legendBox);
 
-  const legend = createRoot(legendBox);
+  const legend = createStore<{ marks: MarkKind[] }>({ marks: [] });
   const planView: Store<PlanView> = createStore<PlanView>({ frame: undefined, labelOpacity: 1, hover: null, highlight: null, rev: 0 });
   const highlightKind = (kind: MarkKind | null) => planView.set({ highlight: kind });
-  let shownMarks: MarkKind[] = [];
-  const showMarks = (kinds: MarkKind[]) => legend.render(createElement(Legend, { marks: kinds, highlight: highlightKind }));
   const planMarks = (kinds: MarkKind[]) => {
-    if (kinds.join() === shownMarks.join()) return;
-    shownMarks = kinds;
-    showMarks(kinds);
+    if (kinds.join() !== legend.get().marks.join()) legend.set({ marks: kinds });
   };
-  showMarks(shownMarks);
   const preview = createPreviewStore();
-  const model3d = createRoot(modelLayer);
-  flushSync(() => model3d.render(createElement(Preview3D, { store: preview })));
   const state = createViewState();
 
   let model: ViewModel | null = null;
@@ -386,6 +378,11 @@ export function createView(host: HTMLElement, events: ViewEvents) {
   new ResizeObserver(() => update()).observe(host);
 
   return {
+    /** The view's React parts, each portaled into its layer. */
+    parts: [
+      createPortal(createElement(Preview3D, { store: preview }), modelLayer, "model"),
+      createPortal(createElement(ViewLegend, { legend, highlight: highlightKind }), legendBox, "legend"),
+    ],
     /** Where the plan is drawn, and what the view tells it. */
     plan: {
       el: planLayer,
@@ -433,4 +430,9 @@ export function createView(host: HTMLElement, events: ViewEvents) {
       update();
     },
   };
+}
+
+/** The Legend over the view, with the marks the plan shows. */
+function ViewLegend({ legend, highlight }: { legend: Store<{ marks: MarkKind[] }>; highlight: (kind: MarkKind | null) => void }) {
+  return createElement(Legend, { marks: useStore(legend, (s) => s.marks), highlight });
 }

@@ -1,24 +1,18 @@
 import { DEFAULTS, loadDefaults, type Design, type UserDefaults } from "../core/index.js";
-import { h } from "./dom.js";
-import { guidePage, markSection, scrollToSection } from "./guide.js";
+import { guidePage } from "./guide.js";
 import type { GuideSpot } from "./guidelinks.js";
-import type { Route, SettingsPage } from "./route.js";
+import type { PageRoute, SettingsPage } from "./route.js";
+import type { Router } from "./router.js";
 import type { Devices } from "./devices.js";
+import type { Account } from "./account.js";
 import type { AccountUiDeps } from "./accountui.js";
 import { ROW_THUMB, summarize, type DesignSummary } from "./thumb.js";
 import { track } from "./track.js";
 import type { AccountState } from "./accountstate.js";
-import { createElement } from "react";
-import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
-import { Guide } from "./components/Guide/Guide.js";
-import { HomeDesigns } from "./components/HomeDesigns/HomeDesigns.js";
-import { HomeHeader } from "./components/HomeHeader/HomeHeader.js";
 import type { ProjectActions } from "./components/Projects/Projects.js";
-import { Settings } from "./components/Settings/Settings.js";
-import type { DesignActions, RowSummary } from "./components/YourDesigns/YourDesigns.js";
+import type { DesignActions, RowSummary, StripView } from "./components/YourDesigns/YourDesigns.js";
 import { createHomeStore } from "./homestore.js";
-import { pageMeta } from "./pages/meta.js";
+import { createStore } from "./store.js";
 
 export interface SavedDesign {
   id: string;
@@ -44,88 +38,58 @@ export interface HomeDeps {
   rename(id: string, name: string): void;
   duplicate(id: string): void;
   remove(id: string): void;
-  navigate(route: Route): void;
-  href(route: Route): string;
+  /** Home's pages are the router's (#397): the tabs, the guide's links and Settings' side list go through it. */
+  router: Router;
   toast(text: string, kind?: "ok" | "err"): void;
   /** Signed-in accounts and sync (#323): what the header's account slot does, and the state behind the marks. */
   account?: { state: AccountState; ui: AccountUiDeps; devices?: Devices };
 }
 
-export function createHome(root: HTMLElement, deps: HomeDeps) {
-  let view: "designs" | "settings" | "guide" = "designs";
-  let guideAt: GuideSpot = { page: "index", anchor: "" };
-  let settingsAt: SettingsPage = "defaults";
-  let backTo: BackTo | null = null;
-  let designs: SavedDesign[] = [];
-  /** Each design's plan and status once read; replaced, never changed, as React holds it. */
-  let summaries: ReadonlyMap<string, RowSummary> = new Map();
-  let quiet = false;
+/** What Home draws, besides its page (the router's): replaced, never changed, as React holds it. */
+export interface HomeState {
+  designs: SavedDesign[];
+  /** Each design's plan and status once read. */
+  summaries: ReadonlyMap<string, RowSummary>;
+  /** Why a design isn't synced, by id. */
+  marks: Readonly<Record<string, string>>;
+  strip: StripView | null;
+  account: Account | null;
+  /** The defaults Settings and the New design card show: not redrawn while a size is typed in Settings. */
+  defaults: UserDefaults;
+  /** Where the guide's "Back to …" goes: set while the guide was opened from the Editor. */
+  backTo: BackTo | null;
+  /** The page's address, as the guide shows it. */
+  path: string;
+}
+
+export type Home = ReturnType<typeof createHome>;
+
+/** Home (`components/Home`): its designs, Settings' defaults and the account, as a store for the page to draw. */
+export function createHome(deps: HomeDeps) {
+  const { router } = deps;
+  const state = deps.account?.state;
+  const devices = deps.account?.devices;
   /** Projects (#399): shared with the React column, which sets the picked project. */
   const projects = createHomeStore();
-
-  function go(v: typeof view, spot?: GuideSpot, push = false) {
-    const fromPage = view === "guide" ? guideAt.page : null;
-    view = v;
-    if (view !== "guide") backTo = null;
-    if (spot) guideAt = spot;
-    if (view === "guide" && guideAt.page !== fromPage) track("guide_open", { page: guidePage(guideAt.page) ? guideAt.page : "unknown" });
-    render();
-    if (view === "guide") {
-      scrollToSection(body, guideAt.anchor);
-      markSection(body);
-    } else window.scrollTo(0, 0);
-    if (push)
-      deps.navigate(view === "guide" ? { view: "guide", ...guideAt } : view === "settings" ? { view: "settings", page: settingsAt } : { view: "home" });
-  }
-  const guideDeps = {
-    go: (spot: GuideSpot) => go("guide", spot, true),
-    href: (spot: GuideSpot) => deps.href({ view: "guide", ...spot }),
-    toast: deps.toast,
-    designs: () => go("designs", undefined, true),
-    back: (): BackTo | null => {
-      const b = backTo;
-      return b && { name: b.name, resume: () => ((backTo = null), b.resume()) };
-    },
-  };
-  window.addEventListener(
-    "scroll",
-    () => {
-      if (root.hidden) return;
-      if (view === "guide") markSection(body);
-    },
-    { passive: true },
-  );
-  const head = h("header", { class: "home-head" });
-  const headRoot = createRoot(head);
-  const body = h("div", { class: "home-body" });
-  root.append(head, body);
-  // The header, the Designs tab and the Guide are React (docs/adr/0031), each on a root of its own.
-  const grid = h("div", { class: "home-grid" });
-  const gridRoot = createRoot(grid);
-  const guideBox = h("div");
-  const guideRoot = createRoot(guideBox);
-
-  const projectActions: ProjectActions = {
-    createProject: (name) => deps.account!.state.createProject(name),
-    renameProject: (id, name) => deps.account!.state.renameProject(id, name),
-    deleteProject: (id) => deps.account!.state.deleteProject(id),
-    moveToProject: (id, p) => deps.account!.state.moveToProject(id, p),
-    designsIn: (p) => designs.filter((d) => projects.get().placed[d.id] === p).map((d) => d.name),
-    toast: deps.toast,
-  };
-  const designActions: DesignActions = {
-    open: (id) => deps.open(id),
-    openFile: () => deps.openFile(),
-    rename: (id, name) => deps.rename(id, name),
-    duplicate: (id) => deps.duplicate(id),
-    remove: (id) => deps.remove(id),
-  };
+  const path = () => location.pathname + location.hash;
+  const store = createStore<HomeState>({
+    designs: [],
+    summaries: new Map(),
+    marks: {},
+    strip: null,
+    account: state?.view.account ?? null,
+    defaults: deps.defaults(),
+    backTo: null,
+    path: path(),
+  });
+  const st = store.get;
+  let quiet = false;
 
   /** Hands the column what the account says: the projects, and which designs are in each. */
   function publish() {
-    const state = deps.account?.state;
     const on = !!state?.view.account;
     const was = projects.get();
+    const { designs } = st();
     const list = on ? state!.projects() : [];
     const placed: Record<string, string | null> = on ? Object.fromEntries(designs.map((d) => [d.id, state!.projectOf(d.id)])) : {};
     const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -138,52 +102,50 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     });
   }
 
-  /** Draws the Designs tab from what Home holds now, and what the account state says; `placed` hands the column the projects first. */
-  function drawDesigns(placed = true) {
-    if (placed) publish();
-    const state = deps.account?.state;
+  /** What the account says of the designs now: the marks and the sync strip. */
+  function marked(): Pick<HomeState, "marks" | "strip" | "account"> {
     const marks: Record<string, string> = {};
-    for (const d of designs) {
+    for (const d of st().designs) {
       const why = state?.notSynced(d.id);
       if (why) marks[d.id] = why;
     }
     const v = state?.view;
     const strip = v && (v.upload || v.result) ? { upload: v.upload && { ...v.upload }, result: v.result && { ...v.result } } : null;
-    flushSync(() =>
-      gridRoot.render(
-        createElement(HomeDesigns, {
-          host: deps.host,
-          intro: deps.intro,
-          defaults: deps.defaults(),
-          designs,
-          summaries,
-          marks,
-          strip,
-          signedIn: !!v?.account,
-          store: projects,
-          account: state,
-          guide: guideDeps,
-          create: deps.create,
-          actions: designActions,
-          projectActions,
-        }),
-      ),
-    );
+    return { marks, strip, account: v?.account ?? null };
   }
 
-  const devices = deps.account?.devices;
-  const signedIn = () => !!deps.account?.state.view.account;
+  const signedIn = () => !!state?.view.account;
   let wasSignedIn = signedIn();
-  deps.account?.state.on(() => {
-    if (view === "designs") drawDesigns();
+  state?.on(() => {
+    publish();
+    store.set(marked());
     const now = signedIn();
     if (now === wasSignedIn) return;
     wasSignedIn = now;
+    // Signed in or out: Settings draws again, with the defaults as they are now.
+    store.set({ defaults: deps.defaults() });
     devices?.reset();
-    if (view !== "settings") return;
-    if (!now && settingsAt === "devices") go("settings", undefined, false), deps.navigate({ view: "settings", page: (settingsAt = "defaults") });
-    else render();
+    const r = router.get();
+    if (!now && r.view === "settings" && r.page === "devices") router.go({ view: "settings", page: "defaults" });
   });
+
+  // A new page: drawn with the defaults as they are now; the guide's "Back to …" only lasts while it's open.
+  let guideAt: string | null = null;
+  /** The guide page and Settings page shown last: their tabs go back to them. */
+  let lastGuide = "index";
+  let lastSettings: SettingsPage = "defaults";
+  function paged(page: PageRoute) {
+    const at = page.view === "guide" ? page.page : null;
+    if (at !== null) lastGuide = at;
+    if (page.view === "settings") lastSettings = page.page;
+    if (at !== null && at !== guideAt) track("guide_open", { page: guidePage(at) ? at : "unknown" });
+    guideAt = at;
+    store.set((s) => ({ defaults: deps.defaults(), backTo: page.view === "guide" ? s.backTo : null, path: path() }));
+  }
+  router.store.subscribe((s, p) => {
+    if (s.page !== p.page) paged(s.page);
+  });
+  paged(router.store.get().page);
 
   let summarizing = false;
   async function summarizeAll() {
@@ -191,7 +153,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     summarizing = true;
     try {
       for (;;) {
-        const todo = designs.find((d) => summaries.get(d.id)?.modified !== d.modified);
+        const todo = st().designs.find((d) => st().summaries.get(d.id)?.modified !== d.modified);
         if (!todo) break;
         let s: DesignSummary | null = null;
         try {
@@ -199,8 +161,7 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
         } catch {
           s = null;
         }
-        summaries = new Map(summaries).set(todo.id, { modified: todo.modified, s });
-        if (view === "designs") drawDesigns(false);
+        store.set((was) => ({ summaries: new Map(was.summaries).set(todo.id, { modified: todo.modified, s }) }));
         await new Promise((r) => setTimeout(r));
       }
     } finally {
@@ -208,23 +169,43 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     }
   }
 
+  /** The scoop size Settings' Finish row brings back: the last one the defaults had. */
   const lastScoop = { mm: 8 };
-  /** Settings is React (docs/adr/0031), on a root of its own, drawn while its tab is open. */
-  const settingsHost = h("div", { style: "display:contents" });
-  const settingsRoot = createRoot(settingsHost);
+  const keepScoop = (d: UserDefaults) => d.scoop > 0 && (lastScoop.mm = d.scoop);
+  keepScoop(st().defaults);
+  store.subscribe((s, p) => s.defaults !== p.defaults && keepScoop(s.defaults));
   const saveDefaults = (change: (x: UserDefaults) => void, redraw: boolean) => {
     const next = structuredClone(deps.defaults());
     change(next);
     quiet = !redraw;
     deps.setDefaults(loadDefaults(next));
   };
-  const settingsProps = {
-    onPage: (page: SettingsPage) => {
-      settingsAt = page;
-      go("settings", undefined, true);
-    },
-    href: (page: SettingsPage) => deps.href({ view: "settings", page }),
-    guide: guideDeps,
+
+  const projectActions: ProjectActions = {
+    createProject: (name) => deps.account!.state.createProject(name),
+    renameProject: (id, name) => deps.account!.state.renameProject(id, name),
+    deleteProject: (id) => deps.account!.state.deleteProject(id),
+    moveToProject: (id, p) => deps.account!.state.moveToProject(id, p),
+    designsIn: (p) => st().designs.filter((d) => projects.get().placed[d.id] === p).map((d) => d.name),
+    toast: deps.toast,
+  };
+  const designActions: DesignActions = {
+    open: (id) => deps.open(id),
+    openFile: () => deps.openFile(),
+    rename: (id, name) => deps.rename(id, name),
+    duplicate: (id) => deps.duplicate(id),
+    remove: (id) => deps.remove(id),
+  };
+  const guide = {
+    go: (spot: GuideSpot) => router.go({ view: "guide", ...spot }),
+    href: (spot: GuideSpot) => router.href({ view: "guide", ...spot }),
+    toast: deps.toast,
+    designs: () => router.go({ view: "home" }),
+  };
+  const settings = {
+    onPage: (page: SettingsPage) => router.go({ view: "settings", page }),
+    href: (page: SettingsPage) => router.href({ view: "settings", page }),
+    guide,
     onType: saveDefaults,
     onPick: (change: (x: UserDefaults) => void) => saveDefaults(change, true),
     lastScoop,
@@ -232,85 +213,57 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
       try {
         deps.setDefaults(loadDefaults(await deps.read(id)));
       } catch {
+        /* a design that can't be read copies nothing */
       }
     },
     onReset: () => deps.setDefaults(structuredClone(DEFAULTS) as UserDefaults),
   };
 
-  /** Settings: General and, while signed in, Devices (#338). */
-  function renderSettings() {
-    const account = deps.account?.state.view.account;
-    const withDevices = !!(devices && account);
-    if (settingsAt === "devices" && !withDevices) settingsAt = "defaults";
-    const d = deps.defaults();
-    if (d.scoop > 0) lastScoop.mm = d.scoop;
-    settingsRoot.render(
-      createElement(Settings, {
-        ...settingsProps,
-        page: settingsAt,
-        defaults: d,
-        designs,
-        devices: withDevices ? { devices: devices!, email: account!.email } : null,
-      }),
-    );
-  }
-
-  function render() {
-    document.title = pageMeta(view === "guide" ? { view, ...guideAt } : view === "settings" ? { view, page: settingsAt } : { view: "home" }).title;
-    flushSync(() =>
-      headRoot.render(
-        createElement(HomeHeader, {
-          tab: view,
-          onTab: (v) => go(v, v === "guide" ? { page: guideAt.page, anchor: "" } : undefined, true),
-          account: deps.account?.ui,
-        }),
-      ),
-    );
-    if (view !== "settings") settingsRoot.render(null);
-    if (view === "guide") {
-      // Drawn at once, so `go` can scroll to the section.
-      flushSync(() => guideRoot.render(createElement(Guide, { deps: guideDeps, slug: guideAt.page, back: guideDeps.back(), path: location.pathname + location.hash })));
-      body.replaceChildren(guideBox);
-      return;
-    }
-    if (view === "settings") {
-      renderSettings();
-      body.replaceChildren(settingsHost);
-      return;
-    }
-    drawDesigns();
-    body.replaceChildren(grid);
-  }
-
   return {
+    deps,
+    router,
+    store,
+    projects,
+    projectActions,
+    designActions,
+    guide,
+    settings,
+    devices,
+    lastScoop,
     show(list: SavedDesign[]) {
-      designs = list;
-      summaries = new Map([...summaries].filter(([id]) => list.some((d) => d.id === id)));
-      render();
+      store.batch(() => {
+        store.set((s) => ({ designs: list, summaries: new Map([...s.summaries].filter(([id]) => list.some((d) => d.id === id))) }));
+        publish();
+        store.set({ ...marked(), defaults: deps.defaults() });
+      });
       void summarizeAll();
     },
-    go(route: Route) {
-      if (route.view === "guide") go("guide", { page: route.page, anchor: route.anchor });
-      else if (route.view === "settings") {
-        settingsAt = route.page;
-        go("settings");
-      } else go("designs");
+    /** Where a header tab goes: Designs, or the guide or Settings page shown last. */
+    tab(t: "designs" | "settings" | "guide"): PageRoute {
+      if (t === "guide") return { view: "guide", page: lastGuide, anchor: "" };
+      return t === "settings" ? { view: "settings", page: lastSettings } : { view: "home" };
     },
     /** Opens Settings › Devices, as the avatar menu's "Devices" does. */
     openDevices() {
-      settingsAt = "devices";
-      go("settings", undefined, true);
+      router.go({ view: "settings", page: "devices" });
     },
+    /** Opens the guide at `spot`; `back` adds the "Back to …" button while it stays open. */
     openGuide(spot: GuideSpot, back?: BackTo) {
-      backTo = back ?? null;
-      go("guide", spot, true);
+      store.set({ backTo: back ?? null });
+      router.go({ view: "guide", ...spot });
+    },
+    /** The "Back to …" button: it goes once pressed. */
+    back() {
+      const b = st().backTo;
+      store.set({ backTo: null });
+      b?.resume();
     },
     /** The project a new design goes into (#399): the one Home is filtered to, or null. */
     project(): string | null {
       return projects.get().on ? projects.get().picked : null;
     },
     defaultsChanged() {
-      if (view === "settings" && !quiet) render();
+      if (!quiet) store.set({ defaults: deps.defaults() });
       quiet = false;
     },
   };

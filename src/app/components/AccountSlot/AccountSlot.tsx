@@ -1,10 +1,12 @@
 import { useState, useSyncExternalStore } from "react";
 import type { Account } from "../../account.js";
 import type { AccountState } from "../../accountstate.js";
-import { signInDialog, type AccountUiDeps } from "../../accountui.js";
+import { createPortal } from "react-dom";
+import type { AccountUiDeps } from "../../accountui.js";
 import type { SyncStatus } from "../../sync.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
 import { Menu } from "../Menu/Menu.js";
+import { SignInScrim } from "../SignInDialog/SignInDialog.js";
 import { hideTip, tipProps } from "./tip.js";
 
 /** The account UI from the locked artboard "FINAL · Accounts" (#330, #323). */
@@ -36,17 +38,29 @@ export function useAccount(state: AccountState): Seen {
 /** The header's account slot: "Sign in", or the avatar with its status dot, tooltip and menu. */
 export function AccountSlot({ deps }: { deps: AccountUiDeps }) {
   const { account, initials, status } = useAccount(deps.state);
-  if (!account) {
-    return (
-      <div className="acct">
-        <button type="button" className="btn signin" onClick={() => signInDialog(deps)}>
-          Sign in
-        </button>
-      </div>
+  const [signingIn, setSigningIn] = useState(false);
+  const dialog =
+    signingIn &&
+    createPortal(
+      <SignInScrim client={deps.client} orca={deps.orca} signInHere={deps.signInHere} signedIn={deps.signedIn} close={() => setSigningIn(false)} />,
+      document.body,
     );
-  }
-  // Keyed on the account, so a sign-out from anywhere takes the open menu with it.
-  return <Avatar key={account.id} deps={deps} account={account} initials={initials} status={status} />;
+  // The dialog in one place, so a sign-in or sign-out while it's open keeps it.
+  return (
+    <>
+      {account ? (
+        // Keyed on the account, so a sign-out from anywhere takes the open menu with it.
+        <Avatar key={account.id} deps={deps} account={account} initials={initials} status={status} />
+      ) : (
+        <div className="acct">
+          <button type="button" className="btn signin" onClick={() => setSigningIn(true)}>
+            Sign in
+          </button>
+        </div>
+      )}
+      {dialog}
+    </>
+  );
 }
 
 function Avatar({ deps, account, initials, status }: { deps: AccountUiDeps; account: Account; initials: string; status: SyncStatus }) {

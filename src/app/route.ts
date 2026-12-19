@@ -1,7 +1,16 @@
 /** Settings' side list (#338): General at `settings`, Devices at `settings/devices`. */
 export type SettingsPage = "defaults" | "devices";
 
-export type Route = { view: "home" } | { view: "guide"; page: string; anchor: string } | { view: "settings"; page: SettingsPage };
+/** A page of Home: its Designs, a Guide page, or Settings. */
+export type PageRoute = { view: "home" } | { view: "guide"; page: string; anchor: string } | { view: "settings"; page: SettingsPage };
+
+/**
+ * The Editor on a saved design at `design/<id>`; a design not saved yet has no id and stays at
+ * Home's URL until it is.
+ */
+export type DesignRoute = { view: "design"; id: string | null };
+
+export type Route = PageRoute | DesignRoute;
 
 export interface ParsedUrl {
   route: Route;
@@ -25,6 +34,11 @@ export function parseUrl(pathname: string, hash: string): ParsedUrl {
       const route: Route = { view: "settings", page: set[2] ? "devices" : "defaults" };
       return { route, base: set[1], redirect: href(set[1], route) !== pathname + hash };
     }
+    const ed = /^(.*\/)design\/([^/]+)\/?$/.exec(pathname);
+    if (ed) {
+      const route: Route = { view: "design", id: decode(ed[2]) };
+      return { route, base: ed[1], redirect: href(ed[1], route) !== pathname + hash };
+    }
     const app = /^(.*\/)(?:index\.html)?$/.exec(pathname);
     return { route: { view: "home" }, base: app?.[1] ?? "/", redirect: !app };
   }
@@ -35,6 +49,7 @@ export function parseUrl(pathname: string, hash: string): ParsedUrl {
 
 export function href(base: string, route: Route): string {
   if (route.view === "home") return base;
+  if (route.view === "design") return route.id === null ? base : `${base}design/${encodeURIComponent(route.id)}`;
   if (route.view === "settings") return `${base}settings${route.page === "devices" ? "/devices" : ""}`;
   return `${base}guide${route.page === "index" ? "" : `/${encodeURIComponent(route.page)}`}${route.anchor ? `#${encodeURIComponent(route.anchor)}` : ""}`;
 }

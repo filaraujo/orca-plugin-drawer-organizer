@@ -94,7 +94,7 @@ describe("npm run build:web", () => {
   const guidePaths = GUIDE_FILES.map((f) => (f === "README.md" ? "guide" : `guide/${f.replace(".md", "")}`));
   const landing = ["", ...guidePaths, "settings", "settings/devices"];
   const builtPage = (path: string) => readFileSync(join(root, `dist/web/${path || "index"}.html`), "utf8");
-  const ahead = (html: string) => html.slice(0, html.indexOf(`<div id="home"`));
+  const ahead = (html: string) => html.slice(0, html.indexOf(`<div id="app"`));
 
   it("gives every route a page of its own: its head from pagemeta.json and its content, ahead of the bundle", () => {
     const titles = new Set<string>();

@@ -1,7 +1,11 @@
 import { DEFAULTS, loadDesign, type Design, type UserDefaults } from "../core/index.js";
 import type { AccountState } from "../app/accountstate.js";
+import { createElement } from "react";
 import { h } from "../app/dom.js";
+import { HomePage } from "../app/components/Home/Home.js";
 import { createHome, type SavedDesign } from "../app/home.js";
+import { createRouter } from "../app/router.js";
+import { mount } from "./mount.js";
 import type { Devices } from "../app/devices.js";
 import { TEMPLATES } from "../app/templates.js";
 import { expect, waitFor } from "storybook/test";
@@ -32,14 +36,13 @@ export function saved(name: string, design: Design | null, hoursAgo = 2): Saved 
 }
 
 /**
- * Home as the app mounts it, with designs from a fake store instead of the host, and no
- * routing: the tabs switch views in place. `account` adds the header slot and the marks.
+ * Home as the app mounts it, with designs from a fake store instead of the host, and its router
+ * in memory: the tabs switch views in place. `account` adds the header slot and the marks.
  */
 export function mountHome(opts: { designs?: Saved[]; account?: AccountState; devices?: Devices; host?: boolean; intro?: boolean; defaults?: Partial<UserDefaults> } = {}) {
-  const root = h("div", { id: "home" });
   let defaults = { ...structuredClone(DEFAULTS), ...opts.defaults } as UserDefaults;
   const list = opts.designs ?? [];
-  const home = createHome(root, {
+  const home = createHome({
     host: opts.host ?? true,
     intro: opts.intro ?? false,
     defaults: () => defaults,
@@ -58,12 +61,12 @@ export function mountHome(opts: { designs?: Saved[]; account?: AccountState; dev
     rename() {},
     duplicate() {},
     remove() {},
-    navigate() {},
-    href: () => "#",
+    router: createRouter(false),
     toast() {},
     account: opts.account && { state: opts.account, ui: accountDeps(opts.account), devices: opts.devices },
   });
   home.show(list.map(({ id, name, modified }) => ({ id, name, modified })));
+  const root = mount(createElement(HomePage, { home }));
   return { root, home };
 }
 

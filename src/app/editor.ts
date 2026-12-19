@@ -17,9 +17,8 @@ import {
   type LayoutNode,
   type Rect,
 } from "../core/index.js";
-import { createElement, Fragment } from "react";
-import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
+import { createElement, Fragment, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { call } from "./bridge.js";
 import { createDesignRefit } from "./designform.js";
 import { h, icon, isTextEntry, type Child } from "./dom.js";
@@ -75,13 +74,21 @@ export interface EditorDeps {
   created?(id: string): void;
 }
 
-export function createEditor(root: HTMLElement, deps: EditorDeps) {
+export type Editor = ReturnType<typeof createEditor>;
+
+/**
+ * The Editor: its state and what edits it, on a body still built with `h()`. `EditorPage` puts the
+ * body on the page, and `parts` (its React views, portaled into the body's regions) in the app's tree.
+ */
+export function createEditor(deps: EditorDeps) {
+  const parts: ReactNode[] = [];
+  const part = (node: ReactNode, into: HTMLElement) => parts.push(createPortal(node, into, `p${parts.length}`));
   const barsBox = h("div", { class: "ed-bars" });
   const exportPop = h("div", { class: "popover export lv-over", role: "dialog", "aria-label": "Export", hidden: true });
   const planArea = h("div", { class: "plan-area" });
   const tilesBar = h("section", { class: "tilesbar", "aria-label": "Compartments" });
   const inspector = h("aside", { class: "inspector" });
-  root.append(h("div", { class: "ed-body" }, h("main", { class: "ed-main" }, planArea, tilesBar), inspector));
+  const body = h("div", { class: "ed-body" }, h("main", { class: "ed-main" }, planArea, tilesBar), inspector);
 
   const store = createEditorStore();
   const st = store.get;
@@ -464,7 +471,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     });
   }
 
-  createRoot(tilesBar).render(
+  part(
     createElement(TilesBar, {
       store,
       pick: (key) => {
@@ -473,6 +480,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       },
       onFix: applyFix,
     }),
+    tilesBar,
   );
 
   document.addEventListener("click", (e) => {
@@ -565,7 +573,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (fresh && !(openSec && bad.has(openSec))) set({ openSec: fresh });
   }
 
-  createRoot(inspector).render(
+  part(
     createElement(Inspector, {
       store,
       api: {
@@ -581,6 +589,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
         toast: deps.toast,
       },
     }),
+    inspector,
   );
 
   const setExp = (patch: Partial<ExportUi>) => set((s) => ({ exp: { ...s.exp, ...patch } }));
@@ -610,10 +619,8 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     },
     openFile: () => deps.openFile(),
   };
-  const bars = createRoot(barsBox);
-  // On the page once the Editor is made, as the rest of it is.
-  flushSync(() => bars.render(createElement(Fragment, null, createElement(TopBar, { store, on: topBar }), createElement(ActionBar, { at: bar, className: "abar lv-over" }))));
-  createRoot(view.plan.el).render(
+  part(createElement(Fragment, null, createElement(TopBar, { store, on: topBar }), createElement(ActionBar, { at: bar, className: "abar lv-over" })), barsBox);
+  part(
     createElement(EditorPlan, {
       store,
       view: view.plan.view,
@@ -623,8 +630,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       onDrawn: () => renderBar(),
       onMarks: view.plan.marks,
     }),
+    view.plan.el,
   );
-  createRoot(exportPop).render(
+  part(
     createElement(ExportPopover, {
       store,
       show: (open) => {
@@ -632,7 +640,9 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       },
       onExport: () => void runExport(),
     }),
+    exportPop,
   );
+  parts.push(...view.parts);
 
   async function runExport() {
     if (!st().design || !st().result) return;
@@ -672,7 +682,7 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
 
   document.addEventListener("keydown", (e) => {
     const { design, picked, exp, selection } = st();
-    if (root.hidden || !design) return;
+    if (!body.isConnected || body.closest("[hidden]") || !design) return;
     if (e.key === "F1") {
       e.preventDefault();
       void leave(true);
@@ -710,7 +720,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
       showSelection();
     } else if (changed("picked", "hoverPiece")) renderHighlight();
     if (changed("selection") || tabChanged) {
-      root.classList.toggle("has-sel", !!s.selection || s.tab === "design");
       // The inspector drew a new panel: the split button under the pointer may be gone without a pointerleave.
       if (s.hoverAxis) set({ hoverAxis: null });
     }
@@ -719,6 +728,11 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   });
 
   return {
+    store,
+    /** The body, `h()`-built, that `EditorPage` holds. */
+    body,
+    /** Its React views, each portaled into its region of `body`. */
+    parts,
     /** Shows the saved copy of the open design again, keeping the view: sync pulled a newer one (#323). */
     reload(d: Design) {
       this.open(d, st().currentId, true);

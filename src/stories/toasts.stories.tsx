@@ -2,7 +2,8 @@ import type { Meta, StoryObj } from "@storybook/html-vite";
 import { createRoot } from "react-dom/client";
 import { expect, waitFor } from "storybook/test";
 import { type Toast, type ToastKind, Toasts } from "../app/components/Toasts/Toasts.js";
-import { toastStack } from "../app/toasts.js";
+import { ToastsView, toastStack } from "../app/toasts.js";
+import { mount } from "./mount.js";
 import { fakeAccount } from "./account.js";
 
 /** The toasts at the bottom of the window: a design synced, and the plain and error kinds. */
@@ -63,11 +64,12 @@ export const Err: StoryObj = {
 export const Stacked: StoryObj = {
   name: "Stacked",
   render: () => {
-    const { el, toast } = toastStack({ lifetime: () => 60_000 });
+    const stack = toastStack({ lifetime: () => 60_000 });
+    const { toast } = stack;
     toast("“Cutlery tray” synced", "synced");
     toast("Saved 4 files to Downloads (Cutlery tray.zip)", "ok");
     toast("Autosave failed: disk full", "err");
-    return el;
+    return mount(<ToastsView stack={stack} />);
   },
   async play({ canvasElement }) {
     const stack = canvasElement.querySelector(".toasts");
@@ -80,10 +82,11 @@ export const Stacked: StoryObj = {
 export const GoesAway: StoryObj = {
   name: "Goes away",
   render: () => {
-    const { el, toast } = toastStack({ lifetime: (kind) => (kind === "err" ? 900 : 300) });
+    const stack = toastStack({ lifetime: (kind) => (kind === "err" ? 900 : 300) });
+    const { toast } = stack;
     toast("Saved 4 files to Downloads (Cutlery tray.zip)", "ok");
     toast("Autosave failed: disk full", "err");
-    return el;
+    return mount(<ToastsView stack={stack} />);
   },
   async play({ canvasElement }) {
     await drawn(canvasElement, "err");

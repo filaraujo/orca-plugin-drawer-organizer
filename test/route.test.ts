@@ -67,4 +67,15 @@ describe("app URLs", () => {
     expect(href("/", { view: "settings", page: "defaults" })).toBe("/settings");
     expect(parseUrl("/settings/other", "")).toEqual({ route: { view: "home" }, base: "/", redirect: true });
   });
+
+  it("reads a saved design in the Editor (#397)", () => {
+    expect(parseUrl("/design/abc-1", "")).toEqual({ route: { view: "design", id: "abc-1" }, base: "/", redirect: false });
+    expect(parseUrl("/design/abc-1/", "").redirect).toBe(true);
+    expect(parseUrl("/design/abc-1", "#x").redirect).toBe(true);
+    const p = parseUrl("/tools/drawer/design/a%20b", "");
+    expect(p).toEqual({ route: { view: "design", id: "a b" }, base: "/tools/drawer/", redirect: false });
+    expect(href(p.base, p.route)).toBe("/tools/drawer/design/a%20b");
+    expect(parseUrl("/design", "")).toEqual({ route: { view: "home" }, base: "/", redirect: true });
+    expect(href("/", { view: "design", id: null })).toBe("/");
+  });
 });
