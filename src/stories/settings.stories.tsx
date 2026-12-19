@@ -84,6 +84,22 @@ export const EverywhereElse: StoryObj = {
   },
 };
 
+/** Confirmed: the button says so while it works, then the dialog goes and only this device is left. */
+export const EverywhereElseDone: StoryObj = {
+  name: "Devices · signed out everywhere else",
+  render: devicesPage(),
+  async play({ canvasElement }) {
+    await waitFor(() => expect(rows(canvasElement)).toHaveLength(4));
+    await userEvent.click(canvasElement.querySelector<HTMLButtonElement>(".head .acts .btn")!);
+    const go = await waitFor(() => document.querySelector<HTMLButtonElement>(".scrim .dlg .btn.pri") ?? Promise.reject(new Error("no dialog")));
+    await expect(go.textContent).toBe("Sign out 3 devices");
+    await userEvent.click(go);
+    await waitFor(() => expect(document.querySelector(".scrim")).toBeNull());
+    await waitFor(() => expect(rows(canvasElement)).toHaveLength(1));
+    await expect(canvasElement.querySelector(".head .acts")).toBeNull();
+  },
+};
+
 export const OnlyThisDevice: StoryObj = {
   name: "Devices · only this one",
   render: devicesPage(SESSIONS.slice(0, 1)),
@@ -97,7 +113,7 @@ export const SignedOutList: StoryObj = {
   name: "Signed out: no Devices",
   render: card({ account: fakeAccount({ account: null }).state }),
   async play({ canvasElement }) {
-    await expect([...canvasElement.querySelectorAll(".nl")].map((n) => n.textContent)).toEqual(["General"]);
+    await waitFor(() => expect([...canvasElement.querySelectorAll(".nl")].map((n) => n.textContent)).toEqual(["General"]));
   },
 };
 
@@ -105,6 +121,7 @@ export const Defaults: StoryObj = {
   name: "General",
   render: card(),
   async play({ canvasElement }) {
+    await waitFor(() => expect(canvasElement.querySelectorAll(".gc")).toHaveLength(5));
     await expect([...canvasElement.querySelectorAll(".gc .st")].map((s) => s.textContent)).toEqual(["Printer bed", "Fit and clearance", "Walls", "Dividers", "Finish"]);
     await expect(canvasElement.querySelectorAll(".gc.card"), "one card per section (#382)").toHaveLength(5);
     await expect([...canvasElement.querySelectorAll(".ph .acts .btn")].map((b) => b.textContent), "the actions sit over the cards").toEqual(["Copy from a design…", "Reset"]);
@@ -118,7 +135,8 @@ export const CopyFrom: StoryObj = {
   name: "Copy from a design",
   render: card({ designs: [saved("Cutlery tray", example("Cutlery tray")), saved("Spice rows", example("Spice rows"))] }),
   async play({ canvasElement }) {
-    await userEvent.click(canvasElement.querySelector<HTMLButtonElement>(".acts .btn")!);
+    const copy = await waitFor(() => canvasElement.querySelector<HTMLButtonElement>(".acts .btn") ?? Promise.reject(new Error("no Copy button")));
+    await userEvent.click(copy);
     await waitFor(() => expect([...document.querySelectorAll(".menu .mi")].map((m) => m.textContent)).toEqual(["Cutlery tray", "Spice rows"]));
   },
 };

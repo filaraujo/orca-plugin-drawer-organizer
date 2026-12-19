@@ -1,6 +1,4 @@
 import { SessionGone, type Session } from "./account.js";
-import { glyph } from "./accountui.js";
-import { h } from "./dom.js";
 
 /** Settings › Devices, from the locked artboard "FINAL · Settings · Devices" (#338). */
 
@@ -16,6 +14,13 @@ export interface DevicesDeps {
   /** This machine's own session is gone (signed out from another device): run the normal sign-out. */
   sessionGone(): void;
   now?: () => number;
+}
+
+/** The devices as the card shows them: the list (null before the first load), a failed load, the rows signing out. */
+export interface DevicesView {
+  list: readonly Session[] | null;
+  failed: boolean;
+  busy: ReadonlySet<string>;
 }
 
 const DAY = 86_400_000;
@@ -50,7 +55,7 @@ export function signedInWords(createdAt: number, now: number): string {
 export const kindWord = (s: Pick<Session, "kind">) => (s.kind === "orca" ? "Orca" : "Browser");
 
 /**
- * The signed-in devices and the card that lists them. `load()` fetches the list; `on` hears every
+ * The signed-in devices, which `<DevicesCard>` lists. `load()` fetches the list; `on` hears every
  * change, so Settings can redraw its side list's count and the card.
  */
 export function createDevices(deps: DevicesDeps) {
@@ -60,7 +65,12 @@ export function createDevices(deps: DevicesDeps) {
   let loading: Promise<void> | null = null;
   const busy = new Set<string>();
   const listeners = new Set<() => void>();
-  const changed = () => listeners.forEach((l) => l());
+  const snap = (): DevicesView => ({ list, failed, busy: new Set(busy) });
+  let view = snap();
+  const changed = () => {
+    view = snap();
+    listeners.forEach((l) => l());
+  };
 
   function gone(e: unknown): boolean {
     if (!(e instanceof SessionGone)) return false;
@@ -116,65 +126,15 @@ export function createDevices(deps: DevicesDeps) {
     }
   }
 
-  function row(s: Session): HTMLElement {
-    return h(
-      "div",
-      { class: "dv" },
-      h("span", { class: "di" }, glyph(s.kind === "orca" ? "orca" : "browser", 18)),
-      h(
-        "span",
-        { class: "dn" },
-        h("b", {}, s.label, s.current && h("span", { class: "me" }, "This device")),
-        h("span", { class: "muted" }, `${kindWord(s)} · ${usedWords(s, now())} · ${signedInWords(s.createdAt, now())}`),
-      ),
-      !s.current &&
-        h(
-          "button",
-          { type: "button", class: "btn soft sm", disabled: busy.has(s.id), "aria-label": `Sign out ${s.label}`, onClick: () => void end(s) },
-          "Sign out",
-        ),
-    );
-  }
-
-  /** The Devices card for the account `email`. */
-  function card(email: string): HTMLElement {
-    const others = list?.filter((s) => !s.current).length ?? 0;
-    const body: HTMLElement[] = [];
-    if (list) body.push(...list.map(row));
-    else if (failed)
-      body.push(
-        h(
-          "div",
-          { class: "dv-msg" },
-          h("span", {}, "Couldn’t load your devices. Check your connection."),
-          h("button", { type: "button", class: "btn soft sm", onClick: () => void load() }, "Try again"),
-        ),
-      );
-    else body.push(h("div", { class: "dv-msg" }, "Loading devices…"));
-    return h(
-      "section",
-      { class: "card" },
-      h(
-        "div",
-        { class: "head" },
-        h("h2", { class: "h2" }, "Devices"),
-        others > 0 &&
-          h("div", { class: "acts" }, h("button", { type: "button", class: "btn", onClick: () => confirmOthers(others, () => endOthers()) }, "Sign out everywhere else")),
-      ),
-      h(
-        "p",
-        { class: "s13 dv-intro" },
-        `Where you’re signed in as ${email}. A device you sign out loses access now, and its synced designs leave it the next time it opens.`,
-      ),
-      h("div", { class: "dvs" }, body),
-    );
-  }
-
   return {
     /** The listed devices, or null before the first load. */
     get list(): readonly Session[] | null {
       return list;
     },
+    /** What the card draws, a new object on every change (for `useSyncExternalStore`). */
+    view: () => view,
+    /** The clock the rows' "Used yesterday" and "signed in Dec 2" read. */
+    now,
     load,
     /** Signs one other device out: no confirm, its row leaves and a toast names it. */
     end,
@@ -184,11 +144,11 @@ export function createDevices(deps: DevicesDeps) {
     ensure() {
       if (list === null && !failed && !loading) void load();
     },
-    card,
     /** Forgets the list, as after signing out. */
     reset() {
       list = null;
       failed = false;
+      changed();
     },
     on(listener: () => void): () => void {
       listeners.add(listener);
@@ -198,46 +158,3 @@ export function createDevices(deps: DevicesDeps) {
 }
 
 export type Devices = ReturnType<typeof createDevices>;
-
-/** "Sign out N other devices?": the one action on this page that asks first. */
-export function confirmOthers(n: number, ok: () => Promise<void>) {
-  const dlg = h("div", { class: "dlg", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "dv-confirm-h" });
-  const dim = h("div", { class: "scrim" }, dlg);
-  const close = () => {
-    dim.remove();
-    document.removeEventListener("keydown", esc, true);
-  };
-  const esc = (e: KeyboardEvent) => {
-    if (e.key !== "Escape") return;
-    e.stopPropagation();
-    close();
-  };
-  dim.addEventListener("pointerdown", (e) => e.target === dim && close());
-  document.addEventListener("keydown", esc, true);
-  const what = n === 1 ? "1 other device" : `${n} other devices`;
-  const go = h(
-    "button",
-    {
-      type: "button",
-      class: "btn pri",
-      onClick: async () => {
-        go.disabled = true;
-        go.textContent = "Signing out…";
-        await ok();
-        close();
-      },
-    },
-    n === 1 ? "Sign out 1 device" : `Sign out ${n} devices`,
-  );
-  dlg.replaceChildren(
-    h("h3", { id: "dv-confirm-h" }, `Sign out ${what}?`),
-    h(
-      "span",
-      { class: "s13" },
-      `${n === 1 ? "It loses" : "They lose"} access to your account now. ${n === 1 ? "Its synced designs leave it the next time it opens" : "Their synced designs leave them the next time each one opens"}. This device stays signed in.`,
-    ),
-    h("div", { class: "dlg-acts end" }, h("button", { type: "button", class: "btn ghost", onClick: close }, "Cancel"), go),
-  );
-  document.body.append(dim);
-  go.focus();
-}

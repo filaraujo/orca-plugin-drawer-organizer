@@ -1,13 +1,11 @@
 import { DEFAULTS, loadDefaults, loadDesign, newDesign, type Design, type UserDefaults } from "../core/index.js";
-import { h, icon, dimField, menuItem, popMenu, dots, type Child } from "./dom.js";
+import { h, icon, dimField, menuItem, popMenu, dots } from "./dom.js";
 import { mm, relativeTime } from "./format.js";
 import { guideLink, guidePage, guideView, markSection, scrollToSection } from "./guide.js";
-import { MEASURE, SETTINGS_SECTIONS, type GuideSpot } from "./guidelinks.js";
+import { MEASURE, type GuideSpot } from "./guidelinks.js";
 import { estimateTiles, newDesignProblems, type NewDesignField } from "./newdesign.js";
-import { properties } from "./properties.js";
 import type { Route, SettingsPage } from "./route.js";
 import type { Devices } from "./devices.js";
-import { glyph } from "./accountui.js";
 import { TEMPLATES } from "./templates.js";
 import { EXAMPLE_THUMB, ROW_THUMB, summarize, type DesignSummary } from "./thumb.js";
 import { drawerParams, track } from "./track.js";
@@ -17,6 +15,7 @@ import { confirmSyncOff, designName, notSyncedHeading, notSyncedMark, syncMenuIt
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { MoveMenu, ProjectsColumn } from "./components/Projects/Projects.js";
+import { Settings } from "./components/Settings/Settings.js";
 import { createHomeStore } from "./homestore.js";
 import { APP_VERSION } from "./version.js";
 import { APP_MARK } from "./appmark.js";
@@ -97,7 +96,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     () => {
       if (root.hidden) return;
       if (view === "guide") markSection(body);
-      else if (view === "settings") markSettings();
     },
     { passive: true },
   );
@@ -468,7 +466,6 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
     if (!now && settingsAt === "devices") go("settings", undefined, false), deps.navigate({ view: "settings", page: (settingsAt = "defaults") });
     else render();
   });
-  devices?.on(() => view === "settings" && render());
   function renderDesigns() {
     rows.clear();
     const state = deps.account?.state;
@@ -522,139 +519,63 @@ export function createHome(root: HTMLElement, deps: HomeDeps) {
   }
 
   const lastScoop = { mm: 8 };
+  /** Settings is React (docs/adr/0031), on a root of its own, drawn while its tab is open. */
+  const settingsHost = h("div", { style: "display:contents" });
+  const settingsRoot = createRoot(settingsHost);
+  const saveDefaults = (change: (x: UserDefaults) => void, redraw: boolean) => {
+    const next = structuredClone(deps.defaults());
+    change(next);
+    quiet = !redraw;
+    deps.setDefaults(loadDefaults(next));
+  };
+  const settingsProps = {
+    onPage: (page: SettingsPage) => {
+      settingsAt = page;
+      go("settings", undefined, true);
+    },
+    href: (page: SettingsPage) => deps.href({ view: "settings", page }),
+    guide: guideDeps,
+    onType: saveDefaults,
+    onPick: (change: (x: UserDefaults) => void) => saveDefaults(change, true),
+    lastScoop,
+    onCopy: async (id: string) => {
+      try {
+        deps.setDefaults(loadDefaults(await deps.read(id)));
+      } catch {
+      }
+    },
+    onReset: () => deps.setDefaults(structuredClone(DEFAULTS) as UserDefaults),
+  };
 
-  function settings() {
-    const d = deps.defaults();
-    if (d.scoop > 0) lastScoop.mm = d.scoop;
-    const save = (change: (x: UserDefaults) => void, redraw = false) => {
-      const next = structuredClone(deps.defaults());
-      change(next);
-      quiet = !redraw;
-      deps.setDefaults(loadDefaults(next));
-    };
-    const p = properties({ values: d, type: save, pick: (change) => save(change, true), live: false, prefixAll: false, lastScoop });
-    const row = (label: string, controls: Child[]) => {
-      const pk = controls.some((c) => c instanceof HTMLElement && c.classList.contains("pseg"));
-      return h("div", { class: pk ? "r pk" : "r" }, h("span", {}, label), h("div", { class: "c" }, controls));
-    };
-    /** One card per section (#382), with its guide link beside the title. */
-    const section = (title: string, ...rows: HTMLElement[]) =>
-      h("section", { class: "card gc", "data-section": title, "aria-label": title }, h("div", { class: "sec-h" }, h("h3", { class: "st" }, title), sectionHelp(title)), rows);
-    function sectionHelp(title: string) {
-      const a = guideLink(guideDeps, SETTINGS_SECTIONS[title], "gq", icon("help", 14));
-      a.setAttribute("aria-label", `${title} in the guide`);
-      a.title = `${title} in the guide`;
-      return a;
-    }
-
-    const copy = h("button", { type: "button", class: "btn", disabled: !designs.length }, "Copy from a design…");
-    copy.addEventListener("click", () =>
-      popMenu(copy, (close) =>
-        designs.map((x) =>
-          menuItem(x.name, async () => {
-            close();
-            try {
-              const design = await deps.read(x.id);
-              deps.setDefaults(loadDefaults(design));
-            } catch {
-            }
-          }),
-        ),
-      ),
-    );
-    return h(
-      "div",
-      { class: "gen" },
-      h(
-        "div",
-        { class: "ph" },
-        h("div", { class: "t" }, h("h2", { class: "h2" }, "General"), h("span", { class: "s13" }, "Defaults for new designs. Sizes in mm.")),
-        h("div", { class: "acts" }, copy, h("button", { type: "button", class: "btn reset", onClick: () => deps.setDefaults(structuredClone(DEFAULTS) as UserDefaults) }, "Reset")),
-      ),
-      section("Printer bed", row("Size", p.bedSize()), row("Margin", p.bedMargin())),
-      section("Fit and clearance", row("Clearance, each side", p.clearance()), row("Seam gap", p.gap())),
-      section("Walls", row("Thickness", p.thickness()), row("Seam walls", p.seamWall()), row("Corner radius", p.corner())),
-      section("Dividers", row("Height", p.dividerHeight()), row("Finger notch", p.notchShape()), row("Notch size", p.notchSize()), row("Junctions", p.junctions())),
-      section("Finish", row("Floor fillet", p.floor()), row("Top edge", p.topEdge())),
-    );
-  }
-
-  /** Settings: a side list like the User guide's, with General and, while signed in, Devices (#338). */
-  function settingsView() {
+  /** Settings: General and, while signed in, Devices (#338). */
+  function renderSettings() {
     const account = deps.account?.state.view.account;
     const withDevices = !!(devices && account);
     if (settingsAt === "devices" && !withDevices) settingsAt = "defaults";
-    if (withDevices) devices!.ensure();
-
-    const pick = (page: SettingsPage) => {
-      if (page === settingsAt) return;
-      settingsAt = page;
-      go("settings", undefined, true);
-    };
-    const count = devices?.list?.length;
-    const item = (page: SettingsPage, icon: SVGSVGElement, label: string, extra?: Child) => {
-      const on = page === settingsAt;
-      return h(
-        "a",
-        {
-          class: `nl${on ? " on" : ""}`,
-          href: deps.href({ view: "settings", page }),
-          "aria-current": on ? "page" : undefined,
-          onClick: (e: MouseEvent) => {
-            if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-            e.preventDefault();
-            pick(page);
-          },
-        },
-        icon,
-        label,
-        extra,
-      );
-    };
-    const jump = (title: string) =>
-      h("a", { href: "#", "data-section": title, onClick: (e: MouseEvent) => (e.preventDefault(), body.querySelector(`[data-section="${title}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" })) }, title);
-    const nav = h(
-      "nav",
-      { class: "navlist", "aria-label": "Settings pages" },
-      item("defaults", glyph("sliders"), "General"),
-      settingsAt === "defaults" && h("div", { class: "sub" }, Object.keys(SETTINGS_SECTIONS).map(jump)),
-      withDevices && item("devices", glyph("devices"), "Devices", count != null && h("span", { class: "ct" }, String(count))),
+    const d = deps.defaults();
+    if (d.scoop > 0) lastScoop.mm = d.scoop;
+    settingsRoot.render(
+      createElement(Settings, {
+        ...settingsProps,
+        page: settingsAt,
+        defaults: d,
+        designs,
+        devices: withDevices ? { devices: devices!, email: account!.email } : null,
+      }),
     );
-    const picker = h(
-      "select",
-      { "aria-label": "Settings page", onChange: (e: Event) => pick((e.target as HTMLSelectElement).value as SettingsPage) },
-      h("option", { value: "defaults", selected: settingsAt === "defaults" }, "General"),
-      withDevices && h("option", { value: "devices", selected: settingsAt === "devices" }, "Devices"),
-    );
-    return h(
-      "div",
-      { class: "guide set" },
-      h("aside", { class: "card guide-side" }, h("div", { class: "h" }, "Settings"), nav),
-      h(
-        "div",
-        { class: "settings" },
-        withDevices && h("div", { class: "guide-pick" }, h("div", { class: "sel" }, picker)),
-        settingsAt === "devices" && withDevices ? devices!.card(account!.email) : settings(),
-        h("p", { class: "muted ver" }, `v${APP_VERSION} · `, guideLink(guideDeps, { page: "index", anchor: "" }, "ilink", "User guide")),
-      ),
-    );
-  }
-
-  /** The General sub-list follows the card at the top (#382). */
-  function markSettings() {
-    if (settingsAt === "defaults") markSection(body, ".settings .gc[data-section]", true);
   }
 
   function render() {
     document.title = ((view === "guide" && (meta.guide as Record<string, { title: string }>)[guideAt.page]) || meta.home).title;
     nav.replaceChildren(tabBtn("designs", "Designs"), tabBtn("settings", "Settings"), tabBtn("guide", "Guide"));
+    if (view !== "settings") settingsRoot.render(null);
     if (view === "guide") {
       body.replaceChildren(guideView(guideDeps, guideAt.page, guideAt.anchor));
       return;
     }
     if (view === "settings") {
-      body.replaceChildren(settingsView());
-      markSettings();
+      renderSettings();
+      body.replaceChildren(settingsHost);
       return;
     }
     renderDesigns();
