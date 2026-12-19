@@ -275,8 +275,8 @@ function notchProblems(d: Design, name: string, height: number | undefined, notc
   // A size the notch takes from the defaults is the default's problem: it names that setting, so the
   // Design tab shows it on the field, and the strip can offer this divider a size of its own (#454).
   if (span >= length) {
-    const what = span > built.width ? `${mm1(span)} mm with its lips` : `${built.width} mm`;
-    const noun = name.includes(" part ") ? "part" : "divider";
+    const what = span > built.width ? `${mm1(span)} mm with its lips` : `${mm1(built.width)} mm`;
+    const noun = name.includes(" part ") ? "part" : name.startsWith("stretch ") ? "stretch" : "divider";
     out.push(
       n.width === undefined
         ? `defaultNotch.width ${d.defaultNotch.width} mm is too wide for ${name} (${what} in a ${mm1(length)} mm ${noun})`
@@ -300,10 +300,10 @@ const FIT_SHARE = 0.75;
 /**
  * The notch override that makes divider `id`'s notch fit when the size it takes from the defaults
  * doesn't (#454): its own width, the widest whole mm spanning at most `FIT_SHARE` of the divider,
- * and its own depth, the deepest 5 % step clear of the floor. Undefined when it already fits or can't.
+ * and its own depth, the deepest 5 % step clear of the floor. Undefined when it already fits or neither can be fitted.
  */
 export function fitDividerNotch(d: Design, id: string): NotchOverride | undefined {
-  const v = computeLayout(d.layout, innerRegion(d), d.wall).dividers.find((x) => x.id === id);
+  const v = layoutOf(d).dividers.find((x) => x.id === id);
   if (!v?.notch) return undefined;
   const h = dividerHeight(d, v.height);
   const length = v.axis === "x" ? v.d : v.w;
@@ -312,13 +312,11 @@ export function fitDividerNotch(d: Design, id: string): NotchOverride | undefine
   if (out.width === undefined && notchSpan(built) >= length) {
     let w = Math.floor(Math.min(built.width, FIT_SHARE * length));
     while (w >= 1 && notchSpan(dividerNotch(d, h, { ...out, width: w })!) > FIT_SHARE * length) w--;
-    if (w < 1) return undefined;
-    out.width = w;
+    if (w >= 1) out.width = w;
   }
   if (out.depthRatio === undefined && h - built.depth <= d.floor) {
     const r = Math.floor((20 * (h - d.floor)) / h - 1e-9) / 20;
-    if (r <= 0) return undefined;
-    out.depthRatio = r;
+    if (r > 0) out.depthRatio = r;
   }
   return out.width === v.notch.width && out.depthRatio === v.notch.depthRatio ? undefined : out;
 }

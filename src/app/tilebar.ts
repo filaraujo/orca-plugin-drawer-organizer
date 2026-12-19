@@ -81,7 +81,7 @@ function setting(design: Design, problem: string, k: number): BarItem {
 
 /** A default notch too big for one divider: give that divider a notch of its own that fits (#454). */
 function ownNotch(design: Design, problem: string): Pick<BarProblem, "fix" | "done"> {
-  const id = /^defaultNotch\.\w+ .* for divider (\S+)/.exec(problem)?.[1];
+  const id = /^defaultNotch\.\w+ .* for divider ([^\s:]+)/.exec(problem)?.[1];
   const notch = id && fitDividerNotch(design, id);
   if (!id || !notch) return {};
   const sizes = [notch.width !== undefined && `${mm(notch.width)} mm wide`, notch.depthRatio !== undefined && `${Math.round(notch.depthRatio * 100)} % deep`];

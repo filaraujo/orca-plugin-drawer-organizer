@@ -430,7 +430,8 @@ export function createEditor(deps: EditorDeps) {
     const before = result && new Set(result.layout.compartments.map((c) => c.id));
     const now = store.batch(() => {
       set({ picked: null, selection: null });
-      if (!editLayout(p.fix!())) return null;
+      // Still invalid, as when another divider is too small for the default too: the fix is kept, say so.
+      if (!editLayout(p.fix!())) return before ? null : [];
       const { design, result, problems } = st();
       const now = stripItems(design!, result, problems).filter(
         (i): i is Extract<BarItem, { kind: "piece" }> =>
