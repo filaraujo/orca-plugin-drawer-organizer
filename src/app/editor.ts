@@ -31,10 +31,12 @@ import {
   type Position,
   type Rect,
 } from "../core/index.js";
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { call } from "./bridge.js";
 import { createDesignRefit } from "./designform.js";
-import { dimField, h, icon, isTextEntry, menuItem, glyphSeg, pictureToggles, popMenu, selectField, seg, type Child } from "./dom.js";
-import { allOrNone, exportSummary, miniPlan, miniPlanView } from "./exportpop.js";
+import { dimField, h, icon, isTextEntry, menuItem, glyphSeg, popMenu, selectField, seg, type Child } from "./dom.js";
+import { ExportPopover } from "./components/ExportPopover/ExportPopover.js";
 import { fieldErrors, sectionOf, summary, type FieldKey, type SectionKey } from "./designsections.js";
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { drawerParams, track } from "./track.js";
@@ -1357,55 +1359,16 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
   const openExport = (picked: Set<string> | null) => setExp({ open: true, picked, fromTile: picked !== null, map: picked !== null ? false : st().exp.mapPref });
   const closeExport = () => setExp({ open: false });
   exportBtn.addEventListener("click", () => (st().exp.open ? closeExport() : openExport(null)));
-
-  function renderExport() {
-    const { exp, design, result } = st();
-    exportPop.hidden = !exp.open;
-    exportBtn.setAttribute("aria-expanded", String(exp.open));
-    if (!exp.open) return exportPop.replaceChildren();
-    const ids = result?.tiles.map((t) => t.id) ?? [];
-    const multi = ids.length > 1;
-    const sum = exportSummary({ tiles: ids, picked: exp.picked, map: exp.map, json: exp.json });
-    const all = allOrNone(ids, exp.picked);
-    exportPop.replaceChildren(
-      ...h(
-        "div",
-        {},
-      h("div", { class: "xp-head" }, h("span", { class: "st" }, sum.title), h("button", { type: "button", class: "ib ghost sm", "aria-label": "Close", onClick: closeExport }, icon("close", 14))),
-      multi &&
-        design &&
-        result &&
-        h(
-          "div",
-          { class: "xp-sec" },
-          h("div", { class: "xp-h" }, "Tiles", h("button", { type: "button", class: "xp-link", onClick: () => setExp({ picked: all.next }) }, all.label)),
-          h("div", { class: "xp-planw" }, miniPlanView(miniPlan(design, result), exp.picked, (picked) => setExp({ picked }))),
-        ),
-      h(
-        "div",
-        { class: "xp-sec" },
-        h("div", { class: "xp-h" }, "Also save"),
-        pictureToggles([
-          ...(multi
-            ? [{ label: "Assembly map", picture: icon("grid", 20, 1.8), on: exp.map, onToggle: (map: boolean) => setExp({ map, mapPref: exp.fromTile ? exp.mapPref : map }) }]
-            : []),
-          { label: "Design file", picture: icon("file", 20, 1.8), on: exp.json, onToggle: (json: boolean) => setExp({ json }) },
-        ]),
-      ),
-      h(
-        "button",
-        {
-          type: "button",
-          class: "btn pri xp-go",
-          disabled: !result || sum.disabled,
-          onClick: () => void runExport(),
-        },
-        icon("download", 16, 2.2),
-        sum.button,
-      ),
-      ).childNodes,
-    );
-  }
+  createRoot(exportPop).render(
+    createElement(ExportPopover, {
+      store,
+      show: (open) => {
+        exportPop.hidden = !open;
+        exportBtn.setAttribute("aria-expanded", String(open));
+      },
+      onExport: () => void runExport(),
+    }),
+  );
 
   async function runExport() {
     if (!st().design || !st().result) return;
@@ -1491,7 +1454,6 @@ export function createEditor(root: HTMLElement, deps: EditorDeps) {
     if (model || tabChanged || splitUi || changed("selection", "wallPick", "formKey")) renderInspector(tabChanged || changed("formKey"));
     else if (changed("openSec")) showOpenSec();
     if (model || changed("picked")) renderTiles();
-    if (changed("exp") || (model && s.exp.open)) renderExport();
   });
 
   return {

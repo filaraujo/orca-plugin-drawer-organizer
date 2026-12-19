@@ -36,7 +36,7 @@ export function s<K extends keyof SVGElementTagNameMap>(tag: K, props: Props = {
   return el;
 }
 
-const ICONS: Record<string, string> = {
+export const ICONS: Record<string, string> = {
   back: '<path d="M15 18l-6-6 6-6"/>',
   pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>',
   check: '<path d="M20 6L9 17l-5-5"/>',
@@ -151,21 +151,6 @@ export function glyphSeg<T extends string>(
           onPointerleave: onHover && (() => onHover(null)),
         },
         o.glyph(o.value === current),
-        h("span", {}, o.label),
-      ),
-    ),
-  );
-}
-
-export function pictureToggles(options: { label: string; picture: Element; on: boolean; onToggle: (on: boolean) => void }[]) {
-  return h(
-    "div",
-    { class: "pseg", role: "group" },
-    options.map((o) =>
-      h(
-        "button",
-        { type: "button", class: o.on ? "on" : "", "aria-pressed": String(o.on), onClick: () => o.onToggle(!o.on) },
-        o.picture,
         h("span", {}, o.label),
       ),
     ),
