@@ -23,18 +23,17 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { App } from "./components/App/App.js";
 
-// The app's one React root (#397): the toasts at once, Home and the Editor once it has started.
 const toasts = toastStack();
-const root = createRoot(document.getElementById("app")!);
-root.render(createElement(App, { toasts }));
 const toast = toasts.toast;
-
 const canRoute = /^https?:$/.test(location.protocol);
 /** Set while the page is away at a provider, so coming back starts sync as a sign-in. */
 const SIGNING_IN = "drawer-organizer:signing-in";
 /** The signed-in account, so an offline open still shows whose designs these are. */
 const ACCOUNT = "drawer-organizer:account";
 const router = createRouter(canRoute);
+// The app's one React root (#397): the toasts at once, Home and the Editor once it has started.
+const root = createRoot(document.getElementById("app")!);
+root.render(createElement(App, { toasts, router }));
 
 async function main() {
   try {
@@ -273,7 +272,7 @@ async function main() {
     }
   }
   home.show(designs);
-  flushSync(() => root.render(createElement(App, { toasts, home, editor })));
+  flushSync(() => root.render(createElement(App, { toasts, router, home, editor })));
   if (reopen && at.view === "design") editor.open(reopen, at.id);
   document.getElementById("static")?.remove();
 

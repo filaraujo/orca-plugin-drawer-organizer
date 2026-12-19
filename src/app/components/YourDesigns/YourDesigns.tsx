@@ -3,7 +3,7 @@ import type { AccountState, AccountView } from "../../accountstate.js";
 import { designStatus } from "../../designstatus.js";
 import { relativeTime } from "../../format.js";
 import type { SavedDesign } from "../../home.js";
-import type { HomeStore } from "../../homestore.js";
+import { useHome } from "../../contexts.js";
 import { useStore } from "../../store.js";
 import type { DesignSummary } from "../../thumb.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
@@ -12,7 +12,7 @@ import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 import { size } from "../Examples/Examples.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu } from "../Menu/Menu.js";
-import { Dots, MoveMenu, ProjectsColumn, type ProjectActions } from "../Projects/Projects.js";
+import { Dots, MoveMenu, ProjectsColumn } from "../Projects/Projects.js";
 import "./YourDesigns.css";
 
 /** A design's plan and status once read; `s` is null when its file can't be read. */
@@ -46,10 +46,8 @@ export function YourDesigns({
   marks,
   strip,
   signedIn,
-  store,
   account,
   actions,
-  projectActions,
 }: {
   host: boolean;
   designs: readonly SavedDesign[];
@@ -58,11 +56,11 @@ export function YourDesigns({
   marks: Readonly<Record<string, string>>;
   strip: StripView | null;
   signedIn: boolean;
-  store: HomeStore;
   account?: AccountState;
   actions: DesignActions;
-  projectActions: ProjectActions;
 }) {
+  // Projects (#399): Home's own store and actions, from `HomeContext`.
+  const { projects: store } = useHome();
   const on = useStore(store, (s) => s.on);
   const picked = useStore(store, (s) => s.picked);
   const placed = useStore(store, (s) => s.placed);
@@ -138,7 +136,7 @@ export function YourDesigns({
       <div className={on ? "card d-card" : undefined}>
         {on && (
           <div className="d-side-host">
-            <ProjectsColumn store={store} actions={projectActions} />
+            <ProjectsColumn />
           </div>
         )}
         {listEl}

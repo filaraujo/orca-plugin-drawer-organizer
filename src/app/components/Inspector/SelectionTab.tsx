@@ -32,10 +32,11 @@ import { pieceOf } from "../../tilebar.js";
 import { ActionTray } from "../ActionTray/ActionTray.js";
 import { DimField, GlyphSeg, Seg, SelectField } from "../Controls/Controls.js";
 import { WallPicture } from "../WallPicture/WallPicture.js";
-import { ErrLine, PanelHead, PieceName, PieceRow, Section, joined, type Built, type InspectorProps } from "./Inspector.js";
+import { ErrLine, PanelHead, PieceName, PieceRow, Section, joined, type Built } from "./Inspector.js";
+import { useApp, useInspector } from "../../contexts.js";
 
 /** What every panel of the Selection tab is drawn from. */
-interface PanelProps extends InspectorProps {
+interface PanelProps {
   /** The design that built, and its result: the panels show it while the open design has problems. */
   good: Built;
   design: Design;
@@ -65,14 +66,15 @@ const mmTitle = (text: ReactNode) => (
 );
 
 /** The Selection tab: a panel for what's selected on the plan, or the drawer and its pieces. */
-export function SelectionTab({ store, api }: InspectorProps) {
+export function SelectionTab() {
+  const { store } = useInspector();
   const design = useStore(store, (s) => s.design);
   const good = useStore(store, (s) => s.good);
   const selection = useStore(store, (s) => s.selection);
   // A new panel, or the Design tab: the split button under the pointer may be gone without a pointerleave.
   useLayoutEffect(() => () => store.set({ hoverAxis: null }), [store, selection]);
   if (!design || !good) return <div />;
-  const p: PanelProps = { store, api, good, design, onClear: () => store.set({ selection: null }) };
+  const p: PanelProps = { good, design, onClear: () => store.set({ selection: null }) };
   const r = good.result;
   if (selection?.kind === "cell") {
     const c = r.layout.compartments.find((x) => x.id === selection.id);
@@ -127,7 +129,8 @@ function tileTag(good: Built, x: number, y: number): ReactNode {
   return <PieceName color={piece ? colorOf(good, piece.id) : UNKNOWN}>{id}</PieceName>;
 }
 
-function SeamPanel({ good, api, onClear, v, stretch, ...p }: PanelProps & { v: GeneratedDivider; stretch?: readonly string[] }) {
+function SeamPanel({ good, onClear, v, stretch, ...p }: PanelProps & { v: GeneratedDivider; stretch?: readonly string[] }) {
+  const { api } = useInspector();
   const d = good.design;
   const laid = laidOf(d);
   const pieces = derived(d, good.result).pieces;
@@ -168,13 +171,14 @@ function SeamPanel({ good, api, onClear, v, stretch, ...p }: PanelProps & { v: G
       <Section title="Pieces">
         <ActionTray actions={acts} />
       </Section>
-      <NotchSection {...p} good={good} api={api} onClear={onClear} v={v} stretch={stretch} />
+      <NotchSection {...p} good={good} onClear={onClear} v={v} stretch={stretch} />
     </div>
   );
 }
 
 /** A divider's finger notch, or the stretch of a seam picked on it: none or at its centre. */
-function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: GeneratedDivider; stretch?: readonly string[] }) {
+function NotchSection({ good, v, stretch }: PanelProps & { v: GeneratedDivider; stretch?: readonly string[] }) {
+  const { store, api } = useInspector();
   const d = good.design;
   const placed = stretch ? v.notches.find((n) => n.on?.some((k) => stretch.includes(k))) : v.notches.find((n) => !n.on);
   const override = stretch ? stretchNotchOn(d, stretch) : v.notch;
@@ -276,8 +280,9 @@ function NotchSection({ store, api, good, v, stretch }: PanelProps & { v: Genera
 }
 
 function AutoSeamPanel({ v, ...p }: PanelProps & { v: GeneratedDivider | null }) {
-  const { good, api } = p;
-  const selection = useStore(p.store, (s) => s.selection);
+  const { good } = p;
+  const { store, api } = useInspector();
+  const selection = useStore(store, (s) => s.selection);
   const { design: d, result: r } = good;
   return (
     <div className="selp">
@@ -296,7 +301,8 @@ function AutoSeamPanel({ v, ...p }: PanelProps & { v: GeneratedDivider | null })
   );
 }
 
-function GapPanel({ good, api, onClear, g }: PanelProps & { g: Rect & { id: string } }) {
+function GapPanel({ good, onClear, g }: PanelProps & { g: Rect & { id: string } }) {
+  const { api } = useInspector();
   return (
     <div className="selp">
       <PanelHead kind="Empty gap" title={mmTitle(`${mm(g.w)} × ${mm(g.d)}`)} sub="Not printed" onClear={onClear} />
@@ -308,7 +314,8 @@ function GapPanel({ good, api, onClear, g }: PanelProps & { g: Rect & { id: stri
 }
 
 function CompartmentPanel({ c, raw, ...p }: PanelProps & { c: Rect & { id: string }; raw: Rect }) {
-  const { store, api, design: d, good } = p;
+  const { design: d, good } = p;
+  const { store, api } = useInspector();
   const split = useStore(store, (s) => s.split);
   const plan = planSplit(split.axis === "x" ? raw.w : raw.d, d.wall, specOf(split));
   const typed = (patch: Partial<EditorState["split"]>) => store.set((s) => ({ split: { ...s.split, ...patch } }));
@@ -415,7 +422,8 @@ function CompartmentPanel({ c, raw, ...p }: PanelProps & { c: Rect & { id: strin
 }
 
 /** The compartment's width and depth, and the picture that picks the wall each one moves. */
-function SizeSection({ store, api, good, id, raw }: PanelProps & { id: string; raw: Rect }) {
+function SizeSection({ good, id, raw }: PanelProps & { id: string; raw: Rect }) {
+  const { store, api } = useInspector();
   const selection = useStore(store, (s) => s.selection);
   const wallPick = useStore(store, (s) => s.wallPick);
   const dragging = useStore(store, (s) => s.dragging);
@@ -432,7 +440,7 @@ function SizeSection({ store, api, good, id, raw }: PanelProps & { id: string; r
       <div className="sgrid">
         <div className="srows">
           {rows.map((row) => (
-            <SizeRow key={`${row.axis}:${mm(row.size)}`} store={store} api={api} id={id} raw={raw} row={row} />
+            <SizeRow key={`${row.axis}:${mm(row.size)}`} id={id} raw={raw} row={row} />
           ))}
         </div>
         <div className="spic">
@@ -444,7 +452,9 @@ function SizeSection({ store, api, good, id, raw }: PanelProps & { id: string; r
 }
 
 /** A size row's field: the size the compartment has, or the one typed that it refused, and why. */
-function SizeRow({ store, api, id, raw, row }: InspectorProps & { id: string; raw: Rect; row: SizeAxis }) {
+function SizeRow({ id, raw, row }: { id: string; raw: Rect; row: SizeAxis }) {
+  const { store, api } = useInspector();
+  const { toast } = useApp();
   const sizeError = useStore(store, (s) => s.sizeError);
   const typed = sizeError?.id === id && sizeError.axis === row.axis ? sizeError : null;
   const width = row.axis === "x";
@@ -462,7 +472,7 @@ function SizeRow({ store, api, id, raw, row }: InspectorProps & { id: string; ra
     const fail = "fail" in out ? out.fail : api.editLayout(out.layout, false) ? null : sizeFail("range", CANT_BUILD);
     if (!fail) return;
     store.set({ sizeError: { id, axis: row.axis, raw: rawText, text: fail.text } });
-    if (fail.toast) api.toast(fail.toast, "err");
+    if (fail.toast) toast(fail.toast, "err");
   };
   const escape = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Escape") return;
@@ -497,7 +507,8 @@ function SizeRow({ store, api, id, raw, row }: InspectorProps & { id: string; ra
 }
 
 function DividerPanel({ v, ...p }: PanelProps & { v: GeneratedDivider }) {
-  const { store, api, good, design: d } = p;
+  const { good, design: d } = p;
+  const { store, api } = useInspector();
   const posError = useStore(store, (s) => s.posError);
   const selection = useStore(store, (s) => s.selection);
   const dragging = useStore(store, (s) => s.dragging);

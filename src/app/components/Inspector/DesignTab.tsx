@@ -4,7 +4,7 @@ import { SECTIONS, badSections, fieldErrors, summary, type SectionKey } from "..
 import { useStore } from "../../store.js";
 import { Icon } from "../Icon/Icon.js";
 import { Line, MmAfter, Times, propertyRows, type Row } from "../Properties/Properties.js";
-import type { InspectorProps } from "./Inspector.js";
+import { useInspector } from "../../contexts.js";
 
 const TITLES = new Map(SECTIONS);
 
@@ -13,7 +13,8 @@ const TITLES = new Map(SECTIONS);
  * design as it was when last drawn (`formKey`), so typing isn't redrawn under the caret; the
  * summaries and errors follow the design as it changes.
  */
-export function DesignTab({ store, api }: InspectorProps) {
+export function DesignTab() {
+  const { store, api } = useInspector();
   const design = useStore(store, (s) => s.design);
   const draft = useStore(store, (s) => s.draft);
   const problems = useStore(store, (s) => s.problems);

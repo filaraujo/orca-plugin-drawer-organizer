@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { counts, type HomeStore, type Naming } from "../../homestore.js";
+import { useHome } from "../../contexts.js";
+import { counts, type Naming } from "../../homestore.js";
 import { useStore } from "../../store.js";
 import type { Project } from "../../sync.js";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
@@ -23,7 +24,8 @@ export interface ProjectActions {
  * on hover for Rename and Delete project…, and New project, which turns into a name field in place.
  * Signed out it draws nothing.
  */
-export function ProjectsColumn({ store, actions }: { store: HomeStore; actions: ProjectActions }) {
+export function ProjectsColumn() {
+  const { projects: store, projectActions: actions } = useHome();
   const on = useStore(store, (s) => s.on);
   const projects = useStore(store, (s) => s.projects);
   const placed = useStore(store, (s) => s.placed);

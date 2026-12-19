@@ -17,14 +17,10 @@ import {
   type LayoutNode,
   type Rect,
 } from "../core/index.js";
-import { createElement, Fragment, type ReactNode } from "react";
 import { call } from "./bridge.js";
 import { createDesignRefit } from "./designform.js";
-import { ActionBar } from "./components/ActionBar/ActionBar.js";
-import { ExportPopover } from "./components/ExportPopover/ExportPopover.js";
-import { TopBar, type TopBarEvents } from "./components/TopBar/TopBar.js";
-import { TilesBar } from "./components/TilesBar/TilesBar.js";
-import { EditorPlan, type PlanState } from "./components/Plan/EditorPlan.js";
+import type { TopBarEvents } from "./components/TopBar/TopBar.js";
+import type { PlanState } from "./components/Plan/EditorPlan.js";
 import { SECTIONS, badSections, type SectionKey } from "./designsections.js";
 import { exportFiles, safeFileName } from "./exportfiles.js";
 import { drawerParams, track } from "./track.js";
@@ -43,7 +39,7 @@ import {
   withPiece as withPieceNow,
   type PieceWall,
 } from "./plansession.js";
-import { Inspector, type Built } from "./components/Inspector/Inspector.js";
+import type { Built, InspectorApi } from "./components/Inspector/Inspector.js";
 import { splitPreview as previewSplit, splitSpecOf } from "./split.js";
 import { printedPieceWall, tileSeamIds, type PieceWallDrag } from "./dragstart.js";
 import type { Action, BarAt } from "./actionbar.js";
@@ -87,18 +83,8 @@ export type ViewSelectionState = Pick<EditorState, "good" | "selection" | "tab" 
 /** The Editor state the compartment outlines over the 3D preview are drawn from. */
 export type ViewHighlightState = Pick<EditorState, "good" | "selection" | "hoverPiece" | "picked">;
 
-/** The Editor's React views, each in its region of the page that `EditorPage` draws. */
-export interface EditorParts {
-  bars: ReactNode;
-  plan: ReactNode;
-  exportPopover: (show: (open: boolean) => void) => ReactNode;
-  tiles: ReactNode;
-  inspector: ReactNode;
-}
-
-/** The Editor: its state, what edits it, and its views (`parts`), which `EditorPage` puts on the page. */
+/** The Editor: its state and what edits it, for its components to read from `EditorContext`. */
 export function createEditor(deps: EditorDeps) {
-  const parts = {} as EditorParts;
 
   const store = createEditorStore();
   const st = store.get;
@@ -460,7 +446,6 @@ export function createEditor(deps: EditorDeps) {
     };
   }
 
-  parts.tiles = createElement(TilesBar, { store, pick, onFix: applyFix });
 
   /**
    * Hears the pointer and focus in the inspector (`el`): while either is in it, the plan draws the
@@ -563,26 +548,22 @@ export function createEditor(deps: EditorDeps) {
     if (fresh && !(openSec && bad.has(openSec))) set({ openSec: fresh });
   }
 
-  parts.inspector = createElement(Inspector, {
-      store,
-      api: {
-        editLayout,
-        editDesign,
-        wire: wired,
-        dividerActions,
-        sizeRows: rowsFor,
-        pieceWall: (d, ids, side) => {
-          const { good, dragging } = st();
-          return good?.design === d ? pieceWallMemo(good, ids, side, !dragging) : null;
-        },
-        formEdit,
-        formPick,
-        lastScoop,
-        toast: deps.toast,
-        formDrawn,
-        problemsShown: (problems) => void (errorSecs = badSections(problems)),
-      },
-  });
+  const inspector: InspectorApi = {
+    editLayout,
+    editDesign,
+    wire: wired,
+    dividerActions,
+    sizeRows: rowsFor,
+    pieceWall: (d, ids, side) => {
+      const { good, dragging } = st();
+      return good?.design === d ? pieceWallMemo(good, ids, side, !dragging) : null;
+    },
+    formEdit,
+    formPick,
+    lastScoop,
+    formDrawn,
+    problemsShown: (problems) => void (errorSecs = badSections(problems)),
+  };
 
   const setExp = (patch: Partial<ExportUi>) => set((s) => ({ exp: { ...s.exp, ...patch } }));
   const openExport = (picked: Set<string> | null) => setExp({ open: true, picked, fromTile: picked !== null, map: picked !== null ? false : st().exp.mapPref });
@@ -611,18 +592,6 @@ export function createEditor(deps: EditorDeps) {
     },
     openFile: () => deps.openFile(),
   };
-  parts.bars = createElement(Fragment, null, createElement(TopBar, { store, on: topBar }), createElement(ActionBar, { at: bar, className: "abar lv-over" }));
-  parts.plan = createElement(EditorPlan, {
-    store,
-    view: view.plan.view,
-    input: planInput,
-    events: planEvents,
-    handle: plan,
-    onDrawn: () => renderBar(),
-    onMarks: view.plan.marks,
-  });
-  /** The Export popover's content; `show` shows or hides the popover around it. */
-  parts.exportPopover = (show: (open: boolean) => void) => createElement(ExportPopover, { store, show, onExport: () => void runExport() });
 
   async function runExport() {
     if (!st().design || !st().result) return;
@@ -693,8 +662,18 @@ export function createEditor(deps: EditorDeps) {
 
   return {
     store,
-    /** Its React views, for `EditorPage` to put in their regions. */
-    parts,
+    /** The plan: its input from the state `EditorPlan` reads, its events and handle, and what follows each draw (the action bar). */
+    plan: { input: planInput, events: planEvents, handle: plan, drawn: renderBar },
+    /** Where the action bar goes, set after each draw of the plan. */
+    bar,
+    /** What the inspector's panels ask of the Editor. */
+    inspector,
+    /** The top bar's buttons and the name field. */
+    topBar,
+    /** The tiles bar: an item picked (`null` closes its popover), and a problem's fix. */
+    tiles: { pick, fix: applyFix },
+    /** Writes the export the popover is set to. */
+    runExport,
     /** The live view under the plan, for `LiveView`. */
     view,
     /** The inspector's `aside`: the Editor hears the pointer and focus in it. */

@@ -1,14 +1,17 @@
 import { useLayoutEffect, type ReactNode } from "react";
 import { allOrNone, exportSummary, isOn, MINI_PLAN, miniPlan, toggleTile } from "../../exportpop.js";
 import { INK, TEAL } from "../../modelface.js";
-import { useStore, type EditorStore, type ExportUi } from "../../store.js";
+import { useEditor } from "../../contexts.js";
+import { useStore, type ExportUi } from "../../store.js";
 import { Icon } from "../Icon/Icon.js";
 import "./ExportPopover.css";
 
 const OFF = { fill: "#F7F8FA", ink: "#C3C9D0", id: "#8A939E" };
 
 /** The Export popover's content, drawn while `exp.open`. `show` shows or hides the popover around it in the same commit, so it never shows empty. */
-export function ExportPopover({ store, show, onExport }: { store: EditorStore; show: (open: boolean) => void; onExport: () => void }) {
+export function ExportPopover({ show }: { show: (open: boolean) => void }) {
+  const { store, runExport } = useEditor();
+  const onExport = () => void runExport();
   const exp = useStore(store, (s) => s.exp);
   const design = useStore(store, (s) => s.design);
   const result = useStore(store, (s) => s.result);

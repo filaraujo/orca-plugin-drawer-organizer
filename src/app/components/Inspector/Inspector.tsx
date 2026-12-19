@@ -5,7 +5,8 @@ import type { PieceWallDrag } from "../../dragstart.js";
 import type { PlanAction } from "../../planactions.js";
 import type { Selection } from "../../plan.js";
 import type { SizeAxis } from "../../resize.js";
-import { useStore, type EditorState, type EditorStore } from "../../store.js";
+import { useInspector } from "../../contexts.js";
+import { useStore, type EditorState } from "../../store.js";
 import { Seg } from "../Controls/Controls.js";
 import { Icon } from "../Icon/Icon.js";
 import { DesignTab } from "./DesignTab.js";
@@ -33,20 +34,16 @@ export interface InspectorApi {
   formPick(change: (d: Design) => void): void;
   /** The scoop radius to bring back when the floor's scoop is picked again. */
   lastScoop: { mm: number };
-  toast(text: string, kind?: "ok" | "err"): void;
   /** The Design tab's form was drawn again (shown, or `formKey` bumped): opens a section that has newly gone wrong. */
   formDrawn(): void;
   /** The Design tab shows `problems`: they're no longer new when the form is next drawn. */
   problemsShown(problems: string[]): void;
 }
 
-export interface InspectorProps {
-  store: EditorStore;
-  api: InspectorApi;
-}
 
 /** The Editor's side panel: the Selection tab for what's tapped on the plan, the Design tab for the whole design. */
-export function Inspector({ store, api }: InspectorProps) {
+export function Inspector() {
+  const { store } = useInspector();
   const tab = useStore(store, (s) => s.tab);
   return (
     <>
@@ -61,7 +58,7 @@ export function Inspector({ store, api }: InspectorProps) {
           className="seg tabs"
         />
       </div>
-      <div className="insp-panel">{tab === "design" ? <DesignTab store={store} api={api} /> : <SelectionTab store={store} api={api} />}</div>
+      <div className="insp-panel">{tab === "design" ? <DesignTab /> : <SelectionTab />}</div>
     </>
   );
 }
