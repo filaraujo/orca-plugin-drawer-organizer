@@ -38,8 +38,11 @@ const router = createRouter(canRoute);
 
 async function main() {
   try {
-    // Fetched from its URL, a file of its own beside the script (ADR 0032).
-    await initGeometry(new Uint8Array(await (await fetch(wasmUrl)).arrayBuffer()));
+    // Fetched from its URL, a file of its own beside the script (ADR 0032). A file a deploy has replaced
+    // answers with the app's page, not a 404, so the type says whether this is the WASM.
+    const res = await fetch(wasmUrl);
+    if (!res.ok || !res.headers.get("content-type")?.includes("wasm")) throw new Error("the app was updated; reload the page");
+    await initGeometry(new Uint8Array(await res.arrayBuffer()));
   } catch (e) {
     toast(`WASM failed to load: ${(e as Error).message}`, "err");
     return;

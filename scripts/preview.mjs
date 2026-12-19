@@ -76,10 +76,19 @@ function fakeHost(store) {
 // The built site as Cloudflare serves it (scripts/site.mjs), in a browser window with the fake plugin
 // installed ahead of the app, as OrcaSlicer's tab has its host. Closing the window stops the server.
 const site = await serveSite();
-const browser = await chromium.launch({ headless: false });
-const context = await browser.newContext({ viewport: null });
-await context.addInitScript(`(${fakeHost})(${JSON.stringify(seed)});`);
-await (await context.newPage()).goto(site.url);
-console.log(`the app with a fake plugin at ${site.url}: close the window to stop`);
-await new Promise((done) => browser.on("disconnected", done));
-await site.close();
+try {
+  const browser = await chromium.launch({ headless: false });
+  try {
+    const context = await browser.newContext({ viewport: null });
+    await context.addInitScript(`(${fakeHost})(${JSON.stringify(seed)});`);
+    const page = await context.newPage();
+    await page.goto(site.url);
+    console.log(`the app with a fake plugin at ${site.url}: close the window to stop`);
+    // On macOS Chromium outlives its last window, so the page closing is the signal, not the browser.
+    await new Promise((done) => (page.once("close", done), browser.once("disconnected", done)));
+  } finally {
+    await browser.close();
+  }
+} finally {
+  await site.close();
+}

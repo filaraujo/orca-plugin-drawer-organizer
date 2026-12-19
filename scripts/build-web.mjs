@@ -4,7 +4,7 @@
 //   3. The Worker, src/worker/index.ts → dist/worker/index.js, which wrangler.jsonc deploys.
 // Then every route gets Vite's index.html with its own <head> and content, plus the sitemap, robots.txt and icons.
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "vite";
@@ -73,6 +73,8 @@ for (const p of pages) {
   writeFileSync(file, render(p.head, p.html));
 }
 for (const { from, url } of pictures.values()) copyFileSync(from, join(outDir, url));
+// Their old addresses too, which the built guide pages linked before Vite: a search engine may still ask.
+cpSync(imgDir, join(outDir, "guide", "img"), { recursive: true });
 copyFileSync(join(root, "assets/og.png"), join(outDir, "og.png"));
 writeFileSync(join(outDir, "sitemap.xml"), sitemap(pages.map((p) => p.path), DEFAULT_APP_URL));
 writeFileSync(join(outDir, "robots.txt"), robots(DEFAULT_APP_URL));

@@ -40,4 +40,5 @@ export const appConfig = (imageUrl?: (src: string) => string): UserConfig => ({
   },
 });
 
-export default defineConfig(appConfig());
+// A function, so importing this file (build-web.mjs, Storybook, tests) renders nothing until a config is asked for.
+export default defineConfig(() => appConfig());

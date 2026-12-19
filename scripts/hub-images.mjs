@@ -34,18 +34,14 @@ run([bundle, out]);
 console.log("screens");
 run(["scripts/build-web.mjs"]);
 const { url, close } = await serveSite();
-const browser = await chromium.launch();
+// The site stops however this ends, the browser failing to start too.
+const browser = await chromium.launch().catch(async (e) => {
+  await close();
+  throw e;
+});
 try {
   const page = await browser.newPage({ viewport: { width: 1180, height: 740 }, deviceScaleFactor: 2 });
-  for (let i = 0; ; i++) {
-    try {
-      await page.goto(url);
-      break;
-    } catch (e) {
-      if (i > 50) throw e;
-      await page.waitForTimeout(100);
-    }
-  }
+  await page.goto(url);
   const home = async () => {
     await page.getByRole("button", { name: "Designs" }).first().click();
     await page.getByText("Start from an example").waitFor();
