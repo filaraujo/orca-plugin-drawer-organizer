@@ -13,7 +13,7 @@ const ID_RES = 8;
 const CELL_LIFT = 0.05;
 const ID_LIFT = 0.1;
 const LINE_LIFT = ID_LIFT;
-const LINE_ALPHA = 0.8;
+export const LINE_ALPHA = 0.8;
 
 export interface PreviewTile extends FaceTile {
   id: string;

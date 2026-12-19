@@ -1,12 +1,13 @@
-import { Canvas, useThree } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useMemo } from "react";
-import type { OrthographicCamera } from "three";
+import { createRoot, extend, useThree } from "@react-three/fiber";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PlaneGeometry, Vector2, type OrthographicCamera } from "three";
 import type { Camera } from "../../camera.js";
 import type { ColoredCell } from "../../cellcolors.js";
 import { INK } from "../../modelface.js";
 import { TILE_ID_INSET } from "../../plan.js";
 import {
   FAR,
+  LINE_ALPHA,
   NO_SHAPE,
   cellMarks,
   colourTiles,
@@ -20,7 +21,6 @@ import {
 } from "../../preview.js";
 import { createStore, useStore, type Store } from "../../store.js";
 
-const LINE_ALPHA = 0.8;
 
 export interface PreviewModel {
   tiles: PreviewTile[];
@@ -52,24 +52,34 @@ export const EMPTY_MODEL: PreviewModel = { tiles: [], shape: NO_SHAPE, cells: []
 
 export const createPreviewStore = () => createStore<PreviewState>({ model: EMPTY_MODEL, selection: { cell: null, divider: null }, frame: null });
 
+// Only the three.js classes the scene uses, rather than `<Canvas>`'s `extend(THREE)`, which bundles all of three.
+extend({ Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PlaneGeometry });
+
 /**
  * The 3D preview: the tiles' meshes, coloured by face and selection, seen from the view's camera.
- * It draws only when the view gives it a frame (`frameloop="never"`), so the 3D moves with the plan and marks drawn over it.
+ * A react-three-fiber root on the canvas, drawn only when the view gives it a frame (`frameloop: "never"`), at the frame's size,
+ * so the 3D moves with the plan and the marks drawn over it.
  */
 export function Preview3D({ store }: { store: PreviewStore }) {
-  return (
-    <Canvas
-      flat
-      orthographic
-      frameloop="never"
-      dpr={window.devicePixelRatio}
-      gl={{ antialias: true, alpha: true }}
-      camera={{ manual: true, near: 1, far: 2 * FAR, left: -1, right: 1, top: 1, bottom: -1 }}
-      style={{ pointerEvents: "none" }}
-    >
-      <Scene store={store} />
-    </Canvas>
-  );
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const el = canvas.current!;
+    const root = createRoot(el);
+    void root.configure({
+      gl: { antialias: true, alpha: true, powerPreference: "default" },
+      flat: true,
+      orthographic: true,
+      frameloop: "never",
+      dpr: window.devicePixelRatio,
+      camera: { manual: true, near: 1, far: 2 * FAR, left: -1, right: 1, top: 1, bottom: -1 },
+      size: { width: el.clientWidth || 1, height: el.clientHeight || 1, top: 0, left: 0 },
+    });
+    // The canvas fills `.lv-model` by CSS; `Draw` sizes its buffer from each frame.
+    el.style.width = el.style.height = "";
+    root.render(<Scene store={store} />);
+    return () => root.unmount();
+  }, [store]);
+  return <canvas ref={canvas} />;
 }
 
 function Scene({ store }: { store: PreviewStore }) {
@@ -90,7 +100,7 @@ function Scene({ store }: { store: PreviewStore }) {
     <>
       <group>
         {meshes.map((m) => (
-          <Tile key={m.tile.id} mesh={m} offset={offset(m.tile.id)} k={k} />
+          <Tile key={m.tile.id} mesh={m} dx={offset(m.tile.id)[0]} dy={offset(m.tile.id)[1]} k={k} />
         ))}
       </group>
       <group>
@@ -110,7 +120,8 @@ function Scene({ store }: { store: PreviewStore }) {
   );
 }
 
-function Tile({ mesh: m, offset: [dx, dy], k }: { mesh: TileMesh; offset: readonly [number, number]; k: number }) {
+/** One tile at its exploded offset; its id stays the same size on screen at any zoom `k`. Plain numbers, so a frame that doesn't move it doesn't draw it again. */
+function Tile({ mesh: m, dx, dy, k }: { mesh: TileMesh; dx: number; dy: number; k: number }) {
   return (
     <>
       <mesh geometry={m.geometry} position={[m.at[0] + dx, m.at[1] + dy, m.at[2]]} rotation-z={m.tile.rotated ? -Math.PI / 2 : 0}>
@@ -141,10 +152,14 @@ function Draw({ frame, empty, meshes, selection }: { frame: PreviewFrame | null;
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera) as OrthographicCamera;
-  const size = useThree((s) => s.size);
   useLayoutEffect(() => {
-    if (frame) placeCamera(camera, frame.cam, frame.width, frame.height);
+    if (frame) {
+      const { width, height } = frame;
+      const now = gl.getSize(new Vector2());
+      if (width && height && (now.x !== width || now.y !== height)) gl.setSize(width, height, false);
+      placeCamera(camera, frame.cam, width, height);
+    }
     if ((frame && frame.opacity > 0) || empty) gl.render(scene, camera);
-  }, [frame, empty, meshes, selection, size, gl, scene, camera]);
+  }, [frame, empty, meshes, selection, gl, scene, camera]);
   return null;
 }
