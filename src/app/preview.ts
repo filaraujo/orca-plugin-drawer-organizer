@@ -37,6 +37,16 @@ export const NO_SHAPE: PreviewShape = { floor: 0, scoop: 0 };
 
 const sameRect = (a: Rect | null, b: Rect | null) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.d === b.d);
 
+/** Whether going from `a` to `b` changes the divider (or the walls moving) and the cell the 3D colours. */
+export function selectionChange(a: PreviewSelection, b: PreviewSelection) {
+  const wa = [...(a.divider ? footprint(a.divider) : []), ...(a.moving ?? [])];
+  const wb = [...(b.divider ? footprint(b.divider) : []), ...(b.moving ?? [])];
+  return {
+    divider: !sameRect(a.divider, b.divider) || wa.length !== wb.length || wa.some((r, i) => !sameRect(r, wb[i])),
+    cell: !sameRect(a.cell, b.cell),
+  };
+}
+
 function idPlane(text: string, fontFamily: string, anisotropy: number) {
   const pad = 2 * ID_RES;
   const font = `700 ${ID_PX * ID_RES}px ${fontFamily}`;
@@ -86,11 +96,11 @@ function dispose(o: THREE.Object3D) {
   });
 }
 
-export function createPreview(host: HTMLElement) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+/** The 3D scene drawn on `canvas`; the `Preview3D` component holds one. */
+export function createPreview(canvas: HTMLCanvasElement) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(window.devicePixelRatio);
   renderer.setClearColor(0x000000, 0);
-  host.appendChild(renderer.domElement);
   const anisotropy = renderer.capabilities.getMaxAnisotropy();
 
   const scene = new THREE.Scene();
@@ -102,7 +112,7 @@ export function createPreview(host: HTMLElement) {
   scene.add(content, marks);
   let placed: { id: string; obj: THREE.Object3D; at: THREE.Vector3; px?: [number, number] }[] = [];
   let marked: typeof placed = [];
-  let offsets = new Map<string, [number, number]>();
+  let offsets: ReadonlyMap<string, [number, number]> = new Map();
   let meshes: TileMesh[] = [];
   let shape = NO_SHAPE;
   let cells: ColoredCell[] = [];
@@ -192,7 +202,7 @@ export function createPreview(host: HTMLElement) {
       placed.push({ id: tile.id, obj: mesh, at: new THREE.Vector3(f.x, tile.rotated ? f.y + f.d : f.y, 0) });
       content.add(mesh);
       if (tiles.length > 1) {
-        const id = idPlane(tile.id, getComputedStyle(host).fontFamily, anisotropy);
+        const id = idPlane(tile.id, getComputedStyle(canvas).fontFamily, anisotropy);
         const at = new THREE.Vector3(f.x + f.w, f.y, shape.floor + ID_LIFT);
         placed.push({ id: tile.id, obj: id, at, px: [-TILE_ID_INSET, TILE_ID_INSET] });
         content.add(id);
@@ -225,20 +235,20 @@ export function createPreview(host: HTMLElement) {
   return {
     update,
     setCamera,
-    setOffsets(next: Map<string, [number, number]>) {
+    setOffsets(next: ReadonlyMap<string, [number, number]>) {
       offsets = next;
       place();
     },
-    setSelection(next: PreviewSelection): boolean {
-      const a = [...(next.divider ? footprint(next.divider) : []), ...(next.moving ?? [])];
-      const b = [...(selection.divider ? footprint(selection.divider) : []), ...(selection.moving ?? [])];
-      const dividerChanged = !sameRect(next.divider, selection.divider) || a.length !== b.length || a.some((r, i) => !sameRect(r, b[i]));
-      const cellChanged = !sameRect(next.cell, selection.cell);
+    setSelection(next: PreviewSelection) {
+      const { divider, cell } = selectionChange(selection, next);
       selection = next;
-      if (dividerChanged || cellChanged) colour();
-      if (cellChanged) mark();
-      return dividerChanged || cellChanged;
+      if (divider || cell) colour();
+      if (cell) mark();
     },
     render: () => renderer.render(scene, camera),
+    dispose() {
+      dispose(scene);
+      renderer.dispose();
+    },
   };
 }
