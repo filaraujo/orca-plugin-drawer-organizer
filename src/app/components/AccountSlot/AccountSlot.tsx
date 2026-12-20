@@ -8,12 +8,18 @@ import { useStore } from "../../store.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
 import { Menu } from "../Menu/Menu.js";
 import { SignInScrim } from "../SignInDialog/SignInDialog.js";
+import { cx } from "../../cx.js";
 import { useTip } from "./tip.js";
-import "./AccountSlot.css";
 
 /** The account UI from the locked artboard "FINAL · Accounts" (#330, #323). */
 
 const STATUS_GLYPH = { synced: "check", syncing: "syncing", offline: "offline" } as const;
+const DOT_GROUND = { synced: "bg-accent", syncing: "bg-muted", offline: "bg-faint" } as const;
+
+/** The round avatar, the header's button and the menu's picture alike. */
+const AVATAR = "relative inline-flex size-8 flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-accent-bg2 p-0 text-12 font-bold text-accent-ink";
+/** A row of the menu: a glyph and its text. */
+const ROW = "flex h-8.5 items-center gap-2.5 px-2.5 py-0 [&_svg]:flex-none";
 
 /** What the slot shows of the account state, kept up to date. */
 export function useAccount(state: AccountState): { account: Account | null; initials: string; status: SyncStatus } {
@@ -40,8 +46,8 @@ export function AccountSlot({ deps }: { deps: AccountUiDeps }) {
         // Keyed on the account, so a sign-out from anywhere takes the open menu with it.
         <Avatar key={account.id} deps={deps} account={account} initials={initials} status={status} />
       ) : (
-        <div className="acct">
-          <button type="button" className="btn signin" onClick={() => setSigningIn(true)}>
+        <div className="flex items-center">
+          <button type="button" className="btn h-10 rounded-7 border-0 bg-soft hover:bg-soft-hover" onClick={() => setSigningIn(true)}>
             Sign in
           </button>
         </div>
@@ -55,10 +61,10 @@ function Avatar({ deps, account, initials, status }: { deps: AccountUiDeps; acco
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const { props: tipProps, tip, hide: hideTip } = useTip(() => (menu ? null : deps.state.status().tip), "right");
   return (
-    <div className="acct">
+    <div className="flex items-center">
       <button
         type="button"
-        className="av"
+        className={cx(AVATAR, "hover:ring-3 hover:ring-hair aria-expanded:ring-3 aria-expanded:ring-hair")}
         aria-label={`Account: ${account.name ?? account.email}`}
         aria-haspopup="menu"
         {...tipProps}
@@ -78,7 +84,10 @@ function Avatar({ deps, account, initials, status }: { deps: AccountUiDeps; acco
 
 function StatusDot({ status }: { status: Exclude<SyncStatus, "signed-out"> }) {
   return (
-    <span className={`av-dot ${status}`}>
+    <span
+      className={cx("absolute -right-0.75 -bottom-0.75 z-1 flex size-4 items-center justify-center rounded-full border-2 border-white text-white", DOT_GROUND[status])}
+      data-sync={status}
+    >
       <AccountGlyph name={STATUS_GLYPH[status]} size={10} />
     </span>
   );
@@ -93,7 +102,7 @@ function Face({ initials, picture }: { initials: string; picture?: string | null
   return (
     <>
       {initials}
-      {picture && pic !== "failed" && <img className="av-img" alt="" referrerPolicy="no-referrer" hidden={pic !== "shown"} src={picture} onLoad={() => setPic("shown")} onError={() => setPic("failed")} />}
+      {picture && pic !== "failed" && <img className="absolute inset-0 size-full rounded-full object-cover" alt="" referrerPolicy="no-referrer" hidden={pic !== "shown"} src={picture} onLoad={() => setPic("shown")} onError={() => setPic("failed")} />}
     </>
   );
 }
@@ -102,18 +111,18 @@ function AccountMenu({ anchor, account, initials, deps, onClose }: { anchor: HTM
   const [leaving, setLeaving] = useState(false);
   const st = deps.state.status();
   return (
-    <Menu anchor={anchor} className="acct-menu" width={300} onClose={onClose}>
-      <div className="acct-who">
-        <span className="av" aria-hidden="true">
+    <Menu anchor={anchor} className="p-1.5 shadow-lifted" width={300} onClose={onClose}>
+      <div className="flex items-center gap-2.5 px-2.5 py-2">
+        <span className={AVATAR} aria-hidden="true">
           <Face initials={initials} picture={account.picture} />
         </span>
-        <span className="col0">
-          <span className="who-name">{account.name ?? account.email}</span>
-          <span className="muted">{account.email}</span>
+        <span className="flex min-w-0 flex-col">
+          <span className="text-14 font-semibold">{account.name ?? account.email}</span>
+          <span className="truncate text-12 text-muted">{account.email}</span>
         </span>
       </div>
       <div className="sep" />
-      <div className={`acct-status ${st.status}`}>
+      <div className={cx(ROW, "text-13 text-muted2", st.status === "synced" ? "[&_svg]:text-accent" : "[&_svg]:text-muted")} data-sync={st.status}>
         <AccountGlyph name={st.status === "synced" ? "cloudCheck" : st.status === "offline" ? "offline" : "syncing"} />
         {st.menu}
       </div>
@@ -121,7 +130,7 @@ function AccountMenu({ anchor, account, initials, deps, onClose }: { anchor: HTM
       {deps.devices && (
         <button
           type="button"
-          className="mi"
+          className={cx("mi", ROW, "[&_svg]:text-muted2")}
           role="menuitem"
           onClick={() => {
             onClose();
@@ -134,7 +143,7 @@ function AccountMenu({ anchor, account, initials, deps, onClose }: { anchor: HTM
       )}
       <button
         type="button"
-        className="mi"
+        className={cx("mi", ROW, "[&_svg]:text-muted2")}
         role="menuitem"
         disabled={leaving}
         onClick={async () => {

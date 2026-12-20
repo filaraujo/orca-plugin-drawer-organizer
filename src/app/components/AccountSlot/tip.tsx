@@ -26,7 +26,7 @@ export function useTip(text: () => string | null, align: "left" | "right" = "lef
   const tip =
     current?.owner === owner &&
     createPortal(
-      <div className="tip" role="tooltip" style={current.style}>
+      <div className="pointer-events-none fixed z-120 rounded-6 bg-ink px-2.25 py-1.5 text-12 font-medium whitespace-nowrap text-white" role="tooltip" style={current.style}>
         {current.text}
       </div>,
       document.body,
