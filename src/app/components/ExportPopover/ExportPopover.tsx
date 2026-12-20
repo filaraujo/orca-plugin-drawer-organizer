@@ -6,7 +6,7 @@ import { useStore, type ExportUi } from "../../store.js";
 import { cx } from "../../cx.js";
 import { Icon } from "../Icon/Icon.js";
 
-const OFF = { fill: "#F7F8FA", ink: "#C3C9D0", id: "#8A939E" };
+const OFF = { fill: "#F7F8FA", ink: "#C3C9D0" };
 
 /** The Export popover's content, drawn while `exp.open`; `EditorPage` shows the popover around it from the same field. */
 export function ExportPopover() {
@@ -78,7 +78,7 @@ function MiniPlan({ plan, picked, onPick }: { plan: ReturnType<typeof miniPlan>;
           <button
             key={t.id}
             type="button"
-            className="absolute cursor-pointer after:pointer-events-none after:absolute after:inset-px after:rounded-2 hover:after:bg-accent/8 focus-visible:rounded-3 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            className="absolute cursor-pointer after:pointer-events-none after:absolute after:inset-px after:rounded-2 hover:after:bg-accent-tint focus-visible:rounded-3 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
             aria-pressed={on}
             aria-label={t.id}
             style={{ left: t.x - p, top: t.y - p, width: W, height: H }}
@@ -98,7 +98,7 @@ function MiniPlan({ plan, picked, onPick }: { plan: ReturnType<typeof miniPlan>;
               ) : (
                 <circle cx={14} cy={14} r={7.5} fill="#fff" stroke={OFF.ink} strokeWidth={1.5} />
               )}
-              <text x={t.w - 7} y={t.h - 8} textAnchor="end" className="text-10 font-bold" fill={on ? INK : OFF.id}>
+              <text x={t.w - 7} y={t.h - 8} textAnchor="end" className={cx("text-10 font-bold", on ? "fill-ink2" : "fill-faint3")}>
                 {t.id}
               </text>
             </svg>
