@@ -143,7 +143,7 @@ describe("npm run build:web", () => {
   it("draws each guide page's content and Settings' pages statically", () => {
     for (const { slug, title } of guidePages(join(root, "docs/guide"))) {
       const top = ahead(builtPage(slug === "index" ? "guide" : `guide/${slug}`));
-      expect(top).toContain(`<h1>${title}</h1>`);
+      expect(/<h1[^>]*>(.*?)<\/h1>/.exec(top)?.[1]).toBe(title);
     }
     const settings = ahead(builtPage("settings"));
     expect(settings).toContain(`<h2 class="h2">General</h2>`);

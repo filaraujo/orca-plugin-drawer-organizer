@@ -35,7 +35,7 @@ const SHOWN = `(() => {
     at: location.pathname + location.hash,
     static: !!document.getElementById("static"),
     view: editor ? "editor" : tab === "Designs" ? "home" : tab === "Guide" ? "guide" : tab === "Settings" ? "settings" : null,
-    guide: tab === "Guide" ? home.querySelector(".guide h1")?.textContent ?? null : null,
+    guide: tab === "Guide" ? home.querySelector("article h1")?.textContent ?? null : null,
     settings: tab === "Settings" ? home.querySelector('.navlist .nl[aria-current="page"]')?.textContent ?? null : null,
     tiles: editor ? editor.querySelectorAll("svg[data-plan] [data-tile-id]").length : 0,
   };
