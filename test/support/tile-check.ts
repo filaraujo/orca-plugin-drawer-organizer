@@ -1,4 +1,4 @@
-import { generate, type Design } from "../src/core/index.js";
+import { generate, type Design } from "../../src/core/index.js";
 import { readStl } from "./stl-reader.js";
 
 const MIN_SIDE = 10;

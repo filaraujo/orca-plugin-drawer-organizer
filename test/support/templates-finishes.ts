@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { TEMPLATES } from "../src/app/templates.js";
-import { generate, initGeometry, loadDesign } from "../src/core/index.js";
-import { SETTINGS } from "../scripts/profile/matrix.js";
+import { TEMPLATES } from "../../src/app/templates.js";
+import { generate, initGeometry, loadDesign } from "../../src/core/index.js";
+import { SETTINGS } from "../../scripts/profile/matrix.js";
 import { readStl } from "./stl-reader.js";
 
 const FINISHES = SETTINGS.filter((s) => !["scoop 2", "scoop 4"].includes(s.name));

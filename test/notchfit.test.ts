@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { fittedNotch, generate, initGeometry, layoutOf, notchSpan, setNotch, splitCell, type Design } from "../src/core/index.js";
 import { dividerNotch, NOTCH_FIT } from "../src/core/design.js";
-import { plainDesign } from "./fixtures.js";
+import { plainDesign } from "./support/designs.js";
 
 beforeAll(async () => {
   await initGeometry();

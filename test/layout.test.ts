@@ -9,8 +9,8 @@ import {
   splitCell,
   type Design,
 } from "../src/core/index.js";
-import { readStl } from "./stl-reader.js";
-import { plainDesign } from "./fixtures.js";
+import { readStl } from "./support/stl-reader.js";
+import { plainDesign } from "./support/designs.js";
 
 beforeAll(async () => {
   await initGeometry();

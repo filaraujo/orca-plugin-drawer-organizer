@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, splitCell, type Design } from "../src/core/index.js";
 import { allOrNone, exportSummary, MINI_PLAN, miniPlan, toggleTile } from "../src/app/exportpop.js";
 import { CELL_PALETTE } from "../src/app/cellcolors.js";
-import { plainDesign } from "./fixtures.js";
+import { plainDesign } from "./support/designs.js";
 
 beforeAll(async () => {
   await initGeometry();

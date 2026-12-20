@@ -4,7 +4,7 @@ import { labelHalf } from "../../src/app/labelspot.js";
 import { sizeLabelAt } from "../../src/app/plan.js";
 import { planInput } from "../../src/app/planinput.js";
 import { printedPieces, tileNames } from "../../src/app/tilebar.js";
-import { tileProblems } from "../tile-check.js";
+import { tileProblems } from "../support/tile-check.js";
 import type { Expect } from "./scenario.js";
 
 export interface Check {

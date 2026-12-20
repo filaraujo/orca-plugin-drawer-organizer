@@ -1,9 +1,9 @@
 import { expect, userEvent } from "storybook/test";
 import { planDesign, type Axis, type Compartment, type Design } from "../../src/core/index.js";
 import type { SplitSpec } from "../../src/app/split.js";
-import { stepChecks } from "./check.js";
+import { stepChecks } from "../../test/scenarios/check.js";
 import { liveOf } from "./live.js";
-import type { Step } from "./scenario.js";
+import type { Step } from "../../test/scenarios/scenario.js";
 
 export async function tapCell(root: HTMLElement, id: string) {
   const hit = root.querySelector(`.sc-live rect[data-cell="${id}"]`);

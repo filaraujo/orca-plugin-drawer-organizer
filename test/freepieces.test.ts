@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { initGeometry, innerRegion, layoutOf, planPieces, type Design } from "../src/core/index.js";
-import { testDesign } from "./fixtures.js";
+import { testDesign } from "./support/designs.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -55,8 +55,8 @@ describe("free pieces built", () => {
     expect(r.layout.compartments.filter((c) => !c.empty).length).toBe(4);
     expect(r.tiles.length).toBe(4);
     for (const t of r.tiles) expect(t.fits).toBe(true);
-    const { readStl } = await import("./stl-reader.js");
-    const { tileProblems } = await import("./tile-check.js");
+    const { readStl } = await import("./support/stl-reader.js");
+    const { tileProblems } = await import("./support/tile-check.js");
     expect(tileProblems(d)).toEqual([]);
     const gap = r.layout.gaps[0];
     for (const t of r.tiles) {
@@ -104,7 +104,7 @@ describe("pushing A.1 up (owner's case)", () => {
     }
     const gaps = [...now.values()].filter((c) => c.empty);
     expect(gaps.length).toBe(1);
-    const { tileProblems } = await import("./tile-check.js");
+    const { tileProblems } = await import("./support/tile-check.js");
     expect(tileProblems({ ...n, bed: { w: 400, d: 400 } })).toEqual([]);
     expect(got.range.max).toBeGreaterThan(got.line + 100);
   });

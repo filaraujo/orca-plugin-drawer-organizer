@@ -1,4 +1,4 @@
-import { newDesign, type Design } from "../src/core/index.js";
+import { newDesign, type Design } from "../../src/core/index.js";
 
 export function testDesign(name: string, drawer: Design["drawer"], bed: Design["bed"]): Design {
   const d = newDesign(name, drawer, bed);

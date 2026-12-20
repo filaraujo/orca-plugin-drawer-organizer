@@ -174,7 +174,7 @@ describe("the 3 × 3 grid's middle piece, small drags (owner's case)", () => {
           else for (const id of E.ids) expect(now.get(id)!.w - was.get(id)!.w, `${high} ${delta}`).toBeCloseTo(high ? delta : -delta, 4);
         }
       }
-      const { readStl } = await import("./stl-reader.js");
+      const { readStl } = await import("./support/stl-reader.js");
       for (const t of generate(drag(d, E.ids, "x", false, 3)!).tiles) expect(readStl(t.stl).closed).toBe(true);
     });
   }

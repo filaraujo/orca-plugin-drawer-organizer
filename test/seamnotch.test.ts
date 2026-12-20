@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { DesignError, generate, initGeometry, layoutOf, loadDesign, serializeDesign, setNotch, setStretchNotch, stretchNotchOn, stretchSpans, validateDesign, type Design } from "../src/core/index.js";
 import { segmentKey, type WallSegment } from "../src/core/segments.js";
 import { example } from "./scenarios/examples.js";
-import { readStl } from "./stl-reader.js";
+import { readStl } from "./support/stl-reader.js";
 
 beforeAll(async () => {
   await initGeometry();

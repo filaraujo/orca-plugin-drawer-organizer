@@ -23,7 +23,7 @@ import {
 } from "../src/core/index.js";
 import { pieceWallOn } from "../src/app/dragstart.js";
 import { draggedPosition } from "../src/app/placement.js";
-import { testDesign } from "./fixtures.js";
+import { testDesign } from "./support/designs.js";
 
 beforeAll(async () => {
   await initGeometry();

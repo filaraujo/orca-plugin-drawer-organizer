@@ -26,7 +26,7 @@ import {
 } from "../src/core/index.js";
 import { freeParts, maxLayoutId } from "../src/core/layout.js";
 import { createDesignRefit } from "../src/app/designform.js";
-import { readStl } from "./stl-reader.js";
+import { readStl } from "./support/stl-reader.js";
 import { dragPieceWall, printedPieceWall, sizedWallDelta, sizedWallLine } from "../src/app/dragstart.js";
 
 beforeAll(async () => {

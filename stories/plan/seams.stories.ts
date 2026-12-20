@@ -3,7 +3,7 @@ import { expect } from "storybook/test";
 import { layoutOf } from "../../src/core/index.js";
 import { liveOf } from "./live.js";
 import { press, refused, sized, sizeOf, tapSeam, tapWall, typeField } from "./play.js";
-import { backStretch, frontStretch } from "./seams.js";
+import { backStretch, frontStretch } from "../../test/scenarios/seams.js";
 import { drawActual, play } from "./story.js";
 
 export default { title: "Plan/3 Seams", tags: ["play"] } satisfies Meta;

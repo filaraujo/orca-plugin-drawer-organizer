@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { encodeStl } from "../src/core/stl.js";
-import { readStl } from "./stl-reader.js";
+import { readStl } from "./support/stl-reader.js";
 
 const mesh = (verts: number[][], tris: number[][]) => ({
   numProp: 3,

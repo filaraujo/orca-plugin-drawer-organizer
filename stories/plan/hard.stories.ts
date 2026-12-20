@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { THICK_WALL } from "./hard.js";
+import { THICK_WALL } from "../../test/scenarios/hard.js";
 import { press, sized, tapCell, typeField } from "./play.js";
 import { drawActual, play } from "./story.js";
 

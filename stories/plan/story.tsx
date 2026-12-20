@@ -1,6 +1,6 @@
 import type { StoryObj } from "@storybook/react-vite";
 import { StepPlan } from "./draw.js";
-import { scenario, type Step } from "./index.js";
+import { scenario, type Step } from "../../test/scenarios/index.js";
 import { BAR_ROOM, LivePlan, liveOf, type LiveOptions } from "./live.js";
 import { atStep } from "./play.js";
 

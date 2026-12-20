@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
 import { generate, initGeometry, insertSize, loadDesign, serializeDesign } from "../src/core/index.js";
-import { finishMatrixFile } from "./templates-finishes.js";
+import { finishMatrixFile } from "./support/templates-finishes.js";
 
 beforeAll(async () => {
   await initGeometry();

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { canRemoveDivider, equalParts, layoutOf, removeDivider, splitCell, type Design } from "../src/core/index.js";
 import { CELL_PALETTE, areNeighbours, cellAt, compartmentColors, slotColor } from "../src/app/cellcolors.js";
 import { tileColors } from "../src/app/tiles.js";
-import { plainDesign } from "./fixtures.js";
+import { plainDesign } from "./support/designs.js";
 
 const design = (): Design => plainDesign("t", { w: 300, d: 200, h: 30 }, { w: 256, d: 256 });
 const colors = (d: Design) => compartmentColors(layoutOf(d).compartments, d.wall);

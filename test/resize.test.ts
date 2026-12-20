@@ -16,7 +16,7 @@ import {
 } from "../src/core/index.js";
 import { canMove, rangeText, resizeSettled, resizeTo, sizeAxis, type MovingWall, type SizeAxis } from "../src/app/resize.js";
 import { TEMPLATES } from "../src/app/templates.js";
-import { plainDesign } from "./fixtures.js";
+import { plainDesign } from "./support/designs.js";
 
 beforeAll(async () => {
   await initGeometry();

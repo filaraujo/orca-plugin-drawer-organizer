@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
-import { barLabel, movesOf, type Move } from "./examples.js";
+import { barLabel, movesOf, type Move } from "../../test/scenarios/examples.js";
 import { liveOf } from "./live.js";
 import { dragWall, liveScale, notchSelected, openFile, press, sized, sizeOf, splitSelected, tapCell, tapSeam, tapWall } from "./play.js";
 import { drawActual, play } from "./story.js";

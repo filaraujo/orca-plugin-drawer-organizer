@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, innerRegion, layoutOf, planPieces, setSeam, splitCell, type Design } from "../src/core/index.js";
 import { dragPieceWall, printedPieceWall } from "../src/app/dragstart.js";
-import { testDesign } from "./fixtures.js";
+import { testDesign } from "./support/designs.js";
 const pieceWallOf = (d: Design, ids: string[], side: { axis: "x" | "y"; high: boolean }) => printedPieceWall(d, generate(d).layout.dividers, ids, side);
 
 beforeAll(async () => {
