@@ -51,6 +51,7 @@
   --color-warn-ink: var(--warn-ink);
   --color-warn-bg: var(--warn-bg);
   --color-warn-bg2: var(--warn-bg2);
+  --color-synced: var(--synced);
   --color-fix-line: var(--fix-line);
   --color-fix-bg: var(--fix-bg);
   --color-fix-ink: var(--fix-ink);
