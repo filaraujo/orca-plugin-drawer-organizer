@@ -110,7 +110,7 @@ function drive() {
     await until(() => document.querySelector('[aria-label^="Start from "]'));
     out.home = true;
     out.intro = !!document.querySelector("#home .intro h1");
-    out.version = document.querySelector(".home-head .ver")?.textContent;
+    out.version = document.querySelector("#home > header [data-version]")?.textContent;
     out.thumbs = [...document.querySelectorAll('[aria-label^="Start from "] svg')].map((svg) => compartments(svg, svg.querySelectorAll("[data-cell]"), "data-cell", 8, 2, svg.querySelectorAll("[data-tile]")));
     document.querySelector(".btn.open").click();
     out.openInput = !!document.querySelector('input[type="file"]');

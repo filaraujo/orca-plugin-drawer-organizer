@@ -30,7 +30,7 @@ const SHOWN = `(() => {
   const vis = (id) => { const e = document.getElementById(id); return e && !e.hidden ? e : null; };
   const home = vis("home");
   const editor = vis("editor");
-  const tab = home?.querySelector(".home-head .tab.on")?.textContent ?? null;
+  const tab = home?.querySelector('header nav [aria-current="page"]')?.textContent ?? null;
   return {
     at: location.pathname + location.hash,
     static: !!document.getElementById("static"),
@@ -142,9 +142,9 @@ async function run(site, browser) {
     steps.push(want);
   };
   await step(() => page.click('#editor [aria-label="Designs"]'), { at: "/", view: "home" });
-  await step(() => page.click("#home .home-head .tab:text-is('Guide')"), { at: "/guide", view: "guide", ...guideAt("guide") });
+  await step(() => page.click("#home > header nav button:text-is('Guide')"), { at: "/guide", view: "guide", ...guideAt("guide") });
   await step(() => page.click('#home nav[aria-label="Guide pages"] a[href$="/guide/faq"]'), { at: "/guide/faq", view: "guide", ...guideAt("guide/faq") });
-  await step(() => page.click("#home .home-head .tab:text-is('Settings')"), { at: "/settings", view: "settings", settings: "General" });
+  await step(() => page.click("#home > header nav button:text-is('Settings')"), { at: "/settings", view: "settings", settings: "General" });
   for (let i = steps.length - 2; i >= 0; i--) {
     await page.goBack();
     await settle(page, steps[i], `Back to ${steps[i].at}`);
