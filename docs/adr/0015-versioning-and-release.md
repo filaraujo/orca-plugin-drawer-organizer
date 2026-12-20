@@ -20,7 +20,7 @@ The version shows in two places (the plugin header Orca reads and the app's Sett
   - Release notes come from the release (`gh release view`). They are cut to 4,000 bytes (the limit is bytes, not characters); a UTF-8 character cut in half is dropped.
   - Metadata goes with `curl --form-string`, so a `;type=` or a leading `@` in the notes stays literal.
   - Only status, version and security level are logged from the response: it holds check results meant only for the owner, and the workflow log is public.
-- **Node scripts that bundle generator code** (`scripts/guide-images.mjs`, `scripts/profile.mjs`) keep packages external (`packages: "external"`), because manifold-3d finds its WASM file beside itself in `node_modules`.
+- ~~**Node scripts that bundle generator code** (`scripts/guide-images.mjs`, `scripts/profile.mjs`) keep packages external (`packages: "external"`), because manifold-3d finds its WASM file beside itself in `node_modules`.~~ Superseded by [ADR 0032](0032-vite-for-the-app-build.md) (#440): the Node tools run their TypeScript with `tsx`, unbundled, so manifold-3d loads from `node_modules` as it is.
 
 ## Consequences
 
