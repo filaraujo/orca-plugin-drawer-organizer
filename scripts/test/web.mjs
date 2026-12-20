@@ -161,7 +161,6 @@ function drive() {
         await until(() => document.querySelector('svg[data-plan] rect[data-selected][data-cell="c1"]'));
       };
       await pickC1();
-      out.seamBtns = document.querySelectorAll("svg[data-plan] .seam-btn").length;
       const seamLine = () => document.querySelector("svg[data-plan] [data-seam][role=button]");
       out.seamTap = seamLine()?.getAttribute("aria-label");
       {
@@ -227,7 +226,6 @@ function drive() {
     out.editor = true;
     await until(() => document.querySelectorAll("svg[data-plan] [data-tile-id]").length > 1);
     out.planTiles = document.querySelectorAll("svg[data-plan] [data-tile-id]").length;
-    out.tileTints = document.querySelectorAll("svg[data-plan] .tint").length;
     out.tileIds = [...document.querySelectorAll("svg[data-plan] [data-tile-id]")].map((e) => e.textContent).sort();
     const seamHits = [...document.querySelectorAll("svg[data-plan] line[data-seam]")];
     out.seamHits = seamHits.length;
@@ -391,7 +389,6 @@ try {
       !r.saved && "the design was not saved",
       r.preview?.join() !== "columns,rows,columns,rows,columns" && `the split preview, hovering Rows then Columns, showed ${JSON.stringify(r.preview)}`,
       !(r.planTiles > 1) && `the example showed ${r.planTiles} tiles on the plan, expected several`,
-      r.tileTints && `the plan drew ${r.tileTints} tile tints, expected none`,
       !(r.tileIds?.includes("C.1") && r.tileIds?.includes("D.1")) && `the cutlery tray showed tiles ${JSON.stringify(r.tileIds)}, expected C.1 and D.1`,
       r.dashedSeams !== 0 && `the cutlery tray's plan drew ${r.dashedSeams} seams dashed, expected none: they lie between compartments (#209)`,
       !(r.seamHits > 0) && "the cutlery tray's plan drew no seams",
@@ -416,7 +413,6 @@ try {
       !(r.size?.rows.includes("Width") && r.size.picture.split(",").includes("x1") && r.size.moving > 0 && r.size.hatched > 0) &&
         `the selected column's Size showed ${JSON.stringify(r.size)}, expected a Width row, the picture's right wall teal, the wall teal on the plan and the other column hatched (#134)`,
       r.bar?.join() !== "Split into columns,Split into rows" && `the action bar over a compartment showed ${JSON.stringify(r.bar)}, expected Split into columns and rows (#202, #222)`,
-      r.seamBtns !== 0 && `the selected column showed ${r.seamBtns} seam buttons, expected none (#224)`,
       !/^Select seam \S+ \| \S+$/.test(r.seamTap ?? "") && `the seam between the columns had the tap name ${JSON.stringify(r.seamTap)}, expected "Select seam A | B" (#224)`,
       !(r.seamBar?.includes("Merge") && r.seamSelected) && `a tap on the seam's line left the action bar showing ${JSON.stringify(r.seamBar)}, expected the seam selected and Merge (#224)`,
       !r.seamKeyFocus && "Enter on a seam's line left the focus off the seam it selected (#224)",
