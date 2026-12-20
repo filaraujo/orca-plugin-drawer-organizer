@@ -80,6 +80,14 @@
   --shadow-panel: var(--shadow);
   --shadow-float: var(--shadow2);
   --shadow-raised: var(--shadow3);
+  --shadow-menu: var(--shadow4);
+}
+
+/* Narrow screens and coarse pointers, where a target grows to 44 px: `touch:min-h-11`. */
+@custom-variant touch {
+  @media (max-width:759.98px), (pointer:coarse) {
+    @slot;
+  }
 }
 
 /*
