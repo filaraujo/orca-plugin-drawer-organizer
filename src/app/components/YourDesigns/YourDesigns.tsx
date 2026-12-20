@@ -4,6 +4,7 @@ import { designStatus } from "../../designstatus.js";
 import { relativeTime } from "../../format.js";
 import type { SavedDesign } from "../../home.js";
 import { useHome } from "../../contexts.js";
+import { cx } from "../../cx.js";
 import { useStore } from "../../store.js";
 import type { DesignSummary } from "../../thumb.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
@@ -13,7 +14,6 @@ import { size } from "../Examples/Examples.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu } from "../Menu/Menu.js";
 import { Dots, MoveMenu, ProjectsColumn } from "../Projects/Projects.js";
-import "./YourDesigns.css";
 
 /** A design's plan and status once read; `s` is null when its file can't be read. */
 export interface RowSummary {
@@ -76,7 +76,7 @@ export function YourDesigns({
   const projectName = (id: string | null) => (id ? projects.find((p) => p.id === id)?.name : undefined);
 
   function showNotSynced() {
-    const at = list.current?.querySelector(".d-group") ?? list.current?.querySelector(".d-row.not-synced");
+    const at = list.current?.querySelector("h3") ?? list.current?.querySelector("[data-not-synced]");
     at?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -100,45 +100,57 @@ export function YourDesigns({
   let rows;
   if (!shown.length) {
     const name = projectName(picked);
-    rows = <div className="nodesigns">{name ? `No designs in ${name} yet` : "No designs yet"}</div>;
+    rows = (
+      <div
+        className={cx(
+          "flex items-center justify-center border-2 border-dashed border-line2",
+          on ? "m-3 min-h-69 flex-col gap-1 rounded-10 px-6 text-center text-14 text-muted2 max-[599.98px]:min-h-45" : "h-45 rounded-14 text-muted",
+        )}
+      >
+        {name ? `No designs in ${name} yet` : "No designs yet"}
+      </div>
+    );
   } else if (!grouped) rows = shown.map(row);
   else {
     // One keyed list, heading included, so a row that changes group moves rather than remounts (a rename in it keeps its text).
     const left = shown.filter((d) => marks[d.id]);
     rows = [
       ...shown.filter((d) => !marks[d.id]).map(row),
-      <h3 key="not-synced" className="d-group">
+      <h3
+        key="not-synced"
+        className="flex h-9 items-center gap-2 border-y border-hair bg-wash px-3.5 text-12 font-semibold text-muted2 first:border-t-0 [&>svg]:flex-none"
+      >
         <AccountGlyph name="offline" size={12} />
         {`Not synced · ${left.length}`}
-        <span className="hint">only on this machine</span>
+        <span className="font-normal text-muted">only on this machine</span>
       </h3>,
       ...left.map(row),
     ];
   }
   const listEl = (
-    <div ref={list} className={on ? "d-list" : designs.length ? "card d-list" : undefined}>
+    <div
+      ref={list}
+      data-list="designs"
+      className={on ? "ml-45 min-h-75 overflow-hidden max-[599.98px]:ml-0 max-[599.98px]:min-h-0" : designs.length ? "card overflow-hidden" : undefined}
+    >
       {rows}
     </div>
   );
 
   return (
-    <section className="col gap14">
-      <div className="row">
-        <h2 className="h2">Your designs</h2>
+    <section className="flex flex-col gap-3.5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-20 font-semibold">Your designs</h2>
         <button type="button" className="btn open" disabled={!host} onClick={() => actions.openFile()}>
           <Icon name="folder" />
           Open design file…
         </button>
       </div>
-      <div className="strip-slot" hidden={!strip}>
+      <div className="flex flex-col" hidden={!strip}>
         {strip && <SyncStrip view={strip} onShow={showNotSynced} onDismiss={() => account?.dismissResult()} />}
       </div>
-      <div className={on ? "card d-card" : undefined}>
-        {on && (
-          <div className="d-side-host">
-            <ProjectsColumn />
-          </div>
-        )}
+      <div className={on ? "card relative overflow-hidden" : undefined}>
+        {on && <ProjectsColumn />}
         {listEl}
       </div>
       {menu && (
@@ -176,6 +188,11 @@ export function YourDesigns({
   );
 }
 
+/** A design's name, as text or as the field it's renamed in: 8 px out to the left, so the field's text doesn't shift. */
+const NAME = "-ml-2 block h-7 max-w-[calc(100%+8px)] truncate px-2 text-14 leading-7 font-semibold";
+/** The line under the name: size, tiles, problems and the Not synced mark. */
+const SUB = "h-4 max-w-full truncate text-12 leading-4 tabular-nums";
+
 function DesignRow({
   d,
   known,
@@ -196,6 +213,7 @@ function DesignRow({
   onRenamed: (name: string | null) => void;
 }) {
   const s = known?.s;
+  const unreadable = known && !s;
   const status = s ? designStatus(s, size(s.drawer)) : null;
   const mark = why && (
     <>
@@ -205,42 +223,60 @@ function DesignRow({
   );
   return (
     <div
-      className={`d-row${why ? " not-synced" : ""}`}
+      className="group/row flex h-19 cursor-pointer items-center gap-3.5 pr-2 pl-2.5 hover:bg-soft [[data-design]+&]:border-t [[data-design]+&]:border-hair"
+      data-design={d.id}
+      data-not-synced={why ? "" : undefined}
       onClick={(e) => {
         const t = e.target as Element;
-        if (!renaming && e.currentTarget.contains(t) && !t.closest(".d-more")) onOpen();
+        if (!renaming && e.currentTarget.contains(t) && !t.closest("[data-more]")) onOpen();
       }}
     >
-      <button type="button" className={`d-thumb${known && !s ? " empty" : ""}`} aria-label={status?.label ? `Open ${d.name}, ${status.label}` : `Open ${d.name}`}>
+      <button
+        type="button"
+        className={cx("relative flex h-15 w-23 flex-none cursor-pointer items-center justify-center rounded-6 border border-line", unreadable ? "bg-soft" : "bg-white")}
+        aria-label={status?.label ? `Open ${d.name}, ${status.label}` : `Open ${d.name}`}
+      >
         {s && <span style={{ display: "contents" }} dangerouslySetInnerHTML={{ __html: s.thumb }} />}
         {status?.badge && (
-          <span className={`d-badge${status.badge.kind === "bad" ? " bad" : ""}`} title={status.label}>
+          <span
+            className={cx(
+              "absolute -top-1.5 -right-1.75 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-9 px-1.25 text-10 leading-none font-bold text-white ring-2 ring-white",
+              status.badge.kind === "bad" ? "bg-bad" : "bg-warn",
+            )}
+            title={status.label}
+          >
             {status.badge.text}
           </span>
         )}
       </button>
-      <div className="d-text">
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
         {renaming ? (
           <RenameField name={d.name} onDone={onRenamed} />
         ) : (
-          <span className="d-name" title={d.name}>
+          <span className={NAME} title={d.name}>
             <DesignName name={d.name} />
           </span>
         )}
-        {known && !s ? (
-          <div className="d-sub bad">
+        {unreadable ? (
+          <div className={cx(SUB, "font-semibold text-warn-ink")}>
             {"Can't read this file"}
             {mark}
           </div>
         ) : (
-          <div className={`d-sub${status?.bad ? " failed" : ""}`}>
+          <div className={cx(SUB, status?.bad ? "text-bad-ink" : "text-muted")}>
             {status?.sub ?? ""}
             {mark}
           </div>
         )}
       </div>
-      <span className="d-date">{relativeTime(d.modified)}</span>
-      <button type="button" className="ib ghost d-more" aria-label={`More actions for ${d.name}`} onClick={(e) => onMore(e.currentTarget)}>
+      <span className="w-24 flex-none text-right text-12 whitespace-nowrap text-muted">{relativeTime(d.modified)}</span>
+      <button
+        type="button"
+        className="ib ghost size-8 opacity-55 hover:opacity-100"
+        data-more=""
+        aria-label={`More actions for ${d.name}`}
+        onClick={(e) => onMore(e.currentTarget)}
+      >
         <Dots size={18} />
       </button>
     </div>
@@ -263,7 +299,7 @@ function RenameField({ name, onDone }: { name: string; onDone: (name: string | n
   return (
     <input
       ref={input}
-      className="d-name"
+      className={cx(NAME, "w-[calc(100%+8px)] cursor-text rounded-6 bg-soft outline-hidden group-hover/row:bg-soft2")}
       defaultValue={name}
       aria-label="Design name"
       onKeyDown={(e) => {
@@ -281,7 +317,7 @@ export function DesignName({ name }: { name: string }) {
   if (!m) return name;
   return (
     <>
-      {m[1]} <i>(conflict)</i>
+      {m[1]} <i className="font-normal text-muted not-italic">(conflict)</i>
     </>
   );
 }
@@ -293,7 +329,7 @@ export function DesignName({ name }: { name: string }) {
 function NotSyncedMark({ why, reasonOnly }: { why: string; reasonOnly: boolean }) {
   const { props, tip, hide } = useTip(() => why);
   return (
-    <span className="ns" tabIndex={0} {...props} onClick={hide}>
+    <span className="inline-flex items-center gap-1 align-top outline-hidden [&>svg]:flex-none" tabIndex={0} {...props} onClick={hide}>
       <AccountGlyph name="offline" size={12} />
       {reasonOnly ? why.split(" · ")[0] : "Not synced"}
       {tip}
@@ -369,7 +405,14 @@ function RowMenu({
             Move to project
           </button>
         ) : (
-          <button type="button" className="mi mv-mi" role="menuitem" aria-haspopup="menu" aria-expanded={!!sub} onClick={(e) => sub || setSub(e.currentTarget)}>
+          <button
+            type="button"
+            className="mi flex items-center justify-between aria-expanded:bg-soft [&>svg]:flex-none [&>svg]:-rotate-90 [&>svg]:text-muted"
+            role="menuitem"
+            aria-haspopup="menu"
+            aria-expanded={!!sub}
+            onClick={(e) => sub || setSub(e.currentTarget)}
+          >
             Move to project
             <Icon name="chevron" size={12} strokeWidth={2.2} />
           </button>
@@ -438,16 +481,16 @@ export function SyncStrip({ view, onShow, onDismiss }: { view: StripView; onShow
   if (upload) {
     return (
       <div className="strip up" role="status">
-        <div className="strip-line">
+        <div className="flex items-center gap-2.5">
           <span className="ok">
             <AccountGlyph name="syncing" />
           </span>
           <span className="strong">Uploading your designs</span>
-          <span className="grow" />
-          <span className="muted">{`${upload.done} of ${upload.total}`}</span>
+          <span className="min-w-0 flex-1" />
+          <span className="text-12 text-muted">{`${upload.done} of ${upload.total}`}</span>
         </div>
-        <div className="bar">
-          <span style={{ width: `${upload.total ? (100 * upload.done) / upload.total : 0}%` }} />
+        <div className="h-1.5 overflow-hidden rounded-3 bg-line">
+          <span className="block h-1.5 rounded-3 bg-accent transition-[width] duration-300 ease-[ease]" style={{ width: `${upload.total ? (100 * upload.done) / upload.total : 0}%` }} />
         </div>
       </div>
     );
@@ -459,7 +502,7 @@ export function SyncStrip({ view, onShow, onDismiss }: { view: StripView; onShow
       <span className="ok">
         <AccountGlyph name="cloudCheck" />
       </span>
-      <span className="grow">
+      <span className="min-w-0 flex-1">
         <b>{`${n(result.synced, "design", "designs")} synced.`}</b>
         {` ${result.left} ${result.left === 1 ? "stays" : "stay"} on this machine only.`}
       </span>

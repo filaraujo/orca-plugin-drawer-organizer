@@ -19,8 +19,8 @@ function drive() {
     for (;;) { await sleep(200); const now = sizes(); if (now === last) return; last = now; }
   };
   (async () => {
-    await until(() => document.querySelector(".d-row"));
-    document.querySelector(".d-row").click();
+    await until(() => document.querySelector("[data-design]"));
+    document.querySelector("[data-design]").click();
     await until(() => !document.getElementById("editor").hidden && document.querySelector('svg[data-plan] rect[data-cell="c6"]'));
     await sleep(300);
     const svg = document.querySelector("svg[data-plan]");
