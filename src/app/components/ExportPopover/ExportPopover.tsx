@@ -28,7 +28,7 @@ export function ExportPopover() {
   return (
     <>
       <div className="flex min-h-6 items-center justify-between">
-        <span className="st">{sum.title}</span>
+        <span className="text-14 font-semibold">{sum.title}</span>
         <IconButton label="Close" size="md" bare className="text-muted2" onClick={() => setExp({ open: false })}>
           <Icon name="close" size={14} />
         </IconButton>
