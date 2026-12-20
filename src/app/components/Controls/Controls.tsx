@@ -128,10 +128,17 @@ export function PictureToggles({ options }: { options: { label: string; picture:
   );
 }
 
+/** The box of a text field and of a select field. */
+const FIELD = "flex h-10 min-w-0 items-center gap-2 rounded-7 px-2.5 touch:h-auto touch:min-h-11";
+const FIELD_OK = "bg-soft hover:bg-soft-hover focus-within:inset-ring focus-within:inset-ring-accent";
+const FIELD_ERR = "bg-warn-bg2 inset-ring inset-ring-warn focus-within:inset-ring-2";
+
 /**
  * A text field with a prefix, a unit and a readout. Give `value` to
  * control it, or `defaultValue` (and a `key` to draw it again). `onInput` hears each keystroke,
- * `onCommit` the field's `change` (Enter, or leaving it changed).
+ * `onCommit` the field's `change` (Enter, or leaving it changed). `className` is its width. `strong` shows a
+ * value set here over the design's, `large` a design's name, and `fitted` an input as wide as its text
+ * (`inputStyle`), with a dotted line under it.
  */
 export function DimField({
   prefix,
@@ -149,7 +156,9 @@ export function DimField({
   err = false,
   field,
   title,
-  inputClassName,
+  strong = false,
+  large = false,
+  fitted = false,
   inputStyle,
   inputRef,
 }: {
@@ -168,7 +177,9 @@ export function DimField({
   err?: boolean;
   field?: string;
   title?: string;
-  inputClassName?: string;
+  strong?: boolean;
+  large?: boolean;
+  fitted?: boolean;
   inputStyle?: CSSProperties;
   /** Also given the input, to set its value by hand. */
   inputRef?: RefObject<HTMLInputElement | null>;
@@ -183,9 +194,9 @@ export function DimField({
     return () => el.removeEventListener("change", commit);
   }, [onCommit]);
   return (
-    <label className={`dim${className ? ` ${className}` : ""}${err ? " err" : ""}`} data-field={field} title={title}>
+    <label className={cx(FIELD, "cursor-text", err ? FIELD_ERR : FIELD_OK, className)} data-field={field} title={title}>
       {prefix && (
-        <span className="pre" aria-hidden="true">
+        <span className={cx("flex-none text-12 font-semibold", err ? "text-warn-ink" : "text-subtle")} aria-hidden="true">
           {prefix}
         </span>
       )}
@@ -201,13 +212,18 @@ export function DimField({
         aria-label={label}
         inputMode={numeric ? "decimal" : undefined}
         autoComplete="off"
-        className={inputClassName}
+        className={cx(
+          "min-w-0 bg-transparent tabular-nums outline-none placeholder:font-medium placeholder:text-faint",
+          err ? "text-warn-ink" : "text-ink",
+          large ? "text-16 font-semibold" : strong ? "text-14 font-semibold" : "text-14 font-medium",
+          fitted ? "max-w-full flex-none border-b-[1.5px] border-dotted pb-px [&+span]:ml-auto" : "w-full flex-1",
+        )}
         style={inputStyle}
         onChange={(e) => onInput?.(e.currentTarget.value, e.currentTarget)}
         onKeyDown={onKeyDown}
       />
       {unit && (
-        <span className="unit" aria-hidden="true">
+        <span className="flex-none text-12 text-subtle" aria-hidden="true">
           {unit}
         </span>
       )}
@@ -250,7 +266,7 @@ export function SelectField<T extends string>({ label, options, current, onPick 
   const now = options.find((o) => o.value === current);
   return (
     <div className="relative min-w-0 flex-1" ref={wrap}>
-      <button ref={btn} type="button" className="dim w-full cursor-pointer justify-between text-14 font-medium text-ink [&_svg]:flex-none [&_svg]:text-subtle" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>
+      <button ref={btn} type="button" className={cx(FIELD, FIELD_OK, "w-full cursor-pointer justify-between text-14 font-medium text-ink [&_svg]:flex-none [&_svg]:text-subtle")} aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>
         <span>{now?.label ?? ""}</span>
         <Icon name="chevron" size={12} strokeWidth={2.4} />
       </button>

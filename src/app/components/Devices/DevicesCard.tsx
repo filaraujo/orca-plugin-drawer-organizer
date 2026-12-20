@@ -4,6 +4,7 @@ import { kindWord, signedInWords, usedWords, type Devices } from "../../devices.
 import { useStore } from "../../store.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
 import { Button } from "../Button/Button.js";
+import { Card } from "../Card/Card.js";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 
 /** A row's height, and the line between rows, for the loading and failed messages too. */
@@ -16,7 +17,7 @@ export function DevicesCard({ devices, email }: { devices: Devices; email: strin
   const others = list?.filter((s) => !s.current).length ?? 0;
 
   return (
-    <section className="card px-6.5 pt-5 pb-3">
+    <Card className="px-6.5 pt-5 pb-3">
       <div className="flex items-center justify-between gap-3 pb-3.5">
         <h2 className="h2">Devices</h2>
         {others > 0 && (
@@ -45,7 +46,7 @@ export function DevicesCard({ devices, email }: { devices: Devices; email: strin
         <div className={MSG}>Loading devices…</div>
       )}
       {asking && others > 0 && <ConfirmOthers n={others} endOthers={devices.endOthers} onClose={() => setAsking(false)} />}
-    </section>
+    </Card>
   );
 }
 

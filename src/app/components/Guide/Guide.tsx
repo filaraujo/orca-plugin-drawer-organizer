@@ -4,9 +4,10 @@ import { cx } from "../../cx.js";
 import type { GuideDeps } from "../../guide.js";
 import { GUIDE, type GuidePage } from "../../guidecontent.js";
 import { Button, buttonLook } from "../Button/Button.js";
-import { GuideLink, takeGuideClick } from "../GuideLink/GuideLink.js";
+import { Card } from "../Card/Card.js";
+import { GuideLink, guideLink, takeGuideClick } from "../GuideLink/GuideLink.js";
 import { Icon } from "../Icon/Icon.js";
-import { PAGES_FRAME, PagePicker, SideList } from "../SidePages/SidePages.js";
+import { PAGES_FRAME, PagePicker, SideItem, SideList, SideSection, SideSections } from "../SidePages/SidePages.js";
 import { GUIDE_CARD, PROSE, TITLE } from "./prose.js";
 
 /** The design the guide was opened from, with the way back to it. */
@@ -49,7 +50,7 @@ export function Guide({ deps, slug, back, path }: { deps: GuideDeps; slug: strin
     return (
       <div className={PAGES_FRAME}>
         {side}
-        <div className={GUIDE_CARD}>
+        <Card as="div" className={GUIDE_CARD}>
           {pick}
           <h1 className={cx(TITLE, "mb-2")}>There's no guide page here</h1>
           <p className="mb-5 text-muted">
@@ -63,7 +64,7 @@ export function Guide({ deps, slug, back, path }: { deps: GuideDeps; slug: strin
               Back to designs
             </Button>
           </div>
-        </div>
+        </Card>
       </div>
     );
   }
@@ -97,7 +98,7 @@ export function Guide({ deps, slug, back, path }: { deps: GuideDeps; slug: strin
   return (
     <div className={PAGES_FRAME}>
       {side}
-      <div className={GUIDE_CARD}>
+      <Card as="div" className={GUIDE_CARD}>
         {pick}
         <article className={PROSE}>
           <div className="mb-1.5 text-12 font-semibold tracking-[.04em] text-muted uppercase">{i ? `Part ${i} of ${GUIDE.length - 1}` : "User guide"}</div>
@@ -108,7 +109,7 @@ export function Guide({ deps, slug, back, path }: { deps: GuideDeps; slug: strin
           <Pager deps={deps} page={GUIDE[i - 1]} dir="prev" />
           <Pager deps={deps} page={GUIDE[i + 1]} dir="next" />
         </nav>
-      </div>
+      </Card>
     </div>
   );
 }
@@ -125,23 +126,22 @@ function BackButton({ back, className }: { back: GuideBack; className: string })
 /** A page in the side list, with its sections under it while it's open. */
 function GuidePageItem({ deps, page, n, on }: { deps: GuideDeps; page: GuidePage; n: number; on: boolean }) {
   const item = (
-    <GuideLink nav={deps} spot={{ page: page.slug, anchor: "" }} className={cx("nl", on && "on")} current={on}>
-      <span className="n">{n ? String(n) : "·"}</span>
+    <SideItem on={on} num={n ? String(n) : "·"} {...guideLink(deps, { page: page.slug, anchor: "" })}>
       {page.title}
-    </GuideLink>
+    </SideItem>
   );
   if (!on || !page.heads.length) return item;
   return (
     <>
       {item}
-      <div className="sub">
+      <SideSections>
         {page.heads.map(([id, t]) => (
-          // The `on` mark is `markSection`'s: it follows the section at the top as the page scrolls.
-          <GuideLink key={id} nav={deps} spot={{ page: page.slug, anchor: id }} section={id}>
+          // The `data-on` mark is `markSection`'s: it follows the section at the top as the page scrolls.
+          <SideSection key={id} section={id} {...guideLink(deps, { page: page.slug, anchor: id })}>
             {t}
-          </GuideLink>
+          </SideSection>
         ))}
-      </div>
+      </SideSections>
     </>
   );
 }

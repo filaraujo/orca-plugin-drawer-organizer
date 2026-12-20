@@ -1,5 +1,6 @@
+import { Card } from "../components/Card/Card.js";
 import { GUIDE_CARD, PROSE, TITLE } from "../components/Guide/prose.js";
-import { PAGES_FRAME } from "../components/SidePages/SidePages.js";
+import { PAGES_FRAME, SideItem, SideNav } from "../components/SidePages/SidePages.js";
 import { cx } from "../cx.js";
 import type { PageMeta } from "./meta.js";
 
@@ -47,20 +48,20 @@ export function HomeStatic({ heading, intro, pages }: { heading: string; intro: 
   return (
     <noscript>
       <div className={PAGES_FRAME}>
-        <div className={GUIDE_CARD}>
+        <Card as="div" className={GUIDE_CARD}>
           <article className={PROSE}>
             <h1 className={cx(TITLE, "mb-1.5")}>{heading}</h1>
             <p>{intro}</p>
             <p>The app needs JavaScript. The user guide doesn&apos;t:</p>
-            <nav className="navlist" aria-label="Guide pages">
+            <SideNav label="Guide pages">
               {pages.map((p) => (
-                <a key={p.slug} className="nl" href={`/${p.slug === "index" ? "guide" : `guide/${p.slug}`}`}>
+                <SideItem key={p.slug} href={`/${p.slug === "index" ? "guide" : `guide/${p.slug}`}`}>
                   {p.title}
-                </a>
+                </SideItem>
               ))}
-            </nav>
+            </SideNav>
           </article>
-        </div>
+        </Card>
       </div>
     </noscript>
   );

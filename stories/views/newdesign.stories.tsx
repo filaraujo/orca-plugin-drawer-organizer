@@ -43,7 +43,7 @@ export const TooSmall: StoryObj = {
   render: card(),
   async play({ canvasElement }) {
     await fill(canvasElement, { "Drawer width": "30", "Drawer depth": "300", "Drawer height": "5" });
-    await expect(canvasElement.querySelector(".errt:not([hidden])")?.textContent).toBe("Width and depth must be at least 40 mm. Height must be at least 10 mm.");
+    await expect(canvasElement.querySelector("[data-error]:not([hidden])")?.textContent).toBe("Width and depth must be at least 40 mm. Height must be at least 10 mm.");
     await expect(create(canvasElement).disabled).toBe(true);
   },
 };
@@ -53,7 +53,7 @@ export const BedTooSmall: StoryObj = {
   render: card(),
   async play({ canvasElement }) {
     await fill(canvasElement, { "Drawer width": "300", "Drawer depth": "300", "Drawer height": "60", "Bed width": "40" });
-    await expect([...canvasElement.querySelectorAll(".errt:not([hidden])")].map((e) => e.textContent)).toEqual(["Bed must be at least 50 × 50 mm."]);
+    await expect([...canvasElement.querySelectorAll("[data-error]:not([hidden])")].map((e) => e.textContent)).toEqual(["Bed must be at least 50 × 50 mm."]);
   },
 };
 

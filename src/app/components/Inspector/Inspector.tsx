@@ -9,6 +9,7 @@ import { useInspector } from "../../contexts.js";
 import { cx } from "../../cx.js";
 import { useStore, type EditorState } from "../../store.js";
 import { GlyphSeg, Seg } from "../Controls/Controls.js";
+import { ErrorText } from "../ErrorText/ErrorText.js";
 import { Icon } from "../Icon/Icon.js";
 import { IconButton } from "../IconButton/IconButton.js";
 import { DesignTab } from "./DesignTab.js";
@@ -98,9 +99,9 @@ export function Section({ title, children }: { title: string; children?: ReactNo
 }
 
 export const ErrLine = ({ text = "" }: { text?: string }) => (
-  <p className="errt -mt-1.5 mb-1" hidden={!text}>
+  <ErrorText className="-mt-1.5 mb-1" hidden={!text}>
     {text}
-  </p>
+  </ErrorText>
 );
 
 /** A row of controls in a section. */

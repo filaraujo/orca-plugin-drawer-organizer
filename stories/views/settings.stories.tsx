@@ -64,7 +64,7 @@ export const Devices: StoryObj = {
   render: devicesPage(),
   async play({ canvasElement }) {
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(4));
-    await expect(canvasElement.querySelector(".nl.on")?.textContent).toBe("Devices4");
+    await expect(canvasElement.querySelector('nav[aria-label="Settings pages"] [aria-current="page"]')?.textContent).toBe("Devices4");
     await expect(within(rows(canvasElement)[0]).getByText("This device")).toBeVisible();
     await expect(rows(canvasElement)[0].querySelector("button")).toBeNull();
     await expect(within(rows(canvasElement)[1]).getByText("Browser · Used yesterday · signed in Nov 18, 2025")).toBeVisible();
@@ -120,7 +120,7 @@ export const SignedOutList: StoryObj = {
   name: "Signed out: no Devices",
   render: card({ account: fakeAccount({ account: null }).state }),
   async play({ canvasElement }) {
-    await waitFor(() => expect([...canvasElement.querySelectorAll(".nl")].map((n) => n.textContent)).toEqual(["General"]));
+    await waitFor(() => expect([...canvasElement.querySelectorAll('nav[aria-label="Settings pages"] a:not([data-side-section])')].map((n) => n.textContent)).toEqual(["General"]));
   },
 };
 
@@ -132,13 +132,12 @@ export const Defaults: StoryObj = {
   name: "General",
   render: card(),
   async play({ canvasElement }) {
-    await waitFor(() => expect(canvasElement.querySelectorAll(CARD)).toHaveLength(5));
+    await waitFor(() => expect(canvasElement.querySelectorAll(CARD), "one card per section (#382)").toHaveLength(5));
     await expect([...canvasElement.querySelectorAll(`${CARD} h3`)].map((s) => s.textContent)).toEqual(["Printer bed", "Fit and clearance", "Walls", "Dividers", "Finish"]);
-    await expect(canvasElement.querySelectorAll(`${CARD}.card`), "one card per section (#382)").toHaveLength(5);
     const cards = canvasElement.querySelector(CARD)!.parentElement!;
     await expect([...cards.firstElementChild!.querySelectorAll("button")].map((b) => b.textContent), "the actions sit over the cards").toEqual(["Copy from a design…", "Reset"]);
     await expect([...canvasElement.querySelectorAll(`${CARD} button`)].filter((b) => /^(Copy from a design…|Reset)$/.test(b.textContent)), "no card holds them").toHaveLength(0);
-    await expect(canvasElement.querySelector(".navlist .sub a.on")?.textContent, "the sub-list marks the card at the top").toBe("Printer bed");
+    await expect(canvasElement.querySelector("[data-side-section][data-on]")?.textContent, "the sub-list marks the card at the top").toBe("Printer bed");
     await expect(copyButton(canvasElement)?.disabled, "no designs to copy from").toBe(true);
   },
 };

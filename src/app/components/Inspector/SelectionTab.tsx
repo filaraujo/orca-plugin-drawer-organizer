@@ -32,6 +32,7 @@ import { ActionTray } from "../ActionTray/ActionTray.js";
 import { cx } from "../../cx.js";
 import { BUTTON_FRAME } from "../Button/Button.js";
 import { DimField, SelectField } from "../Controls/Controls.js";
+import { ErrorText } from "../ErrorText/ErrorText.js";
 import { WallPicture } from "../WallPicture/WallPicture.js";
 import { ControlRow, ErrLine, Note, PanelHead, PieceName, PieceRow, Section, SectionSeg, SizeRows, SplitAxis, SplitButton, joined, type Built } from "./Inspector.js";
 import { useApp, useInspector } from "../../contexts.js";
@@ -247,7 +248,7 @@ function NotchSection({ good, v, stretch }: PanelProps & { v: GeneratedDivider; 
       defaultValue={typed?.field === f ? typed.raw : shown}
       placeholder={f === "width" ? mm(d.defaultNotch.width) : mm(d.defaultNotch.depthRatio * 100)}
       err={typed?.field === f}
-      inputClassName={override?.[f] !== undefined ? "font-semibold" : undefined}
+      strong={override?.[f] !== undefined}
       title={override?.[f] !== undefined ? `Design: ${f === "width" ? `${mm(d.defaultNotch.width)} mm` : `${mm(d.defaultNotch.depthRatio * 100)} %`}` : undefined}
       onCommit={type(f)}
       onKeyDown={escape(shown)}
@@ -440,9 +441,9 @@ function SizeSection({ good, id, raw }: PanelProps & { id: string; raw: Rect }) 
         ))}
         {/* An error line's room, kept while none shows: a size refused on blur, as Split is pressed, mustn't move Split down from under the press (#478). */}
         {!erring && (
-          <p className="errt invisible -mt-1.5 mb-1" aria-hidden>
+          <ErrorText className="invisible -mt-1.5 mb-1" aria-hidden>
             &nbsp;
-          </p>
+          </ErrorText>
         )}
       </SizeRows>
     </Section>
@@ -491,7 +492,7 @@ function SizeRow({ id, raw, row }: { id: string; raw: Rect; row: SizeAxis }) {
           defaultValue={value}
           err={!!typed}
           title={shrunk ? `${mm(before)} mm before the seam wall` : undefined}
-          inputClassName={shrunk ? "max-w-full flex-none border-b-[1.5px] border-dotted pb-px [&+span]:ml-auto" : undefined}
+          fitted={shrunk}
           inputStyle={shrunk ? { width: `${Math.max(2, value.length) + 0.5}ch` } : undefined}
           onInput={shrunk ? (_, el) => fit(el) : undefined}
           onCommit={commit}
