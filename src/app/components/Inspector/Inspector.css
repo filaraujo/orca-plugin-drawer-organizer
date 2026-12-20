@@ -7,7 +7,6 @@
 .insp-head h2 { margin:2px 0 0; font-size:20px; font-weight:600; }
 .insp-head h2 small { margin-left:4px; font-size:13px; font-weight:500; color:var(--muted); }
 .insp-head .sub { display:flex; align-items:center; gap:6px; margin:2px 0 0; font-size:13px; color:var(--muted); white-space:pre; }
-.insp-head .dot { width:9px; height:9px; border-radius:3px; flex:none; }
 .insp-head .pc { display:inline-block; padding:0 2px 2px; line-height:1.1; font-size:15px; font-weight:700; color:var(--ink); border-bottom:3px solid var(--pc); }
 .insp-head h2 .pc { padding:0 2px 1px; line-height:1; font-size:24px; border-bottom-width:4px; }
 .insp-head .pc.empty { --pc:var(--line2); color:var(--muted); }

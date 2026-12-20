@@ -79,6 +79,7 @@
 
   --shadow-panel: var(--shadow);
   --shadow-float: var(--shadow2);
+  --shadow-raised: var(--shadow3);
 }
 
 /*
