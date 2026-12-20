@@ -148,10 +148,10 @@ function drive() {
       hatched: document.querySelectorAll("svg.plan .resized").length,
     };
     {
-      await until(() => document.querySelector(".abar:not([hidden]) .pb"));
-      out.bar = [...document.querySelectorAll(".abar .pb")].map((b) => b.getAttribute("aria-label"));
+      await until(() => document.querySelector("[role=toolbar][aria-label=Actions]:not([hidden]) button"));
+      out.bar = [...document.querySelectorAll("[role=toolbar][aria-label=Actions] button")].map((b) => b.getAttribute("aria-label"));
       const cells = () => new Set([...document.querySelectorAll("svg.plan rect.cmp")].map((e) => e.getAttribute("data-cell"))).size;
-      out.barSplitDraws = await planDraws(() => document.querySelector('.abar .pb[aria-label="Split into rows"]').click());
+      out.barSplitDraws = await planDraws(() => document.querySelector('[role=toolbar][aria-label=Actions] button[aria-label="Split into rows"]').click());
       await until(() => cells() === 3, 5000).catch(() => {});
       out.barSplit = cells();
       document.querySelector('[aria-label="Undo"]').click();
@@ -170,12 +170,12 @@ function drive() {
         seamLine()?.dispatchEvent(new PointerEvent("pointerdown", at));
         seamLine()?.dispatchEvent(new PointerEvent("pointerup", at));
       }
-      await until(() => document.querySelector('.abar:not([hidden]) .pb[aria-label="Merge"]'), 5000).catch(() => {});
-      out.seamBar = [...document.querySelectorAll(".abar:not([hidden]) .pb")].map((b) => b.getAttribute("aria-label"));
+      await until(() => document.querySelector('[role=toolbar][aria-label=Actions]:not([hidden]) button[aria-label="Merge"]'), 5000).catch(() => {});
+      out.seamBar = [...document.querySelectorAll("[role=toolbar][aria-label=Actions]:not([hidden]) button")].map((b) => b.getAttribute("aria-label"));
       out.seamSelected = document.querySelector(".selp")?.textContent?.includes("seam") ?? false;
       await pickC1();
       seamLine()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      await until(() => document.querySelector('.abar:not([hidden]) .pb[aria-label="Merge"]'), 5000).catch(() => {});
+      await until(() => document.querySelector('[role=toolbar][aria-label=Actions]:not([hidden]) button[aria-label="Merge"]'), 5000).catch(() => {});
       out.seamKeyFocus = document.activeElement?.classList.contains("seam-anchor") ?? false;
       await pickC1();
       {
@@ -198,7 +198,7 @@ function drive() {
           if (dx) out.releaseDraws = draws;
           svg.dispatchEvent(new MouseEvent("click", { ...at, clientX: at.clientX + dx }));
         };
-        const bar = () => [...document.querySelectorAll(".abar:not([hidden]) .pb")].map((b) => b.getAttribute("aria-label"));
+        const bar = () => [...document.querySelectorAll("[role=toolbar][aria-label=Actions]:not([hidden]) button")].map((b) => b.getAttribute("aria-label"));
         await press(0);
         await until(() => bar().includes("Merge"), 5000).catch(() => {});
         out.gripTap = { bar: bar(), seam: document.querySelector(".selp")?.textContent?.includes("seam") ?? false };
