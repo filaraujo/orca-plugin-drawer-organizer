@@ -17,6 +17,7 @@ import {
   type LayoutNode,
   type Rect,
 } from "../core/index.js";
+import { isTextEntry } from "./escape.js";
 import { call } from "./bridge.js";
 import { createDesignRefit } from "./designform.js";
 import type { TopBarEvents } from "./components/TopBar/TopBar.js";
@@ -70,13 +71,6 @@ export interface EditorDeps {
 }
 
 export type Editor = ReturnType<typeof createEditor>;
-
-/** A key typed into a field, not a shortcut. */
-const isTextEntry = (el: EventTarget | null) =>
-  el instanceof HTMLElement &&
-  (el.isContentEditable ||
-    el instanceof HTMLTextAreaElement ||
-    (el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "range", "color"].includes(el.type)));
 
 /** The Editor state the 3D preview's selection is drawn from. */
 export type ViewSelectionState = Pick<EditorState, "good" | "selection" | "tab" | "wallPick" | "dragging">;

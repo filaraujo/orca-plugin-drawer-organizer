@@ -222,10 +222,11 @@ function NotchSection({ good, v, stretch }: PanelProps & { v: GeneratedDivider; 
     if (!put(out.notch, false)) return setTyped({ field, raw, text: "That notch can't be built on this divider." });
     setTyped(null);
   };
-  const escape = (shown: string) => (el: HTMLInputElement) => {
-    if (!typed && el.value === shown) return false;
+  const escape = (f: NotchField, shown: string) => (el: HTMLInputElement) => {
+    const refused = typed?.field === f;
+    if (!refused && el.value === shown) return false;
     el.value = shown;
-    setTyped(null);
+    if (refused) setTyped(null);
   };
   const width = override?.width ?? d.defaultNotch.width;
   const depth = (override?.depthRatio ?? d.defaultNotch.depthRatio) * 100;
@@ -251,7 +252,7 @@ function NotchSection({ good, v, stretch }: PanelProps & { v: GeneratedDivider; 
       strong={override?.[f] !== undefined}
       title={override?.[f] !== undefined ? `Design: ${f === "width" ? `${mm(d.defaultNotch.width)} mm` : `${mm(d.defaultNotch.depthRatio * 100)} %`}` : undefined}
       onCommit={type(f)}
-      onEscape={escape(shown)}
+      onEscape={escape(f, shown)}
     />
   );
   return (

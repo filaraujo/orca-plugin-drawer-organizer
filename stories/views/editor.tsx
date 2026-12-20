@@ -49,14 +49,14 @@ function EditorParts({ design, selectors, style }: { design: Design; selectors: 
   );
 }
 
-/** The whole Editor on `design`, hidden as the app hides it once left for Home or the Guide; Back to the Editor shows it again. */
+/** The whole Editor on `design`, hidden as the app hides it once left for Home or the Guide; focus on Back to the Editor shows it again (a click would close what was left open). */
 export function LeavingEditor({ design }: { design: Design }) {
   const [hidden, hide] = useState(false);
   const [editor] = useState(() => storyEditor(design, () => hide(true)));
   return (
     <div style={{ height: "100vh" }}>
       {hidden && (
-        <button type="button" onClick={() => hide(false)}>
+        <button type="button" onFocus={() => hide(false)}>
           Back to the Editor
         </button>
       )}

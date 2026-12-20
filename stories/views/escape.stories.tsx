@@ -246,14 +246,24 @@ function notched() {
   return d;
 }
 
-/** Tabs to the field `label`, types over it, and expects Esc to put it back first, then close what `open` says is open; the selection stays. */
-async function editThenEscape(root: HTMLElement, label: string, open: () => boolean) {
-  const field = () => root.querySelector<HTMLInputElement>(`[data-panel] input[aria-label="${label}"]`)!;
+const panelField = (root: HTMLElement, label: string) => root.querySelector<HTMLInputElement>(`[data-panel] input[aria-label="${label}"]`)!;
+
+/** Tabs to the field `label` and types 77 over it; returns what it held. */
+async function typeOver(root: HTMLElement, label: string) {
+  const field = () => panelField(root, label);
   for (let i = 0; i < 80 && document.activeElement !== field(); i++) await userEvent.tab({ shift: true });
   await expect(document.activeElement).toBe(field());
   const was = field().value;
   await userEvent.clear(field());
   await userEvent.keyboard("77");
+  return was;
+}
+
+/** Types in the field `label`, and expects Esc to put it back first, then close the Legend; the selection stays. */
+async function editThenEscape(root: HTMLElement, label: string) {
+  const field = () => panelField(root, label);
+  const open = () => legend(root);
+  const was = await typeOver(root, label);
   await expect([field().value, open()]).toEqual(["77", true]);
   await escapes(
     () => expect([field()?.value, open()]).toEqual([was, true]),
@@ -267,7 +277,7 @@ export const LegendThenSize: StoryObj = {
   async play({ canvasElement: root }) {
     await tapCompartment(root);
     await userEvent.click(await legendButton(root));
-    await editThenEscape(root, "Width", () => legend(root));
+    await editThenEscape(root, "Width");
   },
 };
 
@@ -277,7 +287,7 @@ export const LegendThenNotch: StoryObj = {
   async play({ canvasElement: root }) {
     await tapLine(root);
     await userEvent.click(await legendButton(root));
-    await editThenEscape(root, "Notch width", () => legend(root));
+    await editThenEscape(root, "Notch width");
   },
 };
 
@@ -287,7 +297,24 @@ export const ExportThenSize: StoryObj = {
   async play({ canvasElement: root }) {
     await tapCompartment(root);
     await userEvent.click(exportButton(root));
-    await editThenEscape(root, "Width", () => exporting(root));
+    const was = await typeOver(root, "Width");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect([panelField(root, "Width")?.value, exporting(root)]).toEqual([was, true]));
+    panelField(root, "Width").blur();
+    await escapes(() => expect([!!panelField(root, "Width"), exporting(root)]).toEqual([true, false]));
+  },
+};
+
+/** Position has no Esc of its own: what is typed in it and Export both stay. */
+export const ExportThenPosition: StoryObj = {
+  name: "Export, then typing a position",
+  render: () => editor(notched()),
+  async play({ canvasElement: root }) {
+    await tapLine(root);
+    await userEvent.click(exportButton(root));
+    await typeOver(root, "Position from the left");
+    await userEvent.keyboard("{Escape}");
+    await expect([panelField(root, "Position from the left")?.value, exporting(root)]).toEqual(["77", true]);
   },
 };
 
@@ -305,8 +332,8 @@ async function leaveThenEscape(root: HTMLElement, leave: () => Promise<unknown>,
   } finally {
     document.removeEventListener("keydown", page);
   }
-  await userEvent.click(back);
-  if (!open()) return;
+  back.focus();
+  await waitFor(() => expect(open()).toBe(true));
   await escapes(() => expect(open()).toBe(false));
 }
 

@@ -1,13 +1,13 @@
 import { useRef, type ReactNode } from "react";
-import { useEscape } from "../../escape.js";
+import { isTextEntry, useEscape } from "../../escape.js";
 
 /**
- * A dialog floating over the view's top right corner, under the top bar; `label` names it. Esc calls `onClose`.
- * Closed, it stays mounted and hidden. `data-over` keeps its presses and wheel from the view (`view.ts`).
+ * A dialog floating over the view's top right corner, under the top bar; `label` names it. Esc calls `onClose`,
+ * except from a text field. Closed, it stays mounted and hidden. `data-over` keeps its presses and wheel from the view (`view.ts`).
  */
 export function Popover({ label, open, onClose, children }: { label: string; open: boolean; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  useEscape(open, onClose, box);
+  useEscape(open, () => (isTextEntry(document.activeElement) ? false : onClose()), box);
   return (
     <div
       ref={box}

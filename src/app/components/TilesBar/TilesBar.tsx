@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { cx } from "../../cx.js";
-import { useEscape } from "../../escape.js";
+import { isTextEntry, useEscape } from "../../escape.js";
 import { mm } from "../../format.js";
 import { itemModel } from "../../itemModel.js";
 import { stripItems } from "../../plansession.js";
@@ -58,7 +58,7 @@ export function TilesBar() {
 
   const pop = useRef<HTMLDivElement>(null);
   const shown = items.find((i) => i.key === picked);
-  useEscape(!!shown, () => pick(null), pop);
+  useEscape(!!shown, () => (isTextEntry(document.activeElement) ? false : pick(null)), pop);
 
   // The popover is placed from the bar's layout, so it moves when the window does.
   useLayoutEffect(() => {
