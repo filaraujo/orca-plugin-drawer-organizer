@@ -150,7 +150,7 @@ export const BlockedWalls: StoryObj = {
       async () => {
         await picker(root, { x0: "fixed", x1: "moving", y0: "drawer", y1: "drawer" });
         await moves(root, "x", "d2", ["c3"]);
-        await expect(pickerOf(root).querySelector('g.zone[data-wall="x0"]')).toBeNull();
+        await expect(pickerOf(root).querySelector('[role="radio"][data-wall="x0"]')).toBeNull();
       },
     );
   }),
