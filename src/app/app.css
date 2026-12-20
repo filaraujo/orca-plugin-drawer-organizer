@@ -27,6 +27,7 @@
   --color-subtle: var(--subtle);
   --color-faint: var(--faint);
   --color-faint2: var(--faint2);
+  --color-faint3: var(--faint3);
   --color-line: var(--line);
   --color-line2: var(--line2);
   --color-line3: var(--line3);
@@ -37,6 +38,7 @@
   --color-accent-ink: var(--accent-ink);
   --color-accent-bg: var(--accent-bg);
   --color-accent-bg2: var(--accent-bg2);
+  --color-accent-tint: var(--accent-tint);
   --color-warn: var(--warn);
   --color-warn-ink: var(--warn-ink);
   --color-warn-bg: var(--warn-bg);

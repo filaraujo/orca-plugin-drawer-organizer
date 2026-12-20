@@ -284,11 +284,12 @@ function drive() {
     document.querySelector(".inspector").dispatchEvent(new MouseEvent("mouseleave"));
     await until(() => document.querySelector(".fexport"));
     document.querySelector(".fexport").click();
-    await until(() => document.querySelector(".xp-go:not(:disabled)"));
-    const xp = [...document.querySelectorAll(".xp-plan")].find((e) => e.getClientRects().length);
-    out.miniTiles = xp?.querySelectorAll(".xp-tile").length;
-    out.mini = xp && compartments(xp, xp.querySelectorAll(".xp-tile [data-cell]"), "data-cell", 12, 20, xp.querySelectorAll(".xp-tile"));
-    document.querySelector(".xp-go").click();
+    const exportGo = () => [...document.querySelectorAll('[role="dialog"][aria-label="Export"] button')].find((b) => b.textContent.startsWith("Export "));
+    await until(() => exportGo() && !exportGo().disabled);
+    const xp = [...document.querySelectorAll('[role="dialog"][aria-label="Export"] [role="group"][aria-label="Tiles"]')].find((e) => e.getClientRects().length);
+    out.miniTiles = xp?.querySelectorAll("button").length;
+    out.mini = xp && compartments(xp, xp.querySelectorAll("button [data-cell]"), "data-cell", 12, 20, xp.querySelectorAll("button"));
+    exportGo().click();
     await until(() => downloads.length > 0);
     await until(() => document.querySelector(".toast.ok"));
     out.toasts = [...document.querySelectorAll(".toast")].map((t) => t.textContent);
