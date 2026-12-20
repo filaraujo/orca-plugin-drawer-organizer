@@ -67,14 +67,21 @@ function world() {
     const browser = h.browser();
     /**
      * `putsLeft`: the network drops after this many more uploads. `loseReply`: the next upload
-     * reaches the server, then the network drops before its reply arrives.
+     * reaches the server, then the network drops before its reply arrives. `fail`: the next request
+     * whose path ends with it gets this status instead of reaching the server.
      */
-    const net: { offline: boolean; putsLeft?: number; loseReply?: boolean } = { offline: false };
+    const net: { offline: boolean; putsLeft?: number; loseReply?: boolean; fail?: { path: string; status: number } } = { offline: false };
     /** What the engine asked the server, as "GET /api/designs 304". */
     const requests: string[] = [];
     const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "PUT" && net.putsLeft !== undefined && net.putsLeft-- <= 0) net.offline = true;
       if (net.offline) throw new TypeError("Failed to fetch");
+      if (net.fail && String(input).endsWith(net.fail.path)) {
+        const { status } = net.fail;
+        net.fail = undefined;
+        requests.push(`${init?.method ?? "GET"} ${String(input)} ${status}`);
+        return new Response(null, { status });
+      }
       const res = await browser.fetch(String(input), init);
       if (init?.method === "PUT" && net.loseReply) {
         net.loseReply = false;
@@ -1048,6 +1055,93 @@ describe("projects in sync (#399)", () => {
     await b.sync.sync();
     await a.sync.sync();
     expect(await a.read(bins)).toMatchObject({ note: "from b" });
+  });
+
+  it("keeps a design moved out of a project that's deleted before the move is sent (#484)", async () => {
+    const w = world();
+    const a = await w.machine();
+    const p = await a.sync.createProject("Garage");
+    const bins = await a.save("Shelf bins");
+    await a.save("Wall pegs");
+    await a.sync.moveToProject(bins, p.id);
+    await a.sync.moveToProject(await a.idOf("Wall pegs"), p.id);
+    const b = await w.machine();
+
+    const moved = a.sync.moveToProject(bins, null); // its pass hasn't run yet
+    await a.sync.deleteProject(p.id);
+    await moved;
+    expect(await a.names()).toEqual(["Shelf bins"]);
+    expect(a.sync.projectOf(bins)).toBeNull();
+    await b.sync.poll();
+    expect(await b.names()).toEqual(["Shelf bins"]);
+    expect(b.sync.projectOf(await b.idOf("Shelf bins"))).toBeNull();
+    const c = await w.machine();
+    expect(await c.names()).toEqual(["Shelf bins"]);
+  });
+
+  it("doesn't delete a project while a move out of it can't be sent (#484)", async () => {
+    const w = world();
+    const a = await w.machine();
+    const p = await a.sync.createProject("Garage");
+    const bins = await a.save("Shelf bins");
+    await a.sync.moveToProject(bins, p.id);
+
+    a.net.fail = { path: "/project", status: 503 };
+    await a.sync.moveToProject(bins, null);
+    a.net.fail = { path: "/project", status: 503 };
+    await expect(a.sync.deleteProject(p.id)).rejects.toThrow();
+    expect(a.sync.projects()).toEqual([p]);
+    await a.sync.deleteProject(p.id);
+    expect(await a.names()).toEqual(["Shelf bins"]);
+    const b = await w.machine();
+    expect(await b.names()).toEqual(["Shelf bins"]);
+  });
+
+  it("retries a move the server failed (#477)", async () => {
+    const w = world();
+    const a = await w.machine();
+    const p = await a.sync.createProject("Kitchen");
+    const id = await a.save("Kitchen cutlery");
+    await a.sync.sync();
+    a.net.fail = { path: "/project", status: 503 };
+    await a.sync.moveToProject(id, p.id);
+    expect(a.sync.status).toBe("offline");
+    expect(a.sync.projectOf(id)).toBe(p.id);
+    await a.sync.sync();
+    const b = await w.machine();
+    expect(b.sync.projectOf(await b.idOf("Kitchen cutlery"))).toBe(p.id);
+  });
+
+  it("retries a move the server refused for now (#477)", async () => {
+    const w = world();
+    const a = await w.machine();
+    const p = await a.sync.createProject("Kitchen");
+    const id = await a.save("Kitchen cutlery");
+    await a.sync.sync();
+    a.net.fail = { path: "/project", status: 429 };
+    await a.sync.moveToProject(id, p.id);
+    expect(a.sync.projectOf(id)).toBe(p.id);
+    await a.sync.sync();
+    const b = await w.machine();
+    expect(b.sync.projectOf(await b.idOf("Kitchen cutlery"))).toBe(p.id);
+  });
+
+  it("sends a move made offline after signing out and back in (#477)", async () => {
+    const w = world();
+    const a = await w.machine();
+    const p = await a.sync.createProject("Kitchen");
+    const id = await a.save("Kitchen cutlery");
+    await a.sync.sync();
+    a.net.offline = true;
+    await a.sync.moveToProject(id, p.id);
+    await a.sync.signOut();
+    expect(await a.names()).toEqual(["Kitchen cutlery"]);
+
+    a.net.offline = false;
+    await a.signIn();
+    expect(a.sync.projectOf(await a.idOf("Kitchen cutlery"))).toBe(p.id);
+    const b = await w.machine();
+    expect(b.sync.projectOf(await b.idOf("Kitchen cutlery"))).toBe(p.id);
   });
 
   it("takes a design out of its project when its sync goes off", async () => {
