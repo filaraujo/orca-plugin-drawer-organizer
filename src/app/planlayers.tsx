@@ -230,7 +230,7 @@ export function labelsLayer(ctx: PlanCtx, labels: readonly SizeLabel[]): Els {
     const tw = text.length * 6.1;
     const underline = (stroke: string) => <line x1={cx - tw / 2} x2={cx + tw / 2} y1={cy + 8} y2={cy + 8} strokeWidth={1.5} strokeDasharray="1.5 2" className={stroke} />;
     els.push(
-      <g className={classes("pointer-events-auto", opacity)} data-cell={c.id}>
+      <g className={classes(fits ? "pointer-events-auto" : "pointer-events-none", opacity)} data-cell={c.id}>
         {label(sel ? "fill-accent-ink" : "fill-ink2")}
         {underline("stroke-ink2")}
         <title>{`${mm(raw!.w)} × ${mm(raw!.d)} before the seam wall`}</title>
