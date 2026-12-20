@@ -249,6 +249,8 @@ export function SelectField<T extends string>({ label, options, current, onPick 
       if (!wrap.current?.contains(e.target as Node)) setOpen(false);
     };
     const keys = (e: KeyboardEvent) => {
+      // Focus can leave the open field by keyboard, to a newer menu or a text field that wants the arrows.
+      if (!wrap.current?.contains(document.activeElement)) return;
       const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
       const at = items.indexOf(document.activeElement as HTMLButtonElement);
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
