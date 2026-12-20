@@ -125,17 +125,22 @@ export const SignedOutList: StoryObj = {
   },
 };
 
+/** A card of General, one per section. */
+const CARD = "section[data-section]";
+const copyButton = (root: HTMLElement) => within(root).queryByRole<HTMLButtonElement>("button", { name: "Copy from a design…" });
+
 export const Defaults: StoryObj = {
   name: "General",
   render: card(),
   async play({ canvasElement }) {
-    await waitFor(() => expect(canvasElement.querySelectorAll(".gc")).toHaveLength(5));
-    await expect([...canvasElement.querySelectorAll(".gc .st")].map((s) => s.textContent)).toEqual(["Printer bed", "Fit and clearance", "Walls", "Dividers", "Finish"]);
-    await expect(canvasElement.querySelectorAll(".gc.card"), "one card per section (#382)").toHaveLength(5);
-    await expect([...canvasElement.querySelectorAll(".ph .acts .btn")].map((b) => b.textContent), "the actions sit over the cards").toEqual(["Copy from a design…", "Reset"]);
-    await expect(canvasElement.querySelector(".gc .acts"), "no card holds them").toBeNull();
+    await waitFor(() => expect(canvasElement.querySelectorAll(CARD)).toHaveLength(5));
+    await expect([...canvasElement.querySelectorAll(`${CARD} h3`)].map((s) => s.textContent)).toEqual(["Printer bed", "Fit and clearance", "Walls", "Dividers", "Finish"]);
+    await expect(canvasElement.querySelectorAll(`${CARD}.card`), "one card per section (#382)").toHaveLength(5);
+    const cards = canvasElement.querySelector(CARD)!.parentElement!;
+    await expect([...cards.firstElementChild!.querySelectorAll("button")].map((b) => b.textContent), "the actions sit over the cards").toEqual(["Copy from a design…", "Reset"]);
+    await expect(canvasElement.querySelector(`${CARD} .btn`), "no card holds them").toBeNull();
     await expect(canvasElement.querySelector(".navlist .sub a.on")?.textContent, "the sub-list marks the card at the top").toBe("Printer bed");
-    await expect(canvasElement.querySelector<HTMLButtonElement>(".acts .btn")?.disabled, "no designs to copy from").toBe(true);
+    await expect(copyButton(canvasElement)?.disabled, "no designs to copy from").toBe(true);
   },
 };
 
@@ -143,7 +148,7 @@ export const CopyFrom: StoryObj = {
   name: "Copy from a design",
   render: card({ designs: [saved("Cutlery tray", example("Cutlery tray")), saved("Spice rows", example("Spice rows"))] }),
   async play({ canvasElement }) {
-    const copy = await waitFor(() => canvasElement.querySelector<HTMLButtonElement>(".acts .btn") ?? Promise.reject(new Error("no Copy button")));
+    const copy = await waitFor(() => copyButton(canvasElement) ?? Promise.reject(new Error("no Copy button")));
     await userEvent.click(copy);
     await waitFor(() => expect([...document.querySelectorAll(".menu .mi")].map((m) => m.textContent)).toEqual(["Cutlery tray", "Spice rows"]));
   },

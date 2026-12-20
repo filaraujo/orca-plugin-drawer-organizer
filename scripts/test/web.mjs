@@ -296,14 +296,14 @@ function drive() {
     await until(() => document.querySelector(".toast.ok"));
     out.toasts = [...document.querySelectorAll(".toast")].map((t) => t.textContent);
     document.querySelector('button[aria-label="User guide"]').click();
-    await until(() => document.querySelector(".prose h1"));
-    const title = () => document.querySelector(".prose h1").textContent;
+    await until(() => document.querySelector("#home article h1"));
+    const title = () => document.querySelector("#home article h1").textContent;
     out.guide = [title()];
-    document.querySelector(".pg.next").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    document.querySelector('nav[aria-label="Previous and next page"] a:last-child').dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     // A page opens in React's next render (the router doesn't flush every route).
     await until(() => title() !== out.guide[0]);
     out.guide.push(title());
-    document.querySelector(".guide-back").click();
+    document.querySelector('#home button[title^="Back to"]').click();
     await until(() => !document.getElementById("editor").hidden);
     out.guideBack = true;
     {

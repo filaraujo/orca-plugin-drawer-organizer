@@ -1,10 +1,12 @@
 import type { KeyboardEvent, MouseEvent } from "react";
 import { copyText } from "../../clipboard.js";
+import { cx } from "../../cx.js";
 import type { GuideDeps } from "../../guide.js";
 import { GUIDE, type GuidePage } from "../../guidecontent.js";
 import { GuideLink, takeGuideClick } from "../GuideLink/GuideLink.js";
 import { Icon } from "../Icon/Icon.js";
-import "./Guide.css";
+import { PAGES_FRAME, PagePicker, SideList } from "../SidePages/SidePages.js";
+import { GUIDE_CARD, PROSE, TITLE } from "./prose.js";
 
 /** The design the guide was opened from, with the way back to it. */
 export interface GuideBack {
@@ -19,64 +21,46 @@ export interface GuideBack {
 export function Guide({ deps, slug, back, path }: { deps: GuideDeps; slug: string; back: GuideBack | null; path: string }) {
   const page = GUIDE.find((p) => p.slug === slug);
 
-  const backBtn = back && (
-    <button type="button" className="btn guide-back" title={`Back to ${back.name}`} onClick={() => back.resume()}>
-      <Icon name="back" size={16} />
-      <span>{`Back to ${back.name}`}</span>
-    </button>
-  );
-
   const side = (
-    <aside className="card guide-side">
-      {backBtn}
-      <div className="h">User guide</div>
-      <nav className="navlist" aria-label="Guide pages">
-        {GUIDE.map((p, j) => (
-          <GuidePageItem key={p.slug} deps={deps} page={p} n={j} on={p === page} />
-        ))}
-      </nav>
-    </aside>
+    <SideList title="User guide" label="Guide pages" above={back && <BackButton back={back} className="mb-2 flex w-full justify-start" />}>
+      {GUIDE.map((p, j) => (
+        <GuidePageItem key={p.slug} deps={deps} page={p} n={j} on={p === page} />
+      ))}
+    </SideList>
   );
 
   const pick = (
-    <div className="guide-pick">
-      {backBtn}
-      <div className="sel">
-        <select aria-label="Guide page" value={page ? page.slug : ""} onChange={(e) => deps.go({ page: e.target.value, anchor: "" })}>
-          {!page && (
-            <option value="" disabled>
-              Pick a page
-            </option>
-          )}
-          {GUIDE.map((p, j) => (
-            <option key={p.slug} value={p.slug}>
-              {j ? `${j}. ${p.title}` : p.title}
-            </option>
-          ))}
-        </select>
-      </div>
-    </div>
+    <PagePicker label="Guide page" value={page ? page.slug : ""} onPick={(slug) => deps.go({ page: slug, anchor: "" })} before={back && <BackButton back={back} className="min-w-0" />}>
+      {!page && (
+        <option value="" disabled>
+          Pick a page
+        </option>
+      )}
+      {GUIDE.map((p, j) => (
+        <option key={p.slug} value={p.slug}>
+          {j ? `${j}. ${p.title}` : p.title}
+        </option>
+      ))}
+    </PagePicker>
   );
 
   if (!page) {
     return (
-      <div className="guide">
+      <div className={PAGES_FRAME}>
         {side}
-        <div className="card guide-main">
+        <div className={GUIDE_CARD}>
           {pick}
-          <div className="guide-none">
-            <h1>There's no guide page here</h1>
-            <p>
-              <code>{path}</code>
-            </p>
-            <div className="acts">
-              <GuideLink nav={deps} spot={{ page: "index", anchor: "" }} className="btn pri">
-                Go to the overview
-              </GuideLink>
-              <button type="button" className="btn" onClick={() => deps.designs()}>
-                Back to designs
-              </button>
-            </div>
+          <h1 className={cx(TITLE, "mb-2")}>There's no guide page here</h1>
+          <p className="mb-5 text-muted">
+            <code className="rounded-4 bg-soft px-1.25 py-px font-mono text-[12.5px] leading-[normal] break-all">{path}</code>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <GuideLink nav={deps} spot={{ page: "index", anchor: "" }} className="btn pri">
+              Go to the overview
+            </GuideLink>
+            <button type="button" className="btn" onClick={() => deps.designs()}>
+              Back to designs
+            </button>
           </div>
         </div>
       </div>
@@ -110,16 +94,16 @@ export function Guide({ deps, slug, back, path }: { deps: GuideDeps; slug: strin
   };
 
   return (
-    <div className="guide">
+    <div className={PAGES_FRAME}>
       {side}
-      <div className="card guide-main">
+      <div className={GUIDE_CARD}>
         {pick}
-        <article className="prose">
-          <div className="lead">{i ? `Part ${i} of ${GUIDE.length - 1}` : "User guide"}</div>
-          <h1>{page.title}</h1>
+        <article className={PROSE}>
+          <div className="mb-1.5 text-12 font-semibold tracking-[.04em] text-muted uppercase">{i ? `Part ${i} of ${GUIDE.length - 1}` : "User guide"}</div>
+          <h1 className={cx(TITLE, "mb-1.5")}>{page.title}</h1>
           <div onClick={click} onAuxClick={goIn} onKeyDown={key} dangerouslySetInnerHTML={{ __html: page.html }} />
         </article>
-        <nav className="pager" aria-label="Previous and next page">
+        <nav className="mt-9 flex gap-3 border-t border-line pt-4.5" aria-label="Previous and next page">
           <Pager deps={deps} page={GUIDE[i - 1]} dir="prev" />
           <Pager deps={deps} page={GUIDE[i + 1]} dir="next" />
         </nav>
@@ -128,10 +112,19 @@ export function Guide({ deps, slug, back, path }: { deps: GuideDeps; slug: strin
   );
 }
 
+function BackButton({ back, className }: { back: GuideBack; className: string }) {
+  return (
+    <button type="button" className={cx("btn h-9 max-w-full border-0 bg-soft font-medium text-muted2 hover:bg-soft2", className)} title={`Back to ${back.name}`} onClick={() => back.resume()}>
+      <Icon name="back" size={16} />
+      <span className="truncate">{`Back to ${back.name}`}</span>
+    </button>
+  );
+}
+
 /** A page in the side list, with its sections under it while it's open. */
 function GuidePageItem({ deps, page, n, on }: { deps: GuideDeps; page: GuidePage; n: number; on: boolean }) {
   const item = (
-    <GuideLink nav={deps} spot={{ page: page.slug, anchor: "" }} className={`nl${on ? " on" : ""}`} current={on}>
+    <GuideLink nav={deps} spot={{ page: page.slug, anchor: "" }} className={cx("nl", on && "on")} current={on}>
       <span className="n">{n ? String(n) : "·"}</span>
       {page.title}
     </GuideLink>
@@ -152,12 +145,15 @@ function GuidePageItem({ deps, page, n, on }: { deps: GuideDeps; page: GuidePage
   );
 }
 
+/** A box of the pager; a missing page keeps its half empty. */
+const PAGER = "flex min-w-0 flex-1 flex-col gap-0.5 rounded-10 border border-line px-3.5 py-3";
+
 function Pager({ deps, page, dir }: { deps: GuideDeps; page: GuidePage | undefined; dir: "prev" | "next" }) {
-  if (!page) return <span className="pg blank" aria-hidden="true" />;
+  if (!page) return <span className={cx(PAGER, "invisible")} aria-hidden="true" />;
   return (
-    <GuideLink nav={deps} spot={{ page: page.slug, anchor: "" }} className={`pg ${dir}`}>
-      <span className="k">{dir === "prev" ? "← Previous" : "Next →"}</span>
-      <span className="t">{page.title}</span>
+    <GuideLink nav={deps} spot={{ page: page.slug, anchor: "" }} className={cx(PAGER, "bg-white hover:border-accent", dir === "next" && "items-end text-right")}>
+      <span className="text-12 text-muted">{dir === "prev" ? "← Previous" : "Next →"}</span>
+      <span className="text-14 font-semibold text-accent-ink">{page.title}</span>
     </GuideLink>
   );
 }
