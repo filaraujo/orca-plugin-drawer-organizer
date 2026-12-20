@@ -30,6 +30,8 @@ export function DevicesCard({ devices, email }: { devices: Devices; email: strin
       </div>
       <p className="mb-3.5 text-13 leading-4.75 text-muted2">{`Where you’re signed in as ${email}. A device you sign out loses access now, and its synced designs leave it the next time it opens.`}</p>
       {list ? (
+        // Safari drops a list's semantics once its bullets are styled away (Tailwind's base does); the role keeps them.
+        // eslint-disable-next-line jsx-a11y/no-redundant-roles
         <ul role="list" aria-label="Signed-in devices" className="flex flex-col">
           {list.map((s) => (
             <Row key={s.id} s={s} busy={busy.has(s.id)} now={devices.now()} onEnd={() => void devices.end(s)} />

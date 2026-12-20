@@ -26,7 +26,7 @@ const row = (root: HTMLElement, i = 0) => designRows(root)[i];
 /** The Not synced group's sub-header, or null when the list isn't split. */
 const group = (root: HTMLElement) => root.querySelector('[data-list="designs"] h3');
 /** The marks on designs that aren't synced, each with a tooltip on hover and focus. */
-const marks = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[data-not-synced] [tabindex="0"]')];
+const marks = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[data-not-synced] button:not([aria-label])')];
 
 export const Rows: StoryObj = {
   name: "Rows",
@@ -69,10 +69,12 @@ const marked = () => {
   return { designs, held: { [designs[1].id]: "not-synced" as const } };
 };
 
-/** Hovers the Not synced mark and checks its tooltip. */
+/** Hovers the Not synced mark and checks its tooltip, and that the mark's description, for a screen reader, ends as the tip does. */
 const tipSays = (text: string) =>
   async function play({ canvasElement }: { canvasElement: HTMLElement }) {
     await rowsDrawn(canvasElement);
+    const described = document.getElementById(marks(canvasElement)[0].getAttribute("aria-describedby") ?? "");
+    await expect(described?.textContent).toMatch(new RegExp(`${text.split(" · ").at(-1)}$`));
     await userEvent.hover(marks(canvasElement)[0]);
     await waitFor(() => expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(text));
   };

@@ -23,6 +23,9 @@ export function LiveView({ view, plan, children }: { view: View; plan: ReactNode
   const tabLabel = o.is3d ? "Back to plan" : "View in 3D";
   const { outlines, name } = o.highlight;
   return (
+    // The pointer surface `view.ts` drags, zooms and picks on; the plan's seams are buttons of their own, and the
+    // tiles bar and the inspector pick by keyboard.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div
       className="relative min-h-[min(420px,60vh)] shrink-0 grow basis-105 cursor-grab touch-none overflow-hidden rounded-12 border border-line bg-white select-none"
       ref={host}
