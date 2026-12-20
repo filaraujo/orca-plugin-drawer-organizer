@@ -15,7 +15,7 @@ const scenarioStyle = `<style>
 </style>`;
 
 const config: StorybookConfig = {
-  stories: ["../src/scenarios/*.stories.@(ts|tsx)", "../src/stories/*.stories.@(ts|tsx)"],
+  stories: ["../stories/**/*.stories.@(ts|tsx)"],
   // Screens in the app's order, then by title: "Plan/1 Splits" before "Plan/2 Merges". Stories keep their file's order.
   storySorts: [{ order: ["Home", "Editor", "Plan", "Settings", "Guide", "Dialogs"], method: "alphabetical" }],
   framework: { name: "@storybook/react-vite", options: {} },

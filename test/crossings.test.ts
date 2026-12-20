@@ -19,7 +19,7 @@ import {
 import { computeLayout } from "../src/core/layout.js";
 import { innerRegion, layoutOf } from "../src/core/design.js";
 import { readFileSync } from "node:fs";
-import { testDesign } from "./fixtures.js";
+import { testDesign } from "./support/designs.js";
 
 const base = (): Design => testDesign("t", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
 

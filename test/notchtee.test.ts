@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, layoutOf, setNotch, splitCell, type Design } from "../src/core/index.js";
 import { notchesAt } from "../src/core/design.js";
-import { plainDesign } from "./fixtures.js";
-import { readStl } from "./stl-reader.js";
+import { plainDesign } from "./support/designs.js";
+import { readStl } from "./support/stl-reader.js";
 
 beforeAll(async () => {
   await initGeometry();

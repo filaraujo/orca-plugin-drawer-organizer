@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, setSeam, type Design } from "../src/core/index.js";
 import { tappableSeams } from "../src/app/seamjoin.js";
 import { planActions } from "../src/app/planactions.js";
-import { example } from "../src/scenarios/examples.js";
+import { example } from "./scenarios/examples.js";
 
 beforeAll(() => initGeometry());
 

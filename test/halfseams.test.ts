@@ -18,8 +18,8 @@ import {
   validateDesign,
   type Design,
 } from "../src/core/index.js";
-import { testDesign } from "./fixtures.js";
-import { readStl } from "./stl-reader.js";
+import { testDesign } from "./support/designs.js";
+import { readStl } from "./support/stl-reader.js";
 
 beforeAll(async () => {
   await initGeometry();

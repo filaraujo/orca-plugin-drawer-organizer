@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fieldErrors, sectionOf, summary, type FieldKey } from "../src/app/designsections.js";
-import { testDesign } from "./fixtures.js";
+import { testDesign } from "./support/designs.js";
 
 const make = () => testDesign("t", { w: 450, d: 500, h: 70 }, { w: 256, d: 256 });
 

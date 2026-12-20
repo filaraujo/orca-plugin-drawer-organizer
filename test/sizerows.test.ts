@@ -4,7 +4,7 @@ import { computeLayout } from "../src/core/layout.js";
 import { printedPieceWall } from "../src/app/dragstart.js";
 import { named } from "../src/app/plansession.js";
 import { sizeRowsOf, typedSize, wallStates } from "../src/app/sizerows.js";
-import { mergeAcross, push, separate, splitEqual, splitMm, tray } from "../src/scenarios/scenario.js";
+import { mergeAcross, push, separate, splitEqual, splitMm, tray } from "./scenarios/scenario.js";
 
 await initGeometry();
 

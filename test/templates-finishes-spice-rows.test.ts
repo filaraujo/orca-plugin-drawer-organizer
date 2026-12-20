@@ -1,3 +1,3 @@
-import { finishMatrix } from "./templates-finishes.js";
+import { finishMatrix } from "./support/templates-finishes.js";
 
 finishMatrix("Spice rows");

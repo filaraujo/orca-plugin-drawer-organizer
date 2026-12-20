@@ -6,8 +6,8 @@ import { planInput } from "../src/app/planinput.js";
 import { pieceWallLine, tileSeamIds } from "../src/app/dragstart.js";
 import { seamTapTargets, tappableSeams } from "../src/app/seamjoin.js";
 import { pieceOf, printedPieces, withTileNames } from "../src/app/tilebar.js";
-import { example } from "../src/scenarios/examples.js";
-import { enable, separate, splitEqual, tray } from "../src/scenarios/scenario.js";
+import { example } from "./scenarios/examples.js";
+import { enable, separate, splitEqual, tray } from "./scenarios/scenario.js";
 
 beforeAll(() => initGeometry());
 

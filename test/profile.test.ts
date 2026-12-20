@@ -5,7 +5,7 @@ import { mapDividers } from "../src/core/layout.js";
 import { dragPieceWall, pieceWallTo, printedPieceWall } from "../src/app/dragstart.js";
 import { tappableSeams } from "../src/app/seamjoin.js";
 import { profileMatrix } from "../scripts/profile/matrix.js";
-import { readStl } from "./stl-reader.js";
+import { readStl } from "./support/stl-reader.js";
 
 beforeAll(async () => {
   await initGeometry();

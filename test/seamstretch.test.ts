@@ -3,8 +3,8 @@ import { generate, initGeometry, layoutOf } from "../src/core/index.js";
 import { tappableSeams } from "../src/app/seamjoin.js";
 import { planActions } from "../src/app/planactions.js";
 import { printedPieces } from "../src/app/tilebar.js";
-import { example } from "../src/scenarios/examples.js";
-import { enable, separate, splitEqual, tray } from "../src/scenarios/scenario.js";
+import { example } from "./scenarios/examples.js";
+import { enable, separate, splitEqual, tray } from "./scenarios/scenario.js";
 
 await initGeometry();
 

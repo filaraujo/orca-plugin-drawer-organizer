@@ -14,8 +14,8 @@ import {
   type NotchShape,
 } from "../src/core/index.js";
 import { notchCut, notchEdge, notchSpan } from "../src/core/notch.js";
-import { plainDesign } from "./fixtures.js";
-import { readStl } from "./stl-reader.js";
+import { plainDesign } from "./support/designs.js";
+import { readStl } from "./support/stl-reader.js";
 
 beforeAll(async () => {
   await initGeometry();

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generate, initGeometry } from "../src/core/index.js";
 import { planInput } from "../src/app/planinput.js";
 import { withTileNames } from "../src/app/tilebar.js";
-import { splitEqual, tray } from "../src/scenarios/scenario.js";
+import { splitEqual, tray } from "./scenarios/scenario.js";
 
 await initGeometry();
 

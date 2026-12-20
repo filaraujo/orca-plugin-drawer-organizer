@@ -5,7 +5,7 @@ import { planInput } from "../src/app/thumb.js";
 import { cellSelected } from "../src/app/plan.js";
 import { safeFileName } from "../src/app/exportfiles.js";
 import { barItems, pieceLetter, planPick, printedPieces, tileNames, withTileNames, type BarItem } from "../src/app/tilebar.js";
-import { testDesign } from "./fixtures.js";
+import { testDesign } from "./support/designs.js";
 
 beforeAll(async () => {
   await initGeometry();

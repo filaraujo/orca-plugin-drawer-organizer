@@ -6,7 +6,7 @@ import { defineConfig } from "eslint/config";
 // Babel parses the TSX, since typescript-eslint doesn't run on TypeScript 7.
 export default defineConfig([
   {
-    files: ["src/app/**/*.{ts,tsx}", "src/stories/**/*.tsx"],
+    files: ["src/app/**/*.{ts,tsx}", "stories/views/**/*.tsx"],
     languageOptions: {
       parser: babelParser,
       parserOptions: { requireConfigFile: false, babelOptions: { babelrc: false, configFile: false, parserOpts: { plugins: ["jsx", "typescript"] } } },

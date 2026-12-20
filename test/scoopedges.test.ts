@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { scoopEdges } from "../src/app/modelface.js";
 import { generate, initGeometry } from "../src/core/index.js";
-import { plainDesign } from "./fixtures.js";
+import { plainDesign } from "./support/designs.js";
 
 beforeAll(async () => {
   await initGeometry();

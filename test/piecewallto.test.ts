@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, innerRegion, layoutOf, moveDivider, setSeam, splitCell, type Design } from "../src/core/index.js";
 import { dragPieceWall, pieceWallTo, printedPieceWall } from "../src/app/dragstart.js";
-import { testDesign } from "./fixtures.js";
+import { testDesign } from "./support/designs.js";
 
 beforeAll(async () => {
   await initGeometry();

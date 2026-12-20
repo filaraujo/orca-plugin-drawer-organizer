@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadDesign, serializeDesign, splitCell, validateDesign, type LayoutNode, type Rect } from "../src/core/index.js";
 import { computeLayout } from "../src/core/layout.js";
-import { plainDesign } from "./fixtures.js";
+import { plainDesign } from "./support/designs.js";
 
 const REGION: Rect = { x: 0, y: 0, w: 400, d: 300 };
 const T = 2;
