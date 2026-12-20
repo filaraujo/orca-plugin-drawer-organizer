@@ -40,7 +40,7 @@ export function EditorPage({ hidden = false }: { hidden?: boolean }) {
               <TopBar />
               <ActionBar at={bar} className="lv-over" />
             </div>
-            <div className="popover export lv-over" role="dialog" aria-label="Export" hidden={!exportOpen}>
+            <div className="popover lv-over" role="dialog" aria-label="Export" hidden={!exportOpen}>
               <ExportPopover />
             </div>
           </LiveView>

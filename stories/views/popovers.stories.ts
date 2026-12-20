@@ -6,13 +6,16 @@ import { bedTooSmall, example } from "./home.js";
 /** The editor's popovers over the plan: Export from the top bar, the Legend from its corner button. */
 export default { title: "Dialogs/Editor popovers", tags: ["play"], beforeEach: editorCleanup } satisfies Meta;
 
-const exportOf = (design = example("Cutlery tray")) => () => floating(design, [".ed-bars", ".popover.export"]);
+/** The Export popover: a dialog by its label (its classes are styling). */
+const EXPORT = '[role="dialog"][aria-label="Export"]';
+
+const exportOf = (design = example("Cutlery tray")) => () => floating(design, [".ed-bars", EXPORT]);
 const legendOf = (design = example("Cutlery tray")) => () => floating(design, [".lv-legendbox"], { w: 420, h: 300 });
 
 async function openExport(root: HTMLElement) {
   await userEvent.click(root.querySelector<HTMLButtonElement>(".fexport")!);
   return waitFor(() => {
-    const pop = root.querySelector<HTMLElement>(".popover.export:not([hidden])");
+    const pop = root.querySelector<HTMLElement>(`${EXPORT}:not([hidden])`);
     expect(pop).not.toBeNull();
     return pop!;
   });
@@ -34,7 +37,7 @@ export const ExportNone: StoryObj = {
     const pop = await openExport(canvasElement);
     const none = [...pop.querySelectorAll<HTMLElement>("button, a")].find((b) => b.textContent === "None")!;
     await userEvent.click(none);
-    await waitFor(() => expect(canvasElement.querySelector(".popover.export")?.textContent).not.toContain("Export 5 files"));
+    await waitFor(() => expect(canvasElement.querySelector(EXPORT)?.textContent).not.toContain("Export 5 files"));
   },
 };
 
