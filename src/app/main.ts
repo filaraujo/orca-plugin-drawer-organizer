@@ -298,8 +298,16 @@ async function main() {
       try {
         const { text } = await call<{ text: string }>("readDesign", { designId: to.id });
         name = openDesign(text).design.name;
-      } catch {
-        return to; // unreadable now: keep what the Editor holds
+      } catch (e) {
+        // The hosts say "gone" in their own words, so the list decides: still listed is unreadable now,
+        // and the Editor keeps what it holds; not listed was deleted elsewhere (a sync pull), and the
+        // Editor lets it go, or its next save would bring it back (#482).
+        const listed = await call<SavedDesign[]>("listDesigns").then((l) => l.some((d) => d.id === to.id), () => true);
+        if (listed) return to;
+        editor.forget(to.id);
+        toast(`Could not open design: ${(e as Error).message}`, "err");
+        void home.reloadDesigns();
+        return { view: "home" };
       }
       if (!latest()) return null;
       editor.renamedElsewhere(name);

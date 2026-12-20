@@ -304,6 +304,28 @@ function drive() {
     document.querySelector(".guide-back").click();
     await until(() => !document.getElementById("editor").hidden);
     out.guideBack = true;
+    {
+      // A sync pull deletes the design the hidden Editor holds while Home shows, as a pull does it: from
+      // the host's store (src/app/sync.ts). Back then lands on Home and no save brings it back (#482).
+      out.errors.push(...[...document.querySelectorAll(".toast.err")].map((t) => t.textContent));
+      const held = decodeURIComponent(/design\/([^/]+)\/?$/.exec(location.pathname)?.[1] ?? "");
+      document.querySelector('#editor [aria-label="Designs"]').click();
+      await until(() => document.getElementById("editor").hidden && !document.getElementById("home").hidden);
+      if (window.__fakePlugin) window.__fakePlugin.designs.delete(held);
+      else {
+        localStorage.setItem("drawer-organizer/designs", JSON.stringify(browserIndex().filter((d) => d.id !== held)));
+        localStorage.removeItem(`drawer-organizer/design/${held}`);
+      }
+      history.back();
+      await new Promise((r) => setTimeout(r, 1500));
+      out.backIntoGone = {
+        held: !!held,
+        home: document.getElementById("editor").hidden && !document.getElementById("home").hidden,
+        resaved: index().includes(held),
+      };
+      // Its toast says why Home shows; it is not a failure of the run.
+      document.querySelectorAll(".toast.err").forEach((t) => t.remove());
+    }
     out.events = window.dataLayer.filter((e) => e.event && !e.event.startsWith("gtm."));
     out.gtmLoaded = "google_tag_manager" in window;
   })()
@@ -387,6 +409,8 @@ try {
       mode === "plugin" && r.inBrowser && "the design was saved in the browser, not the plugin",
       r.guide?.join() !== "Your first insert,Settings" && `the guide showed ${JSON.stringify(r.guide)}`,
       !r.guideBack && "the guide's Back did not return to the design",
+      !(r.backIntoGone?.held && r.backIntoGone.home && !r.backIntoGone.resaved) &&
+        `Back into a design a sync pull deleted while Home showed gave ${JSON.stringify(r.backIntoGone)}, expected Home and the design not saved again (#482)`,
       !(r.size?.rows.includes("Width") && r.size.picture.split(",").includes("x1") && r.size.moving > 0 && r.size.hatched > 0) &&
         `the selected column's Size showed ${JSON.stringify(r.size)}, expected a Width row, the picture's right wall teal, the wall teal on the plan and the other column hatched (#134)`,
       r.bar?.join() !== "Split into columns,Split into rows" && `the action bar over a compartment showed ${JSON.stringify(r.bar)}, expected Split into columns and rows (#202, #222)`,
