@@ -74,6 +74,11 @@ export const OwnArrows: StoryObj = {
       await userEvent.keyboard("{ArrowUp}");
       await expect(document.activeElement).toBe(all[(start - i + all.length) % all.length]);
     }
+    // As after a press on the menu's edge, or on an option in Safari: focus is on the body, the field still open.
+    (document.activeElement as HTMLElement).blur();
+    await expect(document.activeElement).toBe(document.body);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(document.activeElement).toBe(all[0]);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(options(canvasElement)).toEqual([]));
     await expect(document.activeElement).toBe(await method(canvasElement));
