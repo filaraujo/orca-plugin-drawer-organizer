@@ -42,7 +42,9 @@ async function main() {
     if (!res.ok || !res.headers.get("content-type")?.includes("wasm")) throw new Error("the app was updated; reload the page");
     await initGeometry(new Uint8Array(await res.arrayBuffer()));
   } catch (e) {
-    toast(`WASM failed to load: ${(e as Error).message}`, "err");
+    // The page built ahead of the app goes too, as its controls would do nothing (#481).
+    flushSync(() => root.render(createElement(App, { toasts, router, failed: (e as Error).message })));
+    document.getElementById("static")?.remove();
     return;
   }
 

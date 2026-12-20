@@ -11,11 +11,11 @@ const LAUNCH_MS = 120_000;
 
 /**
  * Opens `url` in a fresh headless Chromium, runs `before` ahead of the app's script and `drive` once the
- * page has parsed, and resolves with what `drive` wrote. `drive` keeps its progress in
+ * page has parsed, and resolves with what `drive` wrote. Requests whose URL matches `block` fail. `drive` keeps its progress in
  * `window.__smoke.step`; a stuck or unfinished page fails the run naming it. `CHROME=…` runs another
  * Chromium build instead of Playwright's.
  */
-export async function smokePage(url, { before = "", drive }) {
+export async function smokePage(url, { before = "", drive, block }) {
   const t0 = Date.now();
   // Launched before any step's clock starts, so a slow launch doesn't count against them.
   const browser = await chromium.launch({
@@ -28,6 +28,7 @@ export async function smokePage(url, { before = "", drive }) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     // A test run must never count as a visit.
     await context.route(/googletagmanager\.com|google-analytics\.com/, (route) => route.abort());
+    if (block) await context.route(block, (route) => route.abort());
     await context.addInitScript({ content: `${before}\naddEventListener("DOMContentLoaded", () => (${drive})());` });
     const page = await context.newPage();
     let gone = "";
