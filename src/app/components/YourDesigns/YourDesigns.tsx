@@ -180,7 +180,7 @@ export function YourDesigns({
             void account.setSyncOn(stopping.id, false);
           }}
         >
-          <span className="s13">
+          <span className="text-13 text-muted2">
             {projectName(account.projectOf(stopping.id))
               ? `It leaves ${projectName(account.projectOf(stopping.id))} and will only be available on this device.`
               : "It leaves your other machines and stays on this one."}

@@ -10,7 +10,7 @@ export function SideList({ title, label, above, children }: { title: string; lab
   return (
     <Card as="aside" className="sticky top-7 w-60 flex-none p-2.5 max-[939.98px]:hidden">
       {above}
-      <div className="h px-2.5 pt-1.5 pb-2">{title}</div>
+      <div className="px-2.5 pt-1.5 pb-2 text-12 font-semibold tracking-[.04em] text-muted uppercase">{title}</div>
       <SideNav label={label}>{children}</SideNav>
     </Card>
   );

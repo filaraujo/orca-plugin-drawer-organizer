@@ -16,9 +16,9 @@ export function PageFrame({ id, hidden, tab, onTab, account, bodyRef, children }
   children: ReactNode;
 }) {
   return (
-    <div id={id} hidden={hidden}>
+    <div id={id} hidden={hidden} className="flex min-h-full flex-col bg-ground">
       <HomeHeader tab={tab} onTab={onTab} account={account} />
-      <div className="home-body" ref={bodyRef}>
+      <div className="flex-1" ref={bodyRef}>
         {children}
       </div>
     </div>

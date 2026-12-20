@@ -183,7 +183,7 @@ function DeleteProject({ project, designs, onOk, onCancel }: { project: Project;
     <ConfirmDialog title={`Delete “${project.name}”?`} action="Delete" danger onOk={onOk} onCancel={onCancel}>
       {designs.length > 0 && (
         <>
-          <span className="s13">Its {them} are deleted on every device.</span>
+          <span className="text-13 text-muted2">Its {them} are deleted on every device.</span>
           <ul className="max-h-40 list-disc overflow-y-auto pl-4.5 text-13 leading-5 text-ink">
             {designs.map((d, i) => (
               <li key={i}>{d}</li>

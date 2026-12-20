@@ -88,7 +88,7 @@ export function Settings(props: SettingsProps) {
           </PagePicker>
         )}
         {page === "devices" && devices ? <DevicesCard devices={devices.devices} email={devices.email} /> : <General {...props} />}
-        <p className="muted mt-3 text-center tabular-nums">
+        <p className="mt-3 text-center text-12 text-muted tabular-nums">
           {`v${APP_VERSION} · `}
           <GuideTextLink nav={props.guide} spot={{ page: "index", anchor: "" }}>
             User guide
@@ -164,8 +164,8 @@ function General({ defaults, formKey, onType, onPick, lastScoop, designs, onCopy
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3 px-0.5 pt-1">
         <div className="flex flex-col gap-0.5">
-          <h2 className="h2">General</h2>
-          <span className="s13">Defaults for new designs. Sizes in mm.</span>
+          <h2 className="text-20 font-semibold">General</h2>
+          <span className="text-13 text-muted2">Defaults for new designs. Sizes in mm.</span>
         </div>
         <div className="flex gap-2">
           <Button size="lg" disabled={!designs.length} onClick={(e) => setMenu(menu ? null : e.currentTarget)}>

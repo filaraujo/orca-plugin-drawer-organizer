@@ -1,11 +1,10 @@
 /*
  * The app's one stylesheet entry (ADR 0033), imported first by main.ts and Storybook's preview.ts:
- * Tailwind with its preflight, the tokens, the theme over them, the app's own base, then the shared
- * primitives in the components layer. Components have no CSS of their own: utilities in their markup.
+ * Tailwind with its preflight, the tokens, the theme over them, then the app's own base.
+ * Components have no CSS of their own: utilities in their markup.
  */
 @import "tailwindcss";
 @import "./tokens.css";
-@import "./global.css";
 
 /* The app's scale, not Tailwind's: only its colours, text sizes and radii exist. Spacing keeps the 4 px step. */
 @theme inline {
@@ -133,7 +132,7 @@
 /*
  * What the app sets on top of preflight. Preflight gives buttons and inputs `color: inherit`; the app's
  * are ink. It also hides the tap highlight, which the app keeps as a touch's only feedback.
- * `button:disabled` sits in global.css until the last primitive goes; `Button` and `IconButton` set their own.
+ * A disabled button's look is in its own markup (`disabled:`), like the rest of it.
  */
 @layer base {
   html { -webkit-tap-highlight-color: initial; }

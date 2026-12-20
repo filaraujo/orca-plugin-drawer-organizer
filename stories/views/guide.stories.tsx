@@ -18,7 +18,7 @@ function Live({ start, back }: { start: GuideSpot; back?: string }) {
 /** Home's body opened on a guide spot. `back` names the design the guide was opened from. */
 function guide(spot: GuideSpot, back?: string) {
   return () => (
-    <div className="home-body">
+    <div className="flex-1">
       <Live start={spot} back={back} />
     </div>
   );
