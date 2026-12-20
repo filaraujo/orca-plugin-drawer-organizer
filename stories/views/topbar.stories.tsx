@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { editorCleanup, floating, tapCompartment } from "./editor.js";
 import type { Design } from "../../src/core/index.js";
 import { example } from "./home.js";
@@ -15,7 +15,7 @@ export const Fresh: StoryObj = {
   render: () => bars(example("Cutlery tray")),
   async play({ canvasElement }) {
     await expect(undo(canvasElement).disabled).toBe(true);
-    await expect(canvasElement.querySelector(".fexport")?.textContent).toBe("Export");
+    await expect(within(canvasElement).getByRole("button", { name: "Export" })).toBeVisible();
   },
 };
 
@@ -38,7 +38,7 @@ export const NameMenu: StoryObj = {
   name: "Name menu open",
   render: () => bars(example("Cutlery tray")),
   async play({ canvasElement }) {
-    const name = await waitFor(() => canvasElement.querySelector<HTMLElement>(".name-slot button")!);
+    const name = await within(canvasElement).findByRole("button", { name: "Cutlery tray" });
     await userEvent.click(name);
     await waitFor(() => expect(document.querySelector(".menu")).not.toBeNull());
   },

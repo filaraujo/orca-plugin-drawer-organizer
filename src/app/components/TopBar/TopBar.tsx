@@ -1,9 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEditor } from "../../contexts.js";
+import { cx } from "../../cx.js";
 import { useStore } from "../../store.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu } from "../Menu/Menu.js";
-import "./TopBar.css";
+
+const PANEL = "lv-over absolute top-3 z-5 flex h-12 cursor-default items-center gap-0.5 rounded-10 border border-line bg-white p-1 shadow-bar";
+const FOCUS = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
+const ICON_BTN = "inline-flex size-10 flex-none cursor-pointer items-center justify-center rounded-7 enabled:hover:bg-soft disabled:cursor-default disabled:opacity-35";
 
 export interface TopBarEvents {
   back(): void;
@@ -45,45 +49,48 @@ export function TopBar() {
 
   return (
     <>
-      <div className="fpanel left lv-over">
-        <button type="button" className="fb" aria-label="Designs" title="Designs" onClick={() => on.back()}>
+      <div className={cx(PANEL, "left-3 max-w-[calc(100%-260px)]")}>
+        <button type="button" className={cx(ICON_BTN, FOCUS, "text-muted2")} aria-label="Designs" title="Designs" onClick={() => on.back()}>
           <Icon name="back" size={20} />
         </button>
-        <span className="fsep" />
-        <div className="name-slot">
+        <span className="h-6 w-px flex-none bg-line" />
+        <div className="flex min-w-0">
           {design && renaming && <NameField initial={design.name} onDone={finish} />}
           {design && !renaming && (
             <button
               ref={nameBtn}
               type="button"
-              className="fname"
+              className={cx(
+                "inline-flex h-10 min-w-0 cursor-pointer items-center gap-1.5 rounded-7 pr-2 pl-2.5 text-14 font-semibold hover:bg-soft aria-expanded:bg-soft [&_svg]:flex-none [&_svg]:text-muted",
+                FOCUS,
+              )}
               aria-haspopup="menu"
               aria-expanded={!!menu}
               title={design.name}
               onClick={(e) => setMenu(menu ? null : e.currentTarget)}
             >
-              <span>{design.name}</span>
+              <span className="truncate">{design.name}</span>
               <Icon name="chevron" size={16} />
             </button>
           )}
         </div>
-        <span className="saved" hidden={save === "saved"}>
-          {save === "saving" ? "Saving…" : save !== "saved" && <span className="tag">Not saved</span>}
+        <span className="inline-flex flex-none items-center pr-2 pl-0.5 text-12 whitespace-nowrap text-muted" hidden={save === "saved"}>
+          {save === "saving" ? "Saving…" : save !== "saved" && <span className="inline-flex h-6 items-center rounded-6 bg-warn-bg2 px-2 font-semibold text-warn-ink">Not saved</span>}
         </span>
       </div>
-      <div className="fpanel right lv-over">
-        <button type="button" className="fb" aria-label="User guide" title="User guide (F1)" onClick={() => on.guide()}>
+      <div className={cx(PANEL, "right-3")}>
+        <button type="button" className={cx(ICON_BTN, FOCUS, "text-ink2")} aria-label="User guide" title="User guide (F1)" onClick={() => on.guide()}>
           <Icon name="help" size={18} />
         </button>
-        <span className="fsep" />
-        <button type="button" className="fb" aria-label="Undo" title="Undo · Ctrl+Z" disabled={!canUndo} onClick={() => on.undo()}>
+        <span className="h-6 w-px flex-none bg-line" />
+        <button type="button" className={cx(ICON_BTN, FOCUS, "text-ink2")} aria-label="Undo" title="Undo · Ctrl+Z" disabled={!canUndo} onClick={() => on.undo()}>
           <Icon name="undo" size={18} />
         </button>
-        <button type="button" className="fb" aria-label="Redo" title="Redo · Ctrl+Y" disabled={!canRedo} onClick={() => on.redo()}>
+        <button type="button" className={cx(ICON_BTN, FOCUS, "text-ink2")} aria-label="Redo" title="Redo · Ctrl+Y" disabled={!canRedo} onClick={() => on.redo()}>
           <Icon name="redo" size={18} />
         </button>
-        <span className="fgap" />
-        <button type="button" className="fexport" aria-expanded={exportOpen} onClick={() => on.exportToggle()}>
+        <span className="w-1 flex-none" />
+        <button type="button" className={cx("inline-flex h-10 flex-none cursor-pointer items-center gap-2 rounded-7 bg-accent px-4 text-14 font-semibold whitespace-nowrap text-white", FOCUS)} aria-expanded={exportOpen} onClick={() => on.exportToggle()}>
           <Icon name="download" size={16} strokeWidth={2.2} />
           Export
         </button>
@@ -147,7 +154,7 @@ function NameField({ initial, onDone }: { initial: string; onDone: (name: string
   return (
     <input
       ref={input}
-      className="fname-input"
+      className="h-10 w-50 rounded-7 bg-soft px-2.5 text-14 font-semibold outline-hidden inset-ring-[1.5px] inset-ring-accent"
       defaultValue={initial}
       aria-label="Design name"
       onKeyDown={(e) => {

@@ -94,6 +94,7 @@
   --shadow-menu: var(--shadow4);
   --shadow-popover: var(--shadow5);
   --shadow-details: var(--shadow6);
+  --shadow-bar: var(--shadow7);
 
   --animate-pop: pop .5s ease-out;
   @keyframes pop {

@@ -283,8 +283,9 @@ function drive() {
     hover(segBtn("Columns"), true);
     out.preview.push(await shown());
     document.querySelector(".inspector").dispatchEvent(new MouseEvent("mouseleave"));
-    await until(() => document.querySelector(".fexport"));
-    document.querySelector(".fexport").click();
+    const exportBtn = () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Export");
+    await until(exportBtn);
+    exportBtn().click();
     const exportGo = () => [...document.querySelectorAll('[role="dialog"][aria-label="Export"] button')].find((b) => b.textContent.startsWith("Export "));
     await until(() => exportGo() && !exportGo().disabled);
     const xp = [...document.querySelectorAll('[role="dialog"][aria-label="Export"] [role="group"][aria-label="Tiles"]')].find((e) => e.getClientRects().length);
@@ -294,7 +295,7 @@ function drive() {
     await until(() => downloads.length > 0);
     await until(() => document.querySelector(".toast.ok"));
     out.toasts = [...document.querySelectorAll(".toast")].map((t) => t.textContent);
-    document.querySelector('.fpanel [aria-label="User guide"]').click();
+    document.querySelector('button[aria-label="User guide"]').click();
     await until(() => document.querySelector(".prose h1"));
     const title = () => document.querySelector(".prose h1").textContent;
     out.guide = [title()];
