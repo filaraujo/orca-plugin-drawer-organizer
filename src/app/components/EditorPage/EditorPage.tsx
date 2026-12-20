@@ -29,7 +29,7 @@ const INSPECTOR = cx(
  */
 export function EditorPage({ hidden = false }: { hidden?: boolean }) {
   const editor = useEditor();
-  const { store, view, bar, trackInspector } = editor;
+  const { store, view, bar, trackInspector, closeExport } = editor;
   const sheet = useStore(store, (s) => !!s.selection || s.tab === "design");
   const exportOpen = useStore(store, (s) => s.exp.open);
 
@@ -52,7 +52,7 @@ export function EditorPage({ hidden = false }: { hidden?: boolean }) {
               <TopBar />
               <ActionBar at={bar} />
             </div>
-            <Popover label="Export" open={exportOpen}>
+            <Popover label="Export" open={exportOpen} onClose={closeExport}>
               <ExportPopover />
             </Popover>
           </LiveView>

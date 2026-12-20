@@ -10,8 +10,8 @@ import { createRouter } from "../../src/app/router.js";
 const app = { router: createRouter(false), toast() {} };
 
 /** The editor as the app makes it, on `design`, outside Orca (no host: nothing saves, no files). */
-function storyEditor(design: Design) {
-  const editor = createEditor({ host: false, toast() {}, goHome() {}, openGuide() {}, openFile() {}, duplicate() {} });
+function storyEditor(design: Design, left: () => void = () => {}) {
+  const editor = createEditor({ host: false, toast() {}, goHome: left, openGuide: left, openFile() {}, duplicate() {} });
   editor.open(design, null);
   return editor;
 }
@@ -46,6 +46,26 @@ function EditorParts({ design, selectors, style }: { design: Design; selectors: 
         </div>
       </div>
     </>
+  );
+}
+
+/** The whole Editor on `design`, hidden as the app hides it once left for Home or the Guide; focus on Back to the Editor shows it again (a click would close what was left open). */
+export function LeavingEditor({ design }: { design: Design }) {
+  const [hidden, hide] = useState(false);
+  const [editor] = useState(() => storyEditor(design, () => hide(true)));
+  return (
+    <div style={{ height: "100vh" }}>
+      {hidden && (
+        <button type="button" onFocus={() => hide(false)}>
+          Back to the Editor
+        </button>
+      )}
+      <AppContext value={app}>
+        <EditorContext value={editor}>
+          <EditorPage hidden={hidden} />
+        </EditorContext>
+      </AppContext>
+    </div>
   );
 }
 

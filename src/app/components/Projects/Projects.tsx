@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useHome } from "../../contexts.js";
 import { cx } from "../../cx.js";
+import { useEscape } from "../../escape.js";
 import { counts, type Naming } from "../../homestore.js";
 import { useStore } from "../../store.js";
 import type { Project } from "../../sync.js";
@@ -150,14 +151,17 @@ function Entry({ label, n, on, more = false, onClick }: { label: string; n: numb
 
 /** A project's name, typed in place; `onDone` gets it on Enter or a click away, null on Esc. */
 function NameField({ initial, label, onDone }: { initial: string; label: string; onDone: (name: string | null) => void }) {
+  const input = useRef<HTMLInputElement>(null);
   const done = useRef(false);
   const finish = (name: string | null) => {
     if (done.current) return;
     done.current = true;
     onDone(name);
   };
+  useEscape(true, () => finish(null), input);
   return (
     <input
+      ref={input}
       className="h-8.5 w-full min-w-0 flex-none rounded-6 border border-accent px-2 text-13 ring-3 ring-accent-a15 outline-none"
       defaultValue={initial}
       maxLength={80}
@@ -166,10 +170,6 @@ function NameField({ initial, label, onDone }: { initial: string; label: string;
       onFocus={(e) => e.currentTarget.select()}
       onKeyDown={(e) => {
         if (e.key === "Enter") finish(e.currentTarget.value);
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          finish(null);
-        }
       }}
       onBlur={(e) => finish(e.currentTarget.value)}
     />

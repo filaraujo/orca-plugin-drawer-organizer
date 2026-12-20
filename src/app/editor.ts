@@ -17,6 +17,7 @@ import {
   type LayoutNode,
   type Rect,
 } from "../core/index.js";
+import { isTextEntry } from "./escape.js";
 import { call } from "./bridge.js";
 import { createDesignRefit } from "./designform.js";
 import type { TopBarEvents } from "./components/TopBar/TopBar.js";
@@ -70,13 +71,6 @@ export interface EditorDeps {
 }
 
 export type Editor = ReturnType<typeof createEditor>;
-
-/** A key typed into a field, not a shortcut. */
-const isTextEntry = (el: EventTarget | null) =>
-  el instanceof HTMLElement &&
-  (el.isContentEditable ||
-    el instanceof HTMLTextAreaElement ||
-    (el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "range", "color"].includes(el.type)));
 
 /** The Editor state the 3D preview's selection is drawn from. */
 export type ViewSelectionState = Pick<EditorState, "good" | "selection" | "tab" | "wallPick" | "dragging">;
@@ -629,9 +623,9 @@ export function createEditor(deps: EditorDeps) {
     }
   }
 
-  /** A key pressed while the Editor shows (`EditorPage` hears them): F1, undo and redo, Escape, Delete. */
+  /** A key pressed while the Editor shows (`EditorPage` hears them): F1, undo and redo, Escape with nothing open (`escape.ts`), Delete. */
   function keydown(e: KeyboardEvent) {
-    const { design, picked, exp, selection } = st();
+    const { design, selection } = st();
     if (!design) return;
     if (e.key === "F1") {
       e.preventDefault();
@@ -649,9 +643,7 @@ export function createEditor(deps: EditorDeps) {
     }
     if (isTextEntry(e.target)) return;
     if (e.key === "Escape") {
-      if (picked) pick(null);
-      else if (exp.open) closeExport();
-      else if (selection) clearSelection();
+      if (selection) clearSelection();
     }
     if ((e.key === "Delete" || e.key === "Backspace") && selection?.kind === "divider" && view.editable()) {
       e.preventDefault();
@@ -674,6 +666,7 @@ export function createEditor(deps: EditorDeps) {
     tiles: { pick, fix: applyFix },
     /** Writes the export the popover is set to. */
     runExport,
+    closeExport,
     /** The live view under the plan, for `LiveView`. */
     view,
     /** The inspector's `aside`: the Editor hears the pointer and focus in it. */

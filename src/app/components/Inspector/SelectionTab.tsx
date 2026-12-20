@@ -222,10 +222,11 @@ function NotchSection({ good, v, stretch }: PanelProps & { v: GeneratedDivider; 
     if (!put(out.notch, false)) return setTyped({ field, raw, text: "That notch can't be built on this divider." });
     setTyped(null);
   };
-  const escape = (shown: string) => (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== "Escape") return;
-    e.currentTarget.value = shown;
-    setTyped(null);
+  const escape = (f: NotchField, shown: string) => (el: HTMLInputElement) => {
+    const refused = typed?.field === f;
+    if (!refused && el.value === shown) return false;
+    el.value = shown;
+    if (refused) setTyped(null);
   };
   const width = override?.width ?? d.defaultNotch.width;
   const depth = (override?.depthRatio ?? d.defaultNotch.depthRatio) * 100;
@@ -251,7 +252,7 @@ function NotchSection({ good, v, stretch }: PanelProps & { v: GeneratedDivider; 
       strong={override?.[f] !== undefined}
       title={override?.[f] !== undefined ? `Design: ${f === "width" ? `${mm(d.defaultNotch.width)} mm` : `${mm(d.defaultNotch.depthRatio * 100)} %`}` : undefined}
       onCommit={type(f)}
-      onKeyDown={escape(shown)}
+      onEscape={escape(f, shown)}
     />
   );
   return (
@@ -473,9 +474,8 @@ function SizeRow({ id, raw, row }: { id: string; raw: Rect; row: SizeAxis }) {
     store.set({ sizeError: { id, axis: row.axis, raw: rawText, text: fail.text } });
     if (fail.toast) toast(fail.toast, "err");
   };
-  const escape = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== "Escape") return;
-    const el = e.currentTarget;
+  const escape = (el: HTMLInputElement) => {
+    if (!typed && el.value === shown) return false;
     el.value = shown;
     if (shrunk) fit(el);
     const now = store.get().sizeError;
@@ -496,7 +496,7 @@ function SizeRow({ id, raw, row }: { id: string; raw: Rect; row: SizeAxis }) {
           inputStyle={shrunk ? { width: `${Math.max(2, value.length) + 0.5}ch` } : undefined}
           onInput={shrunk ? (_, el) => fit(el) : undefined}
           onCommit={commit}
-          onKeyDown={escape}
+          onEscape={escape}
           inputRef={input}
         />
       </ControlRow>

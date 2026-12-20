@@ -15,7 +15,7 @@ export function Legend({ marks, highlight }: { marks: MarkKind[]; highlight: (ki
   const button = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
 
-  useEscape(open, () => setOpen(false));
+  useEscape(open, () => setOpen(false), pop);
   useLayoutEffect(() => {
     if (!open) return;
     const outside = (e: Event) => {

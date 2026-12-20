@@ -152,6 +152,7 @@ export function DimField({
   readout,
   onInput,
   onCommit,
+  onEscape,
   onKeyDown,
   className,
   err = false,
@@ -173,6 +174,8 @@ export function DimField({
   readout?: string;
   onInput?: (raw: string, input: HTMLInputElement) => void;
   onCommit?: (raw: string) => void;
+  /** Esc in the field: drops what is typed, or returns false when there is nothing to drop. */
+  onEscape?: (input: HTMLInputElement) => void | false;
   onKeyDown?: (e: ReactKeyboardEvent<HTMLInputElement>) => void;
   className?: string;
   err?: boolean;
@@ -186,6 +189,8 @@ export function DimField({
   inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const [focused, setFocused] = useState(false);
+  useEscape(focused && !!onEscape, () => onEscape?.(input.current!), input);
   // React's onChange is the input event; a commit is the native change event.
   useEffect(() => {
     const el = input.current;
@@ -222,6 +227,8 @@ export function DimField({
         style={inputStyle}
         onChange={(e) => onInput?.(e.currentTarget.value, e.currentTarget)}
         onKeyDown={onKeyDown}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
       />
       {unit && (
         <span className="flex-none text-12 text-subtle" aria-hidden="true">
@@ -242,7 +249,7 @@ export function SelectField<T extends string>({ label, options, current, onPick 
   useEscape(open, () => {
     setOpen(false);
     btn.current?.focus();
-  });
+  }, menu);
   useEffect(() => {
     if (!open) return;
     const outside = (e: Event) => {
