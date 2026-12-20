@@ -242,10 +242,10 @@ function drive() {
     out.dashedSeams = [...document.querySelectorAll("svg.plan line[stroke-dasharray]")].filter((l) => seamHits.some((h) => along(l, h))).length;
     const plan = document.querySelector("svg.plan");
     out.plan = compartments(plan, plan.querySelectorAll("rect.cmp"), "data-cell", 16, 20, plan.querySelectorAll("[data-drawer]"));
-    document.querySelector(".lv-legend").click();
-    await until(() => document.querySelector('.lg-row[data-mark="seam"]'));
-    out.legendFills = [...new Set([...document.querySelectorAll('.lg-row[data-mark="seam"] rect:not(.k)')].map((e) => getComputedStyle(e).fill))];
-    document.querySelector(".lv-legend").click();
+    document.querySelector('button[aria-label="Legend"]').click();
+    await until(() => document.querySelector('[role="dialog"][aria-label="Legend"] [data-mark="seam"]'));
+    out.legendFills = [...new Set([...document.querySelectorAll('[role="dialog"][aria-label="Legend"] [data-mark="seam"] rect[fill]')].map((e) => getComputedStyle(e).fill))];
+    document.querySelector('button[aria-label="Legend"]').click();
     out.pieces = [];
     for (const b of document.querySelectorAll(".tilesbar .titem.cell .ti-main")) {
       b.click();

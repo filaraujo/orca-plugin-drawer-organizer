@@ -14,7 +14,6 @@
 .lv-ctl { position:absolute; left:-16px; top:-16px; width:32px; height:32px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:2px solid var(--accent); border-radius:50%; background:var(--white); color:var(--accent); cursor:pointer; z-index:3; }
 .lv-ctl[aria-pressed="true"] { background:var(--accent-bg); }
 .lv-ctl.gap { cursor:ns-resize; }
-.lv-reset, .lv-legend { left:auto; top:auto; bottom:12px; }
-.lv-reset { right:52px; }
+.lv-reset { left:auto; top:auto; bottom:12px; right:52px; }
 .lv-legendbox { display:contents; }
 }

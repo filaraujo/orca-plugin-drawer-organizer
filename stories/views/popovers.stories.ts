@@ -49,7 +49,7 @@ export const ExportProblems: StoryObj = {
 
 async function openLegend(root: HTMLElement) {
   const b = await waitFor(() => {
-    const el = root.querySelector<HTMLButtonElement>(".lv-legend:not([hidden])");
+    const el = root.querySelector<HTMLButtonElement>('button[aria-label="Legend"]:not([hidden])');
     expect(el).not.toBeNull();
     return el!;
   });
@@ -61,7 +61,7 @@ export const Legend: StoryObj = {
   render: legendOf(),
   async play({ canvasElement }) {
     await openLegend(canvasElement);
-    await waitFor(() => expect(canvasElement.querySelectorAll(".lv-pop:not([hidden]) .lg-row").length).toBeGreaterThan(0));
+    await waitFor(() => expect(canvasElement.querySelectorAll('[role="dialog"][aria-label="Legend"]:not([hidden]) [data-mark]').length).toBeGreaterThan(0));
   },
 };
 
@@ -70,6 +70,6 @@ export const LegendForced: StoryObj = {
   render: legendOf(bedTooSmall()),
   async play({ canvasElement }) {
     await openLegend(canvasElement);
-    await waitFor(() => expect(canvasElement.querySelector('.lv-pop [data-mark="forced"]')).not.toBeNull());
+    await waitFor(() => expect(canvasElement.querySelector('[role="dialog"][aria-label="Legend"] [data-mark="forced"]')).not.toBeNull());
   },
 };
