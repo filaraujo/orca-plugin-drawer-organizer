@@ -160,3 +160,15 @@ export async function atStep(root: HTMLElement, step: Step) {
   await expect(boxes(result.layout.compartments), `compartments at "${step.label}"`).toEqual(boxes(planDesign(step.design).layout.compartments));
   for (const c of stepChecks(design, result, step.expect)) await expect(c.got, `${c.what} at "${step.label}"`).toEqual(c.want);
 }
+
+/** The size labels too long for their compartment, which the plan hides: a tap there goes to what is under them. */
+export async function hiddenLabelsLetTapsThrough(root: HTMLElement) {
+  const hidden = [...root.querySelectorAll<SVGGElement>(".sc-live g[data-cell]")].filter((g) => getComputedStyle(g).opacity === "0");
+  await expect(hidden.length, "hidden size labels").toBeGreaterThan(0);
+  for (const g of hidden) {
+    g.scrollIntoView({ block: "center" });
+    const { left, top, width, height } = g.getBoundingClientRect();
+    const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+    await expect(hit?.matches("svg[data-plan] rect, svg[data-plan] line"), `a tap on ${g.dataset.cell}'s hidden label reaches the plan`).toBe(true);
+  }
+}

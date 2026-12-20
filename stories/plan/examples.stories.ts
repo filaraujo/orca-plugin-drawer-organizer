@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 import { barLabel, movesOf, type Move } from "../../test/scenarios/examples.js";
 import { liveOf } from "./live.js";
-import { dragWall, liveScale, notchSelected, openFile, press, sized, sizeOf, splitSelected, tapCell, tapSeam, tapWall } from "./play.js";
+import { dragWall, hiddenLabelsLetTapsThrough, liveScale, notchSelected, openFile, press, sized, sizeOf, splitSelected, tapCell, tapSeam, tapWall } from "./play.js";
 import { drawActual, play } from "./story.js";
 
 export default { title: "Plan/7 Examples", tags: ["play"] } satisfies Meta;
@@ -38,7 +38,10 @@ const builds = (id: string, check?: (root: HTMLElement) => unknown) =>
 export const ExampleCutleryTray: StoryObj = {
   name: "Cutlery tray",
   render: draw("example-cutlery-tray"),
-  play: builds("example-cutlery-tray", (root) => sized(root, "x", ["c1", "c7"])),
+  play: builds("example-cutlery-tray", async (root) => {
+    await hiddenLabelsLetTapsThrough(root);
+    await sized(root, "x", ["c1", "c7"]);
+  }),
 };
 
 export const ExampleJunkDrawer: StoryObj = {
