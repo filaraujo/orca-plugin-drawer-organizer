@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { editorCleanup, floating } from "./editor.js";
 import { bedTooSmall, example } from "./home.js";
 
@@ -13,7 +13,7 @@ const exportOf = (design = example("Cutlery tray")) => () => floating(design, ["
 const legendOf = (design = example("Cutlery tray")) => () => floating(design, [".lv-legendbox"], { w: 420, h: 300 });
 
 async function openExport(root: HTMLElement) {
-  await userEvent.click(root.querySelector<HTMLButtonElement>(".fexport")!);
+  await userEvent.click(within(root).getByRole("button", { name: "Export" }));
   return waitFor(() => {
     const pop = root.querySelector<HTMLElement>(`${EXPORT}:not([hidden])`);
     expect(pop).not.toBeNull();
