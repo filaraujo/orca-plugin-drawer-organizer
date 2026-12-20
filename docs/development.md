@@ -17,9 +17,9 @@ npm run serve       # build:web, then wrangler dev at http://127.0.0.1:8765/: th
 npm run test:web    # build:web, then drive it in Playwright's headless Chromium (once: `npx playwright install chromium`), with browser storage and with a fake plugin: example → autosave → export, then free pieces: wall drags and a drawer resize (CHROME=… to pick the browser)
 npm run dev         # vite dev server with hot reload at http://localhost:5173/; accounts work while `npx wrangler dev` runs (below), else signed out
 npm run dev:plugin  # the same, as OrcaSlicer's tab: a fake plugin with sample designs, in memory (a reload starts them over)
-npm run guide-images  # redraw the user guide's pictures in docs/guide/img (CI checks them with -- --check)
+npm run guide-images  # redraw the user guide's pictures in docs/guide/img with tsx scripts/guide/main.ts (CI checks them with -- --check)
 npm run icons       # redraw assets/icon.svg, icon-512.png (the hub listing) and favicon.svg from src/app/appmark.ts (needs Chrome)
-npm run profile     # generate() ms per template × finish setting (-- --runs N, -- --phases [setting])
+npm run profile     # generate() ms per template × finish setting, with tsx scripts/profile/main.ts (-- --runs N, -- --phases [setting])
 npm run storybook   # dev only: the plan scenarios (src/scenarios) and the app's views in each state (src/stories), to check by eye (docs/adr/0019, 0029); @storybook/react-vite, a story renders its components; never deployed
 npm run test:stories # the Splits and Merges stories' play functions, headless in Chromium (docs/adr/0020); once: npx playwright install chromium
 ```
