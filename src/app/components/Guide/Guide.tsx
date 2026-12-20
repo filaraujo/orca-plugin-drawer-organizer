@@ -82,11 +82,11 @@ export function Guide({ deps, slug, back, path }: { deps: GuideDeps; slug: strin
   };
   const click = (e: MouseEvent) => {
     goIn(e);
-    const ext = (e.target as Element).closest<HTMLElement>(".ext");
+    const ext = (e.target as Element).closest<HTMLElement>("[data-copy]");
     if (ext) void copy(ext);
   };
   const key = (e: KeyboardEvent) => {
-    const ext = (e.target as Element).closest<HTMLElement>(".ext");
+    const ext = (e.target as Element).closest<HTMLElement>("[data-copy]");
     if (ext && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
       void copy(ext);

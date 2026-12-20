@@ -1,4 +1,4 @@
-/* The primitives and helpers several components or modules share, in the components layer (ADR 0033): a utility wins over any rule here. They go as components convert to utilities; the last one takes this file with it. */
+/* The primitives and helpers several components or modules share, in the components layer (ADR 0033): a utility wins over any rule here. Each goes when it becomes a React component (#462); the last one takes this file with it. */
 @layer components {
 button:disabled { opacity:.45; cursor:not-allowed; }
 .grow { flex:1; min-width:0; }

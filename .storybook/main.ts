@@ -21,8 +21,8 @@ const config: StorybookConfig = {
   framework: { name: "@storybook/react-vite", options: {} },
   // No docs pages: no prop tables to build.
   typescript: { reactDocgen: false },
-  // The app's CSS comes from preview.ts (app.css) and from each component's own import, all in
-  // Tailwind's layers (ADR 0033); these .sc-* rules are unlayered, so they outrank every app rule.
+  // The app's CSS comes from preview.ts (app.css), all in Tailwind's layers
+  // (ADR 0033); these .sc-* rules are unlayered, so they outrank every app rule.
   previewHead: (head) => `${head}${scenarioStyle}`,
   // vite.config.ts builds the site (its root and output aren't Storybook's), so it isn't loaded whole:
   // viteFinal takes what every build shares, the React Compiler and the defines, with the guide's pictures inlined.

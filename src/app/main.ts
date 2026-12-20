@@ -1,4 +1,4 @@
-// Tailwind, the tokens and the shared primitives come first (ADR 0033); a component's own CSS follows its imports.
+// Tailwind, the tokens and the shared primitives come first (ADR 0033); components have no CSS of their own.
 import "./app.css";
 import wasmUrl from "manifold-3d/manifold.wasm?url";
 import { initGeometry, loadDefaults, openDesign, serializeDesign, type Design, type UserDefaults } from "../core/index.js";
