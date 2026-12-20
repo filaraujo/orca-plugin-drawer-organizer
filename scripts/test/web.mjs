@@ -119,14 +119,15 @@ function drive() {
     await until(() => !document.querySelector('input[type="file"]'), 5000);
     out.openCancelled = true;
     const typeIn = (label, v) => {
-      const i = document.querySelector(`.card.new input[aria-label="${label}"]`);
+      const i = document.querySelector(`section[aria-label="New design"] input[aria-label="${label}"]`);
       // The prototype's setter, as typing does: React's field misses a plain `i.value = v`.
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, v);
       i.dispatchEvent(new Event("input", { bubbles: true }));
     };
     for (const [label, v] of [["Drawer width", "400"], ["Drawer depth", "400"], ["Drawer height", "50"], ["Bed width", "256"], ["Bed depth", "256"]]) typeIn(label, v);
-    await until(() => !document.querySelector(".card.new .create").disabled);
-    document.querySelector(".card.new .create").click();
+    const create = [...document.querySelectorAll('section[aria-label="New design"] button')].find((b) => b.textContent.startsWith("Create"));
+    await until(() => !create.disabled);
+    create.click();
     await until(() => !document.getElementById("editor").hidden && document.querySelectorAll("svg[data-plan] [data-tile-id]").length === 4);
     const planCells = () => {
       const svg = document.querySelector("svg[data-plan]");
