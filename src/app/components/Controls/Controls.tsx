@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as 
 import { glyphMarkup, type GlyphName } from "../../glyphs.js";
 import { pictureMarkup, type PictureName } from "../../pictures.js";
 import { Icon } from "../Icon/Icon.js";
-import "./Controls.css";
 
 /** Buttons, one of them on. */
 export function Seg<T extends string>({ options, current, onPick, className = "seg" }: { options: { value: T; label: ReactNode }[]; current: T; onPick: (v: T) => void; className?: string }) {
@@ -142,7 +141,7 @@ export function DimField({
           {unit}
         </span>
       )}
-      {readout !== undefined && <span className="ro">{readout}</span>}
+      {readout !== undefined && <span className="flex-none text-12 text-faint tabular-nums">{readout}</span>}
     </label>
   );
 }
@@ -172,7 +171,7 @@ export function SelectField<T extends string>({ label, options, current, onPick 
     };
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("keydown", keys, true);
-    menu.current?.querySelector<HTMLButtonElement>(".smi.on")?.focus();
+    menu.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
     return () => {
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("keydown", keys, true);
@@ -180,18 +179,18 @@ export function SelectField<T extends string>({ label, options, current, onPick 
   }, [open]);
   const now = options.find((o) => o.value === current);
   return (
-    <div className="selw" ref={wrap}>
-      <button ref={btn} type="button" className="dim sel" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>
+    <div className="relative min-w-0 flex-1" ref={wrap}>
+      <button ref={btn} type="button" className="dim w-full cursor-pointer justify-between text-14 font-medium text-ink [&_svg]:flex-none [&_svg]:text-subtle" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>
         <span>{now?.label ?? ""}</span>
         <Icon name="chevron" size={12} strokeWidth={2.4} />
       </button>
       {open && (
-        <div className="smenu" role="menu" ref={menu}>
+        <div className="absolute top-11 left-0 z-5 flex min-w-full flex-col rounded-9 border border-line bg-white p-1 shadow-menu" role="menu" ref={menu}>
           {options.map((o) => (
             <button
               key={o.value}
               type="button"
-              className={o.value === current ? "smi on" : "smi"}
+              className="flex h-8 cursor-pointer items-center gap-2 rounded-6 px-2 text-left text-13 font-medium whitespace-nowrap text-ink hover:bg-soft focus-visible:bg-soft focus-visible:outline-0 touch:min-h-11 touch:min-w-11"
               role="menuitemradio"
               aria-checked={o.value === current}
               onClick={() => {
@@ -200,7 +199,7 @@ export function SelectField<T extends string>({ label, options, current, onPick 
                 if (o.value !== current) onPick(o.value);
               }}
             >
-              <span className="tick">{o.value === current && <Icon name="check" size={14} strokeWidth={2.4} />}</span>
+              <span className="inline-flex w-3.5 text-accent">{o.value === current && <Icon name="check" size={14} strokeWidth={2.4} />}</span>
               {o.label}
             </button>
           ))}
