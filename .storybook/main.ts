@@ -11,7 +11,7 @@ const scenarioStyle = `<style>
   .sc-reset { margin-left:8px; font:inherit; font-size:12px; padding:2px 10px; border:1px solid var(--line); border-radius:12px; background:#fff; color:var(--ink2); cursor:pointer; }
   .sc-plan svg { display:block; overflow:visible; }
   .sc-sizes, .sc-panel { width:300px; padding:0 4px; }
-  .sc-check ul { margin:6px 0 0; padding-left:20px; font-size:13px; line-height:1.6; }
+  .sc-check ul { margin:6px 0 0; padding-left:20px; list-style:disc; font-size:13px; line-height:1.6; }
 </style>`;
 
 const config: StorybookConfig = {
@@ -21,8 +21,8 @@ const config: StorybookConfig = {
   framework: { name: "@storybook/react-vite", options: {} },
   // No docs pages: no prop tables to build.
   typescript: { reactDocgen: false },
-  // The app's CSS comes from preview.ts (tokens, global) and from each component's own import, both
-  // after this head: a .sc-* rule must outrank an app rule, never tie with it.
+  // The app's CSS comes from preview.ts (app.css) and from each component's own import, all in
+  // Tailwind's layers (ADR 0033); these .sc-* rules are unlayered, so they outrank every app rule.
   previewHead: (head) => `${head}${scenarioStyle}`,
   // vite.config.ts builds the site (its root and output aren't Storybook's), so it isn't loaded whole:
   // viteFinal takes what every build shares, the React Compiler and the defines, with the guide's pictures inlined.

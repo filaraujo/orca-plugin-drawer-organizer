@@ -34,7 +34,7 @@ describe("flat picker glyphs (#140)", () => {
   it("the picker's CSS makes currentColor --accent when picked, grey when not", () => {
     const css = readFileSync(new URL("../src/app/global.css", import.meta.url), "utf8");
     expect(css).toContain(".pseg button.on svg { color:var(--accent); }");
-    expect(css).toContain(".pseg button svg { color:#6B7380; }");
+    expect(css).toContain(".pseg button svg { color:var(--subtle); }");
   });
 
   it("top views keep the compartments' plan colours when picked, white when not", () => {
