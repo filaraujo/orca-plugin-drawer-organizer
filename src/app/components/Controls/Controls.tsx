@@ -249,6 +249,9 @@ export function SelectField<T extends string>({ label, options, current, onPick 
       if (!wrap.current?.contains(e.target as Node)) setOpen(false);
     };
     const keys = (e: KeyboardEvent) => {
+      // Focus can leave the open field by keyboard, to a newer menu or a text field that wants the arrows. On the body nothing does: a press on the menu's edge, or on an option in Safari, leaves it there.
+      const focused = document.activeElement;
+      if (focused && focused !== document.body && !wrap.current?.contains(focused)) return;
       const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
       const at = items.indexOf(document.activeElement as HTMLButtonElement);
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
