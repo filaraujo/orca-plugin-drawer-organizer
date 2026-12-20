@@ -13,7 +13,7 @@ export async function tapCell(root: HTMLElement, id: string) {
 }
 
 function barButton(root: HTMLElement, label: string): HTMLButtonElement {
-  const bar = root.querySelector<HTMLElement>(".sc-live .abar");
+  const bar = root.querySelector<HTMLElement>(`.sc-live [role="toolbar"][aria-label="Actions"]`);
   const button = bar && !bar.hidden ? [...bar.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.getAttribute("aria-label") === label) : undefined;
   if (!button) throw new Error(`no ${label} in the action bar`);
   return button;

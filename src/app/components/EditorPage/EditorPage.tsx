@@ -38,7 +38,7 @@ export function EditorPage({ hidden = false }: { hidden?: boolean }) {
           <LiveView view={view} plan={<EditorPlan />}>
             <div className="ed-bars">
               <TopBar />
-              <ActionBar at={bar} className="abar lv-over" />
+              <ActionBar at={bar} className="lv-over" />
             </div>
             <div className="popover export lv-over" role="dialog" aria-label="Export" hidden={!exportOpen}>
               <ExportPopover />
