@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import type { Design } from "../../../core/index.js";
 import { SECTIONS, badSections, fieldErrors, summary, type SectionKey } from "../../designsections.js";
+import { cx } from "../../cx.js";
 import { useStore } from "../../store.js";
 import { Icon } from "../Icon/Icon.js";
 import { Line, MmAfter, Times, propertyRows, type Row } from "../Properties/Properties.js";
@@ -38,19 +39,21 @@ export function DesignTab() {
   const sec = (key: SectionKey, body: ReactNode) => {
     const open = openSec === key;
     return (
-      <section className={`dsec${open ? " open" : ""}${bad.has(key) ? " bad" : ""}`} data-sec={key}>
-        <button type="button" className="dsec-h" aria-expanded={open} aria-controls={`dsec-${key}`} onClick={() => toggle(key)}>
-          <span className="name">{TITLES.get(key)}</span>
-          <span className="sum">{summary(key, now)}</span>
-          <Icon name="chevron" size={16} />
+      <section className={cx("border-b border-soft2", bad.has(key) && "font-semibold")} data-sec={key}>
+        <button type="button" className="flex h-12 w-full cursor-pointer items-center gap-2.5 text-left" aria-expanded={open} aria-controls={`dsec-${key}`} onClick={() => toggle(key)}>
+          <span className="flex-none text-13 font-semibold">{TITLES.get(key)}</span>
+          <span className={cx("min-w-0 flex-1 truncate text-right text-12 tabular-nums", bad.has(key) ? "text-warn-ink" : "text-subtle")}>{summary(key, now)}</span>
+          <span className={cx("flex-none text-subtle transition-transform", open && "rotate-180")}>
+            <Icon name="chevron" size={16} />
+          </span>
         </button>
-        <div className="dsec-b" id={`dsec-${key}`} hidden={!open}>
+        <div className="flex flex-col gap-2.5 pb-4" id={`dsec-${key}`} hidden={!open}>
           {body}
         </div>
       </section>
     );
   };
-  const sub = (title: string) => <span className="sub">{title}</span>;
+  const sub = (title: string) => <span className="-mb-1 text-12 font-semibold text-muted not-first:mt-1.5">{title}</span>;
   const drawer: Row = {
     fields: ["drawer.w", "drawer.d", "drawer.h"],
     node: (
@@ -65,7 +68,7 @@ export function DesignTab() {
     ),
   };
   return (
-    <div className="design-tab">
+    <div className="flex flex-col">
       {sec("drawer", <Line rows={[drawer]} errs={errs} />)}
       {sec(
         "bed",

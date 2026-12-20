@@ -138,8 +138,6 @@ div.gl { display:flex; align-items:center; justify-content:space-between; gap:8p
 .dlg-acts.end { justify-content:flex-end; }
 .popover { position:absolute; right:12px; top:66px; cursor:default; width:340px; padding:14px 16px 16px; display:flex; flex-direction:column; gap:14px; background:var(--white); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow5); z-index:20; box-sizing:border-box; }
 .dim:has(input:disabled) { opacity:.55; }
-.dim input.own { font-weight:600; }
-.why { margin:6px 0 0; font-size:12.5px; color:var(--muted); }
 .stack { display:flex; flex-direction:column; gap:8px; }
 .btn.full { width:100%; height:44px; }
 @media (max-width:759.98px), (pointer:coarse) {

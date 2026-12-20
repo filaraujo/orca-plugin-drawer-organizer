@@ -50,9 +50,9 @@ function drive() {
     const sizeCheck = async (cell, label) => {
       document.querySelector(`svg[data-plan] rect[data-cell="${cell}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true }));
       await sleep(400);
-      const w = document.querySelector('.selp input[aria-label="Width"]');
-      const dd = document.querySelector('.selp input[aria-label="Depth"]');
-      out.log.push(`${label} ${cell}: Size W ${w ? w.value : "none"} D ${dd ? dd.value : "none"}, picker ${!!document.querySelector('.selp [aria-label="Wall that moves"]')}`);
+      const w = document.querySelector('[data-panel="sel"] input[aria-label="Width"]');
+      const dd = document.querySelector('[data-panel="sel"] input[aria-label="Depth"]');
+      out.log.push(`${label} ${cell}: Size W ${w ? w.value : "none"} D ${dd ? dd.value : "none"}, picker ${!!document.querySelector('[data-panel="sel"] [aria-label="Wall that moves"]')}`);
       return w;
     };
     await sizeCheck("c4", "as built");
@@ -64,7 +64,7 @@ function drive() {
     await drag("left", -4);
     const w = await sizeCheck("c4", "free");
     if (w) { const before = sizes(); w.value = String(Number(w.value) - 12); w.dispatchEvent(new Event("change", { bubbles: true })); await settled(before); out.log.push("W -12: " + sizes()); }
-    const dd = document.querySelector('.selp input[aria-label="Depth"]');
+    const dd = document.querySelector('[data-panel="sel"] input[aria-label="Depth"]');
     if (dd) { const before = sizes(); dd.value = String(Number(dd.value) + 8); dd.dispatchEvent(new Event("change", { bubbles: true })); await settled(before); out.log.push("D +8: " + sizes()); }
     const beforeResize = sizes();
     out.log.push("before resize: " + beforeResize);

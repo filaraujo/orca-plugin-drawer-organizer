@@ -13,16 +13,16 @@ export default {
 } satisfies Meta;
 
 const inspector = () => editorPart(example("Cutlery tray"), "aside.inspector", "340px", true);
-const head = (root: HTMLElement) => root.querySelector(".insp-panel")?.textContent ?? "";
+const head = (root: HTMLElement) => root.querySelector("[data-panel]")?.textContent ?? "";
 /** The inspector's `label` tab, once React has drawn it. */
 const tab = (root: HTMLElement, label: string) =>
   waitFor(() => {
-    const b = [...root.querySelectorAll<HTMLButtonElement>(".seg.tabs button")].find((x) => x.textContent === label);
+    const b = [...root.querySelectorAll<HTMLButtonElement>('[role="group"] > button')].find((x) => x.textContent === label);
     if (!b) throw new Error(`no ${label} tab`);
     return b;
   });
 const section = (root: HTMLElement, key: string) => {
-  const el = root.querySelector<HTMLElement>(`.dsec[data-sec="${key}"]`);
+  const el = root.querySelector<HTMLElement>(`[data-sec="${key}"]`);
   if (!el) throw new Error(`no ${key} section`);
   return el;
 };
@@ -32,7 +32,7 @@ export const Drawer: StoryObj = {
   render: inspector,
   async play({ canvasElement }) {
     await waitFor(() => expect(head(canvasElement)).toContain("Tap a compartment, a wall, a seam or a gap."));
-    await expect(canvasElement.querySelectorAll(".prow").length).toBeGreaterThan(0);
+    await expect(canvasElement.querySelectorAll("[data-piece]").length).toBeGreaterThan(0);
   },
 };
 
@@ -64,11 +64,11 @@ export const CompartmentRefusedSize: StoryObj = {
   async play({ canvasElement }) {
     await tapCompartment(canvasElement);
     const box = await waitFor(() => {
-      const el = canvasElement.querySelector<HTMLInputElement>('.insp-panel input[aria-label="Width"]');
-      expect(canvasElement.querySelector('.insp-panel input[aria-label="Depth"]'), "a D row too").toBeTruthy();
+      const el = canvasElement.querySelector<HTMLInputElement>('[data-panel] input[aria-label="Width"]');
+      expect(canvasElement.querySelector('[data-panel] input[aria-label="Depth"]'), "a D row too").toBeTruthy();
       return el!;
     });
-    const split = [...canvasElement.querySelectorAll<HTMLButtonElement>(".insp-panel button")].find((b) => b.textContent?.trim() === "Split")!;
+    const split = [...canvasElement.querySelectorAll<HTMLButtonElement>("[data-panel] button")].find((b) => b.textContent?.trim() === "Split")!;
     const top = split.getBoundingClientRect().top;
     await userEvent.clear(box);
     await userEvent.type(box, "9999");
@@ -119,6 +119,8 @@ const notchField = (root: HTMLElement, f: string) => {
   if (!el) throw new Error(`no notch ${f} field`);
   return el;
 };
+/** Whether the notch field says what Design's value is, as one with a value of its own does. */
+const ownNotch = (root: HTMLElement, f: string) => !!notchField(root, f).closest<HTMLElement>("[data-field]")?.title.startsWith("Design: ");
 
 export const WallNotchSize: StoryObj = {
   name: "Selection · wall, its own notch width",
@@ -131,13 +133,13 @@ export const WallNotchSize: StoryObj = {
     await userEvent.clear(w);
     await userEvent.type(w, "25{enter}");
     w.blur();
-    await waitFor(() => expect(notchField(canvasElement, "width").className).toContain("own"));
+    await waitFor(() => expect(ownNotch(canvasElement, "width")).toBe(true));
     await expect(notchField(canvasElement, "width").value).toBe("25");
-    const reset = [...canvasElement.querySelectorAll<HTMLButtonElement>(".insp-panel button")].find((b) => b.textContent === "Reset");
+    const reset = [...canvasElement.querySelectorAll<HTMLButtonElement>("[data-panel] button")].find((b) => b.textContent === "Reset");
     await expect(reset).toBeTruthy();
     await userEvent.click(reset!);
     await waitFor(() => expect(notchField(canvasElement, "width").value).toBe("50"));
-    await expect(notchField(canvasElement, "width").className).not.toContain("own");
+    await expect(ownNotch(canvasElement, "width")).toBe(false);
     const wide = notchField(canvasElement, "width");
     await userEvent.clear(wide);
     await userEvent.type(wide, "500{enter}");
@@ -166,7 +168,7 @@ export const WallNotchUndo: StoryObj = {
     await waitFor(() => expect(head(canvasElement)).toContain("That notch can't be built on this divider."));
     await userEvent.click(canvasElement.querySelector<HTMLButtonElement>('[aria-label="Undo"]')!);
     await waitFor(() => expect(notchField(canvasElement, "width").value).toBe("50"));
-    await expect(notchField(canvasElement, "width").className).not.toContain("own");
+    await expect(ownNotch(canvasElement, "width")).toBe(false);
     await expect(head(canvasElement)).not.toContain("can't be built");
   },
 };
@@ -185,7 +187,7 @@ export const DesignTab: StoryObj = {
   render: inspector,
   async play({ canvasElement }) {
     await userEvent.click(await tab(canvasElement, "Design"));
-    await waitFor(() => expect([...canvasElement.querySelectorAll(".dsec-h .name")].map((n) => n.textContent)).toEqual(["Drawer", "Printer bed", "Clearance", "Walls", "Dividers", "Finish"]));
+    await waitFor(() => expect([...canvasElement.querySelectorAll('[data-sec] > button > :first-child')].map((n) => n.textContent)).toEqual(["Drawer", "Printer bed", "Clearance", "Walls", "Dividers", "Finish"]));
   },
 };
 
@@ -194,8 +196,8 @@ const open = (key: string): StoryObj["play"] =>
   async function play({ canvasElement }) {
     await userEvent.click(await tab(canvasElement, "Design"));
     const sec = await waitFor(() => section(canvasElement, key));
-    await userEvent.click(sec.querySelector<HTMLElement>(".dsec-h")!);
-    await waitFor(() => expect(section(canvasElement, key).classList.contains("open")).toBe(true));
+    await userEvent.click(sec.querySelector<HTMLElement>("button[aria-expanded]")!);
+    await waitFor(() => expect(section(canvasElement, key).querySelector("button[aria-expanded]")?.ariaExpanded).toBe("true"));
   };
 
 export const DrawerOpen: StoryObj = { name: "Design · Drawer open", render: inspector, play: open("drawer") };
