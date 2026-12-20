@@ -26,7 +26,7 @@ function drive() {
   const planDraws = async (fn) => {
     let n = 0;
     const seen = new MutationObserver(() => n++);
-    seen.observe(document.querySelector("svg.plan"), { childList: true, attributes: true, characterData: true, subtree: true });
+    seen.observe(document.querySelector("svg[data-plan]"), { childList: true, attributes: true, characterData: true, subtree: true });
     fn();
     await tick();
     seen.disconnect();
@@ -127,42 +127,42 @@ function drive() {
     for (const [label, v] of [["Drawer width", "400"], ["Drawer depth", "400"], ["Drawer height", "50"], ["Bed width", "256"], ["Bed depth", "256"]]) typeIn(label, v);
     await until(() => !document.querySelector(".card.new .create").disabled);
     document.querySelector(".card.new .create").click();
-    await until(() => !document.getElementById("editor").hidden && document.querySelectorAll(".plan .tile-id").length === 4);
+    await until(() => !document.getElementById("editor").hidden && document.querySelectorAll("svg[data-plan] [data-tile-id]").length === 4);
     const planCells = () => {
-      const svg = document.querySelector("svg.plan");
-      return compartments(svg, svg.querySelectorAll("rect.cmp"), "data-cell", 16, 20, svg.querySelectorAll("[data-drawer]"));
+      const svg = document.querySelector("svg[data-plan]");
+      return compartments(svg, svg.querySelectorAll("rect[data-cell]"), "data-cell", 16, 20, svg.querySelectorAll("[data-drawer]"));
     };
     out.bigOne = planCells();
-    document.querySelector("rect.cmp").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    document.querySelector("svg[data-plan] rect[data-cell]").dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await until(() => document.querySelector(".selp .pseg"));
     [...document.querySelectorAll(".selp .pseg button")].find((b) => b.textContent.includes("Columns")).click();
     document.querySelector(".selp .spl").click();
-    await until(() => new Set([...document.querySelectorAll("svg.plan rect.cmp")].map((e) => e.getAttribute("data-cell"))).size === 2);
-    document.querySelector('svg.plan rect.cmp[data-cell="c1"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await until(() => document.querySelector("svg.plan rect.cmp.selected"));
+    await until(() => new Set([...document.querySelectorAll("svg[data-plan] rect[data-cell]")].map((e) => e.getAttribute("data-cell"))).size === 2);
+    document.querySelector('svg[data-plan] rect[data-cell="c1"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await until(() => document.querySelector("svg[data-plan] rect[data-cell][data-selected]"));
     out.bigTwo = planCells();
     out.size = {
       rows: [...document.querySelectorAll(".selp .dim input")].map((i) => i.getAttribute("aria-label")).filter((l) => l === "Width" || l === "Depth"),
       picture: [...document.querySelectorAll(".selp svg.wpic line.moving")].map((l) => l.getAttribute("data-wall")).join(),
-      moving: document.querySelectorAll("svg.plan .moving").length,
-      hatched: document.querySelectorAll("svg.plan .resized").length,
+      moving: document.querySelectorAll("svg[data-plan] [data-moving]").length,
+      hatched: document.querySelectorAll("svg[data-plan] [data-resized]").length,
     };
     {
       await until(() => document.querySelector("[role=toolbar][aria-label=Actions]:not([hidden]) button"));
       out.bar = [...document.querySelectorAll("[role=toolbar][aria-label=Actions] button")].map((b) => b.getAttribute("aria-label"));
-      const cells = () => new Set([...document.querySelectorAll("svg.plan rect.cmp")].map((e) => e.getAttribute("data-cell"))).size;
+      const cells = () => new Set([...document.querySelectorAll("svg[data-plan] rect[data-cell]")].map((e) => e.getAttribute("data-cell"))).size;
       out.barSplitDraws = await planDraws(() => document.querySelector('[role=toolbar][aria-label=Actions] button[aria-label="Split into rows"]').click());
       await until(() => cells() === 3, 5000).catch(() => {});
       out.barSplit = cells();
       document.querySelector('[aria-label="Undo"]').click();
       await until(() => cells() === 2);
       const pickC1 = async () => {
-        document.querySelector('svg.plan rect.cmp[data-cell="c1"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
-        await until(() => document.querySelector('svg.plan rect.cmp.selected[data-cell="c1"]'));
+        document.querySelector('svg[data-plan] rect[data-cell="c1"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        await until(() => document.querySelector('svg[data-plan] rect[data-selected][data-cell="c1"]'));
       };
       await pickC1();
-      out.seamBtns = document.querySelectorAll("svg.plan .seam-btn").length;
-      const seamLine = () => document.querySelector("svg.plan .seam-hit.tap");
+      out.seamBtns = document.querySelectorAll("svg[data-plan] .seam-btn").length;
+      const seamLine = () => document.querySelector("svg[data-plan] [data-seam][role=button]");
       out.seamTap = seamLine()?.getAttribute("aria-label");
       {
         const r = seamLine()?.getBoundingClientRect();
@@ -176,7 +176,7 @@ function drive() {
       await pickC1();
       seamLine()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       await until(() => document.querySelector('[role=toolbar][aria-label=Actions]:not([hidden]) button[aria-label="Merge"]'), 5000).catch(() => {});
-      out.seamKeyFocus = document.activeElement?.classList.contains("seam-anchor") ?? false;
+      out.seamKeyFocus = document.activeElement?.hasAttribute("data-sel-anchor") ?? false;
       await pickC1();
       {
         const seamX = () => {
@@ -184,7 +184,7 @@ function drive() {
           return r.left + r.width / 2;
         };
         const grip = () =>
-          [...document.querySelectorAll("svg.plan [data-piece-wall]")]
+          [...document.querySelectorAll("svg[data-plan] [data-piece-wall]")]
             .map((e) => ({ e, r: e.getBoundingClientRect() }))
             .filter(({ r }) => r.height > r.width)
             .sort((a, b) => Math.abs(a.r.left + a.r.width / 2 - seamX()) - Math.abs(b.r.left + b.r.width / 2 - seamX()))[0];
@@ -192,7 +192,7 @@ function drive() {
           const { e, r } = grip();
           const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height * 0.3, button: 0, bubbles: true, pointerId: 1 };
           e.dispatchEvent(new PointerEvent("pointerdown", at));
-          const svg = document.querySelector("svg.plan");
+          const svg = document.querySelector("svg[data-plan]");
           if (dx) svg.dispatchEvent(new PointerEvent("pointermove", { ...at, clientX: at.clientX + dx }));
           const draws = await planDraws(() => svg.dispatchEvent(new PointerEvent("pointerup", { ...at, clientX: at.clientX + dx })));
           if (dx) out.releaseDraws = draws;
@@ -203,7 +203,7 @@ function drive() {
         await until(() => bar().includes("Merge"), 5000).catch(() => {});
         out.gripTap = { bar: bar(), seam: document.querySelector(".selp")?.textContent?.includes("seam") ?? false };
         await pickC1();
-        const width = () => document.querySelector('svg.plan rect.cmp[data-cell="c1"]').getBoundingClientRect().width;
+        const width = () => document.querySelector('svg[data-plan] rect[data-cell="c1"]').getBoundingClientRect().width;
         const before = width();
         await press(-60);
         await until(() => Math.abs(width() - before) > 5, 5000).catch(() => {});
@@ -223,13 +223,13 @@ function drive() {
     document.querySelector('[aria-label^="Start from "]').click();
     await until(() => !document.getElementById("editor").hidden);
     out.editor = true;
-    await until(() => document.querySelectorAll(".plan .tile-id").length > 1);
-    out.planTiles = document.querySelectorAll(".plan .tile-id").length;
-    out.tileTints = document.querySelectorAll(".plan .tint").length;
-    out.tileIds = [...document.querySelectorAll(".plan .tile-id")].map((e) => e.textContent).sort();
-    const seamHits = [...document.querySelectorAll("svg.plan .dv-hit[data-seam]")];
+    await until(() => document.querySelectorAll("svg[data-plan] [data-tile-id]").length > 1);
+    out.planTiles = document.querySelectorAll("svg[data-plan] [data-tile-id]").length;
+    out.tileTints = document.querySelectorAll("svg[data-plan] .tint").length;
+    out.tileIds = [...document.querySelectorAll("svg[data-plan] [data-tile-id]")].map((e) => e.textContent).sort();
+    const seamHits = [...document.querySelectorAll("svg[data-plan] line[data-seam]")];
     out.seamHits = seamHits.length;
-    out.liveSeams = seamHits.filter((h) => h.querySelector("title") || !h.classList.contains("seam-hit") || getComputedStyle(h).cursor !== (h.classList.contains("tap") ? "pointer" : "default")).length;
+    out.liveSeams = seamHits.filter((h) => h.querySelector("title") || getComputedStyle(h).cursor !== (h.getAttribute("role") === "button" ? "pointer" : "default")).length;
     const along = (l, h) => {
       const n = (e, a) => Number(e.getAttribute(a));
       const vertical = n(h, "x1") === n(h, "x2");
@@ -239,9 +239,9 @@ function drive() {
       const [ha, hb] = span(h);
       return (n(l, "x1") === n(l, "x2")) === vertical && Math.abs(n(l, c) - n(h, c)) < 2 && a < hb - 1 && b > ha + 1;
     };
-    out.dashedSeams = [...document.querySelectorAll("svg.plan line[stroke-dasharray]")].filter((l) => seamHits.some((h) => along(l, h))).length;
-    const plan = document.querySelector("svg.plan");
-    out.plan = compartments(plan, plan.querySelectorAll("rect.cmp"), "data-cell", 16, 20, plan.querySelectorAll("[data-drawer]"));
+    out.dashedSeams = [...document.querySelectorAll("svg[data-plan] line[stroke-dasharray]")].filter((l) => seamHits.some((h) => along(l, h))).length;
+    const plan = document.querySelector("svg[data-plan]");
+    out.plan = compartments(plan, plan.querySelectorAll("rect[data-cell]"), "data-cell", 16, 20, plan.querySelectorAll("[data-drawer]"));
     document.querySelector('button[aria-label="Legend"]').click();
     await until(() => document.querySelector('[role="dialog"][aria-label="Legend"] [data-mark="seam"]'));
     out.legendFills = [...new Set([...document.querySelectorAll('[role="dialog"][aria-label="Legend"] [data-mark="seam"] rect[fill]')].map((e) => getComputedStyle(e).fill))];
@@ -251,13 +251,13 @@ function drive() {
       b.click();
       // The bar is React: the popover draws a microtask after the click.
       await until(() => document.querySelector(".tpop b")?.textContent === b.querySelector(".ti-id")?.textContent, 2000).catch(() => {});
-      out.pieces.push([b.querySelector(".ti-id")?.textContent, document.querySelector(".tpop b")?.textContent, document.querySelectorAll("svg.plan rect.cmp.selected").length]);
+      out.pieces.push([b.querySelector(".ti-id")?.textContent, document.querySelector(".tpop b")?.textContent, document.querySelectorAll("svg[data-plan] rect[data-cell][data-selected]").length]);
     }
-    out.cellIds = [...new Set([...document.querySelectorAll("svg.plan rect.cmp")].map((e) => e.getAttribute("data-cell")))].sort();
+    out.cellIds = [...new Set([...document.querySelectorAll("svg[data-plan] rect[data-cell]")].map((e) => e.getAttribute("data-cell")))].sort();
     await until(() => index().length > 1);
     out.saved = index().length;
     out.inBrowser = browserIndex().length;
-    const cells = [...document.querySelectorAll("rect.cmp")];
+    const cells = [...document.querySelectorAll("svg[data-plan] rect[data-cell]")];
     const area = (e) => e.width.baseVal.value * e.height.baseVal.value;
     cells.reduce((a, b) => (area(b) > area(a) ? b : a)).dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await until(() => document.querySelector(".selp .pseg"));

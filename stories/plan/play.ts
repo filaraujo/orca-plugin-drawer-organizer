@@ -42,7 +42,7 @@ async function pressLine(hit: SVGLineElement, px: number) {
   const box = hit.getBoundingClientRect();
   const x = box.left + box.width / 2;
   const y = box.top + box.height / 2;
-  const across = hit.classList.contains("seam-hit") ? box.height > box.width : hit.classList.contains("x");
+  const across = hit.getAttribute("x1") === hit.getAttribute("x2");
   const at = (t: number) => ({ clientX: across ? x + t : x, clientY: across ? y : y - t, pointerId: 1, button: 0, bubbles: true, isPrimary: true });
   hit.dispatchEvent(new PointerEvent("pointerdown", at(0)));
   for (const t of px ? [px / 4, px / 2, px] : []) {
@@ -55,7 +55,7 @@ async function pressLine(hit: SVGLineElement, px: number) {
 
 function hitLine(root: HTMLElement, id: string, seam = false, stretch?: readonly string[]): SVGLineElement {
   const tap = stretch ? `[data-stretch="${stretch.join(" ")}"]` : ":not([data-stretch])";
-  const hit = root.querySelector<SVGLineElement>(`.sc-live line.dv-hit${seam ? `.seam-hit.tap${tap}` : ":not(.seam-hit)"}[data-div="${id}"]`);
+  const hit = root.querySelector<SVGLineElement>(`.sc-live line[data-div="${id}"]${seam ? `[data-seam][role="button"]${tap}` : ":not([data-seam])"}`);
   if (!hit) throw new Error(`no ${seam ? `tappable seam${stretch ? ` stretch ${stretch.join(" ")}` : ""}` : "divider"} ${id} on the plan`);
   return hit;
 }
@@ -75,7 +75,7 @@ export async function tapSeam(root: HTMLElement, id: string, stretch?: readonly 
 const PIECE_SIDES = ["left", "right", "front", "back"] as const;
 
 export async function pushWall(root: HTMLElement, side: (typeof PIECE_SIDES)[number], mm: number) {
-  const hit = root.querySelector<SVGLineElement>(`.sc-live line.piece-hit[data-piece-wall="${PIECE_SIDES.indexOf(side)}"]`);
+  const hit = root.querySelector<SVGLineElement>(`.sc-live line[data-piece-wall="${PIECE_SIDES.indexOf(side)}"]`);
   if (!hit) throw new Error(`no ${side} wall grip on the selected piece`);
   await pressLine(hit, mm * liveScale(root));
 }

@@ -9,7 +9,7 @@ function drive() {
   const done = () => { const pre = document.createElement("pre"); pre.id = "smoke"; pre.textContent = JSON.stringify(out); document.body.append(pre); };
   const until = (test, ms = 20000) => new Promise((res, rej) => { const t0 = Date.now(); const tick = () => { try { if (test()) return res(); } catch (e) { return rej(e); } if (Date.now() - t0 > ms) rej(new Error("timed out: " + test)); else setTimeout(tick, 50); }; tick(); });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const size = () => [...document.querySelectorAll("svg.plan text")].map((x) => x.textContent).filter((x) => x.includes("×"));
+  const size = () => [...document.querySelectorAll("svg[data-plan] text")].map((x) => x.textContent).filter((x) => x.includes("×"));
   const sizes = () => size().slice(0, 9).join(" | ");
   // After an edit, wait for the plan's sizes to change and then hold for 200 ms, rather than for a fixed time.
   // `before` null: the edit changes no size, so only wait for it to hold.
@@ -21,14 +21,14 @@ function drive() {
   (async () => {
     await until(() => document.querySelector(".d-row"));
     document.querySelector(".d-row").click();
-    await until(() => !document.getElementById("editor").hidden && document.querySelector('svg.plan rect.cmp[data-cell="c6"]'));
+    await until(() => !document.getElementById("editor").hidden && document.querySelector('svg[data-plan] rect[data-cell="c6"]'));
     await sleep(300);
-    const svg = document.querySelector("svg.plan");
-    const sel = async () => { document.querySelector('svg.plan rect.cmp[data-cell="c6"]').dispatchEvent(new MouseEvent("click", { bubbles: true })); await until(() => svg.querySelector("[data-piece-wall]")); await sleep(200); };
-    const k = document.querySelector('svg.plan rect.cmp[data-cell="c6"]').getBoundingClientRect().width / 161.4;
+    const svg = document.querySelector("svg[data-plan]");
+    const sel = async () => { document.querySelector('svg[data-plan] rect[data-cell="c6"]').dispatchEvent(new MouseEvent("click", { bubbles: true })); await until(() => svg.querySelector("[data-piece-wall]")); await sleep(200); };
+    const k = document.querySelector('svg[data-plan] rect[data-cell="c6"]').getBoundingClientRect().width / 161.4;
     const grip = (which) => {
       const hits = [...svg.querySelectorAll("[data-piece-wall]")];
-      const xs = hits.filter((h) => h.classList.contains(which === "left" || which === "right" ? "x" : "y"));
+      const xs = hits.filter((h) => (h.getAttribute("x1") === h.getAttribute("x2")) === (which === "left" || which === "right"));
       const pick = (a, b) => { const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return which === "left" ? (ra.x < rb.x ? a : b) : which === "right" ? (ra.x > rb.x ? a : b) : which === "top" ? (ra.y < rb.y ? a : b) : (ra.y > rb.y ? a : b); };
       return xs.reduce(pick);
     };
@@ -48,7 +48,7 @@ function drive() {
     };
     out.log.push("start: " + sizes());
     const sizeCheck = async (cell, label) => {
-      document.querySelector(`svg.plan rect.cmp[data-cell="${cell}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      document.querySelector(`svg[data-plan] rect[data-cell="${cell}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true }));
       await sleep(400);
       const w = document.querySelector('.selp input[aria-label="Width"]');
       const dd = document.querySelector('.selp input[aria-label="Depth"]');
