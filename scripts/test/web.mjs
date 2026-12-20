@@ -331,7 +331,7 @@ function colourProblems(where, d, spanning = 0, count = 2) {
   ];
 }
 const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-// The built site as Cloudflare serves it (test/smoke/site.mjs); OrcaSlicer's tab is the same site with a host installed first.
+// The built site as Cloudflare serves it (scripts/test/site.mjs); OrcaSlicer's tab is the same site with a host installed first.
 const site = await serveSite();
 try {
   for (const mode of ["web", "plugin"]) {
