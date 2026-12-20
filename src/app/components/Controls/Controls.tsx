@@ -190,7 +190,7 @@ export function SelectField<T extends string>({ label, options, current, onPick 
             <button
               key={o.value}
               type="button"
-              className="flex h-8 cursor-pointer items-center gap-2 rounded-6 px-2 text-left text-13 font-medium whitespace-nowrap text-ink hover:bg-soft focus-visible:bg-soft focus-visible:outline-0 touch:min-h-11 touch:min-w-11"
+              className="flex h-8 cursor-pointer items-center gap-2 rounded-6 px-2 text-left text-13 font-medium whitespace-nowrap text-ink hover:bg-soft focus-visible:bg-soft focus-visible:outline-hidden touch:min-h-11 touch:min-w-11"
               role="menuitemradio"
               aria-checked={o.value === current}
               onClick={() => {
