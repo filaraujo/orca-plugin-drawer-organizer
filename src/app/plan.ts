@@ -66,7 +66,7 @@ export function planHandle() {
     },
     dragging: () => moved,
     selectionBox(): DOMRect | null {
-      const els = svg ? [...svg.querySelectorAll(".sel-anchor")] : [];
+      const els = svg ? [...svg.querySelectorAll("[data-sel-anchor]")] : [];
       if (!els.length) return null;
       const rs = els.map((el) => el.getBoundingClientRect());
       const l = Math.min(...rs.map((r) => r.left));

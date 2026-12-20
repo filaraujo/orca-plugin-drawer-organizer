@@ -43,8 +43,8 @@ export function LiveView({ view, plan, children }: { view: View; plan: ReactNode
           <>
             <line x1={o.gap.line[0][0]} y1={o.gap.line[0][1]} x2={o.gap.line[1][0]} y2={o.gap.line[1][1]} className="gap-line" />
             <g>
-              <polygon points={o.gap.strip.points} className="strip" />
-              <text className="strip-t" textAnchor="middle" transform={o.gap.strip.transform}>
+              <polygon points={o.gap.strip.points} className="fill-ruler" />
+              <text className="fill-muted2 text-11 font-semibold" textAnchor="middle" dominantBaseline="central" transform={o.gap.strip.transform}>
                 {o.gap.strip.label}
               </text>
             </g>

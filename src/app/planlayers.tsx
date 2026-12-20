@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
-import { notchSpan, type Compartment, type GeneratedDivider, type Rect, type WallSegment } from "../core/index.js";
+import { notchSpan, type Axis, type Compartment, type GeneratedDivider, type Rect, type WallSegment } from "../core/index.js";
+import { cx as classes } from "./cx.js";
 import { mm } from "./format.js";
 import { isShrunk, type MarkKind } from "./legend.js";
 import { INK, TEAL } from "./modelface.js";
@@ -97,7 +98,7 @@ export function floorsLayer(ctx: PlanCtx): Els {
   for (const [id, c] of input.raw) {
     const fill = input.colors.get(id)?.tint;
     if (!fill) continue;
-    for (const p of floorPieces(ctx, c)) out.push(<rect {...rectOf(ctx, p)} fill={fill} className="nohit" data-cell-fill={id} />);
+    for (const p of floorPieces(ctx, c)) out.push(<rect {...rectOf(ctx, p)} fill={fill} className="pointer-events-none" data-cell-fill={id} />);
   }
   if (!input.resize?.resized.length) return out;
   out.push(
@@ -110,7 +111,7 @@ export function floorsLayer(ctx: PlanCtx): Els {
   for (const id of input.resize.resized) {
     const c = input.raw.get(id);
     if (!c) continue;
-    for (const p of floorPieces(ctx, c)) out.push(<rect {...rectOf(ctx, p)} fill="url(#rz-hatch)" className="nohit resized" />);
+    for (const p of floorPieces(ctx, c)) out.push(<rect {...rectOf(ctx, p)} fill="url(#rz-hatch)" className="pointer-events-none" data-resized="" />);
   }
   return out;
 }
@@ -121,10 +122,16 @@ export function gapsLayer(ctx: PlanCtx): { defs: Els; areas: Els } {
   const areas: Els = [];
   for (const g of input.gaps) {
     const r = gapBox(g, input.size, input.wall);
-    areas.push(<rect x={X(r.x)} y={Y(r.y + r.d)} width={r.w * k} height={r.d * k} fill="url(#gap-hatch)" className="gap" data-gap={g.id} />);
+    areas.push(<rect x={X(r.x)} y={Y(r.y + r.d)} width={r.w * k} height={r.d * k} fill="url(#gap-hatch)" className="cursor-pointer hover:stroke-accent hover:stroke-2" data-gap={g.id} />);
     if (r.w * k > 110 && r.d * k > 30) {
       areas.push(
-        <text x={X(r.x + r.w / 2)} y={Y(r.y + r.d / 2) + 4} className="gap-t">
+        <text
+          x={X(r.x + r.w / 2)}
+          y={Y(r.y + r.d / 2) + 4}
+          textAnchor="middle"
+          paintOrder="stroke"
+          className="pointer-events-none fill-muted stroke-ground stroke-4 text-11 font-medium"
+        >
           {`Empty · ${mm(g.w)} × ${mm(g.d)}`}
         </text>,
       );
@@ -150,12 +157,12 @@ export function tileIdsLayer(ctx: PlanCtx): { ids: Els; outlines: Els; boxes: Bo
     if (!p) continue;
     const b = p.drawn;
     ids.push(
-      <text x={b.r - TILE_ID_INSET} y={b.b - TILE_ID_INSET} textAnchor="end" className="tile-id">
+      <text x={b.r - TILE_ID_INSET} y={b.b - TILE_ID_INSET} textAnchor="end" className="pointer-events-none fill-ink2 text-10 font-bold" data-tile-id="">
         {t.id}
       </text>,
     );
     boxes.push({ l: b.r - TILE_ID_INSET - t.id.length * 6.5, r: b.r - TILE_ID_INSET, t: b.b - TILE_ID_INSET - 9, b: b.b - TILE_ID_INSET + 2 });
-    if (!t.fits) outlines.push(<rect {...box({ l: b.l + 1.5, t: b.t + 1.5, r: b.r - 1.5, b: b.b - 1.5 })} fill="none" stroke={ORANGE} strokeWidth={3} className="nohit" />);
+    if (!t.fits) outlines.push(<rect {...box({ l: b.l + 1.5, t: b.t + 1.5, r: b.r - 1.5, b: b.b - 1.5 })} fill="none" stroke={ORANGE} strokeWidth={3} className="pointer-events-none" />);
   }
   return { ids, outlines, boxes };
 }
@@ -164,7 +171,14 @@ export function cellHitsLayer(ctx: PlanCtx): Els {
   const { input } = ctx;
   return [...input.raw].flatMap(([id, c]) => {
     const sel = cellSelected(input.selection, id);
-    return floorPieces(ctx, c).map((p) => <rect className={`cmp${sel ? " selected" : ""}`} {...rectOf(ctx, p)} data-cell={id} />);
+    return floorPieces(ctx, c).map((p) => (
+      <rect
+        {...rectOf(ctx, p)}
+        className={classes("cursor-pointer", sel ? "fill-accent-a14" : "fill-transparent hover:fill-accent-a7")}
+        data-cell={id}
+        data-selected={sel ? "" : undefined}
+      />
+    ));
   });
 }
 
@@ -173,7 +187,7 @@ export function previewLines(ctx: PlanCtx): Els {
   const { cell: c, axis, centres } = ctx.input.preview;
   const vertical = axis === "x";
   return centres.flatMap((at) =>
-    ctx.lineParts(vertical, at, ...across(c, vertical)).map((p) => <line {...ctx.lineAt(vertical, at, p.a, p.b, p.dx, p.dy)} stroke={TEAL} strokeWidth={2} strokeDasharray="6 4" className="nohit" />),
+    ctx.lineParts(vertical, at, ...across(c, vertical)).map((p) => <line {...ctx.lineAt(vertical, at, p.a, p.b, p.dx, p.dy)} stroke={TEAL} strokeWidth={2} strokeDasharray="6 4" />),
   );
 }
 
@@ -199,32 +213,32 @@ export function labelsLayer(ctx: PlanCtx, labels: readonly SizeLabel[]): Els {
   const els: Els = [];
   for (const { c, sel, text, cx, cy, fits } of labels) {
     const raw = ctx.input.raw.get(c.id);
-    const cls = `lbl${fits || sel ? "" : " small"}${sel ? " sel" : ""}`;
-    const label = (
-      <text x={cx} y={cy}>
+    const opacity = fits || sel ? "opacity-(--lbl)" : "opacity-0";
+    const label = (accent: boolean) => (
+      <text x={cx} y={cy} textAnchor="middle" dominantBaseline="middle" className={classes("text-11 font-semibold", accent ? "fill-accent-ink" : "fill-ink2")}>
         {text}
       </text>
     );
     if (!isShrunk(c, raw)) {
       els.push(
-        <g className={cls} data-cell={c.id}>
-          {label}
+        <g className={classes("pointer-events-none", opacity)} data-cell={c.id}>
+          {label(sel)}
         </g>,
       );
       continue;
     }
     const tw = text.length * 6.1;
-    const underline = <line x1={cx - tw / 2} x2={cx + tw / 2} y1={cy + 8} y2={cy + 8} className="dotted" />;
+    const underline = <line x1={cx - tw / 2} x2={cx + tw / 2} y1={cy + 8} y2={cy + 8} strokeWidth={1.5} strokeDasharray="1.5 2" className="stroke-ink2" />;
     els.push(
-      <g className={`${cls} shrunk`} data-cell={c.id}>
-        {label}
+      <g className={classes("pointer-events-auto", opacity)} data-cell={c.id}>
+        {label(sel)}
         {underline}
         <title>{`${mm(raw!.w)} × ${mm(raw!.d)} before the seam wall`}</title>
       </g>,
     );
     ctx.hi.shrunk.push(
-      <g className="lbl">
-        {label}
+      <g className="opacity-(--lbl)">
+        {label(false)}
         {underline}
       </g>,
     );
@@ -255,6 +269,8 @@ function dividerWalls(g: DividerGeom): Els {
   return v.seam ? [] : g.parts.map(({ l }) => <line {...l} stroke={sel ? TEAL : INK} strokeWidth={DIV_PX} />);
 }
 
+const wallHit = (axis: Axis) => classes("stroke-transparent hover:stroke-accent-a25", axis === "x" ? "cursor-ew-resize" : "cursor-ns-resize");
+
 function dividerHits(ctx: PlanCtx, g: DividerGeom): Els {
   const { v, vertical, c } = g;
   const out: Els = [];
@@ -263,12 +279,12 @@ function dividerHits(ctx: PlanCtx, g: DividerGeom): Els {
   const seamHit = (l: Line, tap?: { label: string; stretch?: readonly string[] }) => (
     <line
       {...l}
-      className={`dv-hit seam-hit${tap ? " tap" : ""}`}
+      className={tap ? "cursor-pointer stroke-transparent outline-hidden hover:stroke-accent-a25 focus-visible:stroke-accent-a25" : "cursor-default stroke-transparent"}
+      strokeWidth={tap ? ctx.seamHitPx : ctx.hitPx}
       data-div={v.id}
       data-seam={v.seamMode === "on" ? "on" : "auto"}
       {...(tap ? { tabIndex: 0, role: "button", "aria-label": tap.label } : {})}
       {...(tap?.stretch ? { "data-stretch": tap.stretch.join(" ") } : {})}
-      style={{ strokeWidth: `${tap ? ctx.seamHitPx : ctx.hitPx}px` }}
     />
   );
   const onSeam = v.seam ? g.parts : [];
@@ -281,7 +297,7 @@ function dividerHits(ctx: PlanCtx, g: DividerGeom): Els {
       if (to > from) out.push(seamHit(ctx.lineAt(vertical, c, from, to, line.dx, line.dy), tap));
     }
   }
-  for (const { l } of v.seam ? [] : g.parts) out.push(<line {...l} className={`dv-hit ${v.axis}`} data-div={v.id} style={{ strokeWidth: `${ctx.hitPx}px` }} />);
+  for (const { l } of v.seam ? [] : g.parts) out.push(<line {...l} strokeWidth={ctx.hitPx} className={wallHit(v.axis)} data-div={v.id} />);
   return out;
 }
 
@@ -290,7 +306,7 @@ function dividerSelection(ctx: PlanCtx, g: DividerGeom): Els {
   const { v, picked, sel, vertical, c, a, b } = g;
   const out: Els = [];
   if (input.resize?.moving.some((m) => m.id === v.id)) {
-    for (const { l } of g.parts) out.push(<line {...l} stroke={TEAL} strokeWidth={DIV_PX} className="nohit moving" />);
+    for (const { l } of g.parts) out.push(<line {...l} stroke={TEAL} strokeWidth={DIV_PX} className="pointer-events-none" data-moving="" />);
   }
   if (!sel) return out;
   const stretchKeys = picked?.id === v.id && v.seam ? picked.stretch : undefined;
@@ -303,7 +319,7 @@ function dividerSelection(ctx: PlanCtx, g: DividerGeom): Els {
       .map((p) => ({ ...p, l: nudge(p.l, vertical, wallPx(vertical, side)) }));
   const lines = !v.seam ? [g.parts] : [wallParts(-1, stretch && [stretch]), wallParts(1, stretch && [stretch])];
   for (const ps of lines) {
-    for (const { l } of ps) out.push(<line {...l} stroke={TEAL} strokeWidth={v.seam ? DIV_PX : DIV_PX + 2} className={v.seam ? "nohit" : "nohit sel-anchor"} />);
+    for (const { l } of ps) out.push(<line {...l} stroke={TEAL} strokeWidth={v.seam ? DIV_PX : DIV_PX + 2} className="pointer-events-none" data-sel-anchor={v.seam ? undefined : ""} />);
   }
   if (v.seam) {
     const m = stretch ? (stretch[0] + stretch[1]) / 2 : (a + b) / 2;
@@ -315,7 +331,8 @@ function dividerSelection(ctx: PlanCtx, g: DividerGeom): Els {
         width={0.01}
         height={0.01}
         fill="none"
-        className="nohit sel-anchor seam-anchor"
+        className="pointer-events-none outline-none"
+        data-sel-anchor=""
         tabIndex={-1}
         data-seam={v.id}
       />,
@@ -345,7 +362,7 @@ function dividerNotches(ctx: PlanCtx, g: DividerGeom): Els {
       const m = alongPx(ctx, g, mark.along, side);
       const off = side ? wallPx(g.vertical, side) : 0;
       const r = g.vertical ? { x: m.x + off - DIV_PX / 2, y: m.y - n / 2, width: DIV_PX, height: n } : { x: m.x - n / 2, y: m.y + off - DIV_PX / 2, width: n, height: DIV_PX };
-      out.push(<rect {...r} fill={g.sel ? NOTCH_SEL : NOTCH} className="nohit" />);
+      out.push(<rect {...r} fill={g.sel ? NOTCH_SEL : NOTCH} className="pointer-events-none" />);
       const ring = { x: r.x - RING_GAP, y: r.y - RING_GAP, width: r.width + 2 * RING_GAP, height: r.height + 2 * RING_GAP };
       ctx.hi.notch.push(<rect {...r} fill={TEAL} />, <rect {...ring} rx={RING_GAP} fill="none" stroke={TEAL} strokeWidth={RING_PX} />);
     }
@@ -357,22 +374,23 @@ function dividerHeights(ctx: PlanCtx, g: DividerGeom, taken: Box[]): Els {
   const { vertical } = g;
   const out: Els = [];
   for (const mark of marksOf(g)) {
-    if (mark.height === undefined) continue;
+    const { height } = mark;
+    if (height === undefined) continue;
     const m = alongPx(ctx, g, mark.at);
-    const tw = 7 + mm(mark.height).length * 6.8;
+    const tw = 7 + mm(height).length * 6.8;
     const box: Box = vertical ? { l: m.x + DIV_PX / 2 + 4.5, r: m.x + DIV_PX / 2 + 4.5 + tw, t: m.y - 7, b: m.y + 7 } : { l: m.x - tw / 2, r: m.x + tw / 2, t: m.y - 18, b: m.y - 4 };
     const ends = [alongPx(ctx, g, mark.from), alongPx(ctx, g, mark.to)].map((p) => (vertical ? p.y : p.x));
     const slide = tagSlide(box, vertical ? "y" : "x", [ends[0], ends[1]], taken);
     taken.push(vertical ? { ...box, t: box.t + slide, b: box.b + slide } : { ...box, l: box.l + slide, r: box.r + slide });
     const pos = vertical ? { x: m.x + DIV_PX / 2 + 4.5, y: m.y + slide, textAnchor: "start" as const } : { x: m.x + slide, y: m.y - 11, textAnchor: "middle" as const };
-    const tag = (
-      <text {...pos} className="hlbl">
-        <tspan className="hlbl-h">H</tspan>
-        <tspan className="hlbl-v">{mm(mark.height)}</tspan>
+    const tag = (highlighted: boolean) => (
+      <text {...pos} dominantBaseline="central" className="pointer-events-none">
+        <tspan className={classes("text-10 font-semibold", highlighted ? "fill-accent" : "fill-subtle")}>H</tspan>
+        <tspan className={classes("text-11 font-bold", highlighted ? "fill-accent" : "fill-ink")}>{mm(height)}</tspan>
       </text>
     );
-    out.push(tag);
-    ctx.hi.height.push(tag);
+    out.push(tag(false));
+    ctx.hi.height.push(tag(true));
   }
   return out;
 }
@@ -402,9 +420,9 @@ export function pieceWallsLayer(ctx: PlanCtx): { overlays: Els; hits: Els } {
       const mx = (l.x1 + l.x2) / 2;
       const my = (l.y1 + l.y2) / 2;
       const [gw, gh] = vertical ? [8, 26] : [26, 8];
-      if (pw.on) overlays.push(<line {...l} stroke={TEAL} strokeWidth={DIV_PX} className="nohit moving" />);
-      hits.push(<rect x={mx - gw / 2} y={my - gh / 2} width={gw} height={gh} rx={4} className={`handle piece-grip${pw.on ? " on" : ""}`} />);
-      hits.push(<line {...l} className={`dv-hit piece-hit ${pw.axis}`} data-piece-wall={String(i)} style={{ strokeWidth: `${ctx.hitPx}px` }} />);
+      if (pw.on) overlays.push(<line {...l} stroke={TEAL} strokeWidth={DIV_PX} className="pointer-events-none" data-moving="" />);
+      hits.push(<rect x={mx - gw / 2} y={my - gh / 2} width={gw} height={gh} rx={4} data-grip={pw.on ? "on" : ""} />);
+      hits.push(<line {...l} strokeWidth={ctx.hitPx} className={wallHit(pw.axis)} data-piece-wall={String(i)} />);
     }
   });
   return { overlays, hits };
@@ -414,12 +432,12 @@ export function seamsLayer(ctx: PlanCtx): { under: Els; drawerHits: Els } {
   const under: Els = [];
   for (const p of ctx.tiles) {
     for (const g of p.strips) {
-      under.push(<rect {...box(g)} fill="#fff" className="nohit" />);
+      under.push(<rect {...box(g)} fill="#fff" className="pointer-events-none" />);
       ctx.hi.seam.push(<rect {...box(g)} fill={TEAL} />);
     }
   }
-  for (const p of ctx.tiles) under.push(<path d={p.wall} fill="none" stroke={INK} strokeWidth={DIV_PX} className="nohit" />);
-  const drawerHits = ctx.tiles.flatMap((p) => outerWallLines(p.drawn, p.t.outer, DIV_PX).map((l) => <line {...l} className="drawer-hit" data-drawer-wall="" />));
+  for (const p of ctx.tiles) under.push(<path d={p.wall} fill="none" stroke={INK} strokeWidth={DIV_PX} className="pointer-events-none" />);
+  const drawerHits = ctx.tiles.flatMap((p) => outerWallLines(p.drawn, p.t.outer, DIV_PX).map((l) => <line {...l} strokeWidth={6} pointerEvents="stroke" className="cursor-default stroke-transparent" data-drawer-wall="" />));
   return { under, drawerHits };
 }
 
@@ -434,14 +452,14 @@ export function floorSeamsLayer(ctx: PlanCtx): { overlays: Els; hits: Els; ticks
     for (const q of lineParts(vertical, f.position, ...f.span)) {
       const l = lineAt(vertical, f.position, q.a, q.b, q.dx, q.dy);
       ctx.hi.forced.push(<line {...l} stroke={TEAL} strokeWidth={SEAM_GAP_PX} />);
-      overlays.push(<line {...l} stroke={on ? TEAL : INK} strokeWidth={on ? DIV_PX : 1.6} strokeDasharray="7 5" className={`nohit floor-seam${on ? " sel-anchor" : ""}`} />);
-      hits.push(<line {...l} className="dv-hit seam-hit" data-forced={String(i)} style={{ strokeWidth: `${ctx.hitPx}px` }} />);
+      overlays.push(<line {...l} stroke={on ? TEAL : INK} strokeWidth={on ? DIV_PX : 1.6} strokeDasharray="7 5" className="pointer-events-none" data-sel-anchor={on ? "" : undefined} />);
+      hits.push(<line {...l} strokeWidth={ctx.hitPx} className="cursor-default stroke-transparent" data-forced={String(i)} />);
     }
   });
   if (!ctx.ex.split) {
     for (const f of input.forcedSeams) {
       for (const l of forcedTicks(f, input.size, ctx.X, ctx.Y, DIV_PX, input.forcedSeams)) {
-        ticks.push(<line {...l} stroke={INK} strokeWidth={DIV_PX} className="nohit" />);
+        ticks.push(<line {...l} stroke={INK} strokeWidth={DIV_PX} className="pointer-events-none" />);
         ctx.hi.forced.push(<line {...l} stroke={TEAL} strokeWidth={DIV_PX} />);
       }
     }
@@ -458,7 +476,7 @@ export function selectionOutline(ctx: PlanCtx, outlinesOf: (rect: Rect) => strin
   const x0 = Math.min(...cells.map((c) => c.x));
   const y0 = Math.min(...cells.map((c) => c.y));
   const rect = { x: x0, y: y0, w: Math.max(...cells.map((c) => c.x + c.w)) - x0, d: Math.max(...cells.map((c) => c.y + c.d)) - y0 };
-  return outlinesOf(rect).map((d) => <path d={d} fill="none" stroke={TEAL} strokeWidth={DIV_PX} className="nohit sel-outline sel-anchor" />);
+  return outlinesOf(rect).map((d) => <path d={d} fill="none" stroke={TEAL} strokeWidth={DIV_PX} className="pointer-events-none" data-sel-anchor="" />);
 }
 
 export function gapSelection(ctx: PlanCtx): Els {
@@ -479,7 +497,8 @@ export function gapSelection(ctx: PlanCtx): Els {
       stroke={TEAL}
       strokeWidth={2.5}
       strokeDasharray="6 4"
-      className="nohit sel-anchor"
+      className="pointer-events-none"
+      data-sel-anchor=""
     />,
   ];
 }
@@ -496,16 +515,16 @@ export function rulers(ctx: PlanCtx): Els {
   const mid = (near + far) / 2;
   const left = L - mid;
   return [
-    <rect x={L} y={F + near} width={R - L} height={STRIP_PX} className="strip" />,
-    <rect x={L - far} y={B} width={STRIP_PX} height={F - B} className="strip" />,
-    <rect x={L - far} y={F + near} width={STRIP_PX} height={STRIP_PX} className="strip-corner" />,
-    <text x={L + 10} y={F + mid} className="strip-t front">
+    <rect x={L} y={F + near} width={R - L} height={STRIP_PX} className="pointer-events-none fill-ruler" />,
+    <rect x={L - far} y={B} width={STRIP_PX} height={F - B} className="pointer-events-none fill-ruler" />,
+    <rect x={L - far} y={F + near} width={STRIP_PX} height={STRIP_PX} className="pointer-events-none fill-line" />,
+    <text x={L + 10} y={F + mid} dominantBaseline="central" className="pointer-events-none fill-ink text-11 font-bold tracking-[.06em]">
       FRONT
     </text>,
-    <text x={R - 10} y={F + mid} className="strip-t" textAnchor="end">
+    <text x={R - 10} y={F + mid} textAnchor="end" dominantBaseline="central" className="pointer-events-none fill-muted2 text-11 font-semibold">
       {`${mm(w)} mm`}
     </text>,
-    <text x={left} y={(B + F) / 2} className="strip-t" textAnchor="middle" transform={`rotate(-90 ${left} ${(B + F) / 2})`}>
+    <text x={left} y={(B + F) / 2} textAnchor="middle" dominantBaseline="central" className="pointer-events-none fill-muted2 text-11 font-semibold" transform={`rotate(-90 ${left} ${(B + F) / 2})`}>
       {`${mm(d)} mm`}
     </text>,
   ];

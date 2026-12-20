@@ -45,7 +45,7 @@ async function moves(root: HTMLElement, axis: Axis, id: string, resizes: string[
 
 function gripsOn(root: HTMLElement): string[] {
   const sides = ["left", "right", "front", "back"];
-  return [...root.querySelectorAll(".sc-live rect.piece-grip.on")].map((g) => sides[Number(g.nextElementSibling?.getAttribute("data-piece-wall"))]);
+  return [...root.querySelectorAll(".sc-live rect[data-grip='on']")].map((g) => sides[Number(g.nextElementSibling?.getAttribute("data-piece-wall"))]);
 }
 
 async function typeSize(root: HTMLElement, axis: Axis, mm: number) {
@@ -69,7 +69,7 @@ export const DefaultWall: StoryObj = {
         await picker(root, { x0: "drawer", x1: "moving", y0: "drawer", y1: "drawer" });
         await moves(root, "x", "d1", ["c2"]);
         await expect(liveOf(root).sizeRows.map((x) => x.axis), "a W row only").toEqual(["x"]);
-        await expect(root.querySelectorAll(".sc-live rect.resized").length, "c2 hatched").toBeGreaterThan(0);
+        await expect(root.querySelectorAll(".sc-live rect[data-resized]").length, "c2 hatched").toBeGreaterThan(0);
         await expect(gripsOn(root), "no piece wall moves").toEqual([]);
       },
     );

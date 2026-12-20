@@ -64,7 +64,7 @@ export async function tapCompartment(root: HTMLElement, i = 0) {
 
 /** Taps the `i`th wall on the plan, or seam with `seam`: a press and release without moving. */
 export async function tapLine(root: HTMLElement, seam = false, i = 0) {
-  const sel = seam ? "line.dv-hit.seam-hit.tap" : "line.dv-hit:not(.seam-hit)";
+  const sel = seam ? 'line[data-div][data-seam][role="button"]' : "line[data-div]:not([data-seam])";
   const hit = await waitFor(() => {
     const all = planOf(root).querySelectorAll<SVGLineElement>(sel);
     expect(all.length).toBeGreaterThan(i);

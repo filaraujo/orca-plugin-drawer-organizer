@@ -33,12 +33,16 @@
   --color-line3: var(--line3);
   --color-hair: var(--hair);
   --color-hair2: var(--hair2);
+  --color-ruler: var(--ruler);
   --color-accent: var(--accent);
   --color-accent2: var(--accent2);
   --color-accent-ink: var(--accent-ink);
   --color-accent-bg: var(--accent-bg);
   --color-accent-bg2: var(--accent-bg2);
   --color-accent-tint: var(--accent-tint);
+  --color-accent-a7: var(--accent-a7);
+  --color-accent-a14: var(--accent-a14);
+  --color-accent-a25: var(--accent-a25);
   --color-warn: var(--warn);
   --color-warn-ink: var(--warn-ink);
   --color-warn-bg: var(--warn-bg);
