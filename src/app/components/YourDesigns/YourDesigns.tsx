@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import type { AccountState, AccountView } from "../../accountstate.js";
 import { designStatus } from "../../designstatus.js";
 import { relativeTime } from "../../format.js";
@@ -79,9 +80,10 @@ export function YourDesigns({
   const grouped = signedIn && picked === null && designs.some((d) => marks[d.id]);
   const projectName = (id: string | null) => (id ? projects.find((p) => p.id === id)?.name : undefined);
 
+  /** To the Not synced group, which only All designs has: drawn at once when a project was picked, to scroll to it. */
   function showNotSynced() {
-    const at = list.current?.querySelector("h3") ?? list.current?.querySelector("[data-not-synced]");
-    at?.scrollIntoView({ behavior: "smooth", block: "start" });
+    flushSync(() => store.set({ picked: null }));
+    list.current?.querySelector("h3")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   const row = (d: SavedDesign) => (
