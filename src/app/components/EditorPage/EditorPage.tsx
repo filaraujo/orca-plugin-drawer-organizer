@@ -12,12 +12,12 @@ import { TopBar } from "../TopBar/TopBar.js";
 
 /**
  * The inspector: a 340 px panel beside the plan; on a narrow screen a bottom sheet with a grab handle,
- * slid in while there is something to show (`data-sel` on `#editor`).
+ * slid in while there is a selection or the Design tab is open (`data-sheet` on `#editor`).
  */
 const INSPECTOR = cx(
   "flex flex-[0_0_340px] flex-col gap-4 overflow-auto border-l border-line bg-white px-5.5 pt-4 pb-5.5",
   "narrow:fixed narrow:inset-x-0 narrow:bottom-0 narrow:z-20 narrow:max-h-[58vh] narrow:flex-none narrow:border-l-0 narrow:rounded-t-16 narrow:px-4 narrow:pt-2 narrow:pb-4 narrow:shadow-sheet",
-  "narrow:translate-y-[105%] narrow:transition-transform narrow:duration-200 narrow:ease-[ease] narrow:group-data-[sel]/editor:translate-none",
+  "narrow:translate-y-[105%] narrow:transition-transform narrow:duration-200 narrow:ease-[ease] narrow:group-data-[sheet]/editor:translate-none",
   "narrow:before:mx-auto narrow:before:mb-1.5 narrow:before:block narrow:before:h-1 narrow:before:w-10 narrow:before:flex-none narrow:before:rounded-2 narrow:before:bg-line2",
 );
 
@@ -29,7 +29,7 @@ const INSPECTOR = cx(
 export function EditorPage({ hidden = false }: { hidden?: boolean }) {
   const editor = useEditor();
   const { store, view, bar, trackInspector } = editor;
-  const hasSel = useStore(store, (s) => !!s.selection || s.tab === "design");
+  const sheet = useStore(store, (s) => !!s.selection || s.tab === "design");
   const exportOpen = useStore(store, (s) => s.exp.open);
 
   // The Editor's keys, while it shows. On the document, not the window, so a menu or popover that
@@ -42,7 +42,7 @@ export function EditorPage({ hidden = false }: { hidden?: boolean }) {
   }, [editor, hidden]);
 
   return (
-    <div id="editor" hidden={hidden} data-sel={hasSel ? "" : undefined} className="group/editor flex h-full flex-col">
+    <div id="editor" hidden={hidden} data-sheet={sheet ? "" : undefined} className="group/editor flex h-full flex-col">
       <ViewSelection />
       <div className="flex min-h-0 flex-1 narrow:relative">
         <main className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto px-5.5 py-4 narrow:p-2">

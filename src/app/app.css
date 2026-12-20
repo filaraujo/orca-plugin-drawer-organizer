@@ -111,14 +111,14 @@
   }
 }
 
-/* Narrow screens and coarse pointers, where a target grows to 44 px: `touch:min-h-11`. */
+/* Narrow screens and coarse pointers, where a target grows to 44 px: `touch:min-h-11`. Its width is `narrow`'s. */
 @custom-variant touch {
   @media (max-width:759.98px), (pointer:coarse) {
     @slot;
   }
 }
 
-/* Narrow screens only, whatever the pointer, where the inspector turns into a bottom sheet: `narrow:fixed`. */
+/* Narrow screens only, whatever the pointer, where the inspector turns into a bottom sheet: `narrow:fixed`. Its width is `touch`'s. */
 @custom-variant narrow {
   @media (max-width:759.98px) {
     @slot;
