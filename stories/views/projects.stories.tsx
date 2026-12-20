@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import type { Project } from "../../src/app/sync.js";
-import { clearBody, fakeAccount, type Held } from "./account.js";
+import { clearBody, fakeAccount, SAM, type Held } from "./account.js";
 import { designRows, example, HomePart, moreOf, rowName, rowsDrawn, saved, storyHome } from "./home.js";
 
 /** Projects on Home (#399): the designs card's side column, moving designs, and deleting a project. */
@@ -339,6 +339,43 @@ export const NotSynced: StoryObj = {
     await expect(move.querySelector("small")).toBeNull();
     // The last row's menu stays on screen: it opens above when there's no room below.
     await expect(document.querySelector("[role=menu]")!.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+  },
+};
+
+/**
+ * The first sign-in's Show them leaves a project for All designs, where the Not synced group is (#517): from
+ * one with none of those designs, and from one with only some of them.
+ */
+export const ShowNotSynced: StoryObj = {
+  name: "Show them, from a project",
+  render: () => {
+    const d = designs();
+    const held: Record<string, Held> = { [d.garage[0].id]: "too-large", [d.all[10].id]: "too-large" };
+    const account = fakeAccount({ account: null, count: 9, projects: [GARAGE, KITCHEN, WORKSHOP], placed: d.placed, held });
+    account.state.signedIn(SAM, true);
+    account.emit({ type: "status", status: "syncing" });
+    account.emit({ type: "status", status: "synced" });
+    return <HomePart home={storyHome({ designs: d.all, account: account.state })} selector='section:has([data-list="designs"])' width={900} pick="Kitchen" />;
+  },
+  async play({ canvasElement }) {
+    await ready(canvasElement);
+    const scrolled: (string | null)[] = [];
+    const scroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function () {
+      scrolled.push(this.textContent);
+    };
+    try {
+      for (const project of ["Kitchen", "Garage"]) {
+        within(column(canvasElement)!).getByTitle(project).click();
+        await waitFor(() => expect(picked(canvasElement)).toContain(project));
+        scrolled.length = 0;
+        await userEvent.click(within(canvasElement).getByRole("button", { name: "Show them" }));
+        await waitFor(() => expect(picked(canvasElement)).toBe("All designs11"));
+        await expect(scrolled).toEqual(["Not synced · 2only on this machine"]);
+      }
+    } finally {
+      Element.prototype.scrollIntoView = scroll;
+    }
   },
 };
 
