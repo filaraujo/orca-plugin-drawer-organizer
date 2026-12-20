@@ -7,7 +7,7 @@ import { createRouter } from "../../src/app/router.js";
 import { Mounted } from "./mount.js";
 import type { Devices } from "../../src/app/devices.js";
 import { TEMPLATES } from "../../src/app/templates.js";
-import { expect, waitFor } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import { deps as accountDeps } from "./account.js";
 
 /** An example's design, by name ("Cutlery tray"), as a fresh copy. */
@@ -120,7 +120,14 @@ function hideAround(root: HTMLElement, selector: string) {
   }
 }
 
+/** The rows of "Your designs", in order. */
+export const designRows = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>("[data-design]")];
+/** A row's ⋯ button. */
+export const moreOf = (row: HTMLElement) => within(row).getByRole("button", { name: /^More actions for / });
+/** The name a row shows: the text of the element titled with the design its ⋯ button acts on. */
+export const rowName = (row: HTMLElement) => within(row).getByTitle(moreOf(row).getAttribute("aria-label")!.replace("More actions for ", "")).textContent;
+
 /** Waits until every design row has its thumbnail drawn, or its file failed to read. */
 export async function rowsDrawn(root: HTMLElement) {
-  await waitFor(() => expect([...root.querySelectorAll(".d-thumb")].every((t) => t.querySelector("svg") || t.classList.contains("empty"))).toBe(true), { timeout: 10_000 });
+  await waitFor(() => expect(designRows(root).every((r) => r.querySelector('[aria-label^="Open "] svg') || within(r).queryByText("Can't read this file"))).toBe(true), { timeout: 10_000 });
 }
