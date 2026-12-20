@@ -10,7 +10,7 @@ A piece's letter came only from where it sat (#122): the pieces in grid order, l
 
 - **Stored per compartment** (`Design.letters`, compartment id → letter, optional): pieces are worked out from the layout and tile plan on every build, so the letter sits on what lasts, the compartments.
 - **Resolved on every build** (`pieceNames` in `src/app/tilebar.ts`): in grid order, each piece takes the first letter its compartments hold that no earlier piece took. A merge keeps the first of its letters; a separated piece's front part keeps it. A piece holding none takes the first letter no piece holds, so a letter a merge freed is used again.
-- **Written back by the editor** (`lettered` in `src/app/plansession.ts`, from `apply`): every design it shows carries its pieces' letters, so the next edit, made from it, keeps them. The scenarios letter their steps the same way (`edit` in `src/scenarios/scenario.ts`).
+- **Written back by the editor** (`lettered` in `src/app/plansession.ts`, from `apply`): every design it shows carries its pieces' letters, so the next edit, made from it, keeps them. The scenarios letter their steps the same way (`edit` in `test/scenarios/scenario.ts`).
 - **No migration**: a file without `letters` (older files, templates, new designs) is lettered by grid position, as before, and keeps those letters from its first edit.
 
 ## Consequences

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry, layoutOf } from "../src/core/index.js";
 import { planActions } from "../src/app/planactions.js";
 import { printedPieces } from "../src/app/tilebar.js";
-import { example } from "../src/scenarios/examples.js";
+import { example } from "./scenarios/examples.js";
 
 beforeAll(() => initGeometry());
 

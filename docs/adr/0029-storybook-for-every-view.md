@@ -8,8 +8,8 @@ Status: accepted, records the code at 0.38.0. Issues: #340. Amends 0019's "Plan 
 
 ## Decision
 
-- **Every view, every state worth checking.** Stories cover the whole UI, not just the plan, one view per PR (#340 keeps the list). Plan stories stay in `src/scenarios/`; the rest are in `src/stories/`.
-- **The app's own view code.** A story mounts the functions from `src/app/` that the app calls, never a copy of their markup, with fake data and no host, Worker or network. Fakes live next to the stories (`src/stories/account.ts`: a fake sync engine feeding the real `accountState`, a fake sign-in client; `home.ts`: Home over a fake design store).
+- **Every view, every state worth checking.** Stories cover the whole UI, not just the plan, one view per PR (#340 keeps the list). Plan stories stay in `test/scenarios/`; the rest are in `test/stories/`.
+- **The app's own view code.** A story mounts the functions from `src/app/` that the app calls, never a copy of their markup, with fake data and no host, Worker or network. Fakes live next to the stories (`test/stories/account.ts`: a fake sync engine feeding the real `accountState`, a fake sign-in client; `home.ts`: Home over a fake design store).
 - **A part is cut from the whole.** A view built inside a screen's closure (Home's New design card, its rows) gets its story by mounting the whole screen and showing that one element, still live, rather than by exporting it first. Storybook defines what the web build bakes in (`__APP_VERSION__`, `__GUIDE__`).
 - **Views take what they need.** A view that reaches into app state, the host or `fetch` is refactored, as it gets its story, to take those as arguments (a state object or `deps`), as `accountui.ts` does. Each refactor keeps behaviour the same.
 - **Grouped by screen, named by state.** Titles are the screen and the view (`Home/Header`, `Dialogs/Sign in`); story names are the state (`Signed in · offline`, `Orca · code expired`).

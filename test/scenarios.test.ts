@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { initGeometry } from "../src/core/index.js";
-import { scenarios } from "../src/scenarios/index.js";
+import { scenarios } from "./scenarios/index.js";
 import { checkSteps } from "./scenario-steps.js";
 
 await initGeometry();

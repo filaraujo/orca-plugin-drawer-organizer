@@ -7,7 +7,7 @@ import { planInput } from "../src/app/planinput.js";
 import { withTileNames } from "../src/app/tilebar.js";
 import type { Selection } from "../src/app/plan.js";
 import { wallDragStart } from "../src/app/walldrag.js";
-import { seamMode, splitEqual, tray } from "../src/scenarios/scenario.js";
+import { seamMode, splitEqual, tray } from "./scenarios/scenario.js";
 
 vi.mock("../src/core/index.js", async (importOriginal) => {
   const m = await importOriginal<typeof import("../src/core/index.js")>();

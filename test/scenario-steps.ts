@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, initGeometry } from "../src/core/index.js";
-import { stepChecks } from "../src/scenarios/check.js";
-import type { Scenario } from "../src/scenarios/index.js";
+import { stepChecks } from "./scenarios/check.js";
+import type { Scenario } from "./scenarios/index.js";
 
 export function checkSteps(scenarios: readonly Scenario[]) {
   beforeAll(async () => {
