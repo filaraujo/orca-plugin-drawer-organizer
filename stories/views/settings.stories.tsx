@@ -55,7 +55,7 @@ function devicesPage(sessions: Session[] = SESSIONS) {
 }
 const rows = (root: HTMLElement) => {
   const list = within(root).queryByRole("list", { name: "Signed-in devices" });
-  return list ? within(list).getAllByRole("listitem") : [];
+  return list ? within(list).queryAllByRole("listitem") : [];
 };
 const everywhereElse = (root: HTMLElement) => within(root).queryByRole("button", { name: "Sign out everywhere else" });
 
@@ -65,9 +65,9 @@ export const Devices: StoryObj = {
   async play({ canvasElement }) {
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(4));
     await expect(canvasElement.querySelector(".nl.on")?.textContent).toBe("Devices4");
-    await expect(within(rows(canvasElement)[0]).getByText("This device")).toBeTruthy();
+    await expect(within(rows(canvasElement)[0]).getByText("This device")).toBeVisible();
     await expect(rows(canvasElement)[0].querySelector("button")).toBeNull();
-    await expect(within(rows(canvasElement)[1]).getByText("Browser · Used yesterday · signed in Nov 18, 2025")).toBeTruthy();
+    await expect(within(rows(canvasElement)[1]).getByText("Browser · Used yesterday · signed in Nov 18, 2025")).toBeVisible();
   },
 };
 

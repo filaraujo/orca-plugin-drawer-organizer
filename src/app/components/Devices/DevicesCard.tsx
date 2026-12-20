@@ -30,7 +30,7 @@ export function DevicesCard({ devices, email }: { devices: Devices; email: strin
       </div>
       <p className="s13 mb-3.5 leading-4.75">{`Where you’re signed in as ${email}. A device you sign out loses access now, and its synced designs leave it the next time it opens.`}</p>
       {list ? (
-        <ul aria-label="Signed-in devices" className="flex flex-col">
+        <ul role="list" aria-label="Signed-in devices" className="flex flex-col">
           {list.map((s) => (
             <Row key={s.id} s={s} busy={busy.has(s.id)} now={devices.now()} onEnd={() => void devices.end(s)} />
           ))}
