@@ -143,7 +143,7 @@ function drive() {
     await until(() => document.querySelector("svg[data-plan] rect[data-cell][data-selected]"));
     out.bigTwo = planCells();
     out.size = {
-      rows: [...document.querySelectorAll('[data-panel="sel"] .dim input')].map((i) => i.getAttribute("aria-label")).filter((l) => l === "Width" || l === "Depth"),
+      rows: [...document.querySelectorAll('[data-panel="sel"] label input')].map((i) => i.getAttribute("aria-label")).filter((l) => l === "Width" || l === "Depth"),
       picture: [...document.querySelectorAll('[data-panel="sel"] [aria-label="Wall that moves"] line[data-state="moving"]')].map((l) => l.getAttribute("data-wall")).join(),
       moving: document.querySelectorAll("svg[data-plan] [data-moving]").length,
       hatched: document.querySelectorAll("svg[data-plan] [data-resized]").length,

@@ -14,40 +14,38 @@ export function takeGuideClick(e: React.MouseEvent, nav: GuideNav, spot: GuideSp
   nav.go(spot);
 }
 
-/**
- * A real link to a guide spot that the app takes over on a plain click. `current` marks the page shown;
- * `section` names the heading it goes to, for `markSection`.
- */
+/** What makes a link go to a guide spot: its address, and a plain click the app takes over. */
+export function guideLink(nav: GuideNav, spot: GuideSpot) {
+  const take = (e: React.MouseEvent) => takeGuideClick(e, nav, spot);
+  return { href: nav.href(spot), onClick: take, onAuxClick: take };
+}
+
+/** A real link to a guide spot that the app takes over on a plain click. */
 export function GuideLink({
   nav,
   spot,
   className,
   label,
-  current,
-  section,
   children,
 }: {
   nav: GuideNav;
   spot: GuideSpot;
   className?: string;
   label?: string;
-  current?: boolean;
-  section?: string;
   children: ReactNode;
 }) {
-  const take = (e: React.MouseEvent) => takeGuideClick(e, nav, spot);
   return (
-    <a
-      className={className || undefined}
-      href={nav.href(spot)}
-      aria-label={label}
-      title={label}
-      aria-current={current ? "page" : undefined}
-      data-section={section}
-      onClick={take}
-      onAuxClick={take}
-    >
+    <a className={className || undefined} aria-label={label} title={label} {...guideLink(nav, spot)}>
       {children}
     </a>
+  );
+}
+
+/** A guide link that reads as a small piece of text, with room for an icon before it. */
+export function GuideTextLink({ nav, spot, children }: { nav: GuideNav; spot: GuideSpot; children: ReactNode }) {
+  return (
+    <GuideLink nav={nav} spot={spot} className="inline-flex cursor-pointer items-center gap-1 text-12 font-semibold text-accent-ink hover:underline">
+      {children}
+    </GuideLink>
   );
 }

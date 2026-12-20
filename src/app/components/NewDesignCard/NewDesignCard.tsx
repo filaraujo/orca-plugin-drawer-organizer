@@ -3,8 +3,10 @@ import { newDesign, type Design, type UserDefaults } from "../../../core/index.j
 import { MEASURE } from "../../guidelinks.js";
 import { estimateTiles, newDesignProblems, type NewDesignField } from "../../newdesign.js";
 import { drawerParams, track } from "../../track.js";
-import { cx } from "../../cx.js";
-import { GuideLink, type GuideNav } from "../GuideLink/GuideLink.js";
+import { Card } from "../Card/Card.js";
+import { DimField } from "../Controls/Controls.js";
+import { ErrorText } from "../ErrorText/ErrorText.js";
+import { GuideTextLink, type GuideNav } from "../GuideLink/GuideLink.js";
 import { Icon } from "../Icon/Icon.js";
 
 type Prop = "name" | "w" | "d" | "h" | "bw" | "bd";
@@ -55,18 +57,18 @@ export function NewDesignCard({ defaults, guide, onCreate }: { defaults: UserDef
   }
 
   return (
-    <section className="card flex max-w-[400px] flex-[1_1_340px] flex-col gap-5 p-5.5" aria-label="New design">
+    <Card className="flex max-w-[400px] flex-[1_1_340px] flex-col gap-5 p-5.5" aria-label="New design">
       <Group label={<span className="gl">Name</span>}>
-        <DimField className="name" label="Name" value={form.name} placeholder="New design" numeric={false} onInput={(raw) => type("name", raw)} />
+        <DimField large label="Name" value={form.name} placeholder="New design" numeric={false} onInput={(raw) => type("name", raw)} />
       </Group>
       <Group
         label={
           <div className="gl">
             <span>Drawer, inside</span>
-            <GuideLink nav={guide} spot={MEASURE} className="ilink">
+            <GuideTextLink nav={guide} spot={MEASURE}>
               <Icon name="help" size={14} />
               How to measure
-            </GuideLink>
+            </GuideTextLink>
           </div>
         }
       >
@@ -78,9 +80,7 @@ export function NewDesignCard({ defaults, guide, onCreate }: { defaults: UserDef
           {box("h", "H", "Drawer height", "h")}
           <span className="text-12 text-muted">mm</span>
         </div>
-        <p className="errt" hidden={!drawerMsgs.length}>
-          {drawerMsgs.join(" ")}
-        </p>
+        <ErrorText hidden={!drawerMsgs.length}>{drawerMsgs.join(" ")}</ErrorText>
       </Group>
       <Group label={<span className="gl">Printer bed</span>}>
         <div className="flex items-center gap-1.5">
@@ -89,9 +89,7 @@ export function NewDesignCard({ defaults, guide, onCreate }: { defaults: UserDef
           {box("bedD", "D", "Bed depth", "bd")}
           <span className="text-12 text-muted">mm</span>
         </div>
-        <p className="errt" hidden={!bedMsg}>
-          {bedMsg ?? ""}
-        </p>
+        <ErrorText hidden={!bedMsg}>{bedMsg ?? ""}</ErrorText>
       </Group>
       <button
         type="button"
@@ -102,7 +100,7 @@ export function NewDesignCard({ defaults, guide, onCreate }: { defaults: UserDef
         <span>Create</span>
         {valid && <span className="text-14 opacity-85">{`≈ ${n} tile${n === 1 ? "" : "s"}`}</span>}
       </button>
-    </section>
+    </Card>
   );
 }
 
@@ -112,37 +110,5 @@ function Group({ label, children }: { label: ReactNode; children: ReactNode }) {
       {label}
       {children}
     </div>
-  );
-}
-
-/** A text box with its prefix, red when `err`. */
-export function DimField({
-  prefix,
-  label,
-  value,
-  placeholder = "",
-  numeric = true,
-  err = false,
-  className,
-  onInput,
-}: {
-  prefix?: string;
-  label: string;
-  value: string;
-  placeholder?: string;
-  numeric?: boolean;
-  err?: boolean;
-  className?: string;
-  onInput: (raw: string) => void;
-}) {
-  return (
-    <label className={cx("dim", className, err && "err")}>
-      {prefix && (
-        <span className="pre" aria-hidden="true">
-          {prefix}
-        </span>
-      )}
-      <input type="text" value={value} placeholder={placeholder} aria-label={label} inputMode={numeric ? "decimal" : undefined} autoComplete="off" onChange={(e) => onInput(e.currentTarget.value)} />
-    </label>
   );
 }

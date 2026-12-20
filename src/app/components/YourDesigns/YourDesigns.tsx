@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AccountState, AccountView } from "../../accountstate.js";
 import { designStatus } from "../../designstatus.js";
 import { relativeTime } from "../../format.js";
@@ -10,6 +10,7 @@ import type { DesignSummary } from "../../thumb.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
 import { useTip } from "../AccountSlot/tip.js";
 import { Button } from "../Button/Button.js";
+import { Card } from "../Card/Card.js";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 import { size } from "../Examples/Examples.js";
 import { Icon } from "../Icon/Icon.js";
@@ -133,7 +134,7 @@ export function YourDesigns({
     <div
       ref={list}
       data-list="designs"
-      className={on ? "ml-45 min-h-75 overflow-hidden max-[599.98px]:ml-0 max-[599.98px]:min-h-0" : designs.length ? "card overflow-hidden" : undefined}
+      className={on ? "ml-45 min-h-75 overflow-hidden max-[599.98px]:ml-0 max-[599.98px]:min-h-0" : undefined}
     >
       {rows}
     </div>
@@ -151,10 +152,10 @@ export function YourDesigns({
       <div className="flex flex-col" hidden={!strip}>
         {strip && <SyncStrip view={strip} onShow={showNotSynced} onDismiss={() => account?.dismissResult()} />}
       </div>
-      <div className={on ? "card relative overflow-hidden" : undefined}>
+      <Card as="div" bare={!on && !designs.length} className="relative overflow-hidden">
         {on && <ProjectsColumn />}
         {listEl}
-      </div>
+      </Card>
       {menu && (
         <RowMenu
           key={menu.d.id}
@@ -462,30 +463,30 @@ export function SyncStrip({ view, onShow, onDismiss }: { view: StripView; onShow
   const { upload, result } = view;
   if (upload) {
     return (
-      <div className="strip up" role="status">
+      <Strip stacked>
         <div className="flex items-center gap-2.5">
-          <span className="ok">
+          <span className="flex flex-none text-accent">
             <AccountGlyph name="syncing" />
           </span>
-          <span className="strong">Uploading your designs</span>
+          <span className="font-medium">Uploading your designs</span>
           <span className="min-w-0 flex-1" />
           <span className="text-12 text-muted">{`${upload.done} of ${upload.total}`}</span>
         </div>
         <div className="h-1.5 overflow-hidden rounded-3 bg-line">
           <span className="block h-1.5 rounded-3 bg-accent transition-[width] duration-300 ease-[ease]" style={{ width: `${upload.total ? (100 * upload.done) / upload.total : 0}%` }} />
         </div>
-      </div>
+      </Strip>
     );
   }
   if (!result) return null;
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
   return (
-    <div className="strip" role="status">
-      <span className="ok">
+    <Strip>
+      <span className="flex flex-none text-accent">
         <AccountGlyph name="cloudCheck" />
       </span>
       <span className="min-w-0 flex-1">
-        <b>{`${n(result.synced, "design", "designs")} synced.`}</b>
+        <b className="font-semibold">{`${n(result.synced, "design", "designs")} synced.`}</b>
         {` ${result.left} ${result.left === 1 ? "stays" : "stay"} on this machine only.`}
       </span>
       <Button tone="soft" size="sm" onClick={onShow}>
@@ -494,6 +495,15 @@ export function SyncStrip({ view, onShow, onDismiss }: { view: StripView; onShow
       <IconButton label="Dismiss" onClick={onDismiss}>
         <AccountGlyph name="close" />
       </IconButton>
+    </Strip>
+  );
+}
+
+/** The strip's box, its parts in a row or `stacked`. */
+function Strip({ stacked = false, children }: { stacked?: boolean; children: ReactNode }) {
+  return (
+    <div className={cx("flex rounded-10 border border-line bg-white px-3.5 py-3 text-14", stacked ? "flex-col gap-2.5" : "items-center gap-3")} role="status">
+      {children}
     </div>
   );
 }

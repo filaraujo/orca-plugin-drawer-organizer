@@ -151,7 +151,7 @@ describe("npm run build:web", () => {
     expect(settings).not.toContain(`>Devices<`);
     const devices = ahead(builtPage("settings/devices"));
     expect(devices).toContain(`<h2 class="h2">Devices</h2>`);
-    expect(devices).toMatch(/<a class="nl on" href="\/settings\/devices" aria-current="page">/);
+    expect(devices).toMatch(/<a [^>]*aria-current="page"[^>]* href="\/settings\/devices"/);
   });
 
   it("lists every page in the sitemap, which robots.txt names", () => {

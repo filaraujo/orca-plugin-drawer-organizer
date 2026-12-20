@@ -36,7 +36,7 @@ const SHOWN = `(() => {
     static: !!document.getElementById("static"),
     view: editor ? "editor" : tab === "Designs" ? "home" : tab === "Guide" ? "guide" : tab === "Settings" ? "settings" : null,
     guide: tab === "Guide" ? home.querySelector("article h1")?.textContent ?? null : null,
-    settings: tab === "Settings" ? home.querySelector('.navlist .nl[aria-current="page"]')?.textContent ?? null : null,
+    settings: tab === "Settings" ? home.querySelector('nav[aria-label="Settings pages"] [aria-current="page"]')?.textContent ?? null : null,
     tiles: editor ? editor.querySelectorAll("svg[data-plan] [data-tile-id]").length : 0,
   };
 })()`;

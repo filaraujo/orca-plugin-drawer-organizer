@@ -4,6 +4,7 @@ import type { FieldKey } from "../../designsections.js";
 import type { GlyphName } from "../../glyphs.js";
 import { NOTCH_NAMES, type PropertyHost } from "../../properties.js";
 import { DimField, GlyphSeg, Picture } from "../Controls/Controls.js";
+import { ErrorText } from "../ErrorText/ErrorText.js";
 
 const EDGE_GLYPHS: Record<JunctionStyle, GlyphName> = { none: "edgeFlat", chamfer: "edgeChamfer", round: "edgeRound" };
 const JUNCTION_GLYPHS: Record<JunctionStyle, GlyphName> = { none: "junctionNone", chamfer: "junctionChamfer", round: "junctionRound" };
@@ -32,9 +33,9 @@ export function Line({ rows, errs }: { rows: Row[]; errs: Map<FieldKey, string> 
       {rows.map((r, i) => (
         <Fragment key={i}>{r.node}</Fragment>
       ))}
-      <p className="errt flex-[1_1_100%]" hidden={!text}>
+      <ErrorText className="flex-[1_1_100%]" hidden={!text}>
         {text}
-      </p>
+      </ErrorText>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { expect, userEvent, waitFor } from "storybook/test";
 import { Guide } from "../../src/app/components/Guide/Guide.js";
 import type { GuideSpot } from "../../src/app/guidelinks.js";
+import { HomeStory, storyHome } from "./home.js";
 
 /** The Guide tab: the guide view Home shows, with the pages built from `docs/guide`. */
 export default { title: "Guide/Pages", tags: ["play"] } satisfies Meta;
@@ -29,7 +30,7 @@ const page = (slug: string, title: string, lead: string): StoryObj => ({
   async play({ canvasElement }) {
     await expect(canvasElement.querySelector("article h1")?.textContent).toBe(title);
     await expect(canvasElement.querySelector("article h1")?.previousElementSibling?.textContent).toBe(lead);
-    await expect(canvasElement.querySelector(".navlist .nl.on")?.getAttribute("aria-current")).toBe("page");
+    await expect(canvasElement.querySelector('nav[aria-label="Guide pages"] [aria-current="page"]')?.textContent).toContain(title);
   },
 });
 
@@ -45,7 +46,7 @@ export const Section: StoryObj = {
   name: "Settings · Walls section",
   render: guide({ page: "settings", anchor: "walls" }),
   async play({ canvasElement }) {
-    await expect([...canvasElement.querySelectorAll(".navlist .sub a")].map((a) => a.textContent)).toContain("Walls");
+    await expect([...canvasElement.querySelectorAll("[data-side-section]")].map((a) => a.textContent)).toContain("Walls");
     await expect(canvasElement.querySelector("article [data-section='walls']")).not.toBeNull();
   },
 };
@@ -73,5 +74,27 @@ export const Next: StoryObj = {
   async play({ canvasElement }) {
     await userEvent.click(canvasElement.querySelector<HTMLElement>('nav[aria-label="Previous and next page"] a:last-child')!);
     await waitFor(() => expect(canvasElement.querySelector("article h1")?.textContent).toBe("Install"));
+  },
+};
+
+export const Scrolled: StoryObj = {
+  name: "Side list follows the scroll",
+  render() {
+    const home = storyHome();
+    home.router.go({ view: "guide", page: "settings", anchor: "walls" });
+    return <HomeStory home={home} />;
+  },
+  async play({ canvasElement }) {
+    const side = canvasElement.querySelector<HTMLElement>('nav[aria-label="Guide pages"]')!;
+    const marked = () => [...side.querySelectorAll("a[data-on]")].map((a) => a.textContent);
+    const at = (id: string) => canvasElement.querySelector(`article [data-section="${id}"]`)!.scrollIntoView({ block: "start" });
+    await waitFor(() => expect(marked(), "the section it opened at").toEqual(["Walls"]));
+    const link = side.querySelector("a[data-on]")!;
+    const colour = getComputedStyle(link).color;
+    at("dividers");
+    await waitFor(() => expect(marked(), "the section scrolled to").toEqual(["Dividers"]));
+    await expect(getComputedStyle(link).color, "the mark shows").not.toBe(colour);
+    window.scrollTo(0, 0);
+    await waitFor(() => expect(marked(), "no section at the page's top").toEqual([]));
   },
 };

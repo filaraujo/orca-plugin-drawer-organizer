@@ -216,6 +216,6 @@ export const FieldError: StoryObj = {
     await userEvent.clear(margin);
     await userEvent.type(margin, "200");
     await userEvent.tab();
-    await waitFor(() => expect(section(ctx.canvasElement, "bed").querySelector(".errt:not([hidden])")?.textContent).toBe("Leaves no usable bed"), { timeout: 3000 });
+    await waitFor(() => expect(section(ctx.canvasElement, "bed").querySelector("[data-error]:not([hidden])")?.textContent).toBe("Leaves no usable bed"), { timeout: 3000 });
   },
 };

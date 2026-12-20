@@ -3,23 +3,19 @@ import type { UserDefaults } from "../../../core/index.js";
 import { cx } from "../../cx.js";
 import type { Devices, DevicesView } from "../../devices.js";
 import { createStore, useStore } from "../../store.js";
-import { appTakesClick, SETTINGS_SECTIONS, type GuideSpot } from "../../guidelinks.js";
+import { SETTINGS_SECTIONS } from "../../guidelinks.js";
 import type { SettingsPage } from "../../route.js";
 import { sectionAtTop } from "../../sectionattop.js";
 import { APP_VERSION } from "../../version.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
 import { Button } from "../Button/Button.js";
+import { Card } from "../Card/Card.js";
 import { DevicesCard } from "../Devices/DevicesCard.js";
+import { GuideLink, GuideTextLink, type GuideNav } from "../GuideLink/GuideLink.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu, MenuItem } from "../Menu/Menu.js";
 import { propertyRows, type Row as PropertyRow } from "../Properties/Properties.js";
-import { PAGES_FRAME, PagePicker, SideList } from "../SidePages/SidePages.js";
-
-/** Where the guide links go: Home's guide view, at `href` when opened in a new tab. */
-export interface GuideNav {
-  go(spot: GuideSpot): void;
-  href(spot: GuideSpot): string;
-}
+import { PAGES_FRAME, PagePicker, SideItem, SideList, SideSection, SideSections } from "../SidePages/SidePages.js";
 
 export interface SettingsProps {
   page: SettingsPage;
@@ -58,13 +54,13 @@ export function Settings(props: SettingsProps) {
   useEffect(() => devices?.devices.ensure(), [devices, list]);
 
   const pick = (p: SettingsPage) => p !== page && props.onPage(p);
-  const item = (p: SettingsPage, glyph: "sliders" | "devices", label: string, extra?: ReactNode) => {
+  const item = (p: SettingsPage, glyph: "sliders" | "devices", label: string, count?: number) => {
     const on = p === page;
     return (
-      <a
-        className={cx("nl", on && "on")}
+      <SideItem
+        on={on}
+        count={count}
         href={props.href(p)}
-        aria-current={on ? "page" : undefined}
         onClick={(e) => {
           if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
           e.preventDefault();
@@ -73,8 +69,7 @@ export function Settings(props: SettingsProps) {
       >
         <AccountGlyph name={glyph} />
         {label}
-        {extra}
-      </a>
+      </SideItem>
     );
   };
 
@@ -83,7 +78,7 @@ export function Settings(props: SettingsProps) {
       <SideList title="Settings" label="Settings pages">
         {item("defaults", "sliders", "General")}
         {page === "defaults" && <Jumps cards={cards} />}
-        {devices && item("devices", "devices", "Devices", list && <span className="ct">{String(list.length)}</span>)}
+        {devices && item("devices", "devices", "Devices", list?.length)}
       </SideList>
       <div ref={cards} className="max-w-170 min-w-0 flex-1">
         {devices && (
@@ -95,9 +90,9 @@ export function Settings(props: SettingsProps) {
         {page === "devices" && devices ? <DevicesCard devices={devices.devices} email={devices.email} /> : <General {...props} />}
         <p className="muted mt-3 text-center tabular-nums">
           {`v${APP_VERSION} · `}
-          <GuideLink guide={props.guide} spot={{ page: "index", anchor: "" }} className="ilink">
+          <GuideTextLink nav={props.guide} spot={{ page: "index", anchor: "" }}>
             User guide
-          </GuideLink>
+          </GuideTextLink>
         </p>
       </div>
     </div>
@@ -122,13 +117,13 @@ function Jumps({ cards }: { cards: RefObject<HTMLDivElement | null> }) {
     cards.current?.querySelector(`[data-section="${title}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   return (
-    <div className="sub">
+    <SideSections>
       {SECTIONS.map((title) => (
-        <a key={title} href="#" data-section={title} className={at === title ? "on" : undefined} onClick={(e) => jump(e, title)}>
+        <SideSection key={title} href="#" section={title} on={at === title} onClick={(e) => jump(e, title)}>
           {title}
-        </a>
+        </SideSection>
       ))}
-    </div>
+    </SideSections>
   );
 }
 
@@ -154,15 +149,15 @@ function General({ defaults, formKey, onType, onPick, lastScoop, designs, onCopy
     };
   }, [defaults, onType, onPick, lastScoop, formKey]);
   const section = (title: string, children: ReactNode) => (
-    <section className="card flex scroll-mt-4 flex-col px-6 pt-4 pb-2.5 max-[599.98px]:px-4" data-section={title} aria-label={title}>
+    <Card className="flex scroll-mt-4 flex-col px-6 pt-4 pb-2.5 max-[599.98px]:px-4" data-section={title} aria-label={title}>
       <div className="flex min-h-8 items-center gap-0.5 pb-1.5">
         <h3 className="text-15 font-semibold">{title}</h3>
-        <GuideLink guide={guide} spot={SETTINGS_SECTIONS[title]} className={HELP} label={`${title} in the guide`}>
+        <GuideLink nav={guide} spot={SETTINGS_SECTIONS[title]} className={HELP} label={`${title} in the guide`}>
           <Icon name="help" size={14} />
         </GuideLink>
       </div>
       <div>{children}</div>
-    </section>
+    </Card>
   );
 
   return (
@@ -250,7 +245,7 @@ const NO_ERRORS = new Map<never, string>();
  */
 const CONTROLS = cx(
   "flex flex-wrap items-center gap-1.5",
-  "[&>.dim]:w-24 [&>.dim]:flex-none max-[599.98px]:[&>.dim]:max-w-30 max-[599.98px]:[&>.dim]:flex-[1_1_96px]",
+  "[&>label]:w-24 [&>label]:flex-none max-[599.98px]:[&>label]:max-w-30 max-[599.98px]:[&>label]:flex-[1_1_96px]",
   "[&>[role=group]]:my-0.5 [&>[role=group]+label]:ml-1 max-[599.98px]:[&>[role=group]+label]:ml-0",
   "[&>.pic]:ml-2.5",
 );
@@ -262,20 +257,5 @@ function Row({ label, controls, pk = false }: { label: string; controls: Propert
       <span className="leading-10 max-[599.98px]:leading-7">{label}</span>
       <div className={CONTROLS}>{controls.node}</div>
     </div>
-  );
-}
-
-/** A guide link, as `GuideLink` in `components/GuideLink`: opens the guide in the app, or in a new tab as a plain link would. */
-function GuideLink({ guide, spot, className, label, children }: { guide: GuideNav; spot: GuideSpot; className: string; label?: string; children: ReactNode }) {
-  const href = guide.href(spot);
-  const take = (e: MouseEvent) => {
-    if (e.button > 1 || !appTakesClick(e.nativeEvent, href)) return;
-    e.preventDefault();
-    guide.go(spot);
-  };
-  return (
-    <a className={className} href={href} aria-label={label} title={label} onClick={take} onAuxClick={take}>
-      {children}
-    </a>
   );
 }

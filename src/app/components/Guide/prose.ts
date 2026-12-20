@@ -1,7 +1,7 @@
 import { cx } from "../../cx.js";
 
-/** The card a guide page is in. */
-export const GUIDE_CARD = "card max-w-205 min-w-0 flex-1 px-10 py-7.5 max-[939.98px]:p-6";
+/** The layout of the `Card` a guide page is in. */
+export const GUIDE_CARD = "max-w-205 min-w-0 flex-1 px-10 py-7.5 max-[939.98px]:p-6";
 
 /** A page's title. */
 export const TITLE = "text-24 leading-tight font-bold text-ink";
