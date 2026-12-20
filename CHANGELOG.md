@@ -2,6 +2,31 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## [0.46.0](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.45.0...v0.46.0) (2026-12-20)
+
+
+### Features
+
+* lint the app for accessibility ([#541](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/541)) ([#542](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/542)) ([4e0f401](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/4e0f401411b63aeed4a6e38629e9fb75c0de79fe))
+
+
+### Bug Fixes
+
+* **editor:** back into a design deleted elsewhere goes home ([#482](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/482)) ([#494](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/494)) ([c0c3f4b](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/c0c3f4bb6ef05032091d2737b543ba92957171bd))
+* **editor:** esc closes a newer popover or edit before the legend ([#535](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/535)) ([#538](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/538)) ([2c47cf7](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/2c47cf7ae8f34084e00d399e20a91d1475bb936b))
+* **editor:** one esc closes only the last thing opened ([#532](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/532)) ([#534](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/534)) ([8b01d1a](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/8b01d1a96b5aee8a44d87f41e66e33b4b3650dfe))
+* **editor:** option field takes arrow keys only while focused ([#536](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/536)) ([#537](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/537)) ([989a4cb](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/989a4cb8d397e0212569c21365d7c5c96ead5700))
+* **editor:** split click isn't lost after a refused width ([#478](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/478)) ([#500](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/500)) ([50ee57a](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/50ee57aab9b62877d01cb13b7cfd27caff5139f0))
+* **editor:** undo clears the finger notch error ([#479](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/479)) ([#489](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/489)) ([04bfdcc](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/04bfdcc4e1164fd53a47b4b6d74571bd2ca6e86f))
+* **home:** esc closes only the move to project submenu ([#527](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/527)) ([#530](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/530)) ([0e0945e](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/0e0945e74636a2c140028b832ff0e1d826e11db9))
+* **home:** move to project replaces its menu on a phone ([#531](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/531)) ([#533](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/533)) ([e148ce1](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/e148ce1b13ace6d2bfc9efa00d5aff50b50e99c3))
+* **home:** project menu stays inside a narrow window ([#526](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/526)) ([#529](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/529)) ([7c99803](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/7c9980342e8d9a9c9266de3610048d251a557569))
+* **home:** show them leaves a project to reach the not synced designs ([#517](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/517)) ([#539](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/539)) ([caf45d4](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/caf45d4e9d81bf60c5e31eb472bff049cbdd6bf4))
+* **plan:** hidden size labels let taps through ([#499](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/499)) ([#501](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/501)) ([741fbcd](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/741fbcdee738056be4191e84744739c2fb586923))
+* **plan:** wall grips white again, not solid black ([#498](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/498)) ([10fd746](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/10fd746ee22ff1847b80e0861a27ab1efa33daf0))
+* send project moves before deleting a project, retry failed moves ([#484](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/484)) ([#485](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/485)) ([26f64f3](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/26f64f3c40d5cbecc4d13aea60a9c354f4cd746f))
+* show an error instead of the prerendered page when wasm fails ([#481](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/481)) ([#491](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/491)) ([09c1aca](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/09c1acab07b6049ccfa1bb82a6e7ef5c5c8c67fb))
+
 ## [0.45.0](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.44.0...v0.45.0) (2026-12-19)
 
 
