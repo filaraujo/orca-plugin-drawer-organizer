@@ -5,10 +5,9 @@ import { useStore, type Store } from "../../store.js";
 
 /**
  * The action bar: the pill of the selection's actions floating over the plan, its caret on the
- * selection. `at` holds where it goes, set each time the plan draws; `null` hides it. `className`
- * adds to the pill's own classes. `data-below` marks a pill placed under the selection, its caret on top.
+ * selection. `at` holds where it goes, set each time the plan draws; `null` hides it. `data-below` marks a pill placed under the selection, its caret on top.
  */
-export function ActionBar({ at, className }: { at: Store<{ bar: BarAt | null }>; className?: string }) {
+export function ActionBar({ at }: { at: Store<{ bar: BarAt | null }>}) {
   const bar = useStore(at, (s) => s.bar);
   const pill = useRef<HTMLDivElement>(null);
   const caret = useRef<HTMLSpanElement>(null);
@@ -27,10 +26,7 @@ export function ActionBar({ at, className }: { at: Store<{ bar: BarAt | null }>;
   return (
     <div
       ref={pill}
-      className={cx(
-        "group absolute z-6 flex items-center whitespace-nowrap rounded-28 border-[2.5px] border-accent2 bg-white p-0.5 shadow-float",
-        className,
-      )}
+      className="group absolute z-6 flex items-center whitespace-nowrap rounded-28 border-[2.5px] border-accent2 bg-white p-0.5 shadow-float"
       role="toolbar"
       aria-label="Actions"
       hidden={!bar}

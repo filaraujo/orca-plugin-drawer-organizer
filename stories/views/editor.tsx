@@ -50,7 +50,7 @@ function EditorParts({ design, selectors, style }: { design: Design; selectors: 
 }
 
 /** Where the plan's taps go: the off-stage editor's plan. */
-const planOf = (root: HTMLElement) => root.querySelector<SVGSVGElement>(".plan-area svg")!;
+const planOf = (root: HTMLElement) => root.querySelector<SVGSVGElement>("svg[data-plan]")!;
 
 /** Taps the `i`th compartment on the plan. */
 export async function tapCompartment(root: HTMLElement, i = 0) {
