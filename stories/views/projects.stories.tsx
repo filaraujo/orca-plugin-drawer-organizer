@@ -11,7 +11,7 @@ export default {
   beforeEach: () => clearBody,
 } satisfies Meta;
 
-const LIST = "section:has(> div > h2) > div:last-child";
+const LIST = 'div:has(> [data-list="designs"])';
 
 const KITCHEN: Project = { id: "kitchen", name: "Kitchen" };
 const GARAGE: Project = { id: "garage", name: "Garage" };

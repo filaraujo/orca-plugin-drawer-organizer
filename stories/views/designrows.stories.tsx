@@ -10,7 +10,7 @@ export default {
   beforeEach: () => clearBody,
 } satisfies Meta;
 
-const LIST = "section:has(> div > h2) > div:last-child";
+const LIST = 'div:has(> [data-list="designs"])';
 
 
 /** The list of `designs`; `held` marks some Not synced, for a signed-in account unless `signedOut`. */
