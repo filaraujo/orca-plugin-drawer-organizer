@@ -214,32 +214,32 @@ export function labelsLayer(ctx: PlanCtx, labels: readonly SizeLabel[]): Els {
   for (const { c, sel, text, cx, cy, fits } of labels) {
     const raw = ctx.input.raw.get(c.id);
     const opacity = fits || sel ? "opacity-(--lbl)" : "opacity-0";
-    const label = (accent: boolean) => (
-      <text x={cx} y={cy} textAnchor="middle" dominantBaseline="middle" className={classes("text-11 font-semibold", accent ? "fill-accent-ink" : "fill-ink2")}>
+    const label = (fill: string) => (
+      <text x={cx} y={cy} textAnchor="middle" dominantBaseline="middle" className={classes("text-11 font-semibold", fill)}>
         {text}
       </text>
     );
     if (!isShrunk(c, raw)) {
       els.push(
         <g className={classes("pointer-events-none", opacity)} data-cell={c.id}>
-          {label(sel)}
+          {label(sel ? "fill-accent-ink" : "fill-ink2")}
         </g>,
       );
       continue;
     }
     const tw = text.length * 6.1;
-    const underline = <line x1={cx - tw / 2} x2={cx + tw / 2} y1={cy + 8} y2={cy + 8} strokeWidth={1.5} strokeDasharray="1.5 2" className="stroke-ink2" />;
+    const underline = (stroke: string) => <line x1={cx - tw / 2} x2={cx + tw / 2} y1={cy + 8} y2={cy + 8} strokeWidth={1.5} strokeDasharray="1.5 2" className={stroke} />;
     els.push(
       <g className={classes("pointer-events-auto", opacity)} data-cell={c.id}>
-        {label(sel)}
-        {underline}
+        {label(sel ? "fill-accent-ink" : "fill-ink2")}
+        {underline("stroke-ink2")}
         <title>{`${mm(raw!.w)} × ${mm(raw!.d)} before the seam wall`}</title>
       </g>,
     );
     ctx.hi.shrunk.push(
       <g className="opacity-(--lbl)">
-        {label(false)}
-        {underline}
+        {label("fill-accent")}
+        {underline("stroke-accent")}
       </g>,
     );
   }
@@ -421,7 +421,9 @@ export function pieceWallsLayer(ctx: PlanCtx): { overlays: Els; hits: Els } {
       const my = (l.y1 + l.y2) / 2;
       const [gw, gh] = vertical ? [8, 26] : [26, 8];
       if (pw.on) overlays.push(<line {...l} stroke={TEAL} strokeWidth={DIV_PX} className="pointer-events-none" data-moving="" />);
-      hits.push(<rect x={mx - gw / 2} y={my - gh / 2} width={gw} height={gh} rx={4} data-grip={pw.on ? "on" : ""} />);
+      hits.push(
+        <rect x={mx - gw / 2} y={my - gh / 2} width={gw} height={gh} rx={4} strokeWidth={1.5} className="pointer-events-none fill-white stroke-accent" data-grip={pw.on ? "on" : ""} />,
+      );
       hits.push(<line {...l} strokeWidth={ctx.hitPx} className={wallHit(pw.axis)} data-piece-wall={String(i)} />);
     }
   });
