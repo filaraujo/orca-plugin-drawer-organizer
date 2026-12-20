@@ -124,8 +124,8 @@ function hideAround(root: HTMLElement, selector: string) {
 export const designRows = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>("[data-design]")];
 /** A row's ⋯ button. */
 export const moreOf = (row: HTMLElement) => within(row).getByRole("button", { name: /^More actions for / });
-/** The name a row's design has, as its ⋯ button says it. */
-export const rowName = (row: HTMLElement) => moreOf(row).getAttribute("aria-label")!.replace("More actions for ", "");
+/** The name a row shows: the text of the element titled with the design its ⋯ button acts on. */
+export const rowName = (row: HTMLElement) => within(row).getByTitle(moreOf(row).getAttribute("aria-label")!.replace("More actions for ", "")).textContent;
 
 /** Waits until every design row has its thumbnail drawn, or its file failed to read. */
 export async function rowsDrawn(root: HTMLElement) {
