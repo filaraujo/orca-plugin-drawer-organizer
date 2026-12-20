@@ -103,6 +103,8 @@ export function Guide({ deps, slug, back, path }: { deps: GuideDeps; slug: strin
         <article className={PROSE}>
           <div className="mb-1.5 text-12 font-semibold tracking-[.04em] text-muted uppercase">{i ? `Part ${i} of ${GUIDE.length - 1}` : "User guide"}</div>
           <h1 className={cx(TITLE, "mb-1.5")}>{page.title}</h1>
+          {/* Catches clicks and keys from the links and copy buttons in the page's HTML, which are focusable themselves. */}
+          {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
           <div onClick={click} onAuxClick={goIn} onKeyDown={key} dangerouslySetInnerHTML={{ __html: page.html }} />
         </article>
         <nav className="mt-9 flex gap-3 border-t border-line pt-4.5" aria-label="Previous and next page">

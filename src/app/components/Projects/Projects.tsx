@@ -166,6 +166,8 @@ function NameField({ initial, label, onDone }: { initial: string; label: string;
       defaultValue={initial}
       maxLength={80}
       aria-label={label}
+      // It opens only when asked for, to type a name in at once.
+      // eslint-disable-next-line jsx-a11y/no-autofocus
       autoFocus
       onFocus={(e) => e.currentTarget.select()}
       onKeyDown={(e) => {

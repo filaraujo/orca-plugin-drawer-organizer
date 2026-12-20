@@ -36,9 +36,9 @@ export function saved(name: string, design: Design | null, hoursAgo = 2): Saved 
 
 /**
  * Home as the app makes it, with designs from a fake store instead of the host, and its router
- * in memory: the tabs switch views in place. `account` adds the header slot and the marks.
+ * in memory: the tabs switch views in place. `account` adds the header slot and the marks; `onOpen` hears a design opened.
  */
-export function storyHome(opts: { designs?: Saved[]; account?: AccountState; devices?: Devices; host?: boolean; intro?: boolean; defaults?: Partial<UserDefaults> } = {}) {
+export function storyHome(opts: { designs?: Saved[]; account?: AccountState; devices?: Devices; host?: boolean; intro?: boolean; defaults?: Partial<UserDefaults>; onOpen?: (id: string) => void } = {}) {
   const list = opts.designs ?? [];
   const home = createHome({
     host: opts.host ?? true,
@@ -47,7 +47,7 @@ export function storyHome(opts: { designs?: Saved[]; account?: AccountState; dev
     initial: list.map(({ id, name, modified }) => ({ id, name, modified })),
     saveDefaults() {},
     create() {},
-    open() {},
+    open: (id) => opts.onOpen?.(id),
     openFile() {},
     read: async (id) => {
       const d = list.find((x) => x.id === id)?.design;

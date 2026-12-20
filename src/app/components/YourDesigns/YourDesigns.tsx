@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { AccountState, AccountView } from "../../accountstate.js";
 import { designStatus } from "../../designstatus.js";
@@ -228,6 +228,8 @@ function DesignRow({
     </>
   );
   return (
+    // The row's click is a bigger target for the mouse; the thumbnail is its button, Enter there opens the design.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div
       className="group/row flex h-19 cursor-pointer items-center gap-3.5 pr-2 pl-2.5 hover:bg-soft [[data-design]+&]:border-t [[data-design]+&]:border-hair"
       data-design={d.id}
@@ -334,12 +336,38 @@ export function DesignName({ name }: { name: string }) {
  */
 function NotSyncedMark({ why, reasonOnly }: { why: string; reasonOnly: boolean }) {
   const { props, tip, hide } = useTip(() => why);
+  const [reason, ...rest] = why.split(" · ");
+  // What the tip says that the mark doesn't: the button's description, for a screen reader.
+  const more = reasonOnly ? rest.join(" · ") : why;
+  const moreId = useId();
   return (
-    <span className="inline-flex items-center gap-1 align-top outline-hidden [&>svg]:flex-none" tabIndex={0} {...props} onClick={hide}>
-      <AccountGlyph name="offline" size={12} />
-      {reasonOnly ? why.split(" · ")[0] : "Not synced"}
-      {tip}
-    </span>
+    // A button, so focus shows the tip and a screen reader reads the reason, which is otherwise only in the tip.
+    // A mouse click goes on to the row and opens the design, as a click on the mark always has; Enter or Space
+    // (a click with no `detail`) stays on the mark, which said nothing about opening. `tabIndex` keeps it in
+    // WebKit's Tab order, which skips buttons by default.
+    <>
+      <button
+        type="button"
+        tabIndex={0}
+        className="inline-flex cursor-pointer items-center gap-1 rounded-3 align-top outline-hidden focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent [&>svg]:flex-none"
+        aria-describedby={more ? moreId : undefined}
+        data-mark=""
+        {...props}
+        onClick={(e) => {
+          hide();
+          if (e.detail === 0) e.stopPropagation();
+        }}
+      >
+        <AccountGlyph name="offline" size={12} />
+        {reasonOnly ? reason : "Not synced"}
+        {tip}
+      </button>
+      {more && (
+        <span id={moreId} hidden>
+          {more}
+        </span>
+      )}
+    </>
   );
 }
 
