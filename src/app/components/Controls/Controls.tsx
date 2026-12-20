@@ -1,14 +1,40 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { cx } from "../../cx.js";
 import { glyphMarkup, type GlyphName } from "../../glyphs.js";
 import { pictureMarkup, type PictureName } from "../../pictures.js";
 import { Icon } from "../Icon/Icon.js";
 
-/** Buttons, one of them on. */
-export function Seg<T extends string>({ options, current, onPick, className = "seg" }: { options: { value: T; label: ReactNode }[]; current: T; onPick: (v: T) => void; className?: string }) {
+/**
+ * Buttons, one of them on. `tabs` is the look of a panel's tabs, shorter on a lighter track.
+ * `className` places the group (its margins); its look is set here.
+ */
+export function Seg<T extends string>({
+  options,
+  current,
+  onPick,
+  tabs = false,
+  className,
+}: {
+  options: { value: T; label: ReactNode }[];
+  current: T;
+  onPick: (v: T) => void;
+  tabs?: boolean;
+  className?: string;
+}) {
   return (
-    <div className={className} role="group">
+    <div className={cx("flex gap-0.75 p-0.75", tabs ? "h-10 rounded-8 bg-soft touch:h-auto" : "rounded-9 bg-track", className)} role="group">
       {options.map((o) => (
-        <button key={o.value} type="button" className={o.value === current ? "on" : ""} aria-pressed={o.value === current} onClick={() => onPick(o.value)}>
+        <button
+          key={o.value}
+          type="button"
+          className={cx(
+            "inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 px-2 text-13 font-medium whitespace-nowrap touch:h-auto touch:min-h-11",
+            tabs ? "h-8.5 rounded-6" : "h-10 rounded-7",
+            o.value === current ? "bg-white text-ink shadow-key" : "text-muted2",
+          )}
+          aria-pressed={o.value === current}
+          onClick={() => onPick(o.value)}
+        >
           {o.label}
         </button>
       ))}
@@ -16,9 +42,23 @@ export function Seg<T extends string>({ options, current, onPick, className = "s
   );
 }
 
-/** A glyph of `glyphs.ts`, drawn on or off. */
+/** What groups of buttons with a picture share: the track, a button, and a button that's on. */
+const PICKER = "flex gap-0.75 rounded-8 bg-soft p-0.75";
+const PICKER_BUTTON = "flex cursor-pointer items-center justify-center rounded-6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
+const PICKER_ON = "bg-white text-accent-ink shadow-key";
+
+/** A glyph of `glyphs.ts`, drawn on or off: its `currentColor` is the accent when on, grey when not. */
 export function Glyph({ name, on }: { name: GlyphName; on: boolean }) {
-  return <svg width={24} height={17} viewBox="0 0 64 44" className="gl" aria-hidden="true" dangerouslySetInnerHTML={{ __html: glyphMarkup(name, on) }} />;
+  return (
+    <svg
+      width={24}
+      height={17}
+      viewBox="0 0 64 44"
+      className={cx("flex-none", on ? "text-accent" : "text-subtle")}
+      aria-hidden="true"
+      dangerouslySetInnerHTML={{ __html: glyphMarkup(name, on) }}
+    />
+  );
 }
 
 /** A picture of `pictures.ts`. */
@@ -26,32 +66,62 @@ export function Picture({ name, width = 48, height = 36 }: { name: PictureName; 
   return <svg width={width} height={height} viewBox="0 0 48 36" aria-hidden="true" dangerouslySetInnerHTML={{ __html: pictureMarkup(name) }} />;
 }
 
-/** Buttons with a glyph each, one of them on; `onHover` hears the one under the pointer. */
+/**
+ * Buttons with a glyph each, one of them on; `onHover` hears the one under the pointer. They share
+ * the group's width; with `fit` each is as wide as its words, and they wrap on phones.
+ */
 export function GlyphSeg<T extends string>({
   options,
   current,
   onPick,
   onHover,
+  fit = false,
 }: {
   options: { value: T; label: string; glyph: GlyphName }[];
   current: T;
   onPick: (v: T) => void;
   onHover?: (v: T | null) => void;
+  fit?: boolean;
 }) {
   return (
-    <div className="pseg sm" role="group">
+    <div className={cx(PICKER, fit && "max-[599.98px]:flex-wrap")} role="group">
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
-          className={o.value === current ? "on" : ""}
+          className={cx(
+            PICKER_BUTTON,
+            "h-7.5 gap-1.5 touch:h-auto touch:min-h-11",
+            fit ? "px-3" : "min-w-0 flex-1 px-2",
+            o.value === current ? PICKER_ON : "text-muted2",
+          )}
           aria-pressed={o.value === current}
           onClick={() => onPick(o.value)}
           onPointerEnter={onHover && (() => onHover(o.value))}
           onPointerLeave={onHover && (() => onHover(null))}
         >
           <Glyph name={o.glyph} on={o.value === current} />
-          <span>{o.label}</span>
+          <span className="text-12 font-medium">{o.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Buttons with a picture over a label, each on or off by itself. */
+export function PictureToggles({ options }: { options: { label: string; picture: ReactNode; on: boolean; onToggle: (on: boolean) => void }[] }) {
+  return (
+    <div className={PICKER} role="group">
+      {options.map((o) => (
+        <button
+          key={o.label}
+          type="button"
+          className={cx(PICKER_BUTTON, "h-14.5 min-w-0 flex-1 flex-col gap-0.75", o.on ? cx(PICKER_ON, "[&_svg]:text-accent") : "bg-white text-muted2 [&_svg]:text-faint3")}
+          aria-pressed={o.on}
+          onClick={() => o.onToggle(!o.on)}
+        >
+          {o.picture}
+          <span className={cx("text-11", o.on ? "font-semibold" : "font-medium")}>{o.label}</span>
         </button>
       ))}
     </div>

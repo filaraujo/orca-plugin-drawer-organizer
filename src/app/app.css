@@ -19,6 +19,7 @@
   --color-wash2: var(--wash2);
   --color-soft: var(--soft);
   --color-soft-hover: var(--soft-hover);
+  --color-track: var(--track);
   --color-soft2: var(--soft2);
   --color-soft3: var(--soft3);
   --color-ink: var(--ink);
@@ -103,6 +104,7 @@
   --shadow-bar: var(--shadow7);
   --shadow-sheet: var(--shadow8);
   --shadow-lifted: var(--shadow9);
+  --shadow-key: var(--shadow10);
 
   --animate-pop: pop .5s ease-out;
   @keyframes pop {

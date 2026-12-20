@@ -135,8 +135,8 @@ function drive() {
     };
     out.bigOne = planCells();
     document.querySelector("svg[data-plan] rect[data-cell]").dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await until(() => document.querySelector('[data-panel="sel"] .pseg'));
-    [...document.querySelectorAll('[data-panel="sel"] .pseg button')].find((b) => b.textContent.includes("Columns")).click();
+    await until(() => document.querySelector('[data-panel="sel"] [role="group"]'));
+    [...document.querySelectorAll('[data-panel="sel"] [role="group"] button')].find((b) => b.textContent.includes("Columns")).click();
     [...document.querySelectorAll('[data-panel="sel"] button')].find((b) => b.textContent === "Split").click();
     await until(() => new Set([...document.querySelectorAll("svg[data-plan] rect[data-cell]")].map((e) => e.getAttribute("data-cell"))).size === 2);
     document.querySelector('svg[data-plan] rect[data-cell="c1"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -261,7 +261,7 @@ function drive() {
     const cells = [...document.querySelectorAll("svg[data-plan] rect[data-cell]")];
     const area = (e) => e.width.baseVal.value * e.height.baseVal.value;
     cells.reduce((a, b) => (area(b) > area(a) ? b : a)).dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await until(() => document.querySelector('[data-panel="sel"] .pseg'));
+    await until(() => document.querySelector('[data-panel="sel"] [role="group"]'));
     document.querySelector("[data-inspector]").dispatchEvent(new MouseEvent("mouseenter"));
     const lines = () => [...document.querySelectorAll('line[stroke-dasharray="6 4"]')];
     const way = () => {
@@ -269,7 +269,7 @@ function drive() {
       if (!l) return "none";
       return l.getAttribute("x1") === l.getAttribute("x2") ? "columns" : l.getAttribute("y1") === l.getAttribute("y2") ? "rows" : "slanted";
     };
-    const segBtn = (name) => [...document.querySelectorAll('[data-panel="sel"] .pseg button')].find((b) => b.textContent.includes(name));
+    const segBtn = (name) => [...document.querySelectorAll('[data-panel="sel"] [role="group"] button')].find((b) => b.textContent.includes(name));
     // The pointer comes from outside the page; React hears enter and leave from over and out.
     const hover = (el, on) => el.dispatchEvent(new PointerEvent(on ? "pointerover" : "pointerout", { bubbles: true }));
     const shown = async () => (await tick(), way());

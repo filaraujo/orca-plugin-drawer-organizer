@@ -28,7 +28,7 @@ export function Line({ rows, errs }: { rows: Row[]; errs: Map<FieldKey, string> 
   const text = rows.flatMap((r) => r.fields.map((f) => errs.get(f))).find(Boolean) ?? "";
   return (
     // Fields share a row, a lone one takes half of it; a row of glyph buttons has its own line.
-    <div className="flex flex-wrap items-center gap-1.5 [&>label]:flex-1 [&>label:only-of-type]:flex-[0_0_calc(50%-3px)] [&>[role=group]]:my-1.5 [&>[role=group]]:flex-[1_1_100%] [&>[role=group]>button]:w-auto [&>[role=group]>button]:min-w-0 [&>[role=group]>button]:flex-1">
+    <div className="flex flex-wrap items-center gap-1.5 [&>label]:flex-1 [&>label:only-of-type]:flex-[0_0_calc(50%-3px)] [&>[role=group]]:my-1.5 [&>[role=group]]:flex-[1_1_100%]">
       {rows.map((r, i) => (
         <Fragment key={i}>{r.node}</Fragment>
       ))}
@@ -111,6 +111,7 @@ export function propertyRows<T extends UserDefaults>(host: PropertyHost<T> & { e
       fields: [],
       node: (
         <GlyphSeg
+          fit={host.fit}
           options={SEAM_WALLS.map((v) => ({ value: v, label: cap(v), glyph: SEAM_WALL_GLYPHS[v] }))}
           current={d.seamWall}
           onPick={(v) => host.pick((x) => (x.seamWall = v))}
@@ -133,6 +134,7 @@ export function propertyRows<T extends UserDefaults>(host: PropertyHost<T> & { e
       node: (
         <>
           <GlyphSeg
+            fit={host.fit}
             options={[
               { value: "full", label: "Full", glyph: "dividerFull" },
               { value: "custom", label: "Custom", glyph: "dividerCustom" },
@@ -150,6 +152,7 @@ export function propertyRows<T extends UserDefaults>(host: PropertyHost<T> & { e
       fields: [],
       node: (
         <GlyphSeg
+          fit={host.fit}
           options={NOTCH_SHAPES.map((v) => ({ value: v, label: NOTCH_NAMES[v], glyph: NOTCH_GLYPHS[v] }))}
           current={d.defaultNotch.shape}
           onPick={(v) => host.pick((x) => (x.defaultNotch.shape = v))}
@@ -170,7 +173,7 @@ export function propertyRows<T extends UserDefaults>(host: PropertyHost<T> & { e
       fields: d.junction.style !== "none" ? ["junction.size"] : [],
       node: (
         <>
-          <GlyphSeg options={styleOptions("None", JUNCTION_GLYPHS)} current={d.junction.style} onPick={(v) => host.pick((x) => (x.junction.style = v))} />
+          <GlyphSeg fit={host.fit} options={styleOptions("None", JUNCTION_GLYPHS)} current={d.junction.style} onPick={(v) => host.pick((x) => (x.junction.style = v))} />
           {d.junction.style !== "none" && box("junction.size", "Junction size", d.junction.size, (x, v) => (x.junction.size = v), { own: "Size", unit: "mm" })}
         </>
       ),
@@ -180,6 +183,7 @@ export function propertyRows<T extends UserDefaults>(host: PropertyHost<T> & { e
       node: (
         <>
           <GlyphSeg
+            fit={host.fit}
             options={[
               { value: "none", label: "None", glyph: "floorNone" },
               { value: "scoop", label: "Scoop", glyph: "floorScoop" },
@@ -205,7 +209,7 @@ export function propertyRows<T extends UserDefaults>(host: PropertyHost<T> & { e
       fields: d.topEdge.style !== "none" ? ["topEdge.size"] : [],
       node: (
         <>
-          <GlyphSeg options={styleOptions("Flat", EDGE_GLYPHS)} current={d.topEdge.style} onPick={(v) => host.pick((x) => (x.topEdge.style = v))} />
+          <GlyphSeg fit={host.fit} options={styleOptions("Flat", EDGE_GLYPHS)} current={d.topEdge.style} onPick={(v) => host.pick((x) => (x.topEdge.style = v))} />
           {d.topEdge.style !== "none" && box("topEdge.size", "Top edge size", d.topEdge.size, (x, v) => (x.topEdge.size = v), { own: "Size", unit: "mm" })}
         </>
       ),
