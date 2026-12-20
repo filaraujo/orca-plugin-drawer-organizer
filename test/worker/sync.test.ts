@@ -118,7 +118,8 @@ function world() {
       store,
       /**
        * Holds the next request whose path ends with `path` until `release()`; `reached` resolves once
-       * it's held. It waits before reaching the server, or with `replied`, after the server answered.
+       * it's held. It waits before reaching the server, or with `replied`, after the server answered
+       * (a request that fails before then isn't held).
        */
       hold(path: string, { replied = false } = {}) {
         let reached!: () => void;
@@ -1096,7 +1097,10 @@ describe("projects in sync (#399)", () => {
     const inFlight = a.sync.sync();
     await read.reached;
     del.release();
-    while (a.sync.projects().length) await new Promise((r) => setTimeout(r, 0)); // answered, and the links are marked
+    const marked = (async () => {
+      while (a.sync.projects().length) await new Promise((r) => setTimeout(r, 0));
+    })();
+    await Promise.race([marked, deleting]); // answered, and the links are marked
     read.release();
     await inFlight;
     await deleting;
