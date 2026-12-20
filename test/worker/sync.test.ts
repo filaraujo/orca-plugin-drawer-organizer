@@ -73,7 +73,16 @@ function world() {
     const net: { offline: boolean; putsLeft?: number; loseReply?: boolean; fail?: { path: string; status: number } } = { offline: false };
     /** What the engine asked the server, as "GET /api/designs 304". */
     const requests: string[] = [];
+    const holds: { path: string; replied: boolean; reached: () => void; released: Promise<void> }[] = [];
+    const held = async (path: string, replied: boolean) => {
+      const i = holds.findIndex((x) => path.endsWith(x.path) && x.replied === replied);
+      if (i < 0) return;
+      const [x] = holds.splice(i, 1);
+      x.reached();
+      await x.released;
+    };
     const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      await held(String(input), false);
       if (init?.method === "PUT" && net.putsLeft !== undefined && net.putsLeft-- <= 0) net.offline = true;
       if (net.offline) throw new TypeError("Failed to fetch");
       if (net.fail && String(input).endsWith(net.fail.path)) {
@@ -89,6 +98,7 @@ function world() {
         throw new TypeError("Failed to fetch");
       }
       requests.push(`${init?.method ?? "GET"} ${String(input)} ${res.status}`);
+      await held(String(input), true);
       return res;
     }) as typeof globalThis.fetch;
     const sent: string[] = [];
@@ -106,6 +116,18 @@ function world() {
       sent,
       call,
       store,
+      /**
+       * Holds the next request whose path ends with `path` until `release()`; `reached` resolves once
+       * it's held. It waits before reaching the server, or with `replied`, after the server answered
+       * (a request that fails before then isn't held).
+       */
+      hold(path: string, { replied = false } = {}) {
+        let reached!: () => void;
+        let release!: () => void;
+        const r = new Promise<void>((res) => (reached = res));
+        holds.push({ path, replied, reached, released: new Promise<void>((res) => (release = res)) });
+        return { reached: r, release };
+      },
       /** The app opening again with the browser's session, if it still has one. */
       async open() {
         const res = await browser.fetch("/api/me");
@@ -1055,6 +1077,41 @@ describe("projects in sync (#399)", () => {
     await b.sync.sync();
     await a.sync.sync();
     expect(await a.read(bins)).toMatchObject({ note: "from b" });
+  });
+
+  it("deletes a project's designs when a pass read the index before the delete (#483)", async () => {
+    const w = world();
+    const a = await w.machine();
+    const p = await a.sync.createProject("Garage");
+    const bins = await a.save("Shelf bins");
+    await a.save("Desk");
+    await a.sync.moveToProject(bins, p.id);
+    const b = await w.machine();
+    await a.save("Shelf bins", bins, "taller"); // not pushed yet
+
+    // The delete waits to reach the server while a pass reads the index, which still has the project.
+    const del = a.hold(`/api/projects/${p.id}`);
+    const deleting = a.sync.deleteProject(p.id);
+    await del.reached;
+    const read = a.hold("/api/designs", { replied: true });
+    const inFlight = a.sync.sync();
+    await read.reached;
+    del.release();
+    const marked = (async () => {
+      while (a.sync.projects().length) await new Promise((r) => setTimeout(r, 0));
+    })();
+    await Promise.race([marked, deleting]); // answered, and the links are marked
+    read.release();
+    await inFlight;
+    await deleting;
+    expect(await a.names()).toEqual(["Desk"]);
+
+    await a.sync.sync();
+    await b.sync.poll();
+    await a.sync.sync();
+    expect(await a.names()).toEqual(["Desk"]);
+    expect(await b.names()).toEqual(["Desk"]);
+    expect(await (await w.machine()).names()).toEqual(["Desk"]);
   });
 
   it("keeps a design moved out of a project that's deleted before the move is sent (#484)", async () => {
