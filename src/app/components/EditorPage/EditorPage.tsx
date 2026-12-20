@@ -44,9 +44,7 @@ export function EditorPage({ hidden = false }: { hidden?: boolean }) {
               <ExportPopover />
             </div>
           </LiveView>
-          <section className="tilesbar" aria-label="Compartments">
-            <TilesBar />
-          </section>
+          <TilesBar />
         </main>
         <aside className="inspector" ref={trackInspector}>
           <Inspector />
