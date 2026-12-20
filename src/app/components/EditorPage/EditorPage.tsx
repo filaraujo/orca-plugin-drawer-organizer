@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect } from "react";
+import { cx } from "../../cx.js";
 import { useEditor } from "../../contexts.js";
 import { useStore } from "../../store.js";
 import { ActionBar } from "../ActionBar/ActionBar.js";
@@ -8,7 +9,17 @@ import { LiveView } from "../LiveView/LiveView.js";
 import { EditorPlan } from "../Plan/EditorPlan.js";
 import { TilesBar } from "../TilesBar/TilesBar.js";
 import { TopBar } from "../TopBar/TopBar.js";
-import "./EditorPage.css";
+
+/**
+ * The inspector: a 340 px panel beside the plan; on a narrow screen a bottom sheet with a grab handle,
+ * slid in while there is something to show (`data-sel` on `#editor`).
+ */
+const INSPECTOR = cx(
+  "flex flex-[0_0_340px] flex-col gap-4 overflow-auto border-l border-line bg-white px-5.5 pt-4 pb-5.5",
+  "narrow:fixed narrow:inset-x-0 narrow:bottom-0 narrow:z-20 narrow:max-h-[58vh] narrow:flex-none narrow:border-l-0 narrow:rounded-t-16 narrow:px-4 narrow:pt-2 narrow:pb-4 narrow:shadow-sheet",
+  "narrow:translate-y-[105%] narrow:transition-transform narrow:duration-200 narrow:ease-[ease] narrow:group-data-[sel]/editor:translate-none",
+  "narrow:before:mx-auto narrow:before:mb-1.5 narrow:before:block narrow:before:h-1 narrow:before:w-10 narrow:before:flex-none narrow:before:rounded-2 narrow:before:bg-line2",
+);
 
 /**
  * The Editor on the page (#397): the live view with the plan, the bars and the Export popover over
@@ -31,12 +42,12 @@ export function EditorPage({ hidden = false }: { hidden?: boolean }) {
   }, [editor, hidden]);
 
   return (
-    <div id="editor" hidden={hidden} className={hasSel ? "has-sel" : undefined}>
+    <div id="editor" hidden={hidden} data-sel={hasSel ? "" : undefined} className="group/editor flex h-full flex-col">
       <ViewSelection />
-      <div className="ed-body">
-        <main className="ed-main">
+      <div className="flex min-h-0 flex-1 narrow:relative">
+        <main className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto px-5.5 py-4 narrow:p-2">
           <LiveView view={view} plan={<EditorPlan />}>
-            <div className="ed-bars" data-over="">
+            <div className="contents" data-over="" data-bars="">
               <TopBar />
               <ActionBar at={bar} />
             </div>
@@ -46,7 +57,7 @@ export function EditorPage({ hidden = false }: { hidden?: boolean }) {
           </LiveView>
           <TilesBar />
         </main>
-        <aside className="inspector" ref={trackInspector}>
+        <aside className={INSPECTOR} data-inspector="" ref={trackInspector}>
           <Inspector />
         </aside>
       </div>
