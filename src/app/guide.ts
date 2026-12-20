@@ -12,7 +12,7 @@ export interface GuideDeps {
 export const guidePage = (slug: string) => GUIDE.find((p) => p.slug === slug);
 
 /** Marks the side list's sub-entry for the section at the top: a guide page's headings, or the Settings cards (#382). */
-export function markSection(root: HTMLElement, sections = ".prose h2[data-section]", first = false) {
+export function markSection(root: HTMLElement, sections = "article h2[data-section]", first = false) {
   const heads = [...root.querySelectorAll<HTMLElement>(sections)];
   if (!heads.length) return;
   let at = first ? heads[0].dataset.section! : "";
@@ -25,7 +25,7 @@ export function markSection(root: HTMLElement, sections = ".prose h2[data-sectio
 }
 
 export function scrollToSection(root: HTMLElement, anchor: string) {
-  const el = anchor ? root.querySelector(`.prose [data-section="${CSS.escape(anchor)}"]`) : null;
+  const el = anchor ? root.querySelector(`article [data-section="${CSS.escape(anchor)}"]`) : null;
   if (el) el.scrollIntoView({ block: "start" });
   else window.scrollTo(0, 0);
 }

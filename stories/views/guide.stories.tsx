@@ -27,8 +27,8 @@ const page = (slug: string, title: string, lead: string): StoryObj => ({
   name: title,
   render: guide({ page: slug, anchor: "" }),
   async play({ canvasElement }) {
-    await expect(canvasElement.querySelector(".prose h1")?.textContent).toBe(title);
-    await expect(canvasElement.querySelector(".prose .lead")?.textContent).toBe(lead);
+    await expect(canvasElement.querySelector("article h1")?.textContent).toBe(title);
+    await expect(canvasElement.querySelector("article h1")?.previousElementSibling?.textContent).toBe(lead);
     await expect(canvasElement.querySelector(".navlist .nl.on")?.getAttribute("aria-current")).toBe("page");
   },
 });
@@ -46,7 +46,7 @@ export const Section: StoryObj = {
   render: guide({ page: "settings", anchor: "walls" }),
   async play({ canvasElement }) {
     await expect([...canvasElement.querySelectorAll(".navlist .sub a")].map((a) => a.textContent)).toContain("Walls");
-    await expect(canvasElement.querySelector(".prose [data-section='walls']")).not.toBeNull();
+    await expect(canvasElement.querySelector("article [data-section='walls']")).not.toBeNull();
   },
 };
 
@@ -54,7 +54,7 @@ export const BackToDesign: StoryObj = {
   name: "Opened from a design",
   render: guide({ page: "settings", anchor: "" }, "Cutlery tray"),
   async play({ canvasElement }) {
-    await expect([...canvasElement.querySelectorAll(".guide-back")].map((b) => b.textContent)).toEqual(["Back to Cutlery tray", "Back to Cutlery tray"]);
+    await expect([...canvasElement.querySelectorAll('button[title^="Back to"]')].map((b) => b.textContent)).toEqual(["Back to Cutlery tray", "Back to Cutlery tray"]);
   },
 };
 
@@ -62,8 +62,8 @@ export const NoSuchPage: StoryObj = {
   name: "No such page",
   render: guide({ page: "nope", anchor: "" }),
   async play({ canvasElement }) {
-    await expect(canvasElement.querySelector(".guide-none h1")?.textContent).toBe("There's no guide page here");
-    await expect(canvasElement.querySelector<HTMLSelectElement>(".guide-pick select")?.value).toBe("");
+    await expect(canvasElement.querySelector("h1")?.textContent).toBe("There's no guide page here");
+    await expect(canvasElement.querySelector<HTMLSelectElement>('select[aria-label="Guide page"]')?.value).toBe("");
   },
 };
 
@@ -71,7 +71,7 @@ export const Next: StoryObj = {
   name: "Next page",
   render: guide({ page: "index", anchor: "" }),
   async play({ canvasElement }) {
-    await userEvent.click(canvasElement.querySelector<HTMLElement>(".pager .next")!);
-    await waitFor(() => expect(canvasElement.querySelector(".prose h1")?.textContent).toBe("Install"));
+    await userEvent.click(canvasElement.querySelector<HTMLElement>('nav[aria-label="Previous and next page"] a:last-child')!);
+    await waitFor(() => expect(canvasElement.querySelector("article h1")?.textContent).toBe("Install"));
   },
 };

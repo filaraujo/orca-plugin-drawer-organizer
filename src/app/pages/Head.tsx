@@ -1,3 +1,6 @@
+import { GUIDE_CARD, PROSE, TITLE } from "../components/Guide/prose.js";
+import { PAGES_FRAME } from "../components/SidePages/SidePages.js";
+import { cx } from "../cx.js";
 import type { PageMeta } from "./meta.js";
 
 /**
@@ -43,10 +46,10 @@ export function PageHead({ meta: { title, description }, path, siteUrl }: { meta
 export function HomeStatic({ heading, intro, pages }: { heading: string; intro: string; pages: { slug: string; title: string }[] }) {
   return (
     <noscript>
-      <div className="guide">
-        <div className="card guide-main">
-          <article className="prose">
-            <h1>{heading}</h1>
+      <div className={PAGES_FRAME}>
+        <div className={GUIDE_CARD}>
+          <article className={PROSE}>
+            <h1 className={cx(TITLE, "mb-1.5")}>{heading}</h1>
             <p>{intro}</p>
             <p>The app needs JavaScript. The user guide doesn&apos;t:</p>
             <nav className="navlist" aria-label="Guide pages">

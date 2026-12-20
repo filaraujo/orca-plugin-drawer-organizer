@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { UserDefaults } from "../../../core/index.js";
+import { cx } from "../../cx.js";
 import type { Devices, DevicesView } from "../../devices.js";
 import { createStore, useStore } from "../../store.js";
 import { appTakesClick, SETTINGS_SECTIONS, type GuideSpot } from "../../guidelinks.js";
@@ -11,9 +12,7 @@ import { DevicesCard } from "../Devices/DevicesCard.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu } from "../Menu/Menu.js";
 import { propertyRows, type Row as PropertyRow } from "../Properties/Properties.js";
-// Settings is laid out in the Guide's frame (.guide.set): its rules first, then Settings' own.
-import "../Guide/Guide.css";
-import "./Settings.css";
+import { PAGES_FRAME, PagePicker, SideList } from "../SidePages/SidePages.js";
 
 /** Where the guide links go: Home's guide view, at `href` when opened in a new tab. */
 export interface GuideNav {
@@ -62,7 +61,7 @@ export function Settings(props: SettingsProps) {
     const on = p === page;
     return (
       <a
-        className={`nl${on ? " on" : ""}`}
+        className={cx("nl", on && "on")}
         href={props.href(p)}
         aria-current={on ? "page" : undefined}
         onClick={(e) => {
@@ -79,28 +78,21 @@ export function Settings(props: SettingsProps) {
   };
 
   return (
-    <div className="guide set">
-      <aside className="card guide-side">
-        <div className="h">Settings</div>
-        <nav className="navlist" aria-label="Settings pages">
-          {item("defaults", "sliders", "General")}
-          {page === "defaults" && <Jumps cards={cards} />}
-          {devices && item("devices", "devices", "Devices", list && <span className="ct">{String(list.length)}</span>)}
-        </nav>
-      </aside>
-      <div ref={cards} className="settings">
+    <div className={cx(PAGES_FRAME, "max-[599.98px]:p-3")}>
+      <SideList title="Settings" label="Settings pages">
+        {item("defaults", "sliders", "General")}
+        {page === "defaults" && <Jumps cards={cards} />}
+        {devices && item("devices", "devices", "Devices", list && <span className="ct">{String(list.length)}</span>)}
+      </SideList>
+      <div ref={cards} className="max-w-170 min-w-0 flex-1">
         {devices && (
-          <div className="guide-pick">
-            <div className="sel">
-              <select aria-label="Settings page" value={page} onChange={(e) => pick(e.target.value as SettingsPage)}>
-                <option value="defaults">General</option>
-                <option value="devices">Devices</option>
-              </select>
-            </div>
-          </div>
+          <PagePicker label="Settings page" value={page} onPick={(p) => pick(p as SettingsPage)}>
+            <option value="defaults">General</option>
+            <option value="devices">Devices</option>
+          </PagePicker>
         )}
         {page === "devices" && devices ? <DevicesCard devices={devices.devices} email={devices.email} /> : <General {...props} />}
-        <p className="muted ver">
+        <p className="muted mt-3 text-center tabular-nums">
           {`v${APP_VERSION} · `}
           <GuideLink guide={props.guide} spot={{ page: "index", anchor: "" }} className="ilink">
             User guide
@@ -118,7 +110,7 @@ function Jumps({ cards }: { cards: RefObject<HTMLDivElement | null> }) {
     const mark = () => {
       const el = cards.current;
       if (!el?.getClientRects().length) return; // Home is hidden behind the editor
-      const top = sectionAtTop([...el.querySelectorAll<HTMLElement>(".gc[data-section]")], true);
+      const top = sectionAtTop([...el.querySelectorAll<HTMLElement>("section[data-section]")], true);
       if (top) setAt(top);
     };
     window.addEventListener("scroll", mark, { passive: true });
@@ -161,29 +153,29 @@ function General({ defaults, formKey, onType, onPick, lastScoop, designs, onCopy
     };
   }, [defaults, onType, onPick, lastScoop, formKey]);
   const section = (title: string, children: ReactNode) => (
-    <section className="card gc" data-section={title} aria-label={title}>
-      <div className="sec-h">
-        <h3 className="st">{title}</h3>
-        <GuideLink guide={guide} spot={SETTINGS_SECTIONS[title]} className="gq" label={`${title} in the guide`}>
+    <section className="card flex scroll-mt-4 flex-col px-6 pt-4 pb-2.5 max-[599.98px]:px-4" data-section={title} aria-label={title}>
+      <div className="flex min-h-8 items-center gap-0.5 pb-1.5">
+        <h3 className="text-15 font-semibold">{title}</h3>
+        <GuideLink guide={guide} spot={SETTINGS_SECTIONS[title]} className={HELP} label={`${title} in the guide`}>
           <Icon name="help" size={14} />
         </GuideLink>
       </div>
-      {children}
+      <div>{children}</div>
     </section>
   );
 
   return (
-    <div className="gen">
-      <div className="ph">
-        <div className="t">
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-0.5 pt-1">
+        <div className="flex flex-col gap-0.5">
           <h2 className="h2">General</h2>
           <span className="s13">Defaults for new designs. Sizes in mm.</span>
         </div>
-        <div className="acts">
-          <button type="button" className="btn" disabled={!designs.length} onClick={(e) => setMenu(menu ? null : e.currentTarget)}>
+        <div className="flex gap-2">
+          <button type="button" className="btn h-10 rounded-9" disabled={!designs.length} onClick={(e) => setMenu(menu ? null : e.currentTarget)}>
             Copy from a design…
           </button>
-          <button type="button" className="btn reset" onClick={onReset}>
+          <button type="button" className="btn h-10 rounded-9 text-warn-ink" onClick={onReset}>
             Reset
           </button>
         </div>
@@ -248,14 +240,29 @@ function General({ defaults, formKey, onType, onPick, lastScoop, designs, onCopy
   );
 }
 
+/** The link to a section's part of the guide, beside its title. */
+const HELP =
+  "inline-flex size-5.5 flex-none items-center justify-center rounded-6 text-faint hover:bg-soft hover:text-accent-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
+
 const NO_ERRORS = new Map<never, string>();
+
+/**
+ * A row's controls. `propertyRows` draws them for the Design tab too, so their looks here are descendant
+ * variants: 96 px fields (on phones they share the width), and picture buttons as wide as their words.
+ */
+const CONTROLS = cx(
+  "flex flex-wrap items-center gap-1.5",
+  "[&>.dim]:w-24 [&>.dim]:flex-none max-[599.98px]:[&>.dim]:max-w-30 max-[599.98px]:[&>.dim]:flex-[1_1_96px]",
+  "[&>.pseg]:my-0.5 max-[599.98px]:[&>.pseg]:flex-wrap [&>.pseg_button]:w-auto [&>.pseg_button]:px-3 [&>.pseg+.dim]:ml-1 max-[599.98px]:[&>.pseg+.dim]:ml-0",
+  "[&>.pic]:ml-2.5",
+);
 
 /** One labelled row; a row that starts with picture buttons (`.pseg`) gets the `pk` layout. */
 function Row({ label, controls, pk = false }: { label: string; controls: PropertyRow; pk?: boolean }) {
   return (
-    <div className={pk ? "r pk" : "r"}>
-      <span>{label}</span>
-      <div className="c">{controls.node}</div>
+    <div className={cx("grid min-h-12 grid-cols-[180px_1fr] items-start gap-4 border-t border-hair2 text-14 first:border-t-0 max-[599.98px]:grid-cols-1 max-[599.98px]:gap-0", pk ? "py-1" : "py-1.5")}>
+      <span className="leading-10 max-[599.98px]:leading-7">{label}</span>
+      <div className={CONTROLS}>{controls.node}</div>
     </div>
   );
 }
