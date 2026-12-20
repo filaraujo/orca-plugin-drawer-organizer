@@ -8,6 +8,7 @@ import type { SettingsPage } from "../../route.js";
 import { sectionAtTop } from "../../sectionattop.js";
 import { APP_VERSION } from "../../version.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
+import { Button } from "../Button/Button.js";
 import { DevicesCard } from "../Devices/DevicesCard.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu } from "../Menu/Menu.js";
@@ -172,12 +173,12 @@ function General({ defaults, formKey, onType, onPick, lastScoop, designs, onCopy
           <span className="s13">Defaults for new designs. Sizes in mm.</span>
         </div>
         <div className="flex gap-2">
-          <button type="button" className="btn h-10 rounded-9" disabled={!designs.length} onClick={(e) => setMenu(menu ? null : e.currentTarget)}>
+          <Button size="lg" disabled={!designs.length} onClick={(e) => setMenu(menu ? null : e.currentTarget)}>
             Copy from a design…
-          </button>
-          <button type="button" className="btn h-10 rounded-9 text-warn-ink" onClick={onReset}>
+          </Button>
+          <Button tone="warn" size="lg" onClick={onReset}>
             Reset
-          </button>
+          </Button>
         </div>
       </div>
       {menu && (

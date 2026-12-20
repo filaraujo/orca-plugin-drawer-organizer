@@ -29,6 +29,8 @@ import { MAX_PARTS, MIN_PARTS, parseNum, planSplit, splitSpecOf } from "../../sp
 import { useStore, type EditorState } from "../../store.js";
 import { pieceOf } from "../../tilebar.js";
 import { ActionTray } from "../ActionTray/ActionTray.js";
+import { cx } from "../../cx.js";
+import { BUTTON_FRAME } from "../Button/Button.js";
 import { DimField, SelectField } from "../Controls/Controls.js";
 import { WallPicture } from "../WallPicture/WallPicture.js";
 import { ControlRow, ErrLine, Note, PanelHead, PieceName, PieceRow, Section, SectionSeg, SizeRows, SplitAxis, SplitButton, joined, type Built } from "./Inspector.js";
@@ -266,7 +268,7 @@ function NotchSection({ good, v, stretch }: PanelProps & { v: GeneratedDivider; 
           {field("width", "W", "Notch width", "mm", mm(width))}
           {field("depthRatio", "D", "Notch depth", "%", mm(depth))}
           {own && (
-            <button type="button" className="btn h-10 rounded-9 border-0 bg-soft px-3 text-13 hover:bg-soft2 touch:h-auto" title={`Back to Design: ${mm(d.defaultNotch.width)} mm × ${mm(d.defaultNotch.depthRatio * 100)} %`} onClick={useDesign}>
+            <button type="button" className={cx(BUTTON_FRAME, "h-10 rounded-9 bg-soft px-3 text-13 font-medium hover:bg-soft2")} title={`Back to Design: ${mm(d.defaultNotch.width)} mm × ${mm(d.defaultNotch.depthRatio * 100)} %`} onClick={useDesign}>
               Reset
             </button>
           )}

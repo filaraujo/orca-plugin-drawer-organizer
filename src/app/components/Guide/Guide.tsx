@@ -3,6 +3,7 @@ import { copyText } from "../../clipboard.js";
 import { cx } from "../../cx.js";
 import type { GuideDeps } from "../../guide.js";
 import { GUIDE, type GuidePage } from "../../guidecontent.js";
+import { BUTTON_FRAME, Button, buttonLook } from "../Button/Button.js";
 import { GuideLink, takeGuideClick } from "../GuideLink/GuideLink.js";
 import { Icon } from "../Icon/Icon.js";
 import { PAGES_FRAME, PagePicker, SideList } from "../SidePages/SidePages.js";
@@ -55,12 +56,12 @@ export function Guide({ deps, slug, back, path }: { deps: GuideDeps; slug: strin
             <code className="rounded-4 bg-soft px-1.25 py-px font-mono text-[12.5px] leading-[normal] break-all">{path}</code>
           </p>
           <div className="flex flex-wrap gap-2">
-            <GuideLink nav={deps} spot={{ page: "index", anchor: "" }} className="btn pri">
+            <GuideLink nav={deps} spot={{ page: "index", anchor: "" }} className={buttonLook({ tone: "primary" })}>
               Go to the overview
             </GuideLink>
-            <button type="button" className="btn" onClick={() => deps.designs()}>
+            <Button onClick={() => deps.designs()}>
               Back to designs
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -114,7 +115,7 @@ export function Guide({ deps, slug, back, path }: { deps: GuideDeps; slug: strin
 
 function BackButton({ back, className }: { back: GuideBack; className: string }) {
   return (
-    <button type="button" className={cx("btn h-9 max-w-full border-0 bg-soft font-medium text-muted2 hover:bg-soft2", className)} title={`Back to ${back.name}`} onClick={() => back.resume()}>
+    <button type="button" className={cx(BUTTON_FRAME, "h-9 max-w-full rounded-8 bg-soft px-3.5 text-14 font-medium text-muted2 hover:bg-soft2", className)} title={`Back to ${back.name}`} onClick={() => back.resume()}>
       <Icon name="back" size={16} />
       <span className="truncate">{`Back to ${back.name}`}</span>
     </button>

@@ -2,7 +2,9 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Reac
 import type { Account, Handoff, Provider, accountClient } from "../../account.js";
 import { copyText } from "../../clipboard.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
+import { Button } from "../Button/Button.js";
 import { Dialog, DialogActions, DialogTitle, Scrim } from "../Dialog/Dialog.js";
+import { IconButton } from "../IconButton/IconButton.js";
 
 const PROVIDERS: { id: Provider; label: string; mark: string }[] = [
   { id: "google", label: "Google", mark: "G" },
@@ -55,9 +57,9 @@ export function SignInScrim(props: SignInProps) {
 
 function CloseButton({ close }: { close(): void }) {
   return (
-    <button type="button" className="ib ghost" aria-label="Close" onClick={close}>
+    <IconButton label="Close" onClick={close}>
       <AccountGlyph name="close" />
-    </button>
+    </IconButton>
   );
 }
 
@@ -160,9 +162,9 @@ function OrcaCode({ client, signedIn, close }: SignInProps) {
     );
   }
   const cancel = (
-    <button type="button" className="btn ghost" onClick={close}>
+    <Button tone="ghost" size="flat" onClick={close}>
       Cancel
-    </button>
+    </Button>
   );
   if (step.at === "failed") {
     return (
@@ -175,12 +177,12 @@ function OrcaCode({ client, signedIn, close }: SignInProps) {
           {step.message}
         </div>
         <DialogActions>
-          <button type="button" className="btn soft" onClick={() => {
+          <Button tone="soft" size="flat" onClick={() => {
               setStep({ at: "starting" });
               setAttempt((n) => n + 1);
             }}>
             Try again
-          </button>
+          </Button>
           {cancel}
         </DialogActions>
       </Dialog>
@@ -206,10 +208,10 @@ function Waiting({ handoff, cancel }: { handoff: Handoff; cancel: ReactNode }) {
       </b>
       <span className="muted">Sign in there and this tab finishes by itself.</span>
       <DialogActions>
-        <button
+        <Button
           ref={copy}
-          type="button"
-          className="btn soft"
+          tone="soft"
+          size="flat"
           onClick={async () => {
             const ok = await copyText(handoff.url);
             setCopied(ok ? "Link copied. Paste it in your browser." : `Couldn’t copy. Type ${handoff.page} instead.`);
@@ -217,7 +219,7 @@ function Waiting({ handoff, cancel }: { handoff: Handoff; cancel: ReactNode }) {
         >
           <AccountGlyph name="copy" />
           Copy link
-        </button>
+        </Button>
         {cancel}
       </DialogActions>
       <span className="muted" role="status">

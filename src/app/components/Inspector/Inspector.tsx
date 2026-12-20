@@ -10,6 +10,7 @@ import { cx } from "../../cx.js";
 import { useStore, type EditorState } from "../../store.js";
 import { GlyphSeg, Seg } from "../Controls/Controls.js";
 import { Icon } from "../Icon/Icon.js";
+import { IconButton } from "../IconButton/IconButton.js";
 import { DesignTab } from "./DesignTab.js";
 import { SelectionTab } from "./SelectionTab.js";
 
@@ -79,9 +80,9 @@ export function PanelHead({ kind, title, sub, onClear }: { kind: string; title: 
 
 function ClearButton({ onClear }: { onClear: () => void }) {
   return (
-    <button type="button" className="ib size-8 rounded-7 border-0 bg-transparent text-muted2 hover:bg-soft touch:min-h-11 touch:min-w-11" aria-label="Clear selection" title="Clear selection · Esc" onClick={onClear}>
+    <IconButton label="Clear selection" bare className="text-muted2 hover:bg-soft touch:min-h-11 touch:min-w-11" title="Clear selection · Esc" onClick={onClear}>
       <Icon name="close" size={16} />
-    </button>
+    </IconButton>
   );
 }
 
