@@ -15,7 +15,7 @@ Home is where a design starts: a blank one from drawer and bed sizes, an example
 - Each design card shows a thumbnail ([ADR 0008](0008-plan-and-3d-presentation.md)). Owner decisions (#130): the badge is an orange count of the design's warnings, labelled "N warnings"; a design that fails to generate shows a red "!" badge instead (it wins when both apply) and the red sub line "Couldn't generate tiles" (V10, `src/app/designstatus.ts`).
 - **Introduction.** On the site, Home opens with a heading and a sentence on what the app does while there are no saved designs, for new visitors and search engines. It goes once a design is saved, and OrcaSlicer's tab never shows it. The words are in `src/app/pagemeta.json`.
 - **Shared settings controls** (`properties` in `src/app/properties.ts`). The design-settings controls are built once and used by both Home › Settings and the editor's Design tab, so both show the same boxes and pickers; each builder returns one property's controls and the screen lays them out.
-- **Open never hangs.** When the file picker closes with no file and no `cancel` event (older Safari), the window getting focus back ends the pick (`src/web/install.ts`, [ADR 0013](0013-host-bridge-and-plugin-packaging.md); checked in `scripts/smoke-web.mjs`).
+- **Open never hangs.** When the file picker closes with no file and no `cancel` event (older Safari), the window getting focus back ends the pick (`src/web/install.ts`, [ADR 0013](0013-host-bridge-and-plugin-packaging.md); checked in `test/smoke/web.mjs`).
 
 ## Consequences
 

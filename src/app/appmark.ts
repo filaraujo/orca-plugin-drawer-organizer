@@ -1,7 +1,8 @@
 // The app's icon: a drawer seen from above in line, its two front compartments
 // filled. One drawing for every size; only the line colour (ink) and the ground
 // change. host/drawer_insert.py TAB_ICON is this drawing for Orca's tab;
-// scripts/icons.mjs writes the favicon and the plugin hub's PNG from it.
+// scripts/build/web.mjs writes the favicon from it. assets/icon-512.png, the
+// plugin hub listing's icon, is the same drawing on white.
 
 const TEAL = "#0B7A70";
 const MINT = "#5FB8A8";
@@ -27,9 +28,6 @@ export const TAB_ICON = svg(20, markBody(INK));
 export const FAVICON = svg(32,
   `<style>.ink{stroke:${INK}}@media (prefers-color-scheme:dark){.ink{stroke:${INK_DARK}}}</style>` +
   markBody("INK").replaceAll('stroke="INK"', 'class="ink"'));
-
-/** The plugin hub listing (512 px PNG): on white, as the hub frames it in either theme. */
-export const HUB_ICON = svg(512, `<rect width="20" height="20" fill="#fff"/>${markBody(INK)}`);
 
 /** The Home header's mark: lines in the text colour. */
 export const APP_MARK = svg(24, markBody("currentColor"));

@@ -1,4 +1,4 @@
-// The sitemap and robots.txt, made at build time (scripts/build-web.mjs). Each page's <head> and
+// The sitemap and robots.txt, made at build time (scripts/build/web.mjs). Each page's <head> and
 // content are src/app/pages, rendered from the app's own components.
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 

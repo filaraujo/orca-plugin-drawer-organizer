@@ -18,8 +18,12 @@ jobs:
         with:
           ref: ${{ github.event.release.tag_name }}
           persist-credentials: false
-          sparse-checkout: scripts/release-notes.mjs
+          sparse-checkout: scripts/release-notes.ts
           sparse-checkout-cone-mode: false
+      # Node strips the script's types itself from 22.18 on.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Download the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -32,7 +36,7 @@ jobs:
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir plugin --pattern '*.py'
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""' > notes.md
           # The hub shows the changelog as plain text, Markdown marks and all.
-          node scripts/release-notes.mjs --plain < notes.md > notes.txt
+          node scripts/release-notes.ts --plain < notes.md > notes.txt
       - name: Publish
         env:
           PUBLISH_URL: ${{ vars.ORCACLOUD_PUBLISH_URL }}

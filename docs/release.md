@@ -25,8 +25,8 @@ Orca Cloud accepts the token only from a `release: published` run; a job started
 
 If a **Publish to the Plugin Hub** run started by `release: published` gets HTTP 401, check that the repo connected under **GitHub publishing** is exactly `filaraujo/orca-plugin-drawer-organizer`; a typo there (`orca-plugin-drawer-organize`) caused the 401s before v0.6.3. A run started by a tag push always gets a 401, whatever the repo name.
 
-The hub listing's icon is `assets/icon-512.png` (512×512 PNG), set by hand in the hub's **Edit plugin**. `npm run icons` writes it, and the site's favicon (`assets/favicon.svg`, which `build:web` copies to `dist/web` with the PNG as `apple-touch-icon.png`), from the one drawing in `src/app/appmark.ts`; Orca's tab icon and the Home header use it too.
+The hub listing's icon is `assets/icon-512.png` (512×512 PNG), set by hand in the hub's **Edit plugin**. It is the one drawing in `src/app/appmark.ts` on white; `build:web` copies it to `dist/web` as `apple-touch-icon.png` and writes the site's favicon from that drawing, which Orca's tab icon and the Home header use too. Redraw the PNG by hand if the drawing changes.
 
-The listing's description is `assets/hub/description.md`, pasted by hand into **Edit plugin** too; its pictures load from `main`. `npm run hub-images` redraws them: the 3D ones (`hero.png`, `bed.png`) with the guide's renderer, the screens (`home.png`, `editor.png`) from the real app in Playwright's Chromium. Screens differ by a few pixels across machines, so CI doesn't check them; redraw after a UI change they show.
+The listing's description is `assets/hub/description.md`, pasted by hand into **Edit plugin** too; its pictures (`assets/hub/*.png`) load from `main`. They are plain committed pictures: replace them by hand when the screens they show change a lot.
 
 CI also builds the plugin on every PR and push and uploads it as the `drawer-organizer` workflow artifact.

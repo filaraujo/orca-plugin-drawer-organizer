@@ -238,7 +238,7 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | U1 | URLs: `<base>` is Home, `<base>guide[/<page>][#section]` a guide page; `/help…` and trailing slashes redirect to the guide's own URL; any other path opens Home at `/`. | `src/app/route.ts:28`, `:40` | `test/route.test.ts:5`–`:55` | |
 | U2 | An unknown guide page keeps its URL and says so. | `src/app/route.ts:3`, `src/app/components/Guide/Guide.tsx:74` | `test/route.test.ts:48` | |
 | U3 | The URL follows the app only over http(s); a file:// page (preview) keeps its own. | `src/app/main.ts:24` | untested | |
-| U4 | Guide pages are `docs/guide` Markdown in a fixed order, built to HTML at build time: pictures inlined, page links become routes, other sites become copy-the-address text, raw HTML refused. | `scripts/guide-pages.mjs:10`, `:38` | `test/guide.test.ts:44`–`:86` | |
+| U4 | Guide pages are `docs/guide` Markdown in a fixed order, built to HTML at build time: pictures inlined, page links become routes, other sites become copy-the-address text, raw HTML refused. | `scripts/build/guide-pages.ts:10`, `:38` | `test/guide.test.ts:44`–`:86` | |
 | U5 | In OrcaSlicer's tab the app handles every guide-link click (a new window would reload the tab). | `src/app/guidelinks.ts:22` | `test/guide.test.ts:98`–`:107` | |
 | U6 | Contextual links (F1, "How to measure", Settings sections) land on sections that exist. | `src/app/guidelinks.ts:25` | `test/guide.test.ts:80` | |
 | U7 | Guide pictures are drawn from the real generator; CI fails if they drift. | `scripts/guide/main.ts:1` | CI `guide-images -- --check` | |
@@ -247,12 +247,12 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 
 | # | Rule | Where | Tests | Notes |
 |---|---|---|---|---|
-| K1 | `package.json` `version` is the only version, stamped into the plugin header and the app. | `scripts/build.mjs:29`, `scripts/build-web.mjs:30`, `src/app/version.ts:4` | `test/build.test.ts:22`, `:88`, `test/version.test.ts:13`, `:24` | |
-| K2 | Plugin file `drawer-organizer_any.py` (one file for every OS); plugin key stays `drawer_insert`. | `scripts/build.mjs:20`, `:52` | `test/build.test.ts:60`, `:66` | |
-| K3 | App URL must be http(s) with no spaces or quotes, at build and at run time. | `scripts/build.mjs:24`, `host/drawer_insert.py:36` | `test/build.test.ts:47`, `test/host/smoke.py:35` | Same regex in JavaScript and Python. |
-| K4 | `install-plugin` installs as `drawer_insert/drawer_insert.py` and removes dialog-installed copies (duplicate-key rule). | `scripts/build.mjs:36` | `test/build.test.ts:75` | |
+| K1 | `package.json` `version` is the only version, stamped into the plugin header and the app. | `scripts/build/plugin.mjs:29`, `scripts/build/web.mjs:31`, `src/app/version.ts:4` | `test/build.test.ts:22`, `:88`, `test/version.test.ts:13`, `:24` | |
+| K2 | Plugin file `drawer-organizer_any.py` (one file for every OS); plugin key stays `drawer_insert`. | `scripts/build/plugin.mjs:20`, `:52` | `test/build.test.ts:60`, `:66` | |
+| K3 | App URL must be http(s) with no spaces or quotes, at build and at run time. | `scripts/build/plugin.mjs:24`, `host/drawer_insert.py:36` | `test/build.test.ts:47`, `test/host/smoke.py:35` | Same regex in JavaScript and Python. |
+| K4 | `install-plugin` installs as `drawer_insert/drawer_insert.py` and removes dialog-installed copies (duplicate-key rule). | `scripts/build/plugin.mjs:36` | `test/build.test.ts:75` | |
 | K5 | The web build is a page per route, all sharing one script, its CSS and the WASM, hashed under `/assets`, with no lazy chunk (ADR 0032). | `vite.config.ts:1` | `test/build.test.ts:92` | |
-| K6 | Release notes are the version's `CHANGELOG.md` section; a release needs one. | `scripts/release-notes.mjs` | `test/release-notes.test.ts:10`–`:20` | |
+| K6 | Release notes are the version's `CHANGELOG.md` section; a release needs one. | `scripts/release-notes.ts` | `test/release-notes.test.ts:10`–`:20` | |
 
 ---
 
@@ -271,8 +271,8 @@ Then: [cross-cutting inconsistencies](#cross-cutting-inconsistencies), [open que
 | X9 | Duplicated helpers: `overlaps` (`src/app/cellcolors.ts:75`, `src/app/tilebar.ts:103`), id number (`idNumber` → NaN vs `idNum` → Infinity, `src/app/cellcolors.ts:69`, `src/app/tilebar.ts:109`), `rgb`/`mix` (`src/app/itemModel.ts:63`, `src/app/modelface.ts:88`), comma-decimal parsing (`src/app/components/Properties/Properties.tsx:13`, `src/app/editor.ts:773`, `src/app/home.ts:106`, `src/app/split.ts:20`), `lastScoop = 8` (`src/app/home.ts:331`, `src/app/editor.ts:101`). | as listed |
 | X10 | Tolerances differ per module: 1e-6 mm in core and `pieces.ts`, 0.01 mm in `cellcolors.ts` and `tilebar.ts`, 0.5 mm `SAME_CUT`/`ON_EDGE`, 0.1 mm piece naming. | as listed |
 | X11 | Stale comments and test names: `exportpop.ts:47` "one colour per compartment" (now per piece); `itemModel.ts:1` "floor in the tile tint"; `editor.ts:1248` "From a tile in the tiles bar" (dead path); `test/tilebar.test.ts:30` "one card per compartment, never one per tile". | as listed |
-| X12 | Kept in two languages by hand: the bridge version (TypeScript and Python) and the app-URL regex (JavaScript build script and Python). Design ids have a rule only in Python (`_DESIGN_ID`); the browser host never validates ids and makes its own base36 ones (B8). | `src/web/orca.ts:21`, `host/drawer_insert.py:53`; `scripts/build.mjs:24`, `host/drawer_insert.py:36`; `host/drawer_insert.py:99`, `src/web/host.ts:88` |
-| X13 | Plugin naming: the product is "Drawer Organizer", but the key is `drawer_insert`, the classes `DrawerInsertPage`/`DrawerInsertPlugin` and the env var `DRAWER_INSERT_APP_URL`. The key is a documented compatibility rule (storage is keyed by it): explained in `scripts/build.mjs:40`–`:44` and `host/drawer_insert.py:186`–`:195`, asserted by `test/build.test.ts:66`. The class and env-var names follow the old name without a stated reason. The bundle base `file:///drawer-insert/` is arbitrary ("any valid base works"). | `host/drawer_insert.py:393`, `:417`, `:39`; `scripts/build-web.mjs:28`–`:30` |
+| X12 | Kept in two languages by hand: the bridge version (TypeScript and Python) and the app-URL regex (JavaScript build script and Python). Design ids have a rule only in Python (`_DESIGN_ID`); the browser host never validates ids and makes its own base36 ones (B8). | `src/web/orca.ts:21`, `host/drawer_insert.py:53`; `scripts/build/plugin.mjs:24`, `host/drawer_insert.py:36`; `host/drawer_insert.py:99`, `src/web/host.ts:88` |
+| X13 | Plugin naming: the product is "Drawer Organizer", but the key is `drawer_insert`, the classes `DrawerInsertPage`/`DrawerInsertPlugin` and the env var `DRAWER_INSERT_APP_URL`. The key is a documented compatibility rule (storage is keyed by it): explained in `scripts/build/plugin.mjs:40`–`:44` and `host/drawer_insert.py:186`–`:195`, asserted by `test/build.test.ts:66`. The class and env-var names follow the old name without a stated reason. The bundle base `file:///drawer-insert/` is arbitrary ("any valid base works"). | `host/drawer_insert.py:393`, `:417`, `:39`; `scripts/build/web.mjs:29`–`:30` |
 | X14 | Core problem strings are an interface: the UI parses problem text back with regexes (D12). The core's long warning `message`s, used nowhere, were removed (#131); warnings now carry only a kind and ids. | `src/app/designsections.ts:45`, `src/app/tilebar.ts:96` |
 
 ## Open questions

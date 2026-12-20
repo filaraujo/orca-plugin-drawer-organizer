@@ -3,7 +3,7 @@ import type { GuideSpot } from "./guidelinks.js";
 
 export interface GuideDeps {
   go(spot: GuideSpot): void;
-  /** The side list's and pager's links; a page's own links get theirs at build time, at the site's root (scripts/guide-pages.mjs). */
+  /** The side list's and pager's links; a page's own links get theirs at build time, at the site's root (scripts/build/guide-pages.ts). */
   href(spot: GuideSpot): string;
   toast(text: string, kind?: "ok" | "err"): void;
   designs(): void;

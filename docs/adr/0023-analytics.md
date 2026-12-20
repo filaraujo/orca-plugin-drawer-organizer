@@ -12,7 +12,7 @@ The app page loads Google Tag Manager (`src/app/index.html`), and #311 sends it 
 - **Only what the app ships or counts.** Events carry counts, sizes rounded to 10 mm (`drawerParams`) and names the app ships (example designs, guide pages, warning kinds): never a design's name or anything else the user typed.
 - **Export errors by type** (`src/app/editor.ts`). A failed export sends only the error's type (`name`): its message can carry file paths.
 - **Unknown guide pages** (`src/app/home.ts`). A guide page typed in the URL that the guide doesn't have is user text, so it is sent as `"unknown"`.
-- **No visit under test** (`scripts/smoke-web.mjs`). The smoke test blocks Google Tag Manager and Google Analytics: a test run is no visit. The `dataLayer` still fills, so the test checks the events.
+- **No visit under test** (`test/smoke/web.mjs`). The smoke test blocks Google Tag Manager and Google Analytics: a test run is no visit. The `dataLayer` still fills, so the test checks the events.
 
 ## Consequences
 

@@ -1,12 +1,12 @@
 // The built site (npm run build:web) served as Cloudflare serves it: `wrangler dev` runs the Worker over
 // dist/web with wrangler.jsonc's asset rules, so every route, asset and account path answers as it will once
-// deployed (ADR 0032). The smoke tests, preview and hub-images start it here.
+// deployed (ADR 0032). The smoke tests start it here.
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // The wrangler package exports no bin path, so it is named from node_modules.
 const wrangler = join(root, "node_modules", "wrangler", "bin", "wrangler.js");
 

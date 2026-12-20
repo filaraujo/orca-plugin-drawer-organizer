@@ -2,19 +2,19 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export function releaseNotes(changelog, version) {
+export function releaseNotes(changelog: string, version: string): string {
   const lines = changelog.split("\n");
-  // `## X.Y.Z` up to 0.39.1; release-please writes `## [X.Y.Z](compare-url) (date)`.
-  const heading = (l) => l === `## ${version}` || l.startsWith(`## [${version}](`) || l.startsWith(`## ${version} (`);
+  // release-please writes `## [X.Y.Z](compare-url) (date)`, or `## X.Y.Z (date)` with no earlier tag to compare.
+  const heading = (l: string) => l.startsWith(`## [${version}](`) || l.startsWith(`## ${version} (`);
   const start = lines.findIndex((l) => heading(l.trim()));
-  if (start < 0) throw new Error(`CHANGELOG.md has no "## ${version}" section`);
+  if (start < 0) throw new Error(`CHANGELOG.md has no "## [${version}]" section`);
   const end = lines.findIndex((l, i) => i > start && l.startsWith("## "));
   return lines.slice(start + 1, end < 0 ? undefined : end).join("\n").trim() + "\n";
 }
 
 // The plugin hub shows a changelog as plain text: headings lose their #s, bold,
 // code and links their marks; list dashes stay.
-export function plainText(markdown) {
+export function plainText(markdown: string): string {
   const text = markdown
     .replace(/\r\n/g, "\n")
     .replace(/^#{1,6}[ \t]+(.*?)[ \t#]*$/gm, "$1")
