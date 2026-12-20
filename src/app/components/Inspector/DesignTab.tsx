@@ -39,7 +39,7 @@ export function DesignTab() {
   const sec = (key: SectionKey, body: ReactNode) => {
     const open = openSec === key;
     return (
-      <section className="border-b border-soft2" data-sec={key}>
+      <section className={cx("border-b border-soft2", bad.has(key) && "font-semibold")} data-sec={key}>
         <button type="button" className="flex h-12 w-full cursor-pointer items-center gap-2.5 text-left" aria-expanded={open} aria-controls={`dsec-${key}`} onClick={() => toggle(key)}>
           <span className="flex-none text-13 font-semibold">{TITLES.get(key)}</span>
           <span className={cx("min-w-0 flex-1 truncate text-right text-12 tabular-nums", bad.has(key) ? "text-warn-ink" : "text-subtle")}>{summary(key, now)}</span>
