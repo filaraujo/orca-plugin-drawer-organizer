@@ -107,8 +107,10 @@ describe("npm run build:web", () => {
     for (const path of landing) {
       const html = builtPage(path);
       const removal = html.indexOf('document.getElementById("orca-plugin-defaults")?.remove()');
+      const stylesheet = html.indexOf('rel="stylesheet"');
       expect(removal, path).toBeGreaterThan(-1);
-      expect(removal, path).toBeLessThan(html.indexOf('rel="stylesheet"'));
+      expect(stylesheet, path).toBeGreaterThan(-1);
+      expect(removal, path).toBeLessThan(Math.min(stylesheet, html.indexOf("</head>")));
     }
   });
 
