@@ -56,7 +56,7 @@ export function Inspector() {
           ]}
           current={tab}
           onPick={(v) => store.set({ tab: v })}
-          className="seg h-10 rounded-8 bg-soft touch:h-auto [&>button]:h-8.5 [&>button]:rounded-6 touch:[&>button]:h-auto"
+          tabs
         />
       </div>
       <div data-panel={tab}>{tab === "design" ? <DesignTab /> : <SelectionTab />}</div>
@@ -107,11 +107,11 @@ export const ErrLine = ({ text = "" }: { text?: string }) => (
 export const ControlRow = ({ children }: { children: ReactNode }) => <div className="flex min-h-12 items-center gap-1.5">{children}</div>;
 
 /** Two or more named choices in a section, one of them on. */
-export const SectionSeg = <T extends string>(p: { options: { value: T; label: ReactNode }[]; current: T; onPick: (v: T) => void }) => <Seg {...p} className="seg mt-0.5 mb-1.5 [&>button]:h-10" />;
+export const SectionSeg = <T extends string>(p: { options: { value: T; label: ReactNode }[]; current: T; onPick: (v: T) => void }) => <Seg {...p} className="mt-0.5 mb-1.5" />;
 
 /** Which way a split cuts. */
 export const SplitAxis = ({ axis, onPick, onHover }: { axis: Axis; onPick: (axis: Axis) => void; onHover?: (axis: Axis | null) => void }) => (
-  <div className="pt-1 pb-0.5 [&_button]:w-auto [&_button]:min-w-0 [&_button]:flex-1">
+  <div className="pt-1 pb-0.5">
     <GlyphSeg
       options={[
         { value: "x", label: "Columns", glyph: "cols" },

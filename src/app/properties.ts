@@ -8,5 +8,7 @@ export interface PropertyHost<T extends UserDefaults> {
   pick(change: (x: T) => void): void;
   live: boolean;
   prefixAll: boolean;
+  /** Picker buttons as wide as their words, not sharing the row's width. */
+  fit?: boolean;
   lastScoop: { mm: number };
 }

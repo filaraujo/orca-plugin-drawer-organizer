@@ -136,7 +136,7 @@ function Jumps({ cards }: { cards: RefObject<HTMLDivElement | null> }) {
 function General({ defaults, formKey, onType, onPick, lastScoop, designs, onCopy, onReset, guide }: SettingsProps) {
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const p = useMemo(() => {
-    const c = propertyRows({ values: defaults, type: onType, pick: onPick, live: false, prefixAll: false, lastScoop, errs: NO_ERRORS, formKey });
+    const c = propertyRows({ values: defaults, type: onType, pick: onPick, live: false, prefixAll: false, fit: true, lastScoop, errs: NO_ERRORS, formKey });
     return {
       bedSize: c.bedSize(),
       bedMargin: c.bedMargin(),
@@ -249,16 +249,16 @@ const NO_ERRORS = new Map<never, string>();
 
 /**
  * A row's controls. `propertyRows` draws them for the Design tab too, so their looks here are descendant
- * variants: 96 px fields (on phones they share the width), and picture buttons as wide as their words.
+ * variants: 96 px fields (on phones they share the width), and the gaps around a group of picture buttons.
  */
 const CONTROLS = cx(
   "flex flex-wrap items-center gap-1.5",
   "[&>.dim]:w-24 [&>.dim]:flex-none max-[599.98px]:[&>.dim]:max-w-30 max-[599.98px]:[&>.dim]:flex-[1_1_96px]",
-  "[&>.pseg]:my-0.5 max-[599.98px]:[&>.pseg]:flex-wrap [&>.pseg_button]:w-auto [&>.pseg_button]:px-3 [&>.pseg+.dim]:ml-1 max-[599.98px]:[&>.pseg+.dim]:ml-0",
+  "[&>[role=group]]:my-0.5 [&>[role=group]+label]:ml-1 max-[599.98px]:[&>[role=group]+label]:ml-0",
   "[&>.pic]:ml-2.5",
 );
 
-/** One labelled row; a row that starts with picture buttons (`.pseg`) gets the `pk` layout. */
+/** One labelled row; a row that starts with picture buttons gets the `pk` layout. */
 function Row({ label, controls, pk = false }: { label: string; controls: PropertyRow; pk?: boolean }) {
   return (
     <div className={cx("grid min-h-12 grid-cols-[180px_1fr] items-start gap-4 border-t border-hair2 text-14 first:border-t-0 max-[599.98px]:grid-cols-1 max-[599.98px]:gap-0", pk ? "py-1" : "py-1.5")}>

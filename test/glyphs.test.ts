@@ -1,6 +1,8 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CELL_PALETTE } from "../src/app/cellcolors.js";
-import { readFileSync } from "node:fs";
+import { Glyph } from "../src/app/components/Controls/Controls.js";
 import { GLYPH_NAMES, glyphMarkup, type GlyphName } from "../src/app/glyphs.js";
 
 const lines = (name: GlyphName) =>
@@ -31,10 +33,10 @@ describe("flat picker glyphs (#140)", () => {
     }
   });
 
-  it("the picker's CSS makes currentColor --accent when picked, grey when not", () => {
-    const css = readFileSync(new URL("../src/app/global.css", import.meta.url), "utf8");
-    expect(css).toContain(".pseg button.on svg { color:var(--accent); }");
-    expect(css).toContain(".pseg button svg { color:var(--subtle); }");
+  it("a picker makes currentColor the accent when picked, grey when not", () => {
+    const svg = (on: boolean) => renderToStaticMarkup(createElement(Glyph, { name: "cols", on })).match(/class="([^"]+)"/)![1].split(" ");
+    expect(svg(true)).toContain("text-accent");
+    expect(svg(false)).toContain("text-subtle");
   });
 
   it("top views keep the compartments' plan colours when picked, white when not", () => {

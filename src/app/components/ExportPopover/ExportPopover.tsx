@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
 import { allOrNone, exportSummary, isOn, MINI_PLAN, miniPlan, toggleTile } from "../../exportpop.js";
 import { INK, TEAL } from "../../modelface.js";
 import { useEditor } from "../../contexts.js";
 import { useStore, type ExportUi } from "../../store.js";
 import { cx } from "../../cx.js";
 import { Button } from "../Button/Button.js";
+import { PictureToggles } from "../Controls/Controls.js";
 import { Icon } from "../Icon/Icon.js";
 import { IconButton } from "../IconButton/IconButton.js";
 
@@ -107,26 +107,6 @@ function MiniPlan({ plan, picked, onPick }: { plan: ReturnType<typeof miniPlan>;
           </button>
         );
       })}
-    </div>
-  );
-}
-
-/** Buttons with a picture, each on or off by itself. */
-function PictureToggles({ options }: { options: { label: string; picture: ReactNode; on: boolean; onToggle: (on: boolean) => void }[] }) {
-  return (
-    <div className="pseg" role="group">
-      {options.map((o) => (
-        <button
-          key={o.label}
-          type="button"
-          className={cx("w-auto min-w-0 flex-1 gap-0.75", o.on ? "on" : "[&_svg]:text-faint3")}
-          aria-pressed={o.on}
-          onClick={() => o.onToggle(!o.on)}
-        >
-          {o.picture}
-          <span className={o.on ? "font-semibold" : undefined}>{o.label}</span>
-        </button>
-      ))}
     </div>
   );
 }

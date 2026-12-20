@@ -68,7 +68,7 @@ function drive() {
     if (dd) { const before = sizes(); dd.value = String(Number(dd.value) + 8); dd.dispatchEvent(new Event("change", { bubbles: true })); await settled(before); out.log.push("D +8: " + sizes()); }
     const beforeResize = sizes();
     out.log.push("before resize: " + beforeResize);
-    [...document.querySelectorAll("#editor .seg button")].find((b) => b.textContent === "Design").click();
+    [...document.querySelectorAll('#editor [role="group"] button')].find((b) => b.textContent === "Design").click();
     const field = '#editor input[aria-label="Drawer width"]';
     await until(() => document.querySelector(field));
     const dw = document.querySelector(field);
