@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Reac
 import type { Account, Handoff, Provider, accountClient } from "../../account.js";
 import { copyText } from "../../clipboard.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
+import { Dialog, DialogActions, DialogTitle, Scrim } from "../Dialog/Dialog.js";
 
 const PROVIDERS: { id: Provider; label: string; mark: string }[] = [
   { id: "google", label: "Google", mark: "G" },
@@ -46,9 +47,9 @@ export function SignInScrim(props: SignInProps) {
     return () => document.removeEventListener("keydown", esc, true);
   }, [close]);
   return (
-    <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
+    <Scrim onDismiss={close}>
       <SignInDialog {...props} />
-    </div>
+    </Scrim>
   );
 }
 
@@ -86,9 +87,9 @@ function Providers({ client, signInHere, close }: SignInProps) {
   // The server's list can leave out the button that had focus.
   useEffect(() => first.current?.focus(), [available]);
   return (
-    <div className="dlg" role="dialog" aria-modal="true" aria-labelledby="signin-h">
+    <Dialog labelledBy="signin-h">
       <div className="flex items-center justify-between">
-        <h3 id="signin-h">Sign in</h3>
+        <DialogTitle id="signin-h">Sign in</DialogTitle>
         <CloseButton close={close} />
       </div>
       <span className="s13">Your designs follow you to every machine you sign in on.</span>
@@ -112,11 +113,11 @@ function Providers({ client, signInHere, close }: SignInProps) {
       </div>
       <span className="muted">
         We store your email, name and designs.{" "}
-        <a href="/privacy" target="_blank" rel="noopener">
+        <a className="text-accent underline hover:text-[#075E56]" href="/privacy" target="_blank" rel="noopener">
           Privacy
         </a>
       </span>
-    </div>
+    </Dialog>
   );
 }
 
@@ -151,11 +152,11 @@ function OrcaCode({ client, signedIn, close }: SignInProps) {
 
   if (step.at === "starting") {
     return (
-      <div className="dlg wait" role="dialog" aria-modal="true" aria-labelledby="signin-h">
+      <Dialog labelledBy="signin-h" centered>
         <Spinner />
-        <h3 id="signin-h">Sign in</h3>
+        <DialogTitle id="signin-h">Sign in</DialogTitle>
         <span className="s13">Getting a code…</span>
-      </div>
+      </Dialog>
     );
   }
   const cancel = (
@@ -165,15 +166,15 @@ function OrcaCode({ client, signedIn, close }: SignInProps) {
   );
   if (step.at === "failed") {
     return (
-      <div className="dlg" role="dialog" aria-modal="true" aria-labelledby="signin-h">
+      <Dialog labelledBy="signin-h">
         <div className="flex items-center justify-between">
-          <h3 id="signin-h">Sign in</h3>
+          <DialogTitle id="signin-h">Sign in</DialogTitle>
           <CloseButton close={close} />
         </div>
-        <div className="err" role="alert">
+        <div className="flex min-h-10 items-center rounded-7 bg-warn-bg2 px-3 py-2 text-13 font-medium text-warn-ink shadow-[inset_0_0_0_1px_var(--warn)]" role="alert">
           {step.message}
         </div>
-        <div className="dlg-acts">
+        <DialogActions>
           <button type="button" className="btn soft" onClick={() => {
               setStep({ at: "starting" });
               setAttempt((n) => n + 1);
@@ -181,8 +182,8 @@ function OrcaCode({ client, signedIn, close }: SignInProps) {
             Try again
           </button>
           {cancel}
-        </div>
-      </div>
+        </DialogActions>
+      </Dialog>
     );
   }
   return <Waiting handoff={step.handoff} cancel={cancel} />;
@@ -194,9 +195,9 @@ function Waiting({ handoff, cancel }: { handoff: Handoff; cancel: ReactNode }) {
   const copy = useRef<HTMLButtonElement>(null);
   useEffect(() => copy.current?.focus(), []);
   return (
-    <div className="dlg wait" role="dialog" aria-modal="true" aria-labelledby="signin-h">
+    <Dialog labelledBy="signin-h" centered>
       <Spinner />
-      <h3 id="signin-h">Sign in in your browser</h3>
+      <DialogTitle id="signin-h">Sign in in your browser</DialogTitle>
       <span className="s13">
         Open <b className="font-semibold text-ink select-all">{handoff.page}</b> in your browser and enter
       </span>
@@ -204,7 +205,7 @@ function Waiting({ handoff, cancel }: { handoff: Handoff; cancel: ReactNode }) {
         {handoff.code}
       </b>
       <span className="muted">Sign in there and this tab finishes by itself.</span>
-      <div className="dlg-acts">
+      <DialogActions>
         <button
           ref={copy}
           type="button"
@@ -218,10 +219,10 @@ function Waiting({ handoff, cancel }: { handoff: Handoff; cancel: ReactNode }) {
           Copy link
         </button>
         {cancel}
-      </div>
+      </DialogActions>
       <span className="muted" role="status">
         {copied}
       </span>
-    </div>
+    </Dialog>
   );
 }
