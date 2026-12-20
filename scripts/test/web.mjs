@@ -262,7 +262,7 @@ function drive() {
     const area = (e) => e.width.baseVal.value * e.height.baseVal.value;
     cells.reduce((a, b) => (area(b) > area(a) ? b : a)).dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await until(() => document.querySelector('[data-panel="sel"] .pseg'));
-    document.querySelector(".inspector").dispatchEvent(new MouseEvent("mouseenter"));
+    document.querySelector("[data-inspector]").dispatchEvent(new MouseEvent("mouseenter"));
     const lines = () => [...document.querySelectorAll('line[stroke-dasharray="6 4"]')];
     const way = () => {
       const l = lines()[0];
@@ -282,7 +282,7 @@ function drive() {
     out.preview.push(await shown());
     hover(segBtn("Columns"), true);
     out.preview.push(await shown());
-    document.querySelector(".inspector").dispatchEvent(new MouseEvent("mouseleave"));
+    document.querySelector("[data-inspector]").dispatchEvent(new MouseEvent("mouseleave"));
     const exportBtn = () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Export");
     await until(exportBtn);
     exportBtn().click();

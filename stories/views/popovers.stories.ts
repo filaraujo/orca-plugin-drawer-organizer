@@ -9,7 +9,7 @@ export default { title: "Dialogs/Editor popovers", tags: ["play"], beforeEach: e
 /** The Export popover: a dialog by its label (its classes are styling). */
 const EXPORT = '[role="dialog"][aria-label="Export"]';
 
-const exportOf = (design = example("Cutlery tray")) => () => floating(design, [".ed-bars", EXPORT]);
+const exportOf = (design = example("Cutlery tray")) => () => floating(design, ["[data-bars]", EXPORT]);
 const legendOf = (design = example("Cutlery tray")) => () => floating(design, ['button[aria-label="Legend"]', '[role="dialog"][aria-label="Legend"]'], { w: 420, h: 300 });
 
 async function openExport(root: HTMLElement) {

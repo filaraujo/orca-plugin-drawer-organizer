@@ -12,7 +12,7 @@ export default {
   beforeEach: () => clearBody,
 } satisfies Meta;
 
-const inspector = () => editorPart(example("Cutlery tray"), "aside.inspector", "340px", true);
+const inspector = () => editorPart(example("Cutlery tray"), "[data-inspector]", "340px", true);
 const head = (root: HTMLElement) => root.querySelector("[data-panel]")?.textContent ?? "";
 /** The inspector's `label` tab, once React has drawn it. */
 const tab = (root: HTMLElement, label: string) =>
@@ -51,7 +51,7 @@ function corner() {
   const d = newDesign("Corner", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
   d.layout = splitCell(d.layout, "c1", "y", [{ mm: 60 }]);
-  return editorPart(d, "aside.inspector", "340px", true);
+  return editorPart(d, "[data-inspector]", "340px", true);
 }
 
 /**
@@ -93,7 +93,7 @@ function notchOnTee() {
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
   d.layout = splitCell(d.layout, "c2", "y", [{ mm: 60 }]);
   d.layout = setNotch(d.layout, "d1", {});
-  return editorPart(d, "aside.inspector", "340px", true);
+  return editorPart(d, "[data-inspector]", "340px", true);
 }
 
 export const WallNotchLeftOut: StoryObj = {
@@ -111,7 +111,7 @@ function notchedWall() {
   const d = newDesign("Notched wall", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
   d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
   d.layout = setNotch(d.layout, "d1", {});
-  return editorPart(d, "aside.inspector", "340px", true);
+  return editorPart(d, "[data-inspector]", "340px", true);
 }
 
 const notchField = (root: HTMLElement, f: string) => {
