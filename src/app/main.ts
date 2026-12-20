@@ -43,7 +43,7 @@ async function main() {
     await initGeometry(new Uint8Array(await res.arrayBuffer()));
   } catch (e) {
     // The page built ahead of the app goes too, as its controls would do nothing (#481).
-    flushSync(() => root.render(createElement(App, { toasts, router, failed: (e as Error).message })));
+    flushSync(() => root.render(createElement(App, { toasts, router, failed: e instanceof Error ? e.message : String(e) })));
     document.getElementById("static")?.remove();
     return;
   }

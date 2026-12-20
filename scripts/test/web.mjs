@@ -409,7 +409,8 @@ try {
     console.log(`${mode} smoke test passed: saved, downloaded ${r.downloads.join(", ")}`);
   }
   // A WASM that doesn't load leaves no built page with controls that do nothing, only why (#481).
-  for (const path of ["", "guide", "settings"]) {
+  // Home is built only as <noscript>, so there the check is the error and the controls.
+  for (const path of ["", "guide", "guide/faq", "settings", "settings/devices"]) {
     const r = await smokePage(site.url + path, { drive: driveFailed, block: /\.wasm(\?|$)/ });
     const fails = [
       !r.failed && "the page never said the app couldn't start",
