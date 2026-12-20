@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import type { Session } from "../../src/app/account.js";
 import { createDevices } from "../../src/app/devices.js";
 import { NOW, clearBody, fakeAccount } from "./account.js";
@@ -53,7 +53,11 @@ function devicesPage(sessions: Session[] = SESSIONS) {
   });
   return card({ account: fakeAccount().state, devices }, "devices");
 }
-const rows = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(".dv")];
+const rows = (root: HTMLElement) => {
+  const list = within(root).queryByRole("list", { name: "Signed-in devices" });
+  return list ? within(list).getAllByRole("listitem") : [];
+};
+const everywhereElse = (root: HTMLElement) => within(root).queryByRole("button", { name: "Sign out everywhere else" });
 
 export const Devices: StoryObj = {
   name: "Devices",
@@ -61,9 +65,9 @@ export const Devices: StoryObj = {
   async play({ canvasElement }) {
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(4));
     await expect(canvasElement.querySelector(".nl.on")?.textContent).toBe("Devices4");
-    await expect(rows(canvasElement)[0].querySelector(".me")?.textContent).toBe("This device");
+    await expect(within(rows(canvasElement)[0]).getByText("This device")).toBeTruthy();
     await expect(rows(canvasElement)[0].querySelector("button")).toBeNull();
-    await expect(rows(canvasElement)[1].querySelector(".muted")?.textContent).toBe("Browser · Used yesterday · signed in Nov 18, 2025");
+    await expect(within(rows(canvasElement)[1]).getByText("Browser · Used yesterday · signed in Nov 18, 2025")).toBeTruthy();
   },
 };
 
@@ -82,7 +86,7 @@ export const EverywhereElse: StoryObj = {
   render: devicesPage(),
   async play({ canvasElement }) {
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(4));
-    await userEvent.click(canvasElement.querySelector<HTMLButtonElement>(".head .acts .btn")!);
+    await userEvent.click(everywhereElse(canvasElement)!);
     const dlg = await waitFor(() => document.querySelector<HTMLElement>(".scrim .dlg")!);
     await expect(dlg.querySelector("h3")?.textContent).toBe("Sign out 3 other devices?");
   },
@@ -94,13 +98,13 @@ export const EverywhereElseDone: StoryObj = {
   render: devicesPage(),
   async play({ canvasElement }) {
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(4));
-    await userEvent.click(canvasElement.querySelector<HTMLButtonElement>(".head .acts .btn")!);
+    await userEvent.click(everywhereElse(canvasElement)!);
     const go = await waitFor(() => document.querySelector<HTMLButtonElement>(".scrim .dlg .btn.pri") ?? Promise.reject(new Error("no dialog")));
     await expect(go.textContent).toBe("Sign out 3 devices");
     await userEvent.click(go);
     await waitFor(() => expect(document.querySelector(".scrim")).toBeNull());
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(1));
-    await expect(canvasElement.querySelector(".head .acts")).toBeNull();
+    await expect(everywhereElse(canvasElement)).toBeNull();
   },
 };
 
@@ -109,7 +113,7 @@ export const OnlyThisDevice: StoryObj = {
   render: devicesPage(SESSIONS.slice(0, 1)),
   async play({ canvasElement }) {
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(1));
-    await expect(canvasElement.querySelector(".head .acts")).toBeNull();
+    await expect(everywhereElse(canvasElement)).toBeNull();
   },
 };
 

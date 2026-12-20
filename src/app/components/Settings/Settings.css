@@ -1,7 +1,5 @@
 @layer components {
 .settings { padding:28px; max-width:680px; margin:0 auto; }
-.settings .card { padding:20px 26px 12px; }
-.settings .head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:14px; }
 .settings .acts { display:flex; gap:8px; }
 .settings .btn { height:40px; border-radius:9px; }
 .settings .ver { margin:12px 0 0; text-align:center; font-variant-numeric:tabular-nums; }
