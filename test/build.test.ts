@@ -103,6 +103,15 @@ describe("npm run build:web", () => {
     for (const path of landing) expect(builtPage(path), path).toContain(`src="${linked[4]}"`);
   });
 
+  it("takes out the element defaults Orca's plugin tab injects, ahead of the stylesheet", () => {
+    for (const path of landing) {
+      const html = builtPage(path);
+      const removal = html.indexOf('document.getElementById("orca-plugin-defaults")?.remove()');
+      expect(removal, path).toBeGreaterThan(-1);
+      expect(removal, path).toBeLessThan(html.indexOf('rel="stylesheet"'));
+    }
+  });
+
   it("has no lazy chunk for a tab opened before a deploy to ask for, and fetches the WASM by its URL", () => {
     expect(assets().filter((f) => f.endsWith(".js"))).toHaveLength(1);
     expect(script).not.toMatch(/import\(["'`]\.{0,2}\/assets\//);
