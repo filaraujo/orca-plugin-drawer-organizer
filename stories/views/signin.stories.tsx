@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import type { AccountUiDeps } from "../../src/app/accountui.js";
@@ -32,12 +32,13 @@ function open(client: ReturnType<typeof fakeClient>, orca = false, more: Partial
 /** The dialog, once React has drawn it. */
 const dialog = () => document.querySelector<HTMLElement>(".dlg");
 const drawn = () => waitFor(() => dialog() ?? Promise.reject(new Error("no .dlg")));
+const providers = () => within(dialog()!).getAllByRole("button", { name: /Continue with/ });
 
 export const Providers: StoryObj = {
   name: "Providers",
   render: open(fakeClient({ providers: ["google", "github", "microsoft"] })),
   async play() {
-    await waitFor(() => expect([...dialog()!.querySelectorAll(".prov")].map((b) => b.textContent)).toEqual(["GContinue with Google", "GHContinue with GitHub", "MSContinue with Microsoft"]));
+    await waitFor(() => expect(providers().map((b) => b.textContent)).toEqual(["GContinue with Google", "GHContinue with GitHub", "MSContinue with Microsoft"]));
     await expect(dialog()!.querySelector<HTMLAnchorElement>("a")?.getAttribute("href")).toBe("/privacy");
     await waitFor(() => expect(document.activeElement?.textContent).toBe("GContinue with Google"));
   },
@@ -47,7 +48,7 @@ export const SomeProviders: StoryObj = {
   name: "Providers · only those set up",
   render: open(fakeClient({ providers: ["github"] })),
   async play() {
-    await waitFor(() => expect(dialog()!.querySelectorAll(".prov")).toHaveLength(1));
+    await waitFor(() => expect(providers()).toHaveLength(1));
     await waitFor(() => expect(document.activeElement?.textContent).toBe("GHContinue with GitHub"));
   },
 };
@@ -56,7 +57,8 @@ export const NoProviders: StoryObj = {
   name: "No providers set up",
   render: open(fakeClient({ providers: [] })),
   async play() {
-    await waitFor(() => expect(dialog()!.querySelector(".provs")?.textContent).toBe("Sign-in isn’t set up on this server."));
+    await waitFor(() => within(dialog()!).getByText("Sign-in isn’t set up on this server."));
+    await expect(within(dialog()!).queryByRole("button", { name: /Continue with/ })).toBeNull();
   },
 };
 
@@ -87,10 +89,9 @@ export const OrcaCode: StoryObj = {
   name: "Orca · code",
   render: open(fakeClient({ handoff: "waits" }), true),
   async play() {
-    const code = await waitFor(() => dialog()?.querySelector<HTMLElement>(".code") ?? Promise.reject(new Error("no .code")));
-    await expect(code.textContent).toBe("K7QP-42");
+    const code = await waitFor(() => within(dialog()!).getByText("K7QP-42"));
     await expect(code.getAttribute("aria-label")).toBe("Code K 7 Q P - 4 2");
-    await expect(dialog()!.querySelector(".link")?.textContent).toBe("drawers.exactfit.design/link");
+    within(dialog()!).getByText("drawers.exactfit.design/link");
     const copy = dialog()!.querySelector<HTMLElement>(".dlg-acts .btn")!;
     await expect(copy.textContent).toBe("Copy link");
     await waitFor(() => expect(document.activeElement).toBe(copy));
@@ -137,7 +138,7 @@ export const OrcaTryAgain: StoryObj = {
   async play() {
     const again = await waitFor(() => [...(dialog()?.querySelectorAll<HTMLElement>(".btn") ?? [])].find((b) => b.textContent === "Try again") ?? Promise.reject(new Error("no Try again")));
     await userEvent.click(again);
-    await waitFor(() => expect(dialog()?.querySelector(".code")?.textContent).toBe("K7QP-42"));
+    await waitFor(() => within(dialog()!).getByText("K7QP-42"));
     await expect(dialog()!.querySelector(".err")).toBeNull();
   },
 };

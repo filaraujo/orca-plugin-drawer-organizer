@@ -2,7 +2,6 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Reac
 import type { Account, Handoff, Provider, accountClient } from "../../account.js";
 import { copyText } from "../../clipboard.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
-import "./SignInDialog.css";
 
 const PROVIDERS: { id: Provider; label: string; mark: string }[] = [
   { id: "google", label: "Google", mark: "G" },
@@ -61,6 +60,14 @@ function CloseButton({ close }: { close(): void }) {
   );
 }
 
+function Spinner() {
+  return (
+    <span className="flex animate-spin text-accent motion-reduce:[animation-duration:3s]">
+      <AccountGlyph name="spinner" size={32} />
+    </span>
+  );
+}
+
 /** On the web: one button per provider the server has set up, all three until it says. */
 function Providers({ client, signInHere, close }: SignInProps) {
   const [available, setAvailable] = useState<Provider[] | null>(null);
@@ -80,16 +87,22 @@ function Providers({ client, signInHere, close }: SignInProps) {
   useEffect(() => first.current?.focus(), [available]);
   return (
     <div className="dlg" role="dialog" aria-modal="true" aria-labelledby="signin-h">
-      <div className="dlg-head">
+      <div className="flex items-center justify-between">
         <h3 id="signin-h">Sign in</h3>
         <CloseButton close={close} />
       </div>
       <span className="s13">Your designs follow you to every machine you sign in on.</span>
-      <div className="provs">
+      <div className="flex flex-col gap-2">
         {list.length ? (
           list.map((p, i) => (
-            <button key={p.id} ref={i === 0 ? first : undefined} type="button" className="prov" onClick={() => signInHere(p.id)}>
-              <span className="mk">{p.mark}</span>
+            <button
+              key={p.id}
+              ref={i === 0 ? first : undefined}
+              type="button"
+              className="flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-7 bg-soft px-3 text-left text-14 font-medium hover:bg-soft-hover"
+              onClick={() => signInHere(p.id)}
+            >
+              <span className="inline-flex size-5 flex-none items-center justify-center rounded-5 border border-line2 bg-white text-10 font-bold text-ink2">{p.mark}</span>
               {`Continue with ${p.label}`}
             </button>
           ))
@@ -139,9 +152,7 @@ function OrcaCode({ client, signedIn, close }: SignInProps) {
   if (step.at === "starting") {
     return (
       <div className="dlg wait" role="dialog" aria-modal="true" aria-labelledby="signin-h">
-        <span className="spin">
-          <AccountGlyph name="spinner" size={32} />
-        </span>
+        <Spinner />
         <h3 id="signin-h">Sign in</h3>
         <span className="s13">Getting a code…</span>
       </div>
@@ -155,7 +166,7 @@ function OrcaCode({ client, signedIn, close }: SignInProps) {
   if (step.at === "failed") {
     return (
       <div className="dlg" role="dialog" aria-modal="true" aria-labelledby="signin-h">
-        <div className="dlg-head">
+        <div className="flex items-center justify-between">
           <h3 id="signin-h">Sign in</h3>
           <CloseButton close={close} />
         </div>
@@ -184,14 +195,12 @@ function Waiting({ handoff, cancel }: { handoff: Handoff; cancel: ReactNode }) {
   useEffect(() => copy.current?.focus(), []);
   return (
     <div className="dlg wait" role="dialog" aria-modal="true" aria-labelledby="signin-h">
-      <span className="spin">
-        <AccountGlyph name="spinner" size={32} />
-      </span>
+      <Spinner />
       <h3 id="signin-h">Sign in in your browser</h3>
       <span className="s13">
-        Open <b className="link">{handoff.page}</b> in your browser and enter
+        Open <b className="font-semibold text-ink select-all">{handoff.page}</b> in your browser and enter
       </span>
-      <b className="code big" aria-label={`Code ${handoff.code.split("").join(" ")}`}>
+      <b className="font-mono text-32 font-semibold tracking-[.18em] tabular-nums select-all" aria-label={`Code ${handoff.code.split("").join(" ")}`}>
         {handoff.code}
       </b>
       <span className="muted">Sign in there and this tab finishes by itself.</span>
