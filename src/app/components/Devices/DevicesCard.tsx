@@ -3,12 +3,11 @@ import type { Session } from "../../account.js";
 import { kindWord, signedInWords, usedWords, type Devices } from "../../devices.js";
 import { useStore } from "../../store.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
+import { Button } from "../Button/Button.js";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 
 /** A row's height, and the line between rows, for the loading and failed messages too. */
 const MSG = "flex min-h-16 items-center justify-between gap-3 border-t border-hair text-13 text-muted2";
-/** The card's small buttons: the `.btn.sm` primitive, 32 px tall and centred in their row. */
-const SOFT_SM = "btn soft sm h-8 self-center rounded-7 px-3";
 
 /** Settings › Devices, from the locked artboard "FINAL · Settings · Devices" (#338): the card for the account `email`. */
 export function DevicesCard({ devices, email }: { devices: Devices; email: string }) {
@@ -22,9 +21,9 @@ export function DevicesCard({ devices, email }: { devices: Devices; email: strin
         <h2 className="h2">Devices</h2>
         {others > 0 && (
           <div className="flex gap-2">
-            <button type="button" className="btn h-10 rounded-9" onClick={() => setAsking(true)}>
+            <Button size="lg" onClick={() => setAsking(true)}>
               Sign out everywhere else
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -38,9 +37,9 @@ export function DevicesCard({ devices, email }: { devices: Devices; email: strin
       ) : failed ? (
         <div className={MSG}>
           <span>Couldn’t load your devices. Check your connection.</span>
-          <button type="button" className={SOFT_SM} onClick={() => void devices.load()}>
+          <Button tone="soft" size="sm" onClick={() => void devices.load()}>
             Try again
-          </button>
+          </Button>
         </div>
       ) : (
         <div className={MSG}>Loading devices…</div>
@@ -64,9 +63,9 @@ function Row({ s, busy, now, onEnd }: { s: Session; busy: boolean; now: number; 
         <span className="muted">{`${kindWord(s)} · ${usedWords(s, now)} · ${signedInWords(s.createdAt, now)}`}</span>
       </span>
       {!s.current && (
-        <button type="button" className={SOFT_SM} disabled={busy} aria-label={`Sign out ${s.label}`} onClick={onEnd}>
+        <Button tone="soft" size="sm" disabled={busy} aria-label={`Sign out ${s.label}`} onClick={onEnd}>
           Sign out
-        </button>
+        </Button>
       )}
     </li>
   );

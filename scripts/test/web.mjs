@@ -112,7 +112,7 @@ function drive() {
     out.intro = !!document.querySelector("#home section[aria-labelledby] > h1");
     out.version = document.querySelector("#home > header [data-version]")?.textContent;
     out.thumbs = [...document.querySelectorAll('[aria-label^="Start from "] svg')].map((svg) => compartments(svg, svg.querySelectorAll("[data-cell]"), "data-cell", 8, 2, svg.querySelectorAll("[data-tile]")));
-    document.querySelector(".btn.open").click();
+    [...document.querySelectorAll("button")].find((b) => b.textContent === "Open design file…").click();
     out.openInput = !!document.querySelector('input[type="file"]');
     await new Promise((r) => setTimeout(r, 50));
     window.dispatchEvent(new Event("focus"));

@@ -4,7 +4,9 @@ import { INK, TEAL } from "../../modelface.js";
 import { useEditor } from "../../contexts.js";
 import { useStore, type ExportUi } from "../../store.js";
 import { cx } from "../../cx.js";
+import { Button } from "../Button/Button.js";
 import { Icon } from "../Icon/Icon.js";
+import { IconButton } from "../IconButton/IconButton.js";
 
 const OFF = { fill: "#F7F8FA", ink: "#C3C9D0" };
 
@@ -27,9 +29,9 @@ export function ExportPopover() {
     <>
       <div className="flex min-h-6 items-center justify-between">
         <span className="st">{sum.title}</span>
-        <button type="button" className="ib ghost sm text-muted2" aria-label="Close" onClick={() => setExp({ open: false })}>
+        <IconButton label="Close" size="md" bare className="text-muted2" onClick={() => setExp({ open: false })}>
           <Icon name="close" size={14} />
-        </button>
+        </IconButton>
       </div>
       {multi && design && result && (
         <div className="flex flex-col gap-1.5">
@@ -55,10 +57,10 @@ export function ExportPopover() {
           ]}
         />
       </div>
-      <button type="button" className="btn pri h-10 w-full rounded-7 font-semibold" disabled={!result || sum.disabled} onClick={onExport}>
+      <Button tone="primary" size="flat" strong className="w-full" disabled={!result || sum.disabled} onClick={onExport}>
         <Icon name="download" size={16} strokeWidth={2.2} />
         {sum.button}
-      </button>
+      </Button>
     </>
   );
 }

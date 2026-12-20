@@ -135,7 +135,7 @@ export const OrcaTryAgain: StoryObj = {
   name: "Orca · try again",
   render: () => open(unreachableOnce(), true)(),
   async play() {
-    const again = await waitFor(() => [...(dialog()?.querySelectorAll<HTMLElement>(".btn") ?? [])].find((b) => b.textContent === "Try again") ?? Promise.reject(new Error("no Try again")));
+    const again = await within(document.body).findByRole("button", { name: "Try again" });
     await userEvent.click(again);
     await waitFor(() => within(dialog()!).getByText("K7QP-42"));
     await expect(dialog()!.querySelector("[role=alert]")).toBeNull();

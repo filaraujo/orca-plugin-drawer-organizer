@@ -6,6 +6,7 @@ import type { AccountUiDeps } from "../../accountui.js";
 import type { SyncStatus } from "../../sync.js";
 import { useStore } from "../../store.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
+import { Button } from "../Button/Button.js";
 import { Menu } from "../Menu/Menu.js";
 import { SignInScrim } from "../SignInDialog/SignInDialog.js";
 import { cx } from "../../cx.js";
@@ -47,9 +48,9 @@ export function AccountSlot({ deps }: { deps: AccountUiDeps }) {
         <Avatar key={account.id} deps={deps} account={account} initials={initials} status={status} />
       ) : (
         <div className="flex items-center">
-          <button type="button" className="btn h-10 rounded-7 border-0 bg-soft hover:bg-soft-hover" onClick={() => setSigningIn(true)}>
+          <Button tone="soft" size="flat" onClick={() => setSigningIn(true)}>
             Sign in
-          </button>
+          </Button>
         </div>
       )}
       {dialog}

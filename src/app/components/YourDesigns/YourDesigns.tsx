@@ -9,9 +9,11 @@ import { useStore } from "../../store.js";
 import type { DesignSummary } from "../../thumb.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
 import { useTip } from "../AccountSlot/tip.js";
+import { Button } from "../Button/Button.js";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 import { size } from "../Examples/Examples.js";
 import { Icon } from "../Icon/Icon.js";
+import { IconButton } from "../IconButton/IconButton.js";
 import { Menu } from "../Menu/Menu.js";
 import { Dots, MoveMenu, ProjectsColumn } from "../Projects/Projects.js";
 
@@ -141,10 +143,10 @@ export function YourDesigns({
     <section className="flex flex-col gap-3.5">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-20 font-semibold">Your designs</h2>
-        <button type="button" className="btn open" disabled={!host} onClick={() => actions.openFile()}>
+        <Button tone="soft" size="lg" disabled={!host} onClick={() => actions.openFile()}>
           <Icon name="folder" />
           Open design file…
-        </button>
+        </Button>
       </div>
       <div className="flex flex-col" hidden={!strip}>
         {strip && <SyncStrip view={strip} onShow={showNotSynced} onDismiss={() => account?.dismissResult()} />}
@@ -270,15 +272,15 @@ function DesignRow({
         )}
       </div>
       <span className="w-24 flex-none text-right text-12 whitespace-nowrap text-muted">{relativeTime(d.modified)}</span>
-      <button
-        type="button"
-        className="ib ghost size-8 opacity-55 hover:opacity-100"
+      <IconButton
+        label={`More actions for ${d.name}`}
+        bare
+        className="text-ink2 opacity-55 hover:opacity-100"
         data-more=""
-        aria-label={`More actions for ${d.name}`}
         onClick={(e) => onMore(e.currentTarget)}
       >
         <Dots size={18} />
-      </button>
+      </IconButton>
     </div>
   );
 }
@@ -506,12 +508,12 @@ export function SyncStrip({ view, onShow, onDismiss }: { view: StripView; onShow
         <b>{`${n(result.synced, "design", "designs")} synced.`}</b>
         {` ${result.left} ${result.left === 1 ? "stays" : "stay"} on this machine only.`}
       </span>
-      <button type="button" className="btn sm soft" onClick={onShow}>
+      <Button tone="soft" size="sm" onClick={onShow}>
         Show them
-      </button>
-      <button type="button" className="ib ghost sm" aria-label="Dismiss" onClick={onDismiss}>
+      </Button>
+      <IconButton label="Dismiss" onClick={onDismiss}>
         <AccountGlyph name="close" />
-      </button>
+      </IconButton>
     </div>
   );
 }

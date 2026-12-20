@@ -128,7 +128,7 @@
 /*
  * What the app sets on top of preflight. Preflight gives buttons and inputs `color: inherit`; the app's
  * are ink. It also hides the tap highlight, which the app keeps as a touch's only feedback.
- * `button:disabled` sits in global.css, beside the primitives whose cursor it overrides.
+ * `button:disabled` sits in global.css until the last primitive goes; `Button` and `IconButton` set their own.
  */
 @layer base {
   html { -webkit-tap-highlight-color: initial; }

@@ -6,6 +6,7 @@ import { stripItems } from "../../plansession.js";
 import { useEditor } from "../../contexts.js";
 import { useStore } from "../../store.js";
 import type { BarItem, BarProblem, Dim } from "../../tilebar.js";
+import { BUTTON_FRAME } from "../Button/Button.js";
 import { Icon } from "../Icon/Icon.js";
 
 const NONE: ReadonlySet<string> = new Set();
@@ -195,7 +196,7 @@ function Popover({ ref, item, onClose, onFix }: { ref: Ref<HTMLDivElement>; item
           <div key={i} className={ROW}>
             <span className="flex-1 text-13 leading-[1.4] font-medium text-warn-ink">{p.message}</span>
             {p.fix && (
-              <button type="button" data-fix className="btn h-10 min-w-16 border-fix-line bg-fix-bg text-13 font-semibold text-fix-ink" onClick={() => onFix(p)}>
+              <button type="button" data-fix className={cx(BUTTON_FRAME, "h-10 min-w-16 rounded-8 border border-fix-line bg-fix-bg px-3.5 text-13 font-semibold text-fix-ink")} onClick={() => onFix(p)}>
                 Fix
               </button>
             )}

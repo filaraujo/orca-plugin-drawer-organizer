@@ -6,6 +6,7 @@ import { useStore } from "../../store.js";
 import type { Project } from "../../sync.js";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 import { Icon } from "../Icon/Icon.js";
+import { IconButton } from "../IconButton/IconButton.js";
 import { Menu } from "../Menu/Menu.js";
 
 /** What the projects column does through the account (#399). */
@@ -78,15 +79,16 @@ export function ProjectsColumn() {
           ) : (
             <div key={p.id} className="group/project relative flex-none">
               <Entry more label={p.name} n={n.get(p.id) ?? 0} on={picked === p.id} onClick={() => store.set({ picked: p.id })} />
-              <button
-                type="button"
-                className="ib ghost absolute top-1.5 right-1.5 size-5.5 rounded-5 text-muted opacity-0 group-[:hover]/project:opacity-100 hover:bg-soft3 hover:text-ink focus-visible:opacity-100 aria-expanded:bg-soft3 aria-expanded:text-ink aria-expanded:opacity-100"
-                aria-label={`${p.name} actions`}
+              <IconButton
+                label={`${p.name} actions`}
+                size="sm"
+                bare
+                className="absolute top-1.5 right-1.5 text-muted opacity-0 group-[:hover]/project:opacity-100 hover:bg-soft3 hover:text-ink focus-visible:opacity-100 aria-expanded:bg-soft3 aria-expanded:text-ink aria-expanded:opacity-100"
                 aria-expanded={menu?.project.id === p.id}
                 onClick={(e) => setMenu(menu?.project.id === p.id ? null : { project: p, anchor: e.currentTarget })}
               >
                 <Dots />
-              </button>
+              </IconButton>
             </div>
           ),
         )}

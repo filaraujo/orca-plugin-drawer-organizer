@@ -245,7 +245,7 @@ export const DeleteProject: StoryObj = {
     await expect(dlg.querySelector("h3")?.textContent).toBe("Delete “Garage”?");
     await expect(dlg.querySelector(".s13")?.textContent).toBe("Its 2 designs are deleted on every device.");
     await expect([...dlg.querySelectorAll("li")].map((l) => l.textContent)).toEqual(["Shelf bins", "Wall pegs, small"]);
-    await expect(dlg.querySelector(".btn.danger")?.textContent).toBe("Delete");
+    await expect(getComputedStyle(within(dlg).getByRole("button", { name: "Delete" })).backgroundColor, "in the danger colour").toBe("rgb(180, 35, 24)");
   },
 };
 
@@ -257,7 +257,7 @@ export const DeleteProjectDone: StoryObj = {
     await ready(canvasElement);
     await userEvent.click(canvasElement.querySelector<HTMLElement>('[aria-label="Garage actions"]')!);
     await userEvent.click(await item("Delete project…"));
-    await userEvent.click(await waitFor(() => document.querySelector<HTMLElement>("[role=alertdialog] .btn.danger")!));
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Delete" }));
     await waitFor(() => expect(side(canvasElement)).toEqual(["All designs 11", "Kitchen 3", "Workshop 4", "New project"]));
     await expect(picked(canvasElement)).toBe("All designs11");
   },

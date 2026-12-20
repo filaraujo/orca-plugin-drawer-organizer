@@ -99,8 +99,7 @@ export const EverywhereElseDone: StoryObj = {
   async play({ canvasElement }) {
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(4));
     await userEvent.click(everywhereElse(canvasElement)!);
-    const go = await waitFor(() => document.querySelector<HTMLButtonElement>("[role=alertdialog] .btn.pri") ?? Promise.reject(new Error("no dialog")));
-    await expect(go.textContent).toBe("Sign out 3 devices");
+    const go = await within(await within(document.body).findByRole("alertdialog")).findByRole("button", { name: "Sign out 3 devices" });
     await userEvent.click(go);
     await waitFor(() => expect(document.querySelector("[data-scrim]")).toBeNull());
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(1));
@@ -138,7 +137,7 @@ export const Defaults: StoryObj = {
     await expect(canvasElement.querySelectorAll(`${CARD}.card`), "one card per section (#382)").toHaveLength(5);
     const cards = canvasElement.querySelector(CARD)!.parentElement!;
     await expect([...cards.firstElementChild!.querySelectorAll("button")].map((b) => b.textContent), "the actions sit over the cards").toEqual(["Copy from a design…", "Reset"]);
-    await expect(canvasElement.querySelector(`${CARD} .btn`), "no card holds them").toBeNull();
+    await expect([...canvasElement.querySelectorAll(`${CARD} button`)].filter((b) => /^(Copy from a design…|Reset)$/.test(b.textContent)), "no card holds them").toHaveLength(0);
     await expect(canvasElement.querySelector(".navlist .sub a.on")?.textContent, "the sub-list marks the card at the top").toBe("Printer bed");
     await expect(copyButton(canvasElement)?.disabled, "no designs to copy from").toBe(true);
   },

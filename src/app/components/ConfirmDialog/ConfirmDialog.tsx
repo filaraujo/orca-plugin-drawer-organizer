@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "../Button/Button.js";
 import { Dialog, DialogActions, DialogTitle, Scrim } from "../Dialog/Dialog.js";
 
 /**
@@ -42,12 +43,12 @@ export function ConfirmDialog({
         <DialogTitle id={id}>{title}</DialogTitle>
         {children}
         <DialogActions end>
-          <button type="button" className="btn ghost" disabled={!!busy} onClick={onCancel}>
+          <Button tone="ghost" size="flat" disabled={!!busy} onClick={onCancel}>
             Cancel
-          </button>
-          <button ref={go} type="button" className={`btn ${danger ? "danger" : "pri"}`} disabled={!!busy} onClick={onOk}>
+          </Button>
+          <Button ref={go} tone={danger ? "danger" : "primary"} size="flat" disabled={!!busy} onClick={onOk}>
             {busy ?? action}
-          </button>
+          </Button>
         </DialogActions>
       </Dialog>
     </Scrim>,
