@@ -245,7 +245,7 @@ export const DeleteProject: StoryObj = {
     await expect(dlg.querySelector("h3")?.textContent).toBe("Delete “Garage”?");
     await expect(dlg.querySelector(".s13")?.textContent).toBe("Its 2 designs are deleted on every device.");
     await expect([...dlg.querySelectorAll("li")].map((l) => l.textContent)).toEqual(["Shelf bins", "Wall pegs, small"]);
-    within(dlg).getByRole("button", { name: "Delete" });
+    await expect(getComputedStyle(within(dlg).getByRole("button", { name: "Delete" })).backgroundColor, "in the danger colour").toBe("rgb(180, 35, 24)");
   },
 };
 

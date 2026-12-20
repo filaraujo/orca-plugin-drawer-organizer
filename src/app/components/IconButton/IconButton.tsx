@@ -18,7 +18,7 @@ export function IconButton({ label, size = "lg", bare = false, className, ...res
       {...rest}
       aria-label={label}
       className={cx(
-        "inline-flex flex-none cursor-pointer items-center justify-center disabled:cursor-not-allowed disabled:opacity-45",
+        "inline-flex flex-none cursor-pointer items-center justify-center border border-transparent disabled:cursor-not-allowed disabled:opacity-45",
         SIZES[size],
         !bare && "text-muted hover:bg-soft hover:text-ink",
         className,

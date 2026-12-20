@@ -8,7 +8,7 @@ const TONES = {
   plain: "border-line2 bg-white text-ink",
   primary: "border-accent bg-accent text-white",
   danger: "border-bad bg-bad text-white",
-  soft: "border-transparent bg-soft text-ink enabled:hover:bg-soft-hover",
+  soft: "border-transparent bg-soft text-ink not-disabled:hover:bg-soft-hover",
   ghost: "border-transparent bg-transparent text-muted2",
   /** A plain button whose action loses something. */
   warn: "border-line2 bg-white text-warn-ink",
