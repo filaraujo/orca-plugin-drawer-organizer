@@ -3,8 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { serveSite } from "./site.mjs";
 
@@ -18,18 +17,7 @@ const run = (args) => {
 };
 
 console.log("3D");
-const bundle = join(root, "dist", "hub-images.mjs");
-await build({
-  entryPoints: [join(root, "scripts/hub/render.ts")],
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  target: "node22",
-  packages: "external",
-  outfile: bundle,
-  logLevel: "warning",
-});
-run([bundle, out]);
+run(["--import", "tsx", "scripts/hub/render.ts", out]);
 
 console.log("screens");
 run(["scripts/build-web.mjs"]);
