@@ -143,7 +143,7 @@ function drive() {
     out.bigTwo = planCells();
     out.size = {
       rows: [...document.querySelectorAll(".selp .dim input")].map((i) => i.getAttribute("aria-label")).filter((l) => l === "Width" || l === "Depth"),
-      picture: [...document.querySelectorAll(".selp svg.wpic line.moving")].map((l) => l.getAttribute("data-wall")).join(),
+      picture: [...document.querySelectorAll('.selp [aria-label="Wall that moves"] line[data-state="moving"]')].map((l) => l.getAttribute("data-wall")).join(),
       moving: document.querySelectorAll("svg[data-plan] [data-moving]").length,
       hatched: document.querySelectorAll("svg[data-plan] [data-resized]").length,
     };

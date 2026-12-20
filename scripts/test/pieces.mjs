@@ -52,7 +52,7 @@ function drive() {
       await sleep(400);
       const w = document.querySelector('.selp input[aria-label="Width"]');
       const dd = document.querySelector('.selp input[aria-label="Depth"]');
-      out.log.push(`${label} ${cell}: Size W ${w ? w.value : "none"} D ${dd ? dd.value : "none"}, picker ${!!document.querySelector(".selp .wpic")}`);
+      out.log.push(`${label} ${cell}: Size W ${w ? w.value : "none"} D ${dd ? dd.value : "none"}, picker ${!!document.querySelector('.selp [aria-label="Wall that moves"]')}`);
       return w;
     };
     await sizeCheck("c4", "as built");
