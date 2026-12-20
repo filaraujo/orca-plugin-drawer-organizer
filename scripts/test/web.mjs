@@ -107,11 +107,11 @@ function drive() {
   const browserIndex = () => JSON.parse(localStorage.getItem("drawer-organizer/designs") ?? "[]");
   const index = () => (window.__fakePlugin ? [...window.__fakePlugin.designs.keys()] : browserIndex());
   (async () => {
-    await until(() => document.querySelector(".ex-card"));
+    await until(() => document.querySelector('[aria-label^="Start from "]'));
     out.home = true;
     out.intro = !!document.querySelector("#home .intro h1");
     out.version = document.querySelector(".home-head .ver")?.textContent;
-    out.thumbs = [...document.querySelectorAll(".ex-card svg")].map((svg) => compartments(svg, svg.querySelectorAll("[data-cell]"), "data-cell", 8, 2, svg.querySelectorAll("[data-tile]")));
+    out.thumbs = [...document.querySelectorAll('[aria-label^="Start from "] svg')].map((svg) => compartments(svg, svg.querySelectorAll("[data-cell]"), "data-cell", 8, 2, svg.querySelectorAll("[data-tile]")));
     document.querySelector(".btn.open").click();
     out.openInput = !!document.querySelector('input[type="file"]');
     await new Promise((r) => setTimeout(r, 50));
@@ -220,7 +220,7 @@ function drive() {
     out.strip.push(strip().join(" "), document.querySelector(".tpop b")?.textContent, document.querySelectorAll(".tpop .btn.fix").length);
     document.querySelector('[aria-label="Designs"]').click();
     await until(() => document.getElementById("editor").hidden);
-    document.querySelector(".ex-card").click();
+    document.querySelector('[aria-label^="Start from "]').click();
     await until(() => !document.getElementById("editor").hidden);
     out.editor = true;
     await until(() => document.querySelectorAll(".plan .tile-id").length > 1);
