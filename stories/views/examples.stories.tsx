@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 import { loadDesign } from "../../src/core/index.js";
 import { ExampleCard, Examples } from "../../src/app/components/Examples/Examples.js";
 import { TEMPLATES } from "../../src/app/templates.js";
@@ -16,7 +16,7 @@ export const All: StoryObj = {
     </div>
   ),
   async play({ canvasElement }) {
-    await expect(canvasElement.querySelectorAll(".ex-card").length).toBeGreaterThan(1);
+    await expect(within(canvasElement).getAllByRole("button", { name: /^Start from / }).length).toBeGreaterThan(1);
   },
 };
 
@@ -31,7 +31,8 @@ export const Card: StoryObj = {
     );
   },
   async play({ canvasElement }) {
-    await expect(canvasElement.querySelector(".ex-name")?.textContent).toBe("Cutlery tray");
-    await expect(canvasElement.querySelector(".ex-size")?.textContent).toBe("380 × 300 × 60");
+    const card = within(canvasElement).getByRole("button", { name: "Start from Cutlery tray" });
+    await expect(within(card).getByText("Cutlery tray")).toBeVisible();
+    await expect(within(card).getByText("380 × 300 × 60")).toBeVisible();
   },
 };
