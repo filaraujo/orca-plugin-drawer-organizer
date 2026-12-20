@@ -1,12 +1,12 @@
 import { useRef, useState } from "react";
 import { useHome } from "../../contexts.js";
+import { cx } from "../../cx.js";
 import { counts, type Naming } from "../../homestore.js";
 import { useStore } from "../../store.js";
 import type { Project } from "../../sync.js";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu } from "../Menu/Menu.js";
-import "./Projects.css";
 
 /** What the projects column does through the account (#399). */
 export interface ProjectActions {
@@ -65,19 +65,22 @@ export function ProjectsColumn() {
   }
 
   return (
-    <nav className="d-side" aria-label="Projects">
+    <nav
+      className="absolute inset-y-0 left-0 flex w-45 flex-col gap-0.5 border-r border-hair bg-wash2 p-2 max-[599.98px]:static max-[599.98px]:w-auto max-[599.98px]:border-r-0 max-[599.98px]:border-b"
+      aria-label="Projects"
+    >
       <Entry label="All designs" n={count} on={picked === null} onClick={() => store.set({ picked: null })} />
-      <span className="sl">{projects.length > 8 ? `Projects · ${projects.length}` : "Projects"}</span>
-      <div className="d-projs">
+      <span className="flex-none px-2 pt-2.5 pb-1 text-11 font-semibold tracking-[.06em] text-muted uppercase">{projects.length > 8 ? `Projects · ${projects.length}` : "Projects"}</span>
+      <div className="flex min-h-0 flex-col gap-0.5 overflow-y-auto max-[599.98px]:max-h-40" data-list="projects">
         {projects.map((p) =>
           naming?.id === p.id ? (
             <NameField key={p.id} initial={p.name} label="Project name" onDone={(v) => void named(naming, v, p.name)} />
           ) : (
-            <div key={p.id} className="pj">
-              <Entry label={p.name} n={n.get(p.id) ?? 0} on={picked === p.id} onClick={() => store.set({ picked: p.id })} />
+            <div key={p.id} className="group/project relative flex-none">
+              <Entry more label={p.name} n={n.get(p.id) ?? 0} on={picked === p.id} onClick={() => store.set({ picked: p.id })} />
               <button
                 type="button"
-                className="ib ghost pj-more"
+                className="ib ghost absolute top-1.5 right-1.5 size-5.5 rounded-5 text-muted opacity-0 group-[:hover]/project:opacity-100 hover:bg-soft3 hover:text-ink focus-visible:opacity-100 aria-expanded:bg-soft3 aria-expanded:text-ink aria-expanded:opacity-100"
                 aria-label={`${p.name} actions`}
                 aria-expanded={menu?.project.id === p.id}
                 onClick={(e) => setMenu(menu?.project.id === p.id ? null : { project: p, anchor: e.currentTarget })}
@@ -91,7 +94,7 @@ export function ProjectsColumn() {
       {naming?.id === null ? (
         <NameField initial="" label="New project name" onDone={(v) => void named(naming, v, "")} />
       ) : (
-        <button type="button" className="si add" onClick={() => store.set({ naming: { id: null } })}>
+        <button type="button" className={cx(ENTRY, "px-2 text-muted2 hover:bg-hair [&>svg]:flex-none")} onClick={() => store.set({ naming: { id: null } })}>
           <Icon name="plus" size={14} />
           New project
         </button>
@@ -128,13 +131,22 @@ export function ProjectsColumn() {
   );
 }
 
-function Entry({ label, n, on, onClick }: { label: string; n: number; on: boolean; onClick: () => void }) {
+/** A row of the column: All designs, a project or New project. */
+const ENTRY = "flex h-8.5 w-full flex-none cursor-pointer items-center gap-2 rounded-6 text-left text-13 font-medium";
+
+/** `more`: the row has a ⋯ over its right end, which takes the count's place while it shows. */
+function Entry({ label, n, on, more = false, onClick }: { label: string; n: number; on: boolean; more?: boolean; onClick: () => void }) {
   return (
-    <button type="button" className={`si${on ? " on" : ""}`} aria-current={on ? "true" : undefined} onClick={onClick}>
-      <span className="si-n" title={label}>
+    <button
+      type="button"
+      className={cx(ENTRY, more ? "pr-8.5 pl-2" : "px-2", on ? "bg-accent-bg3 text-accent-ink" : "hover:bg-hair group-has-aria-expanded/project:bg-hair")}
+      aria-current={on ? "true" : undefined}
+      onClick={onClick}
+    >
+      <span className="min-w-0 truncate" title={label}>
         {label}
       </span>
-      <span className="n">{n}</span>
+      <span className="ml-auto text-12 text-muted group-has-aria-expanded/project:invisible group-has-[[aria-expanded]:focus-visible]/project:invisible group-[:hover]/project:invisible">{n}</span>
     </button>
   );
 }
@@ -149,7 +161,7 @@ function NameField({ initial, label, onDone }: { initial: string; label: string;
   };
   return (
     <input
-      className="si-inp"
+      className="h-8.5 w-full min-w-0 flex-none rounded-6 border border-accent px-2 text-13 ring-3 ring-accent-a15 outline-none"
       defaultValue={initial}
       maxLength={80}
       aria-label={label}
@@ -175,7 +187,7 @@ function DeleteProject({ project, designs, onOk, onCancel }: { project: Project;
       {designs.length > 0 && (
         <>
           <span className="s13">Its {them} are deleted on every device.</span>
-          <ul className="dlg-list">
+          <ul className="max-h-40 list-disc overflow-y-auto pl-4.5 text-13 leading-5 text-ink">
             {designs.map((d, i) => (
               <li key={i}>{d}</li>
             ))}
@@ -206,8 +218,8 @@ export function MoveMenu({
   onClose: () => void;
 }) {
   const radio = (key: string, label: string, on: boolean, project: string | null) => (
-    <button key={key} type="button" className="mi ck-mi" role="menuitemradio" aria-checked={on} onClick={() => onPick(project)}>
-      <span className="ck">{on && <Icon name="check" size={14} strokeWidth={2.4} />}</span>
+    <button key={key} type="button" className="mi flex items-center gap-2.5" role="menuitemradio" aria-checked={on} onClick={() => onPick(project)}>
+      <span className="flex w-3.5 flex-none text-accent">{on && <Icon name="check" size={14} strokeWidth={2.4} />}</span>
       {label}
     </button>
   );
@@ -217,8 +229,8 @@ export function MoveMenu({
       <div className="sep" />
       {projects.map((p) => radio(p.id, p.name, current === p.id, p.id))}
       {projects.length > 0 && <div className="sep" />}
-      <button type="button" className="mi ck-mi" role="menuitem" onClick={onNew}>
-        <span className="ck" />
+      <button type="button" className="mi flex items-center gap-2.5" role="menuitem" onClick={onNew}>
+        <span className="flex w-3.5 flex-none text-accent" />
         New project…
       </button>
     </Menu>

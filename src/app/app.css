@@ -17,9 +17,11 @@
   --color-panel: var(--panel);
   --color-white: var(--white);
   --color-wash: var(--wash);
+  --color-wash2: var(--wash2);
   --color-soft: var(--soft);
   --color-soft-hover: var(--soft-hover);
   --color-soft2: var(--soft2);
+  --color-soft3: var(--soft3);
   --color-ink: var(--ink);
   --color-ink2: var(--ink2);
   --color-muted: var(--muted);
@@ -39,9 +41,11 @@
   --color-accent-ink: var(--accent-ink);
   --color-accent-bg: var(--accent-bg);
   --color-accent-bg2: var(--accent-bg2);
+  --color-accent-bg3: var(--accent-bg3);
   --color-accent-tint: var(--accent-tint);
   --color-accent-a7: var(--accent-a7);
   --color-accent-a14: var(--accent-a14);
+  --color-accent-a15: var(--accent-a15);
   --color-accent-a25: var(--accent-a25);
   --color-warn: var(--warn);
   --color-warn-ink: var(--warn-ink);
