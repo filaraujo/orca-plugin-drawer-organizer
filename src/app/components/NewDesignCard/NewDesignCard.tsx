@@ -3,9 +3,9 @@ import { newDesign, type Design, type UserDefaults } from "../../../core/index.j
 import { MEASURE } from "../../guidelinks.js";
 import { estimateTiles, newDesignProblems, type NewDesignField } from "../../newdesign.js";
 import { drawerParams, track } from "../../track.js";
+import { cx } from "../../cx.js";
 import { GuideLink, type GuideNav } from "../GuideLink/GuideLink.js";
 import { Icon } from "../Icon/Icon.js";
-import "./NewDesignCard.css";
 
 type Prop = "name" | "w" | "d" | "h" | "bw" | "bd";
 export type NewDesignForm = Record<Prop, string>;
@@ -43,9 +43,9 @@ export function NewDesignCard({ defaults, guide, onCreate }: { defaults: UserDef
     else setTyped({ ...typed, [prop]: raw });
   };
   const box = (key: NewDesignField, prefix: string, label: string, prop: Prop) => (
-    <DimField prefix={prefix} label={label} value={form[prop]} err={p.fields.includes(key)} onInput={(raw) => type(prop, raw)} />
+    <DimField className="flex-1" prefix={prefix} label={label} value={form[prop]} err={p.fields.includes(key)} onInput={(raw) => type(prop, raw)} />
   );
-  const times = <span className="x" aria-hidden="true">×</span>;
+  const times = <span className="text-13 text-faint" aria-hidden="true">×</span>;
 
   function create() {
     if (!valid) return;
@@ -55,7 +55,7 @@ export function NewDesignCard({ defaults, guide, onCreate }: { defaults: UserDef
   }
 
   return (
-    <section className="card new" aria-label="New design">
+    <section className="card flex max-w-[400px] flex-[1_1_340px] flex-col gap-5 p-5.5" aria-label="New design">
       <Group label={<span className="gl">Name</span>}>
         <DimField className="name" label="Name" value={form.name} placeholder="New design" numeric={false} onInput={(raw) => type("name", raw)} />
       </Group>
@@ -70,32 +70,37 @@ export function NewDesignCard({ defaults, guide, onCreate }: { defaults: UserDef
           </div>
         }
       >
-        <div className="dims">
+        <div className="flex items-center gap-1.5">
           {box("w", "W", "Drawer width", "w")}
           {times}
           {box("d", "D", "Drawer depth", "d")}
           {times}
           {box("h", "H", "Drawer height", "h")}
-          <span className="u">mm</span>
+          <span className="text-12 text-muted">mm</span>
         </div>
         <p className="errt" hidden={!drawerMsgs.length}>
           {drawerMsgs.join(" ")}
         </p>
       </Group>
       <Group label={<span className="gl">Printer bed</span>}>
-        <div className="dims">
+        <div className="flex items-center gap-1.5">
           {box("bedW", "W", "Bed width", "bw")}
           {times}
           {box("bedD", "D", "Bed depth", "bd")}
-          <span className="u">mm</span>
+          <span className="text-12 text-muted">mm</span>
         </div>
         <p className="errt" hidden={!bedMsg}>
           {bedMsg ?? ""}
         </p>
       </Group>
-      <button type="button" className="create" disabled={!valid} onClick={create}>
+      <button
+        type="button"
+        className="flex h-12 w-full items-center justify-between rounded-9 bg-accent px-4.5 text-15 font-medium text-white enabled:cursor-pointer disabled:justify-center"
+        disabled={!valid}
+        onClick={create}
+      >
         <span>Create</span>
-        <span className="est">{valid ? `≈ ${n} tile${n === 1 ? "" : "s"}` : ""}</span>
+        {valid && <span className="text-14 opacity-85">{`≈ ${n} tile${n === 1 ? "" : "s"}`}</span>}
       </button>
     </section>
   );
@@ -103,7 +108,7 @@ export function NewDesignCard({ defaults, guide, onCreate }: { defaults: UserDef
 
 function Group({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
-    <div className="grp">
+    <div className="flex flex-col gap-1.5">
       {label}
       {children}
     </div>
@@ -131,7 +136,7 @@ export function DimField({
   onInput: (raw: string) => void;
 }) {
   return (
-    <label className={["dim", className, err && "err"].filter(Boolean).join(" ")}>
+    <label className={cx("dim", className, err && "err")}>
       {prefix && (
         <span className="pre" aria-hidden="true">
           {prefix}
