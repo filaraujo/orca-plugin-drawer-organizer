@@ -394,7 +394,7 @@ function RowMenu({
       >
         Duplicate
       </MenuItem>
-      {/* Move to project (#399), with the projects in a submenu beside it. A design that can't sync (over 256 KB) has it greyed. */}
+      {/* Move to project (#399), with the projects in a submenu beside it, or in this menu's place on a phone. A design that can't sync (over 256 KB) has it greyed. */}
       {move &&
         (move.blocked ? (
           <MenuItem tone="off">

@@ -196,7 +196,7 @@ function DeleteProject({ project, designs, onOk, onCancel }: { project: Project;
 }
 
 /**
- * Move to project's submenu in a design's ⋯ menu (#399), beside that menu: No project, each project
+ * Move to project's submenu in a design's ⋯ menu (#399), beside that menu or, on a phone, in its place: No project, each project
  * with the design's own checked, and New project….
  */
 export function MoveMenu({
