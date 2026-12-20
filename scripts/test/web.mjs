@@ -243,8 +243,8 @@ function drive() {
     const plan = document.querySelector("svg.plan");
     out.plan = compartments(plan, plan.querySelectorAll("rect.cmp"), "data-cell", 16, 20, plan.querySelectorAll("[data-drawer]"));
     document.querySelector('button[aria-label="Legend"]').click();
-    await until(() => document.querySelector('[data-mark="seam"]'));
-    out.legendFills = [...new Set([...document.querySelectorAll('[data-mark="seam"] rect[fill]')].map((e) => getComputedStyle(e).fill))];
+    await until(() => document.querySelector('[role="dialog"][aria-label="Legend"] [data-mark="seam"]'));
+    out.legendFills = [...new Set([...document.querySelectorAll('[role="dialog"][aria-label="Legend"] [data-mark="seam"] rect[fill]')].map((e) => getComputedStyle(e).fill))];
     document.querySelector('button[aria-label="Legend"]').click();
     out.pieces = [];
     for (const b of document.querySelectorAll(".tilesbar .titem.cell .ti-main")) {
