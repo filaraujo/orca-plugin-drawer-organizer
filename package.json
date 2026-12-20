@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build/plugin.mjs",
     "build:web": "node scripts/build/web.mjs",
-    "test:web": "npm run build:web && node scripts/test/web.mjs && node scripts/test/pieces.mjs",
+    "test:web": "npm run build:web && node scripts/test/web.mjs && node scripts/test/pieces.mjs && node scripts/test/routes.mjs",
     "install-plugin": "node scripts/build/plugin.mjs --install",
     "test:host": "npm run build && node scripts/test/host.mjs",
     "profile": "tsx scripts/profile/main.ts",
