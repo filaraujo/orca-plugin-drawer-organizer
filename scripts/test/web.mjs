@@ -313,6 +313,26 @@ function drive() {
     });
 }
 
+/** With the WASM blocked: what is on screen once the app has given up starting (#481). */
+function driveFailed() {
+  const out = { step: "", failed: null, prerendered: false, controls: 0 };
+  window.__smoke = out;
+  const t0 = Date.now();
+  const look = () => {
+    const failed = document.getElementById("start-failed");
+    if (!failed && Date.now() - t0 < 20000) return setTimeout(look, 50);
+    out.failed = failed?.textContent ?? null;
+    out.prerendered = !!document.getElementById("static");
+    out.controls = [...document.querySelectorAll("button, a, input, select, textarea")].filter((e) => !failed?.contains(e)).length;
+    const pre = document.createElement("pre");
+    pre.id = "smoke";
+    pre.textContent = JSON.stringify(out);
+    document.body.append(pre);
+  };
+  out.step = "waiting for the app to give up";
+  look();
+}
+
 const WHITE = "rgb(255, 255, 255)";
 function colourProblems(where, d, spanning = 0, count = 2) {
   if (!d) return [`${where}: not checked`];
@@ -387,6 +407,18 @@ try {
     ].filter(Boolean);
     if (fails.length) throw new Error(`${mode} smoke test failed: ${fails.join("; ")}`);
     console.log(`${mode} smoke test passed: saved, downloaded ${r.downloads.join(", ")}`);
+  }
+  // A WASM that doesn't load leaves no built page with controls that do nothing, only why (#481).
+  // Home is built only as <noscript>, so there the check is the error and the controls.
+  for (const path of ["", "guide", "guide/faq", "settings", "settings/devices"]) {
+    const r = await smokePage(site.url + path, { drive: driveFailed, block: /\.wasm(\?|$)/ });
+    const fails = [
+      !r.failed && "the page never said the app couldn't start",
+      r.prerendered && "the prerendered page stayed",
+      r.controls && `${r.controls} controls stayed beside the error`,
+    ].filter(Boolean);
+    if (fails.length) throw new Error(`/${path} with the WASM blocked: ${fails.join("; ")}`);
+    console.log(`/${path} with the WASM blocked showed: ${r.failed}`);
   }
 } finally {
   await site.close();
