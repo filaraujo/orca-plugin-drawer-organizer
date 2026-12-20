@@ -94,7 +94,7 @@ function Providers({ client, signInHere, close }: SignInProps) {
         <DialogTitle id="signin-h">Sign in</DialogTitle>
         <CloseButton close={close} />
       </div>
-      <span className="s13">Your designs follow you to every machine you sign in on.</span>
+      <span className="text-13 text-muted2">Your designs follow you to every machine you sign in on.</span>
       <div className="flex flex-col gap-2">
         {list.length ? (
           list.map((p, i) => (
@@ -110,10 +110,10 @@ function Providers({ client, signInHere, close }: SignInProps) {
             </button>
           ))
         ) : (
-          <span className="s13">Sign-in isn’t set up on this server.</span>
+          <span className="text-13 text-muted2">Sign-in isn’t set up on this server.</span>
         )}
       </div>
-      <span className="muted">
+      <span className="text-12 text-muted">
         We store your email, name and designs.{" "}
         <a className="text-accent underline hover:text-[#075E56]" href="/privacy" target="_blank" rel="noopener">
           Privacy
@@ -157,7 +157,7 @@ function OrcaCode({ client, signedIn, close }: SignInProps) {
       <Dialog labelledBy="signin-h" centered>
         <Spinner />
         <DialogTitle id="signin-h">Sign in</DialogTitle>
-        <span className="s13">Getting a code…</span>
+        <span className="text-13 text-muted2">Getting a code…</span>
       </Dialog>
     );
   }
@@ -200,13 +200,13 @@ function Waiting({ handoff, cancel }: { handoff: Handoff; cancel: ReactNode }) {
     <Dialog labelledBy="signin-h" centered>
       <Spinner />
       <DialogTitle id="signin-h">Sign in in your browser</DialogTitle>
-      <span className="s13">
+      <span className="text-13 text-muted2">
         Open <b className="font-semibold text-ink select-all">{handoff.page}</b> in your browser and enter
       </span>
       <b className="font-mono text-32 font-semibold tracking-[.18em] tabular-nums select-all" aria-label={`Code ${handoff.code.split("").join(" ")}`}>
         {handoff.code}
       </b>
-      <span className="muted">Sign in there and this tab finishes by itself.</span>
+      <span className="text-12 text-muted">Sign in there and this tab finishes by itself.</span>
       <DialogActions>
         <Button
           ref={copy}
@@ -222,7 +222,7 @@ function Waiting({ handoff, cancel }: { handoff: Handoff; cancel: ReactNode }) {
         </Button>
         {cancel}
       </DialogActions>
-      <span className="muted" role="status">
+      <span className="text-12 text-muted" role="status">
         {copied}
       </span>
     </Dialog>

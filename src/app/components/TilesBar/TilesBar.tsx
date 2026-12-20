@@ -181,7 +181,7 @@ function Popover({ ref, item, onClose, onFix }: { ref: Ref<HTMLDivElement>; item
             <Size dims={item.dims} className="text-muted2 tabular-nums" unit=" mm" />
           </>
         )}
-        <span className="grow" />
+        <span className="flex-1" />
         <button type="button" className="inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-6 text-muted2 touch:min-h-11 touch:min-w-11" aria-label="Close" onClick={onClose}>
           <Icon name="close" size={14} />
         </button>
