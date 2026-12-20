@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { Marked } from "marked";
+import { href as routeHref } from "../src/app/route.ts";
 
 export const GUIDE_FILES = ["README.md", "install.md", "first-insert.md", "settings.md", "printing.md", "how-it-works.md", "faq.md"];
 
@@ -60,8 +61,10 @@ export function guidePage(file, md, read, imageUrl) {
         }
         const m = /^([\w-]+\.md)?(?:#([\w-]+))?$/.exec(href);
         if (!m || (m[1] && !GUIDE_FILES.includes(m[1]))) fail(`link ${href} is not a guide page or one of its sections`);
-        const page = m[1] ? pageSlug(m[1]) : slug;
-        return `<a data-go="${page}" data-anchor="${m[2] ?? ""}">${inner}</a>`;
+        const spot = { page: m[1] ? pageSlug(m[1]) : slug, anchor: m[2] ?? "" };
+        // The site's address, as the app's router writes it at the site's root; a click still goes through the router.
+        const to = routeHref("/", { view: "guide", ...spot });
+        return `<a href="${esc(to)}" data-go="${spot.page}" data-anchor="${spot.anchor}">${inner}</a>`;
       },
       image({ href, text }) {
         return figure(href, text);
