@@ -342,14 +342,21 @@ function NotSyncedMark({ why, reasonOnly }: { why: string; reasonOnly: boolean }
   const moreId = useId();
   return (
     // A button, so focus shows the tip and a screen reader reads the reason, which is otherwise only in the tip.
-    // A click goes on to the row and opens the design, as a click on the mark always has.
+    // A mouse click goes on to the row and opens the design, as a click on the mark always has; Enter or Space
+    // (a click with no `detail`) stays on the mark, which said nothing about opening. `tabIndex` keeps it in
+    // WebKit's Tab order, which skips buttons by default.
     <>
       <button
         type="button"
-        className="inline-flex cursor-pointer items-center gap-1 align-top outline-hidden [&>svg]:flex-none"
+        tabIndex={0}
+        className="inline-flex cursor-pointer items-center gap-1 rounded-3 align-top outline-hidden focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent [&>svg]:flex-none"
         aria-describedby={more ? moreId : undefined}
+        data-mark=""
         {...props}
-        onClick={hide}
+        onClick={(e) => {
+          hide();
+          if (e.detail === 0) e.stopPropagation();
+        }}
       >
         <AccountGlyph name="offline" size={12} />
         {reasonOnly ? reason : "Not synced"}

@@ -26,7 +26,7 @@ const row = (root: HTMLElement, i = 0) => designRows(root)[i];
 /** The Not synced group's sub-header, or null when the list isn't split. */
 const group = (root: HTMLElement) => root.querySelector('[data-list="designs"] h3');
 /** The marks on designs that aren't synced, each with a tooltip on hover and focus. */
-const marks = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[data-not-synced] button:not([aria-label])')];
+const marks = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[data-not-synced] [data-mark]')];
 
 export const Rows: StoryObj = {
   name: "Rows",
@@ -73,8 +73,9 @@ const marked = () => {
 const tipSays = (text: string) =>
   async function play({ canvasElement }: { canvasElement: HTMLElement }) {
     await rowsDrawn(canvasElement);
-    const described = document.getElementById(marks(canvasElement)[0].getAttribute("aria-describedby") ?? "");
-    await expect(described?.textContent).toMatch(new RegExp(`${text.split(" · ").at(-1)}$`));
+    const describedBy = marks(canvasElement)[0].getAttribute("aria-describedby");
+    await expect(describedBy).not.toBeNull();
+    await expect(document.getElementById(describedBy!)?.textContent?.endsWith(text.split(" · ").at(-1)!)).toBe(true);
     await userEvent.hover(marks(canvasElement)[0]);
     await waitFor(() => expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(text));
   };
@@ -85,6 +86,28 @@ export const NotSyncedNotUploaded: StoryObj = {
   name: "Not synced · not uploaded",
   render: list(pending.designs, pending.held),
   play: tipSays("Not uploaded · tries again on the next pass"),
+};
+
+const keyed = marked();
+let keyOpened: string[] = [];
+/** Enter or Space on the mark shows its reason and keeps Home; only a mouse click goes on to open the design. */
+export const NotSyncedMarkKeys: StoryObj = {
+  name: "Not synced · keys stay on the mark",
+  render: () => {
+    keyOpened = [];
+    const account = fakeAccount({ count: 20, held: keyed.held }).state;
+    return <HomePart home={storyHome({ designs: keyed.designs, account, onOpen: (id) => keyOpened.push(id) })} selector={LIST} width={860} />;
+  },
+  async play({ canvasElement }) {
+    await rowsDrawn(canvasElement);
+    const mark = marks(canvasElement)[0];
+    mark.focus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard(" ");
+    await expect(keyOpened).toEqual([]);
+    await userEvent.click(mark);
+    await expect(keyOpened).toEqual([keyed.designs[1].id]);
+  },
 };
 
 const split = (() => {
