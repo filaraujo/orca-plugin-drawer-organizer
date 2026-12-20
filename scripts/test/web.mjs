@@ -293,8 +293,8 @@ function drive() {
     out.mini = xp && compartments(xp, xp.querySelectorAll("button [data-cell]"), "data-cell", 12, 20, xp.querySelectorAll("button"));
     exportGo().click();
     await until(() => downloads.length > 0);
-    await until(() => document.querySelector(".toast.ok"));
-    out.toasts = [...document.querySelectorAll(".toast")].map((t) => t.textContent);
+    await until(() => document.querySelector('[data-toast="ok"]'));
+    out.toasts = [...document.querySelectorAll("[data-toast]")].map((t) => t.textContent);
     document.querySelector('button[aria-label="User guide"]').click();
     await until(() => document.querySelector("#home article h1"));
     const title = () => document.querySelector("#home article h1").textContent;
@@ -309,7 +309,7 @@ function drive() {
     {
       // A sync pull deletes the design the hidden Editor holds while Home shows, as a pull does it: from
       // the host's store (src/app/sync.ts). Back then lands on Home and no save brings it back (#482).
-      out.errors.push(...[...document.querySelectorAll(".toast.err")].map((t) => t.textContent));
+      out.errors.push(...[...document.querySelectorAll('[data-toast="err"]')].map((t) => t.textContent));
       const held = decodeURIComponent(/design\/([^/]+)\/?$/.exec(location.pathname)?.[1] ?? "");
       document.querySelector('#editor [aria-label="Designs"]').click();
       await until(() => document.getElementById("editor").hidden && !document.getElementById("home").hidden);
@@ -326,14 +326,14 @@ function drive() {
         resaved: index().includes(held),
       };
       // Its toast says why Home shows; it is not a failure of the run.
-      document.querySelectorAll(".toast.err").forEach((t) => t.remove());
+      document.querySelectorAll('[data-toast="err"]').forEach((t) => t.remove());
     }
     out.events = window.dataLayer.filter((e) => e.event && !e.event.startsWith("gtm."));
     out.gtmLoaded = "google_tag_manager" in window;
   })()
     .catch((e) => out.errors.push(e.message))
     .finally(() => {
-      out.errors.push(...[...document.querySelectorAll(".toast.err")].map((t) => t.textContent));
+      out.errors.push(...[...document.querySelectorAll('[data-toast="err"]')].map((t) => t.textContent));
       done();
     });
 }

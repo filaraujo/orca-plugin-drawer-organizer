@@ -7,6 +7,7 @@ import { ExportPopover } from "../ExportPopover/ExportPopover.js";
 import { Inspector } from "../Inspector/Inspector.js";
 import { LiveView } from "../LiveView/LiveView.js";
 import { EditorPlan } from "../Plan/EditorPlan.js";
+import { Popover } from "../Popover/Popover.js";
 import { TilesBar } from "../TilesBar/TilesBar.js";
 import { TopBar } from "../TopBar/TopBar.js";
 
@@ -51,9 +52,9 @@ export function EditorPage({ hidden = false }: { hidden?: boolean }) {
               <TopBar />
               <ActionBar at={bar} />
             </div>
-            <div className="popover" data-over="" role="dialog" aria-label="Export" hidden={!exportOpen}>
+            <Popover label="Export" open={exportOpen}>
               <ExportPopover />
-            </div>
+            </Popover>
           </LiveView>
           <TilesBar />
         </main>
