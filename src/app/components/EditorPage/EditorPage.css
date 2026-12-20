@@ -3,7 +3,6 @@
 .ed-body { flex:1; min-height:0; display:flex; }
 .ed-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:12px; padding:16px 22px; overflow:auto; }
 .ed-bars { display:contents; }
-.tilesbar { position:relative; flex:none; display:flex; flex-wrap:wrap; gap:8px; padding:8px; background:var(--white); border:1px solid var(--line); border-radius:12px; }
 .inspector { flex:0 0 340px; overflow:auto; padding:16px 22px 22px; background:var(--white); border-left:1px solid var(--line); display:flex; flex-direction:column; gap:16px; }
 @media (max-width:759.98px) {
   .ed-body { position:relative; }

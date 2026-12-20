@@ -213,11 +213,13 @@ function drive() {
         await pickC1();
       }
     }
-    const strip = () => [...document.querySelectorAll(".tilesbar .titem")].map((e) => `${e.querySelector(".ti-id")?.textContent}${e.classList.contains("problem") ? "!" : ""}${e.classList.contains("on") ? "*" : ""}`);
-    out.strip = [strip().join(" "), document.querySelector(".tpop b")?.textContent];
-    document.querySelectorAll(".tilesbar .titem .ti-main")[1].click();
-    await until(() => document.querySelector(".tpop b")?.textContent === "B");
-    out.strip.push(strip().join(" "), document.querySelector(".tpop b")?.textContent, document.querySelectorAll(".tpop .btn.fix").length);
+    const tiles = () => [...document.querySelectorAll('[aria-label="Compartments"] button[aria-pressed]')];
+    const details = () => document.querySelector('[aria-label="Compartments"] [role="dialog"]');
+    const strip = () => tiles().map((e) => `${e.querySelector("b")?.textContent}${e.ariaLabel.endsWith(", has a problem") ? "!" : ""}${e.ariaPressed === "true" ? "*" : ""}`);
+    out.strip = [strip().join(" "), details()?.querySelector("b")?.textContent];
+    tiles()[1].click();
+    await until(() => details()?.querySelector("b")?.textContent === "B");
+    out.strip.push(strip().join(" "), details()?.querySelector("b")?.textContent, [...(details()?.querySelectorAll("button") ?? [])].filter((b) => b.textContent === "Fix").length);
     document.querySelector('[aria-label="Designs"]').click();
     await until(() => document.getElementById("editor").hidden);
     document.querySelector('[aria-label^="Start from "]').click();
@@ -247,11 +249,11 @@ function drive() {
     out.legendFills = [...new Set([...document.querySelectorAll('[role="dialog"][aria-label="Legend"] [data-mark="seam"] rect[fill]')].map((e) => getComputedStyle(e).fill))];
     document.querySelector('button[aria-label="Legend"]').click();
     out.pieces = [];
-    for (const b of document.querySelectorAll(".tilesbar .titem.cell .ti-main")) {
+    for (const b of tiles().filter((e) => !e.ariaLabel.endsWith(", has a problem"))) {
       b.click();
       // The bar is React: the popover draws a microtask after the click.
-      await until(() => document.querySelector(".tpop b")?.textContent === b.querySelector(".ti-id")?.textContent, 2000).catch(() => {});
-      out.pieces.push([b.querySelector(".ti-id")?.textContent, document.querySelector(".tpop b")?.textContent, document.querySelectorAll("svg[data-plan] rect[data-cell][data-selected]").length]);
+      await until(() => details()?.querySelector("b")?.textContent === b.querySelector("b")?.textContent, 2000).catch(() => {});
+      out.pieces.push([b.querySelector("b")?.textContent, details()?.querySelector("b")?.textContent, document.querySelectorAll("svg[data-plan] rect[data-cell][data-selected]").length]);
     }
     out.cellIds = [...new Set([...document.querySelectorAll("svg[data-plan] rect[data-cell]")].map((e) => e.getAttribute("data-cell")))].sort();
     await until(() => index().length > 1);
