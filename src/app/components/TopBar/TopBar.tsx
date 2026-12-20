@@ -3,7 +3,7 @@ import { useEditor } from "../../contexts.js";
 import { cx } from "../../cx.js";
 import { useStore } from "../../store.js";
 import { Icon } from "../Icon/Icon.js";
-import { Menu } from "../Menu/Menu.js";
+import { Menu, MenuItem } from "../Menu/Menu.js";
 
 const PANEL = "absolute top-3 z-5 flex h-12 cursor-default items-center gap-0.5 rounded-10 border border-line bg-white p-1 shadow-bar";
 const FOCUS = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
@@ -97,39 +97,30 @@ export function TopBar() {
       </div>
       {menu && (
         <Menu anchor={menu} align="left" gap={8} onClose={() => setMenu(null)}>
-          <button
-            type="button"
-            className="mi"
-            role="menuitem"
+          <MenuItem
             onClick={() => {
               setMenu(null);
               store.set({ renaming: true });
             }}
           >
             Rename
-          </button>
-          <button
-            type="button"
-            className="mi"
-            role="menuitem"
+          </MenuItem>
+          <MenuItem
             onClick={() => {
               setMenu(null);
               on.duplicate();
             }}
           >
             Duplicate
-          </button>
-          <button
-            type="button"
-            className="mi"
-            role="menuitem"
+          </MenuItem>
+          <MenuItem
             onClick={() => {
               setMenu(null);
               on.openFile();
             }}
           >
             Open design file…
-          </button>
+          </MenuItem>
         </Menu>
       )}
     </>

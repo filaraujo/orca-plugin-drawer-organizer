@@ -59,8 +59,8 @@ const side = (root: HTMLElement) =>
     .filter((b) => !b.hasAttribute("aria-expanded"))
     .map((b) => `${b.querySelector("[title]")?.textContent ?? b.textContent} ${b.querySelector("[title] + span")?.textContent ?? ""}`.trim());
 const names = (root: HTMLElement) => designRows(root).map(rowName);
-const menuItems = () => [...document.querySelectorAll<HTMLElement>(".menu .mi")];
-const item = (text: string) => waitFor(() => menuItems().find((m) => (m.querySelector(".sw-l")?.firstChild?.textContent ?? m.textContent) === text)!);
+const menuItems = () => [...document.querySelectorAll<HTMLElement>("[role=menu] [role^=menuitem]")];
+const item = (text: string) => waitFor(() => menuItems().find((m) => m.textContent === text)!);
 
 /** Filtered to Kitchen: the column lists All designs, then the projects with their counts; Kitchen's three designs show. */
 export const Filtered: StoryObj = {
@@ -169,8 +169,8 @@ export const Move: StoryObj = {
     await userEvent.click(moreOf(designRows(canvasElement)[0]));
     await waitFor(() => expect(menuItems().map((m) => m.textContent)).toEqual(["Rename", "Duplicate", "Move to project", "Sync", "Delete"]));
     await userEvent.click(await item("Move to project"));
-    const sub = await waitFor(() => document.querySelector<HTMLElement>(".menu.sub")!);
-    const radios = [...sub.querySelectorAll<HTMLElement>(".mi")];
+    const sub = await waitFor(() => document.querySelector<HTMLElement>("[data-submenu]")!);
+    const radios = [...sub.querySelectorAll<HTMLElement>("[role^=menuitem]")];
     await expect(radios.map((m) => m.textContent)).toEqual(["No project", "Garage", "Kitchen", "Workshop", "New project…"]);
     await expect(radios.filter((m) => m.getAttribute("aria-checked") === "true").map((m) => m.textContent)).toEqual(["Kitchen"]);
   },
@@ -185,11 +185,11 @@ export const MoveDone: StoryObj = {
     await rowsDrawn(canvasElement);
     await userEvent.click(moreOf(designRows(canvasElement)[0]));
     await userEvent.click(await item("Move to project"));
-    const sub = await waitFor(() => document.querySelector<HTMLElement>(".menu.sub")!);
-    await userEvent.click([...sub.querySelectorAll<HTMLElement>(".mi")].find((m) => m.textContent === "Garage")!);
+    const sub = await waitFor(() => document.querySelector<HTMLElement>("[data-submenu]")!);
+    await userEvent.click([...sub.querySelectorAll<HTMLElement>("[role^=menuitem]")].find((m) => m.textContent === "Garage")!);
     await waitFor(() => expect(names(canvasElement)).toEqual(["Spice drawer", "Utensils, wide"]));
     await expect(side(canvasElement)).toEqual(["All designs 11", "Garage 3", "Kitchen 2", "Workshop 4", "New project"]);
-    await expect(document.querySelector(".menu")).toBeNull();
+    await expect(document.querySelector("[role=menu]")).toBeNull();
   },
 };
 
@@ -208,7 +208,7 @@ export const NotSynced: StoryObj = {
     await expect(move.getAttribute("aria-disabled")).toBe("true");
     await expect(move.querySelector("small")).toBeNull();
     // The last row's menu stays on screen: it opens above when there's no room below.
-    await expect(document.querySelector(".menu")!.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+    await expect(document.querySelector("[role=menu]")!.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
   },
 };
 
@@ -226,8 +226,8 @@ export const MoveSyncsIt: StoryObj = {
     const move = await item("Move to project");
     await expect(move.getAttribute("aria-disabled")).toBeNull();
     await userEvent.click(move);
-    const sub = await waitFor(() => document.querySelector<HTMLElement>(".menu.sub")!);
-    await userEvent.click([...sub.querySelectorAll<HTMLElement>(".mi")].find((m) => m.textContent === "Garage")!);
+    const sub = await waitFor(() => document.querySelector<HTMLElement>("[data-submenu]")!);
+    await userEvent.click([...sub.querySelectorAll<HTMLElement>("[role^=menuitem]")].find((m) => m.textContent === "Garage")!);
     await waitFor(() => expect(canvasElement.querySelector('[data-list="designs"] h3')).toBeNull());
     await expect(side(canvasElement)).toContain("Garage 3");
   },

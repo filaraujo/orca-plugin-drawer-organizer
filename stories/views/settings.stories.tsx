@@ -149,6 +149,6 @@ export const CopyFrom: StoryObj = {
   async play({ canvasElement }) {
     const copy = await waitFor(() => copyButton(canvasElement) ?? Promise.reject(new Error("no Copy button")));
     await userEvent.click(copy);
-    await waitFor(() => expect([...document.querySelectorAll(".menu .mi")].map((m) => m.textContent)).toEqual(["Cutlery tray", "Spice rows"]));
+    await waitFor(() => expect([...document.querySelectorAll("[role=menu] [role^=menuitem]")].map((m) => m.textContent)).toEqual(["Cutlery tray", "Spice rows"]));
   },
 };

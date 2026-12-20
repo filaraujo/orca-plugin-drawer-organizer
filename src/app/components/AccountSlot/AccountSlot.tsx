@@ -7,7 +7,7 @@ import type { SyncStatus } from "../../sync.js";
 import { useStore } from "../../store.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
 import { Button } from "../Button/Button.js";
-import { Menu } from "../Menu/Menu.js";
+import { Menu, MenuItem, MenuSeparator } from "../Menu/Menu.js";
 import { SignInScrim } from "../SignInDialog/SignInDialog.js";
 import { cx } from "../../cx.js";
 import { useTip } from "./tip.js";
@@ -19,8 +19,6 @@ const DOT_GROUND = { synced: "bg-accent", syncing: "bg-muted", offline: "bg-fain
 
 /** The round avatar, the header's button and the menu's picture alike. */
 const AVATAR = "relative inline-flex size-8 flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-accent-bg2 p-0 text-12 font-bold text-accent-ink";
-/** A row of the menu: a glyph and its text. */
-const ROW = "flex h-8.5 items-center gap-2.5 px-2.5 py-0 [&_svg]:flex-none";
 
 /** What the slot shows of the account state, kept up to date. */
 export function useAccount(state: AccountState): { account: Account | null; initials: string; status: SyncStatus } {
@@ -112,7 +110,7 @@ function AccountMenu({ anchor, account, initials, deps, onClose }: { anchor: HTM
   const [leaving, setLeaving] = useState(false);
   const st = deps.state.status();
   return (
-    <Menu anchor={anchor} className="p-1.5 shadow-lifted" width={300} onClose={onClose}>
+    <Menu anchor={anchor} panel width={300} onClose={onClose}>
       <div className="flex items-center gap-2.5 px-2.5 py-2">
         <span className={AVATAR} aria-hidden="true">
           <Face initials={initials} picture={account.picture} />
@@ -122,17 +120,15 @@ function AccountMenu({ anchor, account, initials, deps, onClose }: { anchor: HTM
           <span className="truncate text-12 text-muted">{account.email}</span>
         </span>
       </div>
-      <div className="sep" />
-      <div className={cx(ROW, "text-13 text-muted2", st.status === "synced" ? "[&_svg]:text-accent" : "[&_svg]:text-muted")} data-sync={st.status}>
+      <MenuSeparator />
+      <div className={cx("flex h-8.5 items-center gap-2.5 px-2.5 text-13 text-muted2 [&_svg]:flex-none", st.status === "synced" ? "[&_svg]:text-accent" : "[&_svg]:text-muted")} data-sync={st.status}>
         <AccountGlyph name={st.status === "synced" ? "cloudCheck" : st.status === "offline" ? "offline" : "syncing"} />
         {st.menu}
       </div>
-      <div className="sep" />
+      <MenuSeparator />
       {deps.devices && (
-        <button
-          type="button"
-          className={cx("mi", ROW, "[&_svg]:text-muted2")}
-          role="menuitem"
+        <MenuItem
+          layout="glyph"
           onClick={() => {
             onClose();
             deps.devices!();
@@ -140,12 +136,10 @@ function AccountMenu({ anchor, account, initials, deps, onClose }: { anchor: HTM
         >
           <AccountGlyph name="devices" />
           Devices
-        </button>
+        </MenuItem>
       )}
-      <button
-        type="button"
-        className={cx("mi", ROW, "[&_svg]:text-muted2")}
-        role="menuitem"
+      <MenuItem
+        layout="glyph"
         disabled={leaving}
         onClick={async () => {
           setLeaving(true);
@@ -157,7 +151,7 @@ function AccountMenu({ anchor, account, initials, deps, onClose }: { anchor: HTM
         }}
       >
         {leaving ? "Signing out…" : "Sign out"}
-      </button>
+      </MenuItem>
     </Menu>
   );
 }

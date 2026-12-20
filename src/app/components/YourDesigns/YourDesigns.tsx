@@ -14,7 +14,7 @@ import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 import { size } from "../Examples/Examples.js";
 import { Icon } from "../Icon/Icon.js";
 import { IconButton } from "../IconButton/IconButton.js";
-import { Menu } from "../Menu/Menu.js";
+import { Menu, MenuItem, MenuSeparator, MenuSwitch } from "../Menu/Menu.js";
 import { Dots, MoveMenu, ProjectsColumn } from "../Projects/Projects.js";
 
 /** A design's plan and status once read; `s` is null when its file can't be read. */
@@ -374,50 +374,41 @@ function RowMenu({
     return () => window.clearTimeout(t);
   }, [armed]);
   const { sync, move } = items;
-  const syncOff = !!sync && !sync.on && !!sync.blocked;
 
   return (
     <Menu anchor={anchor} onClose={onClose}>
-      <button
-        type="button"
-        className="mi"
-        role="menuitem"
+      <MenuItem
         onClick={() => {
           onClose();
           onRename();
         }}
       >
         Rename
-      </button>
-      <button
-        type="button"
-        className="mi"
-        role="menuitem"
+      </MenuItem>
+      <MenuItem
         onClick={() => {
           onClose();
           onDuplicate();
         }}
       >
         Duplicate
-      </button>
+      </MenuItem>
       {/* Move to project (#399), with the projects in a submenu beside it. A design that can't sync (over 256 KB) has it greyed. */}
       {move &&
         (move.blocked ? (
-          <button type="button" className="mi sw-mi off" role="menuitem" aria-disabled="true">
+          <MenuItem tone="off">
             Move to project
-          </button>
+          </MenuItem>
         ) : (
-          <button
-            type="button"
-            className="mi flex items-center justify-between aria-expanded:bg-soft [&>svg]:flex-none [&>svg]:-rotate-90 [&>svg]:text-muted"
-            role="menuitem"
+          <MenuItem
+            layout="submenu"
             aria-haspopup="menu"
             aria-expanded={!!sub}
             onClick={(e) => sub || setSub(e.currentTarget)}
           >
             Move to project
             <Icon name="chevron" size={12} strokeWidth={2.2} />
-          </button>
+          </MenuItem>
         ))}
       {sub && move && account && (
         <MoveMenu
@@ -438,33 +429,22 @@ function RowMenu({
       {/* The Sync toggle (#379), set apart by separators; off asks first, since the design leaves every other machine. */}
       {sync && account && (
         <>
-          <div className="sep" />
-          <button
-            type="button"
-            className={`mi sw-mi${syncOff ? " off" : ""}`}
-            role="menuitemcheckbox"
-            aria-checked={sync.on}
-            aria-disabled={syncOff ? "true" : undefined}
+          <MenuSeparator />
+          <MenuSwitch
+            label="Sync"
+            on={sync.on}
+            blocked={sync.on ? null : sync.blocked}
             onClick={() => {
-              if (syncOff) return;
               onClose();
               if (sync.on) onStopSync();
               else void account.setSyncOn(d.id, true);
             }}
-          >
-            <span className="sw-l">
-              Sync
-              {syncOff && <small>{sync.blocked}</small>}
-            </span>
-            <span className={`sw${sync.on ? " on" : ""}`} aria-hidden="true" />
-          </button>
-          <div className="sep" />
+          />
+          <MenuSeparator />
         </>
       )}
-      <button
-        type="button"
-        className={armed ? "mi danger armed" : "mi danger"}
-        role="menuitem"
+      <MenuItem
+        tone={armed ? "armed" : "danger"}
         onClick={() => {
           if (!armed) return setArmed(true);
           onClose();
@@ -472,7 +452,7 @@ function RowMenu({
         }}
       >
         {armed ? "Confirm delete" : "Delete"}
-      </button>
+      </MenuItem>
     </Menu>
   );
 }

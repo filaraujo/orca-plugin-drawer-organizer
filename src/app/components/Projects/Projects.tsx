@@ -7,7 +7,7 @@ import type { Project } from "../../sync.js";
 import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog.js";
 import { Icon } from "../Icon/Icon.js";
 import { IconButton } from "../IconButton/IconButton.js";
-import { Menu } from "../Menu/Menu.js";
+import { Menu, MenuItem, MenuSeparator } from "../Menu/Menu.js";
 
 /** What the projects column does through the account (#399). */
 export interface ProjectActions {
@@ -103,29 +103,24 @@ export function ProjectsColumn() {
       )}
       {menu && (
         <Menu anchor={menu.anchor} align="left" width={170} onClose={() => setMenu(null)}>
-          <button
-            type="button"
-            className="mi"
-            role="menuitem"
+          <MenuItem
             onClick={() => {
               setMenu(null);
               store.set({ naming: { id: menu.project.id } });
             }}
           >
             Rename
-          </button>
-          <div className="sep" />
-          <button
-            type="button"
-            className="mi danger"
-            role="menuitem"
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem
+            tone="danger"
             onClick={() => {
               setMenu(null);
               setDeleting({ project: menu.project, designs: actions.designsIn(menu.project.id) });
             }}
           >
             Delete project…
-          </button>
+          </MenuItem>
         </Menu>
       )}
       {deleting && <DeleteProject project={deleting.project} designs={deleting.designs} onOk={() => void remove(deleting.project)} onCancel={() => setDeleting(null)} />}
@@ -220,21 +215,21 @@ export function MoveMenu({
   onClose: () => void;
 }) {
   const radio = (key: string, label: string, on: boolean, project: string | null) => (
-    <button key={key} type="button" className="mi flex items-center gap-2.5" role="menuitemradio" aria-checked={on} onClick={() => onPick(project)}>
+    <MenuItem key={key} layout="mark" role="menuitemradio" aria-checked={on} onClick={() => onPick(project)}>
       <span className="flex w-3.5 flex-none text-accent">{on && <Icon name="check" size={14} strokeWidth={2.4} />}</span>
       {label}
-    </button>
+    </MenuItem>
   );
   return (
     <Menu anchor={anchor} beside onClose={onClose}>
       {radio("none", "No project", current === null, null)}
-      <div className="sep" />
+      <MenuSeparator />
       {projects.map((p) => radio(p.id, p.name, current === p.id, p.id))}
-      {projects.length > 0 && <div className="sep" />}
-      <button type="button" className="mi flex items-center gap-2.5" role="menuitem" onClick={onNew}>
+      {projects.length > 0 && <MenuSeparator />}
+      <MenuItem layout="mark" onClick={onNew}>
         <span className="flex w-3.5 flex-none text-accent" />
         New project…
-      </button>
+      </MenuItem>
     </Menu>
   );
 }

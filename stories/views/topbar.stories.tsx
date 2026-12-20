@@ -40,6 +40,6 @@ export const NameMenu: StoryObj = {
   async play({ canvasElement }) {
     const name = await within(canvasElement).findByRole("button", { name: "Cutlery tray" });
     await userEvent.click(name);
-    await waitFor(() => expect(document.querySelector(".menu")).not.toBeNull());
+    await waitFor(() => expect(document.querySelector("[role=menu]")).not.toBeNull());
   },
 };

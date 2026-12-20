@@ -126,7 +126,7 @@ export const Menu: StoryObj = {
   render: list(plain()),
   async play({ canvasElement }) {
     await userEvent.click(moreOf(row(canvasElement)));
-    await waitFor(() => expect([...document.querySelectorAll(".menu .mi")].map((m) => m.textContent)).toEqual(["Rename", "Duplicate", "Delete"]));
+    await waitFor(() => expect(menuItems().map((m) => m.textContent)).toEqual(["Rename", "Duplicate", "Delete"]));
   },
 };
 
@@ -135,9 +135,9 @@ export const ConfirmDelete: StoryObj = {
   render: list(plain()),
   async play({ canvasElement }) {
     await userEvent.click(moreOf(row(canvasElement)));
-    const del = await waitFor(() => [...document.querySelectorAll<HTMLElement>(".menu .mi")].find((m) => m.textContent === "Delete")!);
+    const del = await waitFor(() => menuItems().find((m) => m.textContent === "Delete")!);
     await userEvent.click(del);
-    await waitFor(() => expect(document.querySelector(".menu .mi.armed")?.textContent).toBe("Confirm delete"));
+    await waitFor(() => expect(menuItems().at(-1)?.textContent).toBe("Confirm delete"));
   },
 };
 
@@ -146,7 +146,7 @@ export const Renaming: StoryObj = {
   render: list(plain()),
   async play({ canvasElement }) {
     await userEvent.click(moreOf(row(canvasElement)));
-    const rename = await waitFor(() => [...document.querySelectorAll<HTMLElement>(".menu .mi")].find((m) => m.textContent === "Rename")!);
+    const rename = await waitFor(() => menuItems().find((m) => m.textContent === "Rename")!);
     await userEvent.click(rename);
     await waitFor(() => expect(within(canvasElement).queryByRole<HTMLInputElement>("textbox", { name: "Design name" })?.value).toBe("Cutlery tray"));
   },
@@ -160,12 +160,11 @@ export const NoDesigns: StoryObj = {
   },
 };
 
-const menuItems = () => [...document.querySelectorAll<HTMLElement>(".menu .mi")];
-const label = (m: HTMLElement) => m.querySelector(".sw-l")?.firstChild?.textContent ?? m.textContent;
+const menuItems = () => [...document.querySelectorAll<HTMLElement>("[role=menu] [role^=menuitem]")];
 const openMenu = async (root: HTMLElement, i = 0) => {
   await rowsDrawn(root);
   await userEvent.click(moreOf(row(root, i)));
-  return waitFor(() => menuItems().find((m) => label(m) === "Sync")!);
+  return within(document.body).findByRole("menuitemcheckbox", { name: /^Sync/ });
 };
 
 /** Signed in, a synced design's menu has Sync, a switch set apart by separators, on (FINAL · Sync toggle, #379). */
@@ -174,10 +173,9 @@ export const SyncMenu: StoryObj = {
   render: list(plain(), {}),
   async play({ canvasElement }) {
     const sync = await openMenu(canvasElement);
-    await expect(menuItems().map(label)).toEqual(["Rename", "Duplicate", "Move to project", "Sync", "Delete"]);
-    await expect(document.querySelectorAll(".menu .sep").length).toBe(2);
+    await expect(menuItems().map((m) => m.textContent)).toEqual(["Rename", "Duplicate", "Move to project", "Sync", "Delete"]);
+    await expect(document.querySelectorAll("[role=menu] [role=separator]").length).toBe(2);
     await expect(sync.getAttribute("aria-checked")).toBe("true");
-    await expect(sync.querySelector(".sw.on")).not.toBeNull();
   },
 };
 
@@ -215,6 +213,6 @@ export const SyncSignedOut: StoryObj = {
     await rowsDrawn(canvasElement);
     await userEvent.click(moreOf(row(canvasElement)));
     await waitFor(() => expect(menuItems().map((m) => m.textContent)).toEqual(["Rename", "Duplicate", "Delete"]));
-    await expect(document.querySelector(".menu .sep")).toBeNull();
+    await expect(document.querySelector("[role=menu] [role=separator]")).toBeNull();
   },
 };
