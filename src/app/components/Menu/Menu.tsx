@@ -145,7 +145,7 @@ export function menuSpot(anchor: DOMRect, parent: DOMRect | null, tall: number, 
     const top = anchor.top - 5;
     return { top: top + tall > room ? Math.max(8, room - tall) : top, left };
   }
-  const left = Math.max(8, at.align === "left" ? anchor.left : anchor.right - w);
+  const left = Math.max(8, Math.min(at.align === "left" ? anchor.left : anchor.right - w, view.w - w - 8));
   const top = anchor.bottom + gap;
   return { top: top + tall > room ? Math.max(8, anchor.top - gap - tall) : top, left };
 }
