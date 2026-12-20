@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useEscape } from "../../escape.js";
 import { Button } from "../Button/Button.js";
 import { Dialog, DialogActions, DialogTitle, Scrim } from "../Dialog/Dialog.js";
 
@@ -27,15 +28,7 @@ export function ConfirmDialog({
   const id = useId();
   const go = useRef<HTMLButtonElement>(null);
   useEffect(() => go.current?.focus(), []);
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      if (!busy) onCancel();
-    };
-    document.addEventListener("keydown", esc, true);
-    return () => document.removeEventListener("keydown", esc, true);
-  }, [onCancel, busy]);
+  useEscape(true, () => !busy && onCancel());
 
   return createPortal(
     <Scrim onDismiss={() => !busy && onCancel()}>

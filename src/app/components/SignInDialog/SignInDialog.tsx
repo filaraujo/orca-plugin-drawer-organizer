@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import type { Account, Handoff, Provider, accountClient } from "../../account.js";
 import { copyText } from "../../clipboard.js";
+import { useEscape } from "../../escape.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
 import { Button } from "../Button/Button.js";
 import { Dialog, DialogActions, DialogTitle, Scrim } from "../Dialog/Dialog.js";
@@ -38,16 +39,7 @@ export function SignInDialog(props: SignInProps) {
 /** The dialog over the dimmed page; Escape or a click on the dim around it closes it. */
 export function SignInScrim(props: SignInProps) {
   const { close } = props;
-  // On as the dialog is drawn: an Escape straight away closes it.
-  useLayoutEffect(() => {
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      close();
-    };
-    document.addEventListener("keydown", esc, true);
-    return () => document.removeEventListener("keydown", esc, true);
-  }, [close]);
+  useEscape(true, close);
   return (
     <Scrim onDismiss={close}>
       <SignInDialog {...props} />

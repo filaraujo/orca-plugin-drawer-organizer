@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { useEscape } from "../../escape.js";
 import { MARK_NAMES, SWATCH_COLORS, type MarkKind } from "../../legend.js";
 import { Icon } from "../Icon/Icon.js";
 import { ViewControl } from "../ViewControl/ViewControl.js";
@@ -14,22 +15,16 @@ export function Legend({ marks, highlight }: { marks: MarkKind[]; highlight: (ki
   const button = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
 
+  useEscape(open, () => setOpen(false));
   useLayoutEffect(() => {
     if (!open) return;
     const outside = (e: Event) => {
       const t = e.target as Node;
       if (!pop.current?.contains(t) && !button.current?.contains(t)) setOpen(false);
     };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      setOpen(false);
-    };
     document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("keydown", esc, true);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("keydown", esc, true);
       highlight(null);
     };
   }, [open, marks, highlight]);

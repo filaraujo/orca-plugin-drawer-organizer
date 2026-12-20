@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { cx } from "../../cx.js";
+import { useEscape } from "../../escape.js";
 import { glyphMarkup, type GlyphName } from "../../glyphs.js";
 import { pictureMarkup, type PictureName } from "../../pictures.js";
 import { Icon } from "../Icon/Icon.js";
@@ -238,6 +239,10 @@ export function SelectField<T extends string>({ label, options, current, onPick 
   const wrap = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  useEscape(open, () => {
+    setOpen(false);
+    btn.current?.focus();
+  });
   useEffect(() => {
     if (!open) return;
     const outside = (e: Event) => {
@@ -246,11 +251,7 @@ export function SelectField<T extends string>({ label, options, current, onPick 
     const keys = (e: KeyboardEvent) => {
       const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
       const at = items.indexOf(document.activeElement as HTMLButtonElement);
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        setOpen(false);
-        btn.current?.focus();
-      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         items[(at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
       }

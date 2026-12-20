@@ -1,15 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "../../cx.js";
+import { useEscape } from "../../escape.js";
 import { Icon } from "../Icon/Icon.js";
-
-/** The menus on screen, in the order they opened: Esc is the last one's. */
-const open: (HTMLElement | null)[] = [];
 
 /**
  * A menu on the page's body under `anchor`, or beside
  * the menu `anchor` is in (`beside`, a submenu). A submenu with room on neither side, as on a phone, takes
- * that menu's place, under a row that goes back to it. A click outside it calls `onClose`, and so does Esc while no menu opened after it.
+ * that menu's place, under a row that goes back to it. A click outside it calls `onClose`, and so does Esc while nothing opened after it (`useEscape`).
  */
 export function Menu({
   anchor,
@@ -64,12 +62,11 @@ export function Menu({
     };
   }, [anchor, replaces]);
 
-  // Only as it opens and closes, so a new `onClose` doesn't put a menu after its submenu.
-  useEffect(() => {
-    const el = box.current;
-    open.push(el);
-    return () => void open.splice(open.indexOf(el), 1);
-  }, []);
+  useEscape(true, () => {
+    // Focus on an item would go with the menu.
+    if (box.current?.contains(document.activeElement)) anchor.focus();
+    onClose();
+  });
 
   useEffect(() => {
     const outside = (e: PointerEvent) => {
@@ -77,20 +74,8 @@ export function Menu({
       // A click in a submenu (`data-submenu`) of this menu leaves it open; the submenu's item closes both.
       if (!box.current?.contains(t) && !anchor.contains(t) && !(t instanceof Element && t.closest("[data-submenu]"))) onClose();
     };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || open.at(-1) !== box.current) return;
-      // Immediate: this menu can be gone before the next menu's listener runs, which would then take the same Esc.
-      e.stopImmediatePropagation();
-      // Focus on an item would go with the menu.
-      if (box.current?.contains(document.activeElement)) anchor.focus();
-      onClose();
-    };
     document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("keydown", esc, true);
-    return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("keydown", esc, true);
-    };
+    return () => document.removeEventListener("pointerdown", outside, true);
   }, [anchor, onClose]);
 
   return createPortal(
