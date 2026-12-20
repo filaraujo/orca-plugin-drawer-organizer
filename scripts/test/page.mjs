@@ -9,6 +9,25 @@ const RUN_MS = 120_000;
 /** A first launch on a fresh CI runner reads Chromium from a cold disk: seconds to most of a minute. */
 const LAUNCH_MS = 120_000;
 
+/** Playwright's Chromium, headless, as every smoke test launches it. `CHROME=…` runs another Chromium build. */
+export async function launchChromium() {
+  const t0 = Date.now();
+  const browser = await chromium.launch({
+    timeout: LAUNCH_MS,
+    executablePath: process.env.CHROME || undefined,
+    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  });
+  console.log(`Chromium ready in ${Date.now() - t0} ms`);
+  return browser;
+}
+
+/** A fresh context at the smoke tests' window size, where analytics never load: a test run must never count as a visit. */
+export async function smokeContext(browser) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await context.route(/googletagmanager\.com|google-analytics\.com/, (route) => route.abort());
+  return context;
+}
+
 /**
  * Opens `url` in a fresh headless Chromium, runs `before` ahead of the app's script and `drive` once the
  * page has parsed, and resolves with what `drive` wrote. Requests whose URL matches `block` fail. `drive` keeps its progress in
@@ -16,18 +35,10 @@ const LAUNCH_MS = 120_000;
  * Chromium build instead of Playwright's.
  */
 export async function smokePage(url, { before = "", drive, block }) {
-  const t0 = Date.now();
   // Launched before any step's clock starts, so a slow launch doesn't count against them.
-  const browser = await chromium.launch({
-    timeout: LAUNCH_MS,
-    executablePath: process.env.CHROME || undefined,
-    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-  });
-  console.log(`Chromium ready in ${Date.now() - t0} ms`);
+  const browser = await launchChromium();
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    // A test run must never count as a visit.
-    await context.route(/googletagmanager\.com|google-analytics\.com/, (route) => route.abort());
+    const context = await smokeContext(browser);
     if (block) await context.route(block, (route) => route.abort());
     await context.addInitScript({ content: `${before}\naddEventListener("DOMContentLoaded", () => (${drive})());` });
     const page = await context.newPage();
