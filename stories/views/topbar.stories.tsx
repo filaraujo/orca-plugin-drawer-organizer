@@ -25,7 +25,7 @@ export const AfterEdit: StoryObj = {
   async play({ canvasElement }) {
     await tapCompartment(canvasElement);
     const split = await waitFor(() => {
-      const b = [...document.querySelectorAll<HTMLButtonElement>(".insp-panel button")].find((x) => x.textContent === "Split");
+      const b = [...document.querySelectorAll<HTMLButtonElement>("[data-panel] button")].find((x) => x.textContent === "Split");
       expect(b).toBeDefined();
       return b!;
     });

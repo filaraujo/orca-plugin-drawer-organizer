@@ -1,17 +1,17 @@
-import { Fragment, type CSSProperties, type ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { Action } from "../../actionbar.js";
-import type { Design, LayoutNode, PieceSide } from "../../../core/index.js";
+import type { Axis, Design, LayoutNode, PieceSide } from "../../../core/index.js";
 import type { PieceWallDrag } from "../../dragstart.js";
 import type { PlanAction } from "../../planactions.js";
 import type { Selection } from "../../plan.js";
 import type { SizeAxis } from "../../resize.js";
 import { useInspector } from "../../contexts.js";
+import { cx } from "../../cx.js";
 import { useStore, type EditorState } from "../../store.js";
-import { Seg } from "../Controls/Controls.js";
+import { GlyphSeg, Seg } from "../Controls/Controls.js";
 import { Icon } from "../Icon/Icon.js";
 import { DesignTab } from "./DesignTab.js";
 import { SelectionTab } from "./SelectionTab.js";
-import "./Inspector.css";
 
 export type Built = NonNullable<EditorState["good"]>;
 
@@ -55,10 +55,10 @@ export function Inspector() {
           ]}
           current={tab}
           onPick={(v) => store.set({ tab: v })}
-          className="seg tabs"
+          className="seg h-10 rounded-8 bg-soft touch:h-auto [&>button]:h-8.5 [&>button]:rounded-6 touch:[&>button]:h-auto"
         />
       </div>
-      <div className="insp-panel">{tab === "design" ? <DesignTab /> : <SelectionTab />}</div>
+      <div data-panel={tab}>{tab === "design" ? <DesignTab /> : <SelectionTab />}</div>
     </>
   );
 }
@@ -66,20 +66,20 @@ export function Inspector() {
 /** A panel's head: what's selected, its size or name, a line about it, and the clear button. */
 export function PanelHead({ kind, title, sub, onClear }: { kind: string; title: ReactNode; sub?: ReactNode; onClear?: () => void }) {
   return (
-    <div className="insp-head">
+    <div className="flex items-start justify-between gap-2">
       <div>
-        <p className="ey">{kind}</p>
-        <h2>{title}</h2>
-        {sub !== null && sub !== undefined && sub !== false && <p className="sub">{sub}</p>}
+        <p className="text-12 font-semibold text-muted">{kind}</p>
+        <h2 className="mt-0.5 text-20 font-semibold">{title}</h2>
+        {sub !== null && sub !== undefined && sub !== false && <p className="mt-0.5 flex items-center gap-1.5 text-13 whitespace-pre text-muted">{sub}</p>}
       </div>
-      <div className="hbtns">{onClear && <ClearButton onClear={onClear} />}</div>
+      <div className="flex-none">{onClear && <ClearButton onClear={onClear} />}</div>
     </div>
   );
 }
 
 function ClearButton({ onClear }: { onClear: () => void }) {
   return (
-    <button type="button" className="ib hb" aria-label="Clear selection" title="Clear selection · Esc" onClick={onClear}>
+    <button type="button" className="ib size-8 rounded-7 border-0 bg-transparent text-muted2 hover:bg-soft touch:min-h-11 touch:min-w-11" aria-label="Clear selection" title="Clear selection · Esc" onClick={onClear}>
       <Icon name="close" size={16} />
     </button>
   );
@@ -87,8 +87,8 @@ function ClearButton({ onClear }: { onClear: () => void }) {
 
 export function Section({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <section className="ssec">
-      <div className="st">
+    <section className="flex flex-col border-t border-soft2 pt-3 pb-2">
+      <div className="flex min-h-7 items-center justify-between pb-1 text-12 font-semibold text-muted">
         <span>{title}</span>
       </div>
       {children}
@@ -97,14 +97,64 @@ export function Section({ title, children }: { title: string; children?: ReactNo
 }
 
 export const ErrLine = ({ text = "" }: { text?: string }) => (
-  <p className="errt" hidden={!text}>
+  <p className="errt -mt-1.5 mb-1" hidden={!text}>
     {text}
   </p>
 );
 
-/** A piece's name in its colour. */
-export const PieceName = ({ color, children }: { color: string; children: ReactNode }) => (
-  <span className="pc" style={{ "--pc": color } as CSSProperties}>
+/** A row of controls in a section. */
+export const ControlRow = ({ children }: { children: ReactNode }) => <div className="flex min-h-12 items-center gap-1.5">{children}</div>;
+
+/** Two or more named choices in a section, one of them on. */
+export const SectionSeg = <T extends string>(p: { options: { value: T; label: ReactNode }[]; current: T; onPick: (v: T) => void }) => <Seg {...p} className="seg mt-0.5 mb-1.5 [&>button]:h-10" />;
+
+/** Which way a split cuts. */
+export const SplitAxis = ({ axis, onPick, onHover }: { axis: Axis; onPick: (axis: Axis) => void; onHover?: (axis: Axis | null) => void }) => (
+  <div className="pt-1 pb-0.5 [&_button]:w-auto [&_button]:min-w-0 [&_button]:flex-1">
+    <GlyphSeg
+      options={[
+        { value: "x", label: "Columns", glyph: "cols" },
+        { value: "y", label: "Rows", glyph: "rows" },
+      ]}
+      current={axis}
+      onPick={onPick}
+      onHover={onHover}
+    />
+  </div>
+);
+
+export const SplitButton = ({ disabled, onClick }: { disabled: boolean; onClick: () => void }) => (
+  <button
+    type="button"
+    className="h-10 flex-1 cursor-pointer rounded-9 bg-accent px-3 text-14 font-medium text-white disabled:cursor-default disabled:opacity-45 touch:h-auto touch:min-h-11"
+    disabled={disabled}
+    onClick={onClick}
+  >
+    Split
+  </button>
+);
+
+/** The Size section's rows, beside the picture that picks the wall each one moves. */
+export const SizeRows = ({ picture, children }: { picture: ReactNode; children: ReactNode }) => (
+  <div className="flex items-start gap-3">
+    <div className="flex flex-none flex-col">{children}</div>
+    <div className="flex flex-none pt-1">{picture}</div>
+  </div>
+);
+
+/** A note under a section's controls. */
+export const Note = ({ children }: { children: ReactNode }) => <p className="mt-1.5 text-[12.5px] text-muted">{children}</p>;
+
+/** Where a piece's name stands: the panel's title, the line under it, or a row of the pieces list. */
+const PIECE_NAME = {
+  title: "border-b-4 pb-px text-24 leading-none",
+  line: "border-b-3 pb-0.5 text-15 leading-[1.1]",
+  row: "border-b-3 pb-0.5 text-17 leading-[1.1]",
+};
+
+/** A piece's name underlined in its colour; with no `color`, grey, for a gap's. */
+export const PieceName = ({ color, at, children }: { color?: string; at: keyof typeof PIECE_NAME; children: ReactNode }) => (
+  <span className={cx("inline-block px-0.5 font-bold", PIECE_NAME[at], color ? "text-ink" : "border-line2 text-muted")} style={color ? { borderColor: color } : undefined}>
     {children}
   </span>
 );
@@ -112,11 +162,11 @@ export const PieceName = ({ color, children }: { color: string; children: ReactN
 /** A row of the pieces list: the piece's name in its colour and its size. */
 export function PieceRow({ name, color, size }: { name: string; color: string; size: readonly [string, string] }) {
   return (
-    <div className="prow">
-      <b className="pc" style={{ "--pc": color } as CSSProperties}>
+    <div className="flex min-h-9 items-center gap-2 text-[13.5px]" data-piece={name}>
+      <PieceName color={color} at="row">
         {name}
-      </b>
-      <span className="m">{`${size[0]} × ${size[1]} mm`}</span>
+      </PieceName>
+      <span className="ml-auto text-muted tabular-nums">{`${size[0]} × ${size[1]} mm`}</span>
     </div>
   );
 }

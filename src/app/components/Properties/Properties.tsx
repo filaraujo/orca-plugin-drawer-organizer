@@ -14,8 +14,8 @@ const parse = (raw: string) => (raw.trim() === "" ? NaN : Number(raw.trim().repl
 const show = (v: number | null) => (v === null || !Number.isFinite(v) ? "" : String(+v.toFixed(3)));
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
-export const Times = () => <i aria-hidden="true">×</i>;
-export const MmAfter = () => <span className="u">mm</span>;
+export const Times = () => <i className="text-13 text-faint not-italic" aria-hidden="true">×</i>;
+export const MmAfter = () => <span className="text-12 text-muted">mm</span>;
 
 /** One row of properties: its controls, and the fields in it, for its error line. */
 export interface Row {
@@ -27,11 +27,12 @@ export interface Row {
 export function Line({ rows, errs }: { rows: Row[]; errs: Map<FieldKey, string> }) {
   const text = rows.flatMap((r) => r.fields.map((f) => errs.get(f))).find(Boolean) ?? "";
   return (
-    <div className="line">
+    // Fields share a row, a lone one takes half of it; a row of glyph buttons has its own line.
+    <div className="flex flex-wrap items-center gap-1.5 [&>label]:flex-1 [&>label:only-of-type]:flex-[0_0_calc(50%-3px)] [&>[role=group]]:my-1.5 [&>[role=group]]:flex-[1_1_100%] [&>[role=group]>button]:w-auto [&>[role=group]>button]:min-w-0 [&>[role=group]>button]:flex-1">
       {rows.map((r, i) => (
         <Fragment key={i}>{r.node}</Fragment>
       ))}
-      <p className="errt" hidden={!text}>
+      <p className="errt flex-[1_1_100%]" hidden={!text}>
         {text}
       </p>
     </div>
@@ -121,7 +122,7 @@ export function propertyRows<T extends UserDefaults>(host: PropertyHost<T> & { e
       node: (
         <>
           {box("cornerRadius", "Corner radius", d.cornerRadius, (x, v) => (x.cornerRadius = v), { own: "R", unit: "mm" })}
-          <span className="pic">
+          <span className="pic flex h-10 w-14 flex-none items-center justify-center text-muted">
             <Picture name="corner" />
           </span>
         </>

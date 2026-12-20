@@ -11,7 +11,6 @@ import {
   stretchNotchOn,
   stretchSpans,
   seamSpans,
-  type Axis,
   type Design,
   type GeneratedDivider,
   type GenerateResult,
@@ -30,9 +29,9 @@ import { MAX_PARTS, MIN_PARTS, parseNum, planSplit, splitSpecOf } from "../../sp
 import { useStore, type EditorState } from "../../store.js";
 import { pieceOf } from "../../tilebar.js";
 import { ActionTray } from "../ActionTray/ActionTray.js";
-import { DimField, GlyphSeg, Seg, SelectField } from "../Controls/Controls.js";
+import { DimField, SelectField } from "../Controls/Controls.js";
 import { WallPicture } from "../WallPicture/WallPicture.js";
-import { ErrLine, PanelHead, PieceName, PieceRow, Section, joined, type Built } from "./Inspector.js";
+import { ControlRow, ErrLine, Note, PanelHead, PieceName, PieceRow, Section, SectionSeg, SizeRows, SplitAxis, SplitButton, joined, type Built } from "./Inspector.js";
 import { useApp, useInspector } from "../../contexts.js";
 
 /** What every panel of the Selection tab is drawn from. */
@@ -61,7 +60,7 @@ function useShownAgain(refused: boolean, shown: string) {
 const mmTitle = (text: ReactNode) => (
   <>
     {text}
-    <small>mm</small>
+    <small className="ml-1 text-13 font-medium text-muted">mm</small>
   </>
 );
 
@@ -97,10 +96,10 @@ function DrawerPanel({ good }: PanelProps) {
   const d = good.design;
   const { pieces, colors } = derived(d, good.result);
   return (
-    <div className="selp">
+    <div className="flex flex-col gap-3">
       <PanelHead kind="Drawer" title={mmTitle(`${mm(d.drawer.w)} × ${mm(d.drawer.d)}`)} sub="Tap a compartment, a wall, a seam or a gap." />
       <Section title="Pieces">
-        <div className="prows">
+        <div className="flex flex-col">
           {pieces.map((pc) => (
             <PieceRow key={pc.id} name={pc.name} color={colors.get(pc.id)?.solid ?? UNKNOWN} size={pc.size} />
           ))}
@@ -126,7 +125,7 @@ function tileTag(good: Built, x: number, y: number): ReactNode {
   const id = tileAt(r, x, y);
   if (!id) return null;
   const piece = derived(good.design, r).pieces.find((pc) => pc.name === id.split(".")[0]);
-  return <PieceName color={piece ? colorOf(good, piece.id) : UNKNOWN}>{id}</PieceName>;
+  return <PieceName at="line" color={piece ? colorOf(good, piece.id) : UNKNOWN}>{id}</PieceName>;
 }
 
 function SeamPanel({ good, onClear, v, stretch, ...p }: PanelProps & { v: GeneratedDivider; stretch?: readonly string[] }) {
@@ -145,9 +144,11 @@ function SeamPanel({ good, onClear, v, stretch, ...p }: PanelProps & { v: Genera
     return joined(
       [...byName].map(([name, id]) =>
         id ? (
-          <PieceName color={colorOf(good, id)}>{name}</PieceName>
+          <PieceName at="title" color={colorOf(good, id)}>
+            {name}
+          </PieceName>
         ) : (
-          <span className="pc empty">{name}</span>
+          <PieceName at="title">{name}</PieceName>
         ),
       ),
       " · ",
@@ -155,13 +156,13 @@ function SeamPanel({ good, onClear, v, stretch, ...p }: PanelProps & { v: Genera
   };
   const acts = stretch ? [api.wire(stretchJoinAction(d, good.result, v, stretch))] : [api.wire(joinAction(d, good.result, v)), ...seamMergeActions(d, good.result, v).map(api.wire)];
   return (
-    <div className="selp">
+    <div className="flex flex-col gap-3">
       <PanelHead
         kind="Seam"
         title={
           <>
             {side(0)}
-            <span className="sep">|</span>
+            <span className="mx-2 font-normal text-line2">|</span>
             {side(1)}
           </>
         }
@@ -236,7 +237,7 @@ function NotchSection({ good, v, stretch }: PanelProps & { v: GeneratedDivider; 
     <DimField
       // A new key draws the field again from `shown` once the value it refused is dropped.
       key={`${f}:${shown}:${typed?.field === f ? "typed" : ""}`}
-      className="w-notch"
+      className="w-26.25 flex-none"
       prefix={prefix}
       unit={unit}
       label={label}
@@ -244,7 +245,7 @@ function NotchSection({ good, v, stretch }: PanelProps & { v: GeneratedDivider; 
       defaultValue={typed?.field === f ? typed.raw : shown}
       placeholder={f === "width" ? mm(d.defaultNotch.width) : mm(d.defaultNotch.depthRatio * 100)}
       err={typed?.field === f}
-      inputClassName={override?.[f] !== undefined ? "own" : undefined}
+      inputClassName={override?.[f] !== undefined ? "font-semibold" : undefined}
       title={override?.[f] !== undefined ? `Design: ${f === "width" ? `${mm(d.defaultNotch.width)} mm` : `${mm(d.defaultNotch.depthRatio * 100)} %`}` : undefined}
       onCommit={type(f)}
       onKeyDown={escape(shown)}
@@ -252,7 +253,7 @@ function NotchSection({ good, v, stretch }: PanelProps & { v: GeneratedDivider; 
   );
   return (
     <Section title="Finger notch">
-      <Seg
+      <SectionSeg
         options={[
           { value: "none", label: "None" },
           { value: "centre", label: "Centre" },
@@ -261,24 +262,24 @@ function NotchSection({ good, v, stretch }: PanelProps & { v: GeneratedDivider; 
         onPick={pick}
       />
       {override && (
-        <div className="srow">
+        <ControlRow>
           {field("width", "W", "Notch width", "mm", mm(width))}
           {field("depthRatio", "D", "Notch depth", "%", mm(depth))}
           {own && (
-            <button type="button" className="btn lineup" title={`Back to Design: ${mm(d.defaultNotch.width)} mm × ${mm(d.defaultNotch.depthRatio * 100)} %`} onClick={useDesign}>
+            <button type="button" className="btn h-10 rounded-9 border-0 bg-soft px-3 text-13 hover:bg-soft2 touch:h-auto" title={`Back to Design: ${mm(d.defaultNotch.width)} mm × ${mm(d.defaultNotch.depthRatio * 100)} %`} onClick={useDesign}>
               Reset
             </button>
           )}
-        </div>
+        </ControlRow>
       )}
       <ErrLine text={typed?.text} />
       {en && (
-        <p className="why">
+        <Note>
           <b>{NOTCH_NAMES[en.shape]}</b>
           {`, R ${mm(en.lip)} · ${override?.shape !== undefined || override?.lip !== undefined ? "this divider's own" : "set in Design"}`}
-        </p>
+        </Note>
       )}
-      {note && <p className="why">{note}</p>}
+      {note && <Note>{note}</Note>}
     </Section>
   );
 }
@@ -289,7 +290,7 @@ function AutoSeamPanel({ v, ...p }: PanelProps & { v: GeneratedDivider | null })
   const selection = useStore(store, (s) => s.selection);
   const { design: d, result: r } = good;
   return (
-    <div className="selp">
+    <div className="flex flex-col gap-3">
       <PanelHead kind="Auto seam" title={v ? (v.axis === "x" ? "Front to back" : "Left to right") : "Through a floor"} sub="Over the print bed, so the piece prints in tiles." onClear={p.onClear} />
       {v && (
         <Section title="Pieces">
@@ -298,7 +299,7 @@ function AutoSeamPanel({ v, ...p }: PanelProps & { v: GeneratedDivider | null })
       )}
       <Section title="Seam">
         <ActionTray actions={[api.wire(makeSeamAction(d, r, v, selection))]} />
-        <p className="why">It becomes a normal seam.</p>
+        <Note>It becomes a normal seam.</Note>
       </Section>
       {v && <NotchSection {...p} v={v} />}
     </div>
@@ -308,7 +309,7 @@ function AutoSeamPanel({ v, ...p }: PanelProps & { v: GeneratedDivider | null })
 function GapPanel({ good, onClear, g }: PanelProps & { g: Rect & { id: string } }) {
   const { api } = useInspector();
   return (
-    <div className="selp">
+    <div className="flex flex-col gap-3">
       <PanelHead kind="Empty gap" title={mmTitle(`${mm(g.w)} × ${mm(g.d)}`)} sub="Not printed" onClear={onClear} />
       <Section title="Fill">
         <ActionTray actions={planActions(good.design, good.result, { kind: "gap", id: g.id }).map(api.wire)} />
@@ -347,7 +348,7 @@ function CompartmentPanel({ c, raw, ...p }: PanelProps & { c: Rect & { id: strin
     controls = (
       <>
         <DimField
-          className="w-part"
+          className="w-24 flex-none"
           prefix={a}
           unit="mm"
           label={na}
@@ -357,7 +358,7 @@ function CompartmentPanel({ c, raw, ...p }: PanelProps & { c: Rect & { id: strin
           onInput={(mm) => typed({ mm, fromEnd: false })}
         />
         <DimField
-          className="w-part"
+          className="w-24 flex-none"
           prefix={b}
           unit="mm"
           label={nb}
@@ -371,7 +372,7 @@ function CompartmentPanel({ c, raw, ...p }: PanelProps & { c: Rect & { id: strin
   } else {
     controls = (
       <DimField
-        className="w-count"
+        className="w-42 flex-none"
         prefix="÷"
         label="Parts"
         value={split.n}
@@ -384,22 +385,12 @@ function CompartmentPanel({ c, raw, ...p }: PanelProps & { c: Rect & { id: strin
   }
 
   return (
-    <div className="selp">
+    <div className="flex flex-col gap-3">
       <PanelHead kind="Compartment" title={mmTitle(sizeTexts([c]).join(" × "))} sub={tileTag(good, c.x + c.w / 2, c.y + c.d / 2)} onClear={p.onClear} />
       <SizeSection {...p} id={c.id} raw={raw} />
       <Section title="Split">
-        <div className="pwrap">
-          <GlyphSeg
-            options={[
-              { value: "x", label: "Columns", glyph: "cols" },
-              { value: "y", label: "Rows", glyph: "rows" },
-            ]}
-            current={split.axis}
-            onPick={(axis: Axis) => typed({ axis })}
-            onHover={(hoverAxis) => store.set({ hoverAxis })}
-          />
-        </div>
-        <div className="srow">
+        <SplitAxis axis={split.axis} onPick={(axis) => typed({ axis })} onHover={(hoverAxis) => store.set({ hoverAxis })} />
+        <ControlRow>
           <SelectField
             label="Split method"
             options={[
@@ -409,13 +400,11 @@ function CompartmentPanel({ c, raw, ...p }: PanelProps & { c: Rect & { id: strin
             current={split.mode === "mm" ? "mm" : "equal"}
             onPick={(mode) => typed({ mode })}
           />
-        </div>
-        <div className="srow">
+        </ControlRow>
+        <ControlRow>
           {controls}
-          <button type="button" className="spl" disabled={!!plan.error} onClick={doSplit}>
-            Split
-          </button>
-        </div>
+          <SplitButton disabled={!!plan.error} onClick={doSplit} />
+        </ControlRow>
         <ErrLine text={plan.error ?? ""} />
       </Section>
       <Section title="Piece">
@@ -443,22 +432,17 @@ function SizeSection({ good, id, raw }: PanelProps & { id: string; raw: Rect }) 
     }));
   return (
     <Section title="Size">
-      <div className="sgrid">
-        <div className="srows">
-          {rows.map((row) => (
-            <SizeRow key={`${row.axis}:${mm(row.size)}`} id={id} raw={raw} row={row} />
-          ))}
-          {/* An error line's room, kept while none shows: a size refused on blur, as Split is pressed, mustn't move Split down from under the press (#478). */}
-          {!erring && (
-            <p className="errt invisible" aria-hidden>
-              &nbsp;
-            </p>
-          )}
-        </div>
-        <div className="spic">
-          <WallPicture input={{ fill: derived(d, good.result).colors.get(id)?.tint ?? "#fff", walls: wallStates(d, id, rows) }} onPick={pick} />
-        </div>
-      </div>
+      <SizeRows picture={<WallPicture input={{ fill: derived(d, good.result).colors.get(id)?.tint ?? "#fff", walls: wallStates(d, id, rows) }} onPick={pick} />}>
+        {rows.map((row) => (
+          <SizeRow key={`${row.axis}:${mm(row.size)}`} id={id} raw={raw} row={row} />
+        ))}
+        {/* An error line's room, kept while none shows: a size refused on blur, as Split is pressed, mustn't move Split down from under the press (#478). */}
+        {!erring && (
+          <p className="errt invisible -mt-1.5 mb-1" aria-hidden>
+            &nbsp;
+          </p>
+        )}
+      </SizeRows>
     </Section>
   );
 }
@@ -496,23 +480,23 @@ function SizeRow({ id, raw, row }: { id: string; raw: Rect; row: SizeAxis }) {
   };
   return (
     <>
-      <div className="srow">
+      <ControlRow>
         <DimField
-          className="w-size"
+          className="w-32 flex-none"
           prefix={width ? "W" : "D"}
           unit="mm"
           label={width ? "Width" : "Depth"}
           defaultValue={value}
           err={!!typed}
           title={shrunk ? `${mm(before)} mm before the seam wall` : undefined}
-          inputClassName={shrunk ? "shr" : undefined}
+          inputClassName={shrunk ? "max-w-full flex-none border-b-[1.5px] border-dotted pb-px [&+span]:ml-auto" : undefined}
           inputStyle={shrunk ? { width: `${Math.max(2, value.length) + 0.5}ch` } : undefined}
           onInput={shrunk ? (_, el) => fit(el) : undefined}
           onCommit={commit}
           onKeyDown={escape}
           inputRef={input}
         />
-      </div>
+      </ControlRow>
       <ErrLine text={typed?.text} />
     </>
   );
@@ -547,7 +531,7 @@ function DividerPanel({ v, ...p }: PanelProps & { v: GeneratedDivider }) {
   };
   const tag = tileTag(good, v.x + v.w / 2, v.y + v.d / 2);
   return (
-    <div className="selp">
+    <div className="flex flex-col gap-3">
       <PanelHead
         kind="Divider"
         title={mmTitle(mm(vertical ? v.d : v.w))}
@@ -561,10 +545,10 @@ function DividerPanel({ v, ...p }: PanelProps & { v: GeneratedDivider }) {
         onClear={p.onClear}
       />
       <Section title="Position">
-        <div className="srow">
+        <ControlRow>
           <DimField
             key={mm(v.u)}
-            className="w-wide"
+            className="w-46 flex-none"
             prefix={vertical ? "X" : "Y"}
             label={vertical ? "Position from the left" : "Position from the front"}
             unit="mm"
@@ -573,11 +557,11 @@ function DividerPanel({ v, ...p }: PanelProps & { v: GeneratedDivider }) {
             onCommit={move}
             inputRef={posInput}
           />
-        </div>
+        </ControlRow>
         <ErrLine text={typedPos?.text} />
       </Section>
       <Section title="Height">
-        <Seg
+        <SectionSeg
           options={[
             { value: "full", label: `Full · ${mm(full)} mm` },
             { value: "low", label: `Low · ${mm(low)} mm` },
@@ -585,7 +569,7 @@ function DividerPanel({ v, ...p }: PanelProps & { v: GeneratedDivider }) {
           current={heightNow}
           onPick={setHeight}
         />
-        {heightNow === "custom" && <p className="why">{`Custom · ${mm(v.height!)} mm`}</p>}
+        {heightNow === "custom" && <Note>{`Custom · ${mm(v.height!)} mm`}</Note>}
       </Section>
       <NotchSection {...p} v={v} />
       <Section title="Divider">
