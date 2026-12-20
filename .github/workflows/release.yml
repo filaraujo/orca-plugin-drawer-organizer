@@ -78,4 +78,11 @@ jobs:
             echo "::notice::RELEASE_TOKEN is not set; publish the $TAG draft by hand to upload it to the Plugin Hub"
             exit 0
           fi
-          gh release edit "$TAG" --draft=false --latest
+          # A draft made seconds ago can be missing from the lookup by tag ("release not found").
+          for attempt in 1 2 3 4 5; do
+            gh release edit "$TAG" --draft=false --latest && exit 0
+            echo "::warning::publishing $TAG failed (attempt $attempt of 5); retrying"
+            sleep $((attempt * 5))
+          done
+          echo "::error::could not publish the $TAG draft; publish it by hand to upload it to the Plugin Hub"
+          exit 1
