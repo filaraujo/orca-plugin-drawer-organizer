@@ -46,6 +46,38 @@ export const Compartment: StoryObj = {
   },
 };
 
+/** A corner compartment, sized by both a W and a D row. */
+function corner() {
+  const d = newDesign("Corner", { w: 200, d: 150, h: 50 }, { w: 256, d: 256 });
+  d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
+  d.layout = splitCell(d.layout, "c1", "y", [{ mm: 60 }]);
+  return editorPart(d, "aside.inspector", "340px", true);
+}
+
+/**
+ * Leaving a typed size for Split commits it on pointerdown, before the click: a Split moved down by the
+ * size's error line in between loses the click (#478).
+ */
+export const CompartmentRefusedSize: StoryObj = {
+  name: "Selection · compartment, a refused size leaves Split in place",
+  render: corner,
+  async play({ canvasElement }) {
+    await tapCompartment(canvasElement);
+    const box = await waitFor(() => {
+      const el = canvasElement.querySelector<HTMLInputElement>('.insp-panel input[aria-label="Width"]');
+      expect(canvasElement.querySelector('.insp-panel input[aria-label="Depth"]'), "a D row too").toBeTruthy();
+      return el!;
+    });
+    const split = [...canvasElement.querySelectorAll<HTMLButtonElement>(".insp-panel button")].find((b) => b.textContent?.trim() === "Split")!;
+    const top = split.getBoundingClientRect().top;
+    await userEvent.clear(box);
+    await userEvent.type(box, "9999");
+    box.blur();
+    await waitFor(() => expect(head(canvasElement)).toContain("Between"));
+    await expect(split.getBoundingClientRect().top, "Split's top").toBe(top);
+  },
+};
+
 export const Wall: StoryObj = {
   name: "Selection · wall",
   render: inspector,

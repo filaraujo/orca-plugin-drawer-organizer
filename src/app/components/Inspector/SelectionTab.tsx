@@ -431,8 +431,10 @@ function SizeSection({ good, id, raw }: PanelProps & { id: string; raw: Rect }) 
   const selection = useStore(store, (s) => s.selection);
   const wallPick = useStore(store, (s) => s.wallPick);
   const dragging = useStore(store, (s) => s.dragging);
+  const sizeError = useStore(store, (s) => s.sizeError);
   const rows = api.sizeRows(good, selection, wallPick, dragging);
   if (!rows.length) return null;
+  const erring = sizeError?.id === id && rows.some((r) => r.axis === sizeError.axis);
   const d = good.design;
   const pick = (key: string) =>
     store.set((s) => ({
@@ -446,6 +448,12 @@ function SizeSection({ good, id, raw }: PanelProps & { id: string; raw: Rect }) 
           {rows.map((row) => (
             <SizeRow key={`${row.axis}:${mm(row.size)}`} id={id} raw={raw} row={row} />
           ))}
+          {/* An error line's room, kept while none shows: a size refused on blur, as Split is pressed, mustn't move Split down from under the press (#478). */}
+          {!erring && (
+            <p className="errt invisible" aria-hidden>
+              &nbsp;
+            </p>
+          )}
         </div>
         <div className="spic">
           <WallPicture input={{ fill: derived(d, good.result).colors.get(id)?.tint ?? "#fff", walls: wallStates(d, id, rows) }} onPick={pick} />
