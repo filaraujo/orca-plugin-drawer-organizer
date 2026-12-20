@@ -404,6 +404,8 @@ export function createSync(deps: SyncDeps) {
         const res = await api(`/api/designs/${encodeURIComponent(link.syncId)}/project`, { method: "PUT", headers: json, body: JSON.stringify({ project: p }) });
         pushed = true;
         if (res.ok) link.project = p;
+        // Refused for now: the next pass sends it again. A 5xx or no network ends the pass, keeping it too (#477).
+        else if (res.status === 408 || res.status === 429) continue;
       }
       delete want[localId]; // sent, or refused because the design or project is gone: nothing to retry
     }
@@ -499,16 +501,20 @@ export function createSync(deps: SyncDeps) {
     // Under the lock, from the saved state: another tab's pass may have just saved newer links (#392).
     await lock(async () => {
       if (uid) load(uid);
+      const want = state.want ?? {};
       const links: Record<string, Link> = {};
       for (const d of await listLocal()) {
         const link = state.links[d.id];
-        if (link && link.rev > 0 && link.modified === d.modified && !tooLarge.has(d.id)) await host("deleteDesign", { designId: d.id });
+        // A move not yet sent is an edit not pushed: the design stays, and the move is sent on the next sign-in (#477).
+        if (link && link.rev > 0 && link.modified === d.modified && !tooLarge.has(d.id) && !(d.id in want)) await host("deleteDesign", { designId: d.id });
         else {
           kept.push(d.id);
           if (link) links[d.id] = link; // unpushed edits: resume from this revision on the next sign-in
         }
       }
-      if (uid) storage.setItem(STATE_KEY(uid), JSON.stringify({ links, synced: state.synced, off: [...off].filter((id) => kept.includes(id)) }));
+      const only = (ids: Iterable<string>) => [...ids].filter((id) => kept.includes(id));
+      const moves = Object.fromEntries(only(Object.keys(want)).map((id) => [id, want[id]]));
+      if (uid) storage.setItem(STATE_KEY(uid), JSON.stringify({ links, synced: state.synced, off: only(off), want: moves }));
     });
     state = { links: {} };
     off = new Set();
@@ -701,6 +707,12 @@ export function createSync(deps: SyncDeps) {
      * the pass that follows deletes this machine's copies, edits not yet pushed included.
      */
     async deleteProject(id: string): Promise<void> {
+      // A design moved out of the project must leave it on the server before the delete, or it's deleted
+      // with it (#484): moves still waiting are sent first, and the delete waits while one can't be.
+      const leaving = () => Object.entries(state.want ?? {}).some(([localId, p]) => p !== id && state.links[localId]?.project === id);
+      await running;
+      if (userId && leaving()) await run();
+      if (userId && leaving()) throw new Error("a design moved out of it isn’t sent yet");
       await direct(() => api(`/api/projects/${encodeURIComponent(id)}`, { method: "DELETE" }));
       const drop = () => {
         state.projects = (state.projects ?? []).filter((x) => x.id !== id);
