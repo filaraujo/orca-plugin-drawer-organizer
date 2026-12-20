@@ -74,7 +74,7 @@ const tipSays = (text: string) =>
   async function play({ canvasElement }: { canvasElement: HTMLElement }) {
     await rowsDrawn(canvasElement);
     await userEvent.hover(marks(canvasElement)[0]);
-    await waitFor(() => expect(document.querySelector(".tip")?.textContent).toBe(text));
+    await waitFor(() => expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(text));
   };
 
 const pending = marked();

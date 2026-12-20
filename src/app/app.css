@@ -102,6 +102,7 @@
   --shadow-details: var(--shadow6);
   --shadow-bar: var(--shadow7);
   --shadow-sheet: var(--shadow8);
+  --shadow-lifted: var(--shadow9);
 
   --animate-pop: pop .5s ease-out;
   @keyframes pop {
