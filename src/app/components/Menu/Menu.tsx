@@ -60,6 +60,8 @@ export function Menu({
       if (e.key !== "Escape" || open.at(-1) !== box.current) return;
       // Immediate: this menu can be gone before the next menu's listener runs, which would then take the same Esc.
       e.stopImmediatePropagation();
+      // Focus on an item would go with the menu.
+      if (box.current?.contains(document.activeElement)) anchor.focus();
       onClose();
     };
     document.addEventListener("pointerdown", outside, true);

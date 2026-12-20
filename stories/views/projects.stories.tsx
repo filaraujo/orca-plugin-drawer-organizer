@@ -176,7 +176,7 @@ export const Move: StoryObj = {
   },
 };
 
-/** Escape closes one menu at a time: the submenu, then the design's menu. The page behind hears neither. */
+/** Escape closes one menu at a time: the submenu, handing focus back to its item, then the design's menu. The page behind hears neither. */
 export const MoveEscape: StoryObj = {
   name: "Move a design: Escape closes the submenu first",
   render: () => mount({ pick: "Kitchen" }),
@@ -186,7 +186,8 @@ export const MoveEscape: StoryObj = {
     await userEvent.click(moreOf(designRows(canvasElement)[0]));
     const move = await item("Move to project");
     await userEvent.click(move);
-    await waitFor(() => expect(document.querySelector("[data-submenu]")).not.toBeNull());
+    const sub = await waitFor(() => document.querySelector<HTMLElement>("[data-submenu]")!);
+    sub.querySelector<HTMLElement>("[role^=menuitem]")!.focus();
     // Heard as the Editor hears its keys.
     let heard = 0;
     const page = (e: KeyboardEvent) => void (e.key === "Escape" && heard++);
