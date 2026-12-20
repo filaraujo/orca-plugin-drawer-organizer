@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { cx } from "../../cx.js";
 
 /**
- * A `.menu` on the page's body under `anchor`, or beside
+ * A menu on the page's body under `anchor`, or beside
  * the menu `anchor` is in (`beside`, a submenu). A click outside it or Esc calls `onClose`.
  */
 export function Menu({
@@ -13,7 +14,7 @@ export function Menu({
   width,
   gap,
   beside = false,
-  className,
+  panel = false,
 }: {
   anchor: HTMLElement;
   onClose: () => void;
@@ -22,8 +23,8 @@ export function Menu({
   width?: number;
   gap?: number;
   beside?: boolean;
-  /** Classes besides `menu`. */
-  className?: string;
+  /** Roomier, with a deeper shadow: the account menu. */
+  panel?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
 
@@ -31,7 +32,7 @@ export function Menu({
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const parent = beside ? (anchor.closest(".menu")?.getBoundingClientRect() ?? null) : null;
+    const parent = beside ? (anchor.closest("[role=menu]")?.getBoundingClientRect() ?? null) : null;
     const spot = menuSpot(anchor.getBoundingClientRect(), parent, el.offsetHeight, { align, width, gap, beside }, { w: window.innerWidth, h: window.innerHeight });
     el.style.top = `${spot.top}px`;
     el.style.left = `${spot.left}px`;
@@ -42,8 +43,8 @@ export function Menu({
   useEffect(() => {
     const outside = (e: PointerEvent) => {
       const t = e.target as Node;
-      // A click in a submenu (`.menu.sub`) of this menu leaves it open; the submenu's item closes both.
-      if (!box.current?.contains(t) && !anchor.contains(t) && !(t instanceof Element && t.closest(".menu.sub"))) onClose();
+      // A click in a submenu (`data-submenu`) of this menu leaves it open; the submenu's item closes both.
+      if (!box.current?.contains(t) && !anchor.contains(t) && !(t instanceof Element && t.closest("[data-submenu]"))) onClose();
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -59,10 +60,67 @@ export function Menu({
   }, [anchor, onClose]);
 
   return createPortal(
-    <div ref={box} className={`menu${beside ? " sub" : ""}${className ? ` ${className}` : ""}`} role="menu" style={width ? { width } : undefined}>
+    <div
+      ref={box}
+      className={cx("fixed z-50 max-h-[60vh] w-47.5 overflow-auto rounded-10 border border-line bg-white", panel ? "p-1.5 shadow-lifted" : "p-1 shadow-bar")}
+      role="menu"
+      data-submenu={beside ? "" : undefined}
+      style={width ? { width } : undefined}
+    >
       {children}
     </div>,
     document.body,
+  );
+}
+
+/** How an item lays out its content. */
+const ITEM = {
+  text: "block px-3 py-2",
+  /** A mark, such as a radio's check, then the text. */
+  mark: "flex items-center gap-2.5 px-3 py-2",
+  /** A glyph and its text, in the account menu. */
+  glyph: "flex h-8.5 items-center gap-2.5 px-2.5 [&_svg]:flex-none [&_svg]:text-muted2",
+  /** The text, then a chevron: it opens a submenu. */
+  submenu: "flex items-center justify-between px-3 py-2 aria-expanded:bg-soft [&>svg]:flex-none [&>svg]:-rotate-90 [&>svg]:text-muted",
+  /** The text, then a switch. */
+  switch: "flex items-start justify-between gap-2.5 px-3 py-2",
+};
+
+/** `armed`: asking to be clicked again; `off`: greyed, with no hover, for an item that says why it can't be used. */
+const TONE = {
+  plain: "cursor-pointer text-ink hover:bg-soft",
+  danger: "cursor-pointer text-warn-ink hover:bg-soft",
+  armed: "cursor-pointer bg-warn2 font-semibold text-white",
+  off: "cursor-default text-subtle",
+};
+
+/** A menu's item. Its look is its own: `layout` and `tone` pick it, so it takes no classes. */
+export function MenuItem({ layout = "text", tone = "plain", role = "menuitem", ...props }: Omit<ComponentProps<"button">, "type" | "className" | "style"> & { layout?: keyof typeof ITEM; tone?: keyof typeof TONE }) {
+  return <button type="button" className={cx("w-full rounded-6 text-left text-13 disabled:cursor-not-allowed disabled:opacity-45", ITEM[layout], TONE[tone])} role={role} aria-disabled={tone === "off" ? true : undefined} {...props} />;
+}
+
+/** The line between two groups of items. */
+export function MenuSeparator() {
+  return <div className="my-1 h-px bg-hair" role="separator" />;
+}
+
+/** An item that turns something on or off. `blocked`, why it can't be turned on, greys it and shows under its label. */
+export function MenuSwitch({ label, on, blocked, onClick }: { label: string; on: boolean; blocked?: string | null; onClick: () => void }) {
+  return (
+    <MenuItem layout="switch" tone={blocked ? "off" : "plain"} role="menuitemcheckbox" aria-checked={on} onClick={blocked ? undefined : onClick}>
+      <span className="flex flex-col gap-0.5">
+        {label}
+        {blocked && <small className="text-12 text-muted">{blocked}</small>}
+      </span>
+      <span
+        className={cx(
+          "relative mt-px h-4 w-7 flex-none rounded-8 after:absolute after:top-0.5 after:size-3 after:rounded-full after:bg-white after:transition-[left] after:duration-120 after:ease-[ease] motion-reduce:after:transition-none",
+          on ? "after:left-3.5" : "after:left-0.5",
+          blocked ? "bg-line" : on ? "bg-accent" : "bg-track-off",
+        )}
+        aria-hidden="true"
+      />
+    </MenuItem>
   );
 }
 

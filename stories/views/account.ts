@@ -114,5 +114,5 @@ export function clearBody() {
   // React's menus and dialogs close on that Escape and remove themselves: taking their nodes away
   // first makes React's own removal throw.
   const react = (el: Element) => Object.keys(el).some((k) => k.startsWith("__reactFiber$"));
-  for (const el of document.body.querySelectorAll(":scope > [data-scrim], :scope > .menu, :scope > [role=tooltip]")) if (!react(el)) el.remove();
+  for (const el of document.body.querySelectorAll(":scope > [data-scrim], :scope > [role=menu], :scope > [role=tooltip]")) if (!react(el)) el.remove();
 }

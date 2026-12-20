@@ -11,7 +11,7 @@ import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
 import { Button } from "../Button/Button.js";
 import { DevicesCard } from "../Devices/DevicesCard.js";
 import { Icon } from "../Icon/Icon.js";
-import { Menu } from "../Menu/Menu.js";
+import { Menu, MenuItem } from "../Menu/Menu.js";
 import { propertyRows, type Row as PropertyRow } from "../Properties/Properties.js";
 import { PAGES_FRAME, PagePicker, SideList } from "../SidePages/SidePages.js";
 
@@ -184,18 +184,15 @@ function General({ defaults, formKey, onType, onPick, lastScoop, designs, onCopy
       {menu && (
         <Menu anchor={menu} onClose={() => setMenu(null)}>
           {designs.map((d) => (
-            <button
+            <MenuItem
               key={d.id}
-              type="button"
-              className="mi"
-              role="menuitem"
               onClick={() => {
                 setMenu(null);
                 onCopy(d.id);
               }}
             >
               {d.name}
-            </button>
+            </MenuItem>
           ))}
         </Menu>
       )}
