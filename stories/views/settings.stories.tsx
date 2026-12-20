@@ -17,10 +17,10 @@ function card(opts: Parameters<typeof storyHome>[0] = {}, page?: "devices") {
   return () => {
     const home = storyHome(opts);
     const settings = (root: HTMLElement) => {
-      [...root.querySelectorAll<HTMLButtonElement>("nav .tab")].find((b) => b.textContent === "Settings")!.click();
+      [...root.querySelectorAll<HTMLButtonElement>("header nav button")].find((b) => b.textContent === "Settings")!.click();
       if (page) home.openDevices();
       // Home stays around its body, as React handles events at its root (docs/adr/0031); the header is hidden.
-      root.querySelector<HTMLElement>(".home-head")!.style.display = "none";
+      root.querySelector<HTMLElement>("header")!.style.display = "none";
     };
     return <HomeStory home={home} then={settings} />;
   };

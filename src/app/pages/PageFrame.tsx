@@ -17,9 +17,7 @@ export function PageFrame({ id, hidden, tab, onTab, account, bodyRef, children }
 }) {
   return (
     <div id={id} hidden={hidden}>
-      <header className="home-head">
-        <HomeHeader tab={tab} onTab={onTab} account={account} />
-      </header>
+      <HomeHeader tab={tab} onTab={onTab} account={account} />
       <div className="home-body" ref={bodyRef}>
         {children}
       </div>
