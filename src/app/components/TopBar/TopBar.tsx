@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEditor } from "../../contexts.js";
 import { cx } from "../../cx.js";
+import { useEscape } from "../../escape.js";
 import { useStore } from "../../store.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu, MenuItem } from "../Menu/Menu.js";
@@ -142,6 +143,7 @@ function NameField({ initial, onDone }: { initial: string; onDone: (name: string
     done.current = true;
     onDone(keep ? input.current!.value.trim() : null, refocus);
   };
+  useEscape(true, () => finish(false, true), input);
   return (
     <input
       ref={input}
@@ -150,7 +152,6 @@ function NameField({ initial, onDone }: { initial: string; onDone: (name: string
       aria-label="Design name"
       onKeyDown={(e) => {
         if (e.key === "Enter") finish(true, true);
-        if (e.key === "Escape") finish(false, true);
       }}
       onBlur={() => finish(true, false)}
     />

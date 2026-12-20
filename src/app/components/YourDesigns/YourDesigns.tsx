@@ -5,6 +5,7 @@ import { relativeTime } from "../../format.js";
 import type { SavedDesign } from "../../home.js";
 import { useHome } from "../../contexts.js";
 import { cx } from "../../cx.js";
+import { useEscape } from "../../escape.js";
 import { useStore } from "../../store.js";
 import type { DesignSummary } from "../../thumb.js";
 import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
@@ -299,6 +300,7 @@ function RenameField({ name, onDone }: { name: string; onDone: (name: string | n
     done.current = true;
     onDone(v?.trim() || null);
   };
+  useEscape(true, () => finish(null), input);
   return (
     <input
       ref={input}
@@ -307,7 +309,6 @@ function RenameField({ name, onDone }: { name: string; onDone: (name: string | n
       aria-label="Design name"
       onKeyDown={(e) => {
         if (e.key === "Enter") finish(e.currentTarget.value);
-        if (e.key === "Escape") finish(null);
       }}
       onBlur={(e) => finish(e.currentTarget.value)}
     />

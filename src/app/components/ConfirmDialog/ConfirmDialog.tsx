@@ -28,7 +28,10 @@ export function ConfirmDialog({
   const id = useId();
   const go = useRef<HTMLButtonElement>(null);
   useEffect(() => go.current?.focus(), []);
-  useEscape(true, () => !busy && onCancel());
+  // Busy, it takes the Esc and stays.
+  useEscape(true, () => {
+    if (!busy) onCancel();
+  });
 
   return createPortal(
     <Scrim onDismiss={() => !busy && onCancel()}>
