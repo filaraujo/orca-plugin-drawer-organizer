@@ -111,7 +111,9 @@ export function deps(state: AccountState, more: Partial<AccountUiDeps> = {}): Ac
 /** Closes what the account UI put on `document.body`: dialogs, menus, tooltips. */
 export function clearBody() {
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-  // React's menus and dialogs close on that Escape and remove themselves: taking their nodes away
+  // Escape closes one menu at a time; a press outside closes a submenu and its menu together.
+  document.dispatchEvent(new PointerEvent("pointerdown"));
+  // React's menus and dialogs close on those and remove themselves: taking their nodes away
   // first makes React's own removal throw.
   const react = (el: Element) => Object.keys(el).some((k) => k.startsWith("__reactFiber$"));
   for (const el of document.body.querySelectorAll(":scope > [data-scrim], :scope > [role=menu], :scope > [role=tooltip]")) if (!react(el)) el.remove();
