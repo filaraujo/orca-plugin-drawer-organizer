@@ -1,8 +1,7 @@
 /*
  * The app's one stylesheet entry (ADR 0033), imported first by main.ts and Storybook's preview.ts:
  * Tailwind with its preflight, the tokens, the theme over them, the app's own base, then the shared
- * primitives. Components bring their old CSS files after this, in the components layer, until each
- * converts to utilities.
+ * primitives in the components layer. Components have no CSS of their own: utilities in their markup.
  */
 @import "tailwindcss";
 @import "./tokens.css";
