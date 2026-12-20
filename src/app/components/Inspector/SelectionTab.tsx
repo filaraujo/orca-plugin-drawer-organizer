@@ -184,7 +184,11 @@ function NotchSection({ good, v, stretch }: PanelProps & { v: GeneratedDivider; 
   const override = stretch ? stretchNotchOn(d, stretch) : v.notch;
   const en = placed?.notch;
   const note = override ? notchNote(v, laidOf(d).segments, stretch, stretch ? stretchNotchOn(d, stretch)?.on : undefined) : undefined;
-  const [typed, setTyped] = useState<{ field: NotchField; raw: string; text: string } | null>(null);
+  // A refused value lasts until the form is drawn again (`formKey`, bumped by Undo and Redo).
+  const formKey = useStore(store, (s) => s.formKey);
+  const [kept, keep] = useState<{ field: NotchField; raw: string; text: string; at: number } | null>(null);
+  const typed = kept?.at === formKey ? kept : null;
+  const setTyped = (t: { field: NotchField; raw: string; text: string } | null) => keep(t && { ...t, at: store.get().formKey });
   /** Unforced, a notch that can't be built is refused and the design left as it was. */
   const put = (notch: NotchOverride | undefined, force = true) => {
     const { design } = store.get();

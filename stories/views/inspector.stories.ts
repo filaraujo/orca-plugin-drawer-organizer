@@ -117,6 +117,28 @@ export const WallNotchSize: StoryObj = {
   },
 };
 
+export const WallNotchUndo: StoryObj = {
+  name: "Selection · wall, Undo drops a refused notch width",
+  render: notchedWall,
+  async play({ canvasElement }) {
+    await tapLine(canvasElement);
+    const w = await waitFor(() => notchField(canvasElement, "width"));
+    await userEvent.clear(w);
+    await userEvent.type(w, "25{enter}");
+    w.blur();
+    await waitFor(() => expect(notchField(canvasElement, "width").value).toBe("25"));
+    const wide = notchField(canvasElement, "width");
+    await userEvent.clear(wide);
+    await userEvent.type(wide, "500{enter}");
+    wide.blur();
+    await waitFor(() => expect(head(canvasElement)).toContain("That notch can't be built on this divider."));
+    await userEvent.click(canvasElement.querySelector<HTMLButtonElement>('[aria-label="Undo"]')!);
+    await waitFor(() => expect(notchField(canvasElement, "width").value).toBe("50"));
+    await expect(notchField(canvasElement, "width").className).not.toContain("own");
+    await expect(head(canvasElement)).not.toContain("can't be built");
+  },
+};
+
 export const Seam: StoryObj = {
   name: "Selection · seam",
   render: inspector,
