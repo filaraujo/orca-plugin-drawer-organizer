@@ -434,7 +434,7 @@ function SizeSection({ good, id, raw }: PanelProps & { id: string; raw: Rect }) 
   const sizeError = useStore(store, (s) => s.sizeError);
   const rows = api.sizeRows(good, selection, wallPick, dragging);
   if (!rows.length) return null;
-  const erring = sizeError?.id === id && rows.some((r) => r.axis === sizeError.axis);
+  const erring = !!sizeError?.text && sizeError.id === id && rows.some((r) => r.axis === sizeError.axis);
   const d = good.design;
   const pick = (key: string) =>
     store.set((s) => ({
