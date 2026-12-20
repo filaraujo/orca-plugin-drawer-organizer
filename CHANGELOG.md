@@ -2,6 +2,13 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## [0.46.1](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.46.0...v0.46.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **host:** app keeps its own look in Orca's tab, not teal buttons ([#543](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/543)) ([76c2017](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/76c201743d6047b935a7160361c6dbcc2de0e4a3))
+
 ## [0.46.0](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.45.0...v0.46.0) (2026-12-20)
 
 
