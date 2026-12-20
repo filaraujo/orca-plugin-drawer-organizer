@@ -39,6 +39,7 @@ describe("menuSpot: where a menu opens", () => {
     const menu = rect(170, 132, 190, 200);
     expect(menuSpot(button(174), menu, 240, { beside: true }, phone)).toEqual({ top: 132, left: 170 });
     expect(menuSpot(button(174), rect(170, 600, 190, 200), 300, { beside: true }, phone)).toEqual({ top: 536, left: 170 });
+    expect(menuSpot(button(174), menu, 240, { beside: true, width: 300 }, phone).left).toBe(82);
     // The narrowest window where it fits on the right: 8 + 190 + 4 + 190 + 8.
     expect(menuSpot(button(12), rect(8, 132, 190, 200), 240, { beside: true }, { w: 400, h: 844 }).left).toBe(202);
     expect(menuSpot(button(12), rect(8, 132, 190, 200), 240, { beside: true }, { w: 399, h: 844 }).left).toBe(8);

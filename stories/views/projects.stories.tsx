@@ -242,7 +242,8 @@ async function moveOnPhone(root: HTMLElement) {
   const move = await item("Move to project");
   const was = move.closest("[role=menu]")!.getBoundingClientRect();
   await userEvent.click(move);
-  const sub = await waitFor(() => document.querySelector<HTMLElement>("[data-submenu]")!);
+  await waitFor(() => expect(document.querySelector("[data-submenu]")).not.toBeNull());
+  const sub = document.querySelector<HTMLElement>("[data-submenu]")!;
   return { was, move, sub };
 }
 
@@ -276,7 +277,9 @@ export const MovePhoneBack: StoryObj = {
       await expect(menus()).toEqual([menu]);
       await expect(document.activeElement).toBe(move);
     };
-    await userEvent.click(within(sub).getByRole("menuitem", { name: "Back from Move to project" }));
+    // As in Safari, where a click leaves focus on nothing.
+    (document.activeElement as HTMLElement).blur();
+    within(sub).getByRole("menuitem", { name: "Back from Move to project" }).click();
     await backAgain();
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(document.querySelector("[data-submenu]")).not.toBeNull());
@@ -285,6 +288,22 @@ export const MovePhoneBack: StoryObj = {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(document.querySelector("[role=menu]")).toBeNull());
     await expect(document.activeElement).toBe(moreOf(designRows(canvasElement)[0]));
+  },
+};
+
+/** With more projects than fit, the row back stays at the top as they scroll. */
+export const MovePhoneMany: StoryObj = {
+  ...PHONE,
+  name: "Move a design, on a phone: a long list scrolls under the row back",
+  render: () => mount({ projects: [...twelve, ...["Bar", "Cellar", "Den", "Loft", "Shed"].map((name) => ({ id: name.toLowerCase(), name }))] }),
+  async play({ canvasElement }) {
+    const { sub } = await moveOnPhone(canvasElement);
+    await expect(sub.scrollHeight).toBeGreaterThan(sub.clientHeight);
+    sub.scrollTop = sub.scrollHeight;
+    const back = within(sub).getByRole("menuitem", { name: "Back from Move to project" });
+    const at = back.getBoundingClientRect();
+    await expect(back.contains(document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2))).toBe(true);
+    await expect(at.top).toBeGreaterThanOrEqual(sub.getBoundingClientRect().top);
   },
 };
 

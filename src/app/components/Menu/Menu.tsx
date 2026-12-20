@@ -59,7 +59,8 @@ export function Menu({
     el.querySelector<HTMLElement>("[role=menuitem]")?.focus();
     return () => {
       parent.style.removeProperty("visibility");
-      if (el.contains(document.activeElement)) anchor.focus();
+      // Safari doesn't focus a button on a click, so focus may be on nothing.
+      if (el.contains(document.activeElement) || document.activeElement === document.body) anchor.focus();
     };
   }, [anchor, replaces]);
 
@@ -102,7 +103,8 @@ export function Menu({
       style={width ? { width } : undefined}
     >
       {replaces !== null && (
-        <>
+        // Stays in view as a long list scrolls under it.
+        <div className="sticky top-0 bg-white" role="presentation">
           <MenuItem layout="mark" aria-label={`Back from ${replaces}`} onClick={onClose}>
             <span className="flex w-3.5 flex-none text-muted">
               <Icon name="back" size={14} strokeWidth={2.2} />
@@ -110,7 +112,7 @@ export function Menu({
             {replaces}
           </MenuItem>
           <MenuSeparator />
-        </>
+        </div>
       )}
       {children}
     </div>,
@@ -197,7 +199,7 @@ export function menuSpot(anchor: DOMRect, parent: DOMRect | null, tall: number, 
   if (at.beside && parent) {
     const left = besideLeft(parent, w, view.w);
     const top = left === null ? parent.top : anchor.top - 5;
-    return { top: top + tall > room ? Math.max(8, room - tall) : top, left: left ?? parent.left };
+    return { top: top + tall > room ? Math.max(8, room - tall) : top, left: left ?? Math.max(8, Math.min(parent.left, view.w - w - 8)) };
   }
   const left = Math.max(8, Math.min(at.align === "left" ? anchor.left : anchor.right - w, view.w - w - 8));
   const top = anchor.bottom + gap;
