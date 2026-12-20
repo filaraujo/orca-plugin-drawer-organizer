@@ -19,6 +19,7 @@ From the #71 spike on Windows (v2.5.x, alpha plugin API):
 
 - Page HTML must be an inline string, and an inline page has no `localStorage`. A remote page the tab navigates to keeps `window.orca`, and has working storage, downloads and file inputs. Iframes were unreliable, so the tab navigates.
 - Messages are JSON only.
+- Orca injects two styles at document start (`WebViewHostDialog.cpp`, OrcaSlicer #15872): `orca-host-theme-vars`, its `--orca-*` colours, and `orca-plugin-defaults`, element defaults such as teal buttons. The defaults are unlayered, so they beat every Tailwind layer; an inline script in `index.html` removes them before the page paints.
 - The tab's icon (`get_icon()`) must be an `.svg` or `.png` file, drawn at 20 px, so the shim writes its SVG into the storage folder (`tab-icon.svg`). Orca draws `#262E30` as `#EFEFF0` in its dark theme.
 - Whoever can deploy the Worker controls code that talks to the plugin's Python, so the bridge only reads and writes design and settings JSON in the plugin's storage folder.
 - Links and `window.open` load inside the tab, not the system browser (#321, macOS), and Orca has no API to open a URL. Python's `webbrowser.open` does, but Orca then prompts to allow `/bin/sh -c osascript` and the audit event "open", so sign-in from the tab is a code typed at `/link` in any browser instead (ADR 0028).
