@@ -83,6 +83,7 @@
   --shadow-float: var(--shadow2);
   --shadow-raised: var(--shadow3);
   --shadow-menu: var(--shadow4);
+  --shadow-popover: var(--shadow5);
 }
 
 /* Narrow screens and coarse pointers, where a target grows to 44 px: `touch:min-h-11`. */

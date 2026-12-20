@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { MARK_NAMES, SWATCH_COLORS, type MarkKind } from "../../legend.js";
 import { Icon } from "../Icon/Icon.js";
-import "./Legend.css";
 
 /** The plan's Legend: a corner button, shown while the plan has marks, that opens a list of them. Hovering a row highlights its marks on the plan. */
 export function Legend({ marks, highlight }: { marks: MarkKind[]; highlight: (kind: MarkKind | null) => void }) {
@@ -39,7 +38,7 @@ export function Legend({ marks, highlight }: { marks: MarkKind[]; highlight: (ki
       <button
         ref={button}
         type="button"
-        className="lv-ctl lv-legend"
+        className="lv-ctl top-auto right-3 bottom-3 left-auto"
         aria-label="Legend"
         title="Legend"
         aria-pressed={open}
@@ -49,10 +48,22 @@ export function Legend({ marks, highlight }: { marks: MarkKind[]; highlight: (ki
       >
         <Icon name="legend" size={18} strokeWidth={2.2} />
       </button>
-      <div ref={pop} className="lv-pop" role="dialog" aria-label="Legend" hidden={!open}>
+      <div
+        ref={pop}
+        className="absolute right-3 bottom-13 z-4 flex w-58 flex-col rounded-10 border border-line bg-white p-1.5 shadow-popover"
+        role="dialog"
+        aria-label="Legend"
+        hidden={!open}
+      >
         {open &&
           marks.map((kind) => (
-            <div key={kind} className="lg-row" data-mark={kind} onPointerEnter={() => highlight(kind)} onPointerLeave={() => highlight(null)}>
+            <div
+              key={kind}
+              className="group flex h-8 cursor-default items-center gap-2.5 rounded-6 px-2 text-13 text-ink hover:bg-accent-bg hover:text-accent-ink"
+              data-mark={kind}
+              onPointerEnter={() => highlight(kind)}
+              onPointerLeave={() => highlight(null)}
+            >
               <Swatch kind={kind} />
               <span>{MARK_NAMES[kind]}</span>
             </div>
@@ -62,19 +73,25 @@ export function Legend({ marks, highlight }: { marks: MarkKind[]; highlight: (ki
   );
 }
 
+/** A row's swatch: its ink turns accent while the row is hovered. */
 function Swatch({ kind }: { kind: MarkKind }) {
   if (kind === "height")
     return (
-      <i className="lg-sw lg-h">
-        <span>H</span>
-        <b>40</b>
+      <i className="inline-flex h-4 w-6.5 flex-none items-center justify-center gap-px not-italic">
+        <span className="text-10 font-semibold text-subtle group-hover:text-accent">H</span>
+        <b className="text-11 font-bold text-ink2 group-hover:text-accent">40</b>
       </i>
     );
-  if (kind === "shrunk") return <i className="lg-sw lg-shrunk">72</i>;
+  if (kind === "shrunk")
+    return (
+      <i className="inline-flex min-w-6.5 flex-none items-center justify-center text-11 font-semibold text-ink2 not-italic underline decoration-dotted decoration-[1.5px] underline-offset-3 group-hover:text-accent">
+        72
+      </i>
+    );
   const [a, b] = SWATCH_COLORS[kind] ?? ["#fff", "#fff"];
-  const ink = { className: "k" };
+  const ink = { className: "fill-ink2 group-hover:fill-accent" };
   return (
-    <svg className="lg-sw" width={26} height={16} viewBox="0 0 26 16" aria-hidden="true">
+    <svg className="inline-flex h-4 w-6.5 flex-none items-center justify-center" width={26} height={16} viewBox="0 0 26 16" aria-hidden="true">
       {kind !== "notch" && (
         <>
           <rect x={0} y={0} width={11.5} height={16} fill={a} />

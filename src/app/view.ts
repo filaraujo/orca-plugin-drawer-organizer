@@ -31,7 +31,7 @@ const CTL_R = 16;
 const PANELS_BOTTOM = 60;
 const PAD = { l: 52, r: 100, t: PANELS_BOTTOM + Math.ceil(TAB_OUT / Math.SQRT2) + CTL_R + 8, b: 52 };
 
-const OVER = ".lv-ctl, .lv-pop, .lv-over";
+const OVER = '.lv-ctl, .lv-over, [role="dialog"][aria-label="Legend"]';
 
 const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.d === b.d;
 
