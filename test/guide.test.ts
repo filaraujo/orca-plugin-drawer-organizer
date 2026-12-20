@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GUIDE_FILES, guidePage, guidePages, headingId } from "../scripts/guide-pages.mjs";
 import { appTakesClick, EDITOR_HELP, MEASURE, SETTINGS_SECTIONS } from "../src/app/guidelinks.js";
+import { href } from "../src/app/route.js";
 
 const guide = join(import.meta.dirname, "..", "docs", "guide");
 const pages = readdirSync(guide).filter((f) => f.endsWith(".md"));
@@ -46,9 +47,21 @@ describe("in-app guide", () => {
   });
 
   it.each(built.map((p) => [p.slug, p] as const))("%s has no link that leaves the app", (_, p) => {
-    expect(p.html).not.toMatch(/\shref=/);
-    expect(p.html).not.toMatch(/<a\s(?![^>]*data-go=)/);
+    for (const [a] of p.html.matchAll(/<a\s[^>]*>/g)) expect(a).toMatch(/^<a href="[^"]*" data-go="[^"]*" data-anchor="[^"]*">$/);
     for (const [, src] of p.html.matchAll(/<img src="([^"]*)"/g)) expect(src).toMatch(/^data:image\/(png|svg\+xml);base64,/);
+  });
+
+  it("writes each link's address as the router does at the site's root", () => {
+    let links = 0;
+    for (const p of built) {
+      for (const [, to, page, anchor] of p.html.matchAll(/<a href="([^"]*)" data-go="([^"]*)" data-anchor="([^"]*)">/g)) {
+        expect(to, `${p.slug} → ${page}#${anchor}`).toBe(href("/", { view: "guide", page, anchor }));
+        links++;
+      }
+    }
+    expect(links).toBeGreaterThan(0);
+    const page = guidePage("x.md", "# X\n\n[faq](faq.md) [walls](settings.md#walls) [here](#top) [home](README.md)\n", () => new Uint8Array());
+    expect([...page.html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual(["/guide/faq", "/guide/settings#walls", "/guide/x#top", "/guide"]);
   });
 
   it("links pages to sections that exist", () => {

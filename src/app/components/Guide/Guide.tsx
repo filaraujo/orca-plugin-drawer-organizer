@@ -2,7 +2,6 @@ import type { KeyboardEvent, MouseEvent } from "react";
 import { copyText } from "../../clipboard.js";
 import type { GuideDeps } from "../../guide.js";
 import { GUIDE, type GuidePage } from "../../guidecontent.js";
-import type { GuideSpot } from "../../guidelinks.js";
 import { GuideLink, takeGuideClick } from "../GuideLink/GuideLink.js";
 import { Icon } from "../Icon/Icon.js";
 import "./Guide.css";
@@ -12,12 +11,6 @@ export interface GuideBack {
   name: string;
   resume(): void;
 }
-
-const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-
-/** The page's HTML with an address on each link to another guide spot, so it opens in a new tab like any link. */
-const withHrefs = (html: string, href: (spot: GuideSpot) => string) =>
-  html.replace(/<a data-go="([^"]*)" data-anchor="([^"]*)">/g, (_, page: string, anchor: string) => `<a href="${attr(href({ page, anchor }))}" data-go="${page}" data-anchor="${anchor}">`);
 
 /**
  * The Guide tab: the side list of pages (a picker on narrow windows), the page, and the pager.
@@ -124,7 +117,7 @@ export function Guide({ deps, slug, back, path }: { deps: GuideDeps; slug: strin
         <article className="prose">
           <div className="lead">{i ? `Part ${i} of ${GUIDE.length - 1}` : "User guide"}</div>
           <h1>{page.title}</h1>
-          <div onClick={click} onAuxClick={goIn} onKeyDown={key} dangerouslySetInnerHTML={{ __html: withHrefs(page.html, deps.href) }} />
+          <div onClick={click} onAuxClick={goIn} onKeyDown={key} dangerouslySetInnerHTML={{ __html: page.html }} />
         </article>
         <nav className="pager" aria-label="Previous and next page">
           <Pager deps={deps} page={GUIDE[i - 1]} dir="prev" />
