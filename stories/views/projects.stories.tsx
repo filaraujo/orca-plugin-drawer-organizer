@@ -224,6 +224,86 @@ export const MoveDone: StoryObj = {
   },
 };
 
+/** 390 px wide, where a submenu has room on neither side of its menu. */
+const PHONE = {
+  globals: { viewport: { value: "phone", isRotated: false } },
+  parameters: { viewport: { options: { phone: { name: "Phone", styles: { width: "390px", height: "844px" }, type: "mobile" } } } },
+} satisfies StoryObj;
+
+/** The menus a person sees, and a screen reader hears. */
+const menus = () => [...document.querySelectorAll<HTMLElement>("[role=menu]")].filter((m) => m.checkVisibility({ visibilityProperty: true }));
+
+/** Opens the first design's menu, then Move to project. Returns where the design's menu was, its Move to project and the projects. */
+async function moveOnPhone(root: HTMLElement) {
+  await expect(window.innerWidth).toBe(390);
+  await ready(root);
+  await rowsDrawn(root);
+  await userEvent.click(moreOf(designRows(root)[0]));
+  const move = await item("Move to project");
+  const was = move.closest("[role=menu]")!.getBoundingClientRect();
+  await userEvent.click(move);
+  const sub = await waitFor(() => document.querySelector<HTMLElement>("[data-submenu]")!);
+  return { was, move, sub };
+}
+
+/** On a phone the projects take the menu's place, under a row that goes back to it (#531). */
+export const MovePhone: StoryObj = {
+  ...PHONE,
+  name: "Move a design, on a phone: the projects replace the menu",
+  render: () => mount({ pick: "Kitchen" }),
+  async play({ canvasElement }) {
+    const { was, sub } = await moveOnPhone(canvasElement);
+    await expect(menus(), "the projects don't cover the design's menu").toEqual([sub]);
+    const at = sub.getBoundingClientRect();
+    await expect([at.left, at.top]).toEqual([was.left, was.top]);
+    const shown = within(within(document.body).getByRole("menu", { name: "Move to project" }));
+    await expect([...sub.querySelectorAll("[role^=menuitem]")].map((m) => m.textContent)).toEqual(["Move to project", "No project", "Garage", "Kitchen", "Workshop", "New project…"]);
+    const back = shown.getByRole("menuitem", { name: "Back from Move to project" });
+    await expect(document.activeElement).toBe(back);
+  },
+};
+
+/** Its back row, and Escape, return to the design's menu with focus on Move to project; Escape again closes that. */
+export const MovePhoneBack: StoryObj = {
+  ...PHONE,
+  name: "Move a design, on a phone: back to the menu",
+  render: () => mount({ pick: "Kitchen" }),
+  async play({ canvasElement }) {
+    const { move, sub } = await moveOnPhone(canvasElement);
+    const menu = move.closest<HTMLElement>("[role=menu]")!;
+    const backAgain = async () => {
+      await waitFor(() => expect(document.querySelector("[data-submenu]")).toBeNull());
+      await expect(menus()).toEqual([menu]);
+      await expect(document.activeElement).toBe(move);
+    };
+    await userEvent.click(within(sub).getByRole("menuitem", { name: "Back from Move to project" }));
+    await backAgain();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(document.querySelector("[data-submenu]")).not.toBeNull());
+    await userEvent.keyboard("{Escape}");
+    await backAgain();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(document.querySelector("[role=menu]")).toBeNull());
+    await expect(document.activeElement).toBe(moreOf(designRows(canvasElement)[0]));
+  },
+};
+
+/** A click outside closes the projects and the menu they replaced; a pick moves the design and closes both too. */
+export const MovePhoneDone: StoryObj = {
+  ...PHONE,
+  name: "Move a design, on a phone: click outside, then pick Garage",
+  render: () => mount({ pick: "Kitchen" }),
+  async play({ canvasElement }) {
+    await moveOnPhone(canvasElement);
+    await userEvent.click(document.body);
+    await waitFor(() => expect(document.querySelector("[role=menu]")).toBeNull());
+    const { sub } = await moveOnPhone(canvasElement);
+    await userEvent.click(within(sub).getByRole("menuitemradio", { name: "Garage" }));
+    await waitFor(() => expect(names(canvasElement)).toEqual(["Spice drawer", "Utensils, wide"]));
+    await expect(document.querySelector("[role=menu]")).toBeNull();
+  },
+};
+
 /** A design that can't sync (over 256 KB) can't go in a project: the item is greyed; Sync under it says why. */
 export const NotSynced: StoryObj = {
   name: "Too large: can’t go in a project",

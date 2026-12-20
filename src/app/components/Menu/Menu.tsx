@@ -1,13 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "../../cx.js";
+import { Icon } from "../Icon/Icon.js";
 
 /** The menus on screen, in the order they opened: Esc is the last one's. */
 const open: (HTMLElement | null)[] = [];
 
 /**
  * A menu on the page's body under `anchor`, or beside
- * the menu `anchor` is in (`beside`, a submenu). A click outside it calls `onClose`, and so does Esc while no menu opened after it.
+ * the menu `anchor` is in (`beside`, a submenu). A submenu with room on neither side, as on a phone, takes
+ * that menu's place, under a row that goes back to it. A click outside it calls `onClose`, and so does Esc while no menu opened after it.
  */
 export function Menu({
   anchor,
@@ -30,6 +32,11 @@ export function Menu({
   panel?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  // The item a submenu opened from, when it takes its menu's place. Read once, as the submenu opens.
+  const [replaces] = useState(() => {
+    const parent = beside ? anchor.closest("[role=menu]") : null;
+    return parent && besideLeft(parent.getBoundingClientRect(), width ?? WIDTH, window.innerWidth) === null ? anchor.textContent : null;
+  });
 
   // Placed before it paints, once its height is known.
   useLayoutEffect(() => {
@@ -42,6 +49,19 @@ export function Menu({
     anchor.setAttribute("aria-expanded", "true");
     return () => anchor.setAttribute("aria-expanded", "false");
   }, [anchor, align, width, gap, beside]);
+
+  // The menu it replaces is hidden, not closed: it holds the item to go back to, and focus goes there and back.
+  useLayoutEffect(() => {
+    const el = box.current;
+    const parent = anchor.closest<HTMLElement>("[role=menu]");
+    if (replaces === null || !el || !parent) return;
+    parent.style.setProperty("visibility", "hidden");
+    el.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    return () => {
+      parent.style.removeProperty("visibility");
+      if (el.contains(document.activeElement)) anchor.focus();
+    };
+  }, [anchor, replaces]);
 
   // Only as it opens and closes, so a new `onClose` doesn't put a menu after its submenu.
   useEffect(() => {
@@ -77,9 +97,21 @@ export function Menu({
       ref={box}
       className={cx("fixed z-50 max-h-[60vh] w-47.5 overflow-auto rounded-10 border border-line bg-white", panel ? "p-1.5 shadow-lifted" : "p-1 shadow-bar")}
       role="menu"
+      aria-label={replaces ?? undefined}
       data-submenu={beside ? "" : undefined}
       style={width ? { width } : undefined}
     >
+      {replaces !== null && (
+        <>
+          <MenuItem layout="mark" aria-label={`Back from ${replaces}`} onClick={onClose}>
+            <span className="flex w-3.5 flex-none text-muted">
+              <Icon name="back" size={14} strokeWidth={2.2} />
+            </span>
+            {replaces}
+          </MenuItem>
+          <MenuSeparator />
+        </>
+      )}
       {children}
     </div>,
     document.body,
@@ -137,6 +169,9 @@ export function MenuSwitch({ label, on, blocked, onClick }: { label: string; on:
   );
 }
 
+/** A menu's width, px, unless it's given one: `w-47.5`. */
+const WIDTH = 190;
+
 /** Where a menu goes, in viewport px. `beside`: a submenu, placed to the left of `parent`, the menu it opens from. */
 export interface MenuAt {
   align?: "left" | "right";
@@ -145,18 +180,24 @@ export interface MenuAt {
   beside?: boolean;
 }
 
+/** The left edge of a submenu beside `parent`: left of it, or right with no room there; null when neither fits. */
+function besideLeft(parent: DOMRect, w: number, viewW: number): number | null {
+  if (parent.left - w - 4 >= 8) return parent.left - w - 4;
+  return parent.right + 4 + w <= viewW - 8 ? parent.right + 4 : null;
+}
+
 /**
- * A menu's top-left corner: under `anchor`, or beside `parent` for a submenu. With no room below,
- * it opens above the anchor (a submenu moves up), and never past the viewport's edges.
+ * A menu's top-left corner: under `anchor`, or beside `parent` for a submenu (in its place with no
+ * room on either side). With no room below, it opens above the anchor (a submenu moves up), and never past the viewport's edges.
  */
 export function menuSpot(anchor: DOMRect, parent: DOMRect | null, tall: number, at: MenuAt, view: { w: number; h: number }): { top: number; left: number } {
-  const w = at.width ?? 190;
+  const w = at.width ?? WIDTH;
   const gap = at.gap ?? 4;
   const room = view.h - 8;
   if (at.beside && parent) {
-    const left = parent.left - w - 4 >= 8 ? parent.left - w - 4 : Math.min(parent.right + 4, view.w - w - 8);
-    const top = anchor.top - 5;
-    return { top: top + tall > room ? Math.max(8, room - tall) : top, left };
+    const left = besideLeft(parent, w, view.w);
+    const top = left === null ? parent.top : anchor.top - 5;
+    return { top: top + tall > room ? Math.max(8, room - tall) : top, left: left ?? parent.left };
   }
   const left = Math.max(8, Math.min(at.align === "left" ? anchor.left : anchor.right - w, view.w - w - 8));
   const top = anchor.bottom + gap;
