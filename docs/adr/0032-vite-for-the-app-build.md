@@ -4,7 +4,7 @@ Status: accepted. Amends 0013, 0024, 0031. Issue: #425.
 
 ## Context
 
-`scripts/build/web.mjs` is a hand-written build: three esbuild calls (app, prerender, Worker), string markers in `src/app/index.html`, and the React Compiler wired by `scripts/react-compiler.mjs`. Storybook and Vitest already run on Vite, so the compiler and the `define`s are set up twice. There is no dev server: a change to the app means a rebuild and a reload.
+`scripts/build-web.mjs` (now `scripts/build/web.mjs`) was a hand-written build: three esbuild calls (app, prerender, Worker), string markers in `src/app/index.html`, and the React Compiler wired by `scripts/react-compiler.mjs`. Storybook and Vitest already run on Vite, so the compiler and the `define`s are set up twice. There is no dev server: a change to the app means a rebuild and a reload.
 
 The output is one self-contained page (K5), from when the plugin carried the app. The plugin now loads the hosted URL ([ADR 0013](0013-host-bridge-and-plugin-packaging.md)), and since #426 every route is a page of its own, so the 2.4 MB app is written out 11 times: 24 MB in `dist/web`, with nothing shared in the browser's cache from one route to the next.
 

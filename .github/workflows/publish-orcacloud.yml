@@ -18,12 +18,15 @@ jobs:
         with:
           ref: ${{ github.event.release.tag_name }}
           persist-credentials: false
-          sparse-checkout: scripts/release-notes.ts
+          # package.json too: its "type": "module" tells Node how to load the script.
+          sparse-checkout: |
+            scripts/release-notes.ts
+            package.json
           sparse-checkout-cone-mode: false
-      # Node strips the script's types itself from 22.18 on.
+      # Node strips the script's types itself from 22.18 on (package.json's engines).
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.18
       - name: Download the release
         env:
           GH_TOKEN: ${{ github.token }}
