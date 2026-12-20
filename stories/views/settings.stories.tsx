@@ -87,7 +87,7 @@ export const EverywhereElse: StoryObj = {
   async play({ canvasElement }) {
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(4));
     await userEvent.click(everywhereElse(canvasElement)!);
-    const dlg = await waitFor(() => document.querySelector<HTMLElement>(".scrim .dlg")!);
+    const dlg = await waitFor(() => document.querySelector<HTMLElement>("[role=alertdialog]")!);
     await expect(dlg.querySelector("h3")?.textContent).toBe("Sign out 3 other devices?");
   },
 };
@@ -99,10 +99,10 @@ export const EverywhereElseDone: StoryObj = {
   async play({ canvasElement }) {
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(4));
     await userEvent.click(everywhereElse(canvasElement)!);
-    const go = await waitFor(() => document.querySelector<HTMLButtonElement>(".scrim .dlg .btn.pri") ?? Promise.reject(new Error("no dialog")));
+    const go = await waitFor(() => document.querySelector<HTMLButtonElement>("[role=alertdialog] .btn.pri") ?? Promise.reject(new Error("no dialog")));
     await expect(go.textContent).toBe("Sign out 3 devices");
     await userEvent.click(go);
-    await waitFor(() => expect(document.querySelector(".scrim")).toBeNull());
+    await waitFor(() => expect(document.querySelector("[data-scrim]")).toBeNull());
     await waitFor(() => expect(rows(canvasElement)).toHaveLength(1));
     await expect(everywhereElse(canvasElement)).toBeNull();
   },

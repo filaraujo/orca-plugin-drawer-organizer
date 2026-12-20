@@ -83,17 +83,9 @@ div.gl { display:flex; align-items:center; justify-content:space-between; gap:8p
 .btn.open { height:40px; border-radius:9px; border-color:transparent; background:var(--soft); }
 .btn.open:not(:disabled):hover { background:var(--soft-hover); }
 .btn.danger { background:var(--bad); border-color:var(--bad); color:var(--white); }
-.scrim { position:fixed; inset:0; z-index:90; background:rgba(21,25,30,.32); }
-.dlg { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); width:380px; max-width:calc(100vw - 32px); display:flex; flex-direction:column; gap:14px; padding:22px; border-radius:14px; background:var(--white); box-shadow:0 18px 48px rgba(20,25,30,.24); }
-.dlg h3 { margin:0; font-size:18px; font-weight:600; }
 .dlg .ib { width:32px; height:32px; border-radius:7px; color:var(--muted); }
 .dlg .ib:hover { background:var(--soft); color:var(--ink); }
 .s13 { font-size:13px; color:var(--muted2); }
-.dlg a { color:var(--accent); text-decoration:underline; }
-.dlg a:hover { color:#075E56; }
-.dlg .err { display:flex; align-items:center; min-height:40px; padding:8px 12px; border-radius:7px; background:var(--warn-bg2); box-shadow:inset 0 0 0 1px var(--warn); color:var(--warn-ink); font-size:13px; font-weight:500; }
-.dlg.wait { align-items:center; text-align:center; padding:30px 24px 22px; }
-.dlg-acts { display:flex; gap:8px; margin-top:4px; }
 .dlg-acts .btn { height:40px; border:0; border-radius:7px; }
 .btn.soft { border-color:transparent; background:var(--soft); }
 .btn.soft:hover { background:var(--soft-hover); }
@@ -134,7 +126,6 @@ div.gl { display:flex; align-items:center; justify-content:space-between; gap:8p
 .nl svg { flex:none; color:var(--faint); }
 .nl.on svg { color:var(--accent-ink); }
 .nl .ct { margin-left:auto; font-size:12px; font-weight:500; color:var(--muted); font-variant-numeric:tabular-nums; }
-.dlg-acts.end { justify-content:flex-end; }
 .popover { position:absolute; right:12px; top:66px; cursor:default; width:340px; padding:14px 16px 16px; display:flex; flex-direction:column; gap:14px; background:var(--white); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow5); z-index:20; box-sizing:border-box; }
 .dim:has(input:disabled) { opacity:.55; }
 .stack { display:flex; flex-direction:column; gap:8px; }

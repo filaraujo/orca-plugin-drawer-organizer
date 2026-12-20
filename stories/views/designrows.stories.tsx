@@ -187,7 +187,7 @@ export const SyncOff: StoryObj = {
   render: list(plain(), {}),
   async play({ canvasElement }) {
     await userEvent.click(await openMenu(canvasElement));
-    const dlg = await waitFor(() => document.querySelector<HTMLElement>(".dlg")!);
+    const dlg = await waitFor(() => document.querySelector<HTMLElement>("[role=alertdialog]")!);
     await expect(dlg.querySelector("h3")?.textContent).toBe("Stop syncing “Cutlery tray”?");
     await userEvent.click([...dlg.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent === "Stop syncing")!);
     await waitFor(() => expect(group(canvasElement)).not.toBeNull());

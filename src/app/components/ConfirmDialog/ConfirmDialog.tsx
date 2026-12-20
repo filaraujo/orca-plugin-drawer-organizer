@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Dialog, DialogActions, DialogTitle, Scrim } from "../Dialog/Dialog.js";
 
 /**
  * A yes/no dialog over a scrim, on the page's body: Cancel, or `action`. Esc and a click outside
@@ -36,20 +37,20 @@ export function ConfirmDialog({
   }, [onCancel, busy]);
 
   return createPortal(
-    <div className="scrim" onPointerDown={(e) => !busy && e.target === e.currentTarget && onCancel()}>
-      <div className="dlg" role="alertdialog" aria-modal="true" aria-labelledby={id}>
-        <h3 id={id}>{title}</h3>
+    <Scrim onDismiss={() => !busy && onCancel()}>
+      <Dialog role="alertdialog" labelledBy={id}>
+        <DialogTitle id={id}>{title}</DialogTitle>
         {children}
-        <div className="dlg-acts end">
+        <DialogActions end>
           <button type="button" className="btn ghost" disabled={!!busy} onClick={onCancel}>
             Cancel
           </button>
           <button ref={go} type="button" className={`btn ${danger ? "danger" : "pri"}`} disabled={!!busy} onClick={onOk}>
             {busy ?? action}
           </button>
-        </div>
-      </div>
-    </div>,
+        </DialogActions>
+      </Dialog>
+    </Scrim>,
     document.body,
   );
 }

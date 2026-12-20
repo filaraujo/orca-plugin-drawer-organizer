@@ -30,8 +30,8 @@ function open(client: ReturnType<typeof fakeClient>, orca = false, more: Partial
   return () => <SignInDialog deps={deps(fakeAccount({ account: null }).state, { client, orca, ...more })} />;
 }
 /** The dialog, once React has drawn it. */
-const dialog = () => document.querySelector<HTMLElement>(".dlg");
-const drawn = () => waitFor(() => dialog() ?? Promise.reject(new Error("no .dlg")));
+const dialog = () => document.querySelector<HTMLElement>("[role=dialog]");
+const drawn = () => waitFor(() => dialog() ?? Promise.reject(new Error("no dialog")));
 const providers = () => within(dialog()!).getAllByRole("button", { name: /Continue with/ });
 
 export const Providers: StoryObj = {
@@ -69,11 +69,11 @@ export const Closes: StoryObj = {
   async play() {
     await drawn();
     await userEvent.keyboard("{Escape}");
-    await expect(document.querySelector(".scrim")).toBeNull();
+    await expect(document.querySelector("[data-scrim]")).toBeNull();
     reopen();
     await drawn();
-    await userEvent.pointer({ keys: "[MouseLeft]", target: document.querySelector<HTMLElement>(".scrim")! });
-    await expect(document.querySelector(".scrim")).toBeNull();
+    await userEvent.pointer({ keys: "[MouseLeft]", target: document.querySelector<HTMLElement>("[data-scrim]")! });
+    await expect(document.querySelector("[data-scrim]")).toBeNull();
   },
 };
 
@@ -92,8 +92,7 @@ export const OrcaCode: StoryObj = {
     const code = await waitFor(() => within(dialog()!).getByText("K7QP-42"));
     await expect(code.getAttribute("aria-label")).toBe("Code K 7 Q P - 4 2");
     within(dialog()!).getByText("drawers.exactfit.design/link");
-    const copy = dialog()!.querySelector<HTMLElement>(".dlg-acts .btn")!;
-    await expect(copy.textContent).toBe("Copy link");
+    const copy = within(dialog()!).getByRole("button", { name: "Copy link" });
     await waitFor(() => expect(document.activeElement).toBe(copy));
   },
 };
@@ -105,7 +104,7 @@ export const OrcaSignedIn: StoryObj = {
   render: open(fakeClient({ handoff: "confirms" }), true, { signedIn }),
   async play() {
     await waitFor(() => expect(signedIn).toHaveBeenCalledWith(SAM));
-    await expect(document.querySelector(".scrim")).toBeNull();
+    await expect(document.querySelector("[data-scrim]")).toBeNull();
   },
 };
 
@@ -113,7 +112,7 @@ export const OrcaExpired: StoryObj = {
   name: "Orca · code expired",
   render: open(fakeClient({ handoff: "expires" }), true),
   async play() {
-    await waitFor(() => expect(dialog()?.querySelector(".err")?.textContent).toBe("The code expired. Get a new one and try again."));
+    await waitFor(() => expect(dialog()?.querySelector("[role=alert]")?.textContent).toBe("The code expired. Get a new one and try again."));
   },
 };
 
@@ -121,7 +120,7 @@ export const OrcaUnreachable: StoryObj = {
   name: "Orca · server unreachable",
   render: open(fakeClient({ handoff: "unreachable" }), true),
   async play() {
-    await waitFor(() => expect(dialog()?.querySelector(".err")?.textContent).toBe("Couldn’t reach the sign-in server. Check your connection and try again."));
+    await waitFor(() => expect(dialog()?.querySelector("[role=alert]")?.textContent).toBe("Couldn’t reach the sign-in server. Check your connection and try again."));
   },
 };
 
@@ -139,6 +138,6 @@ export const OrcaTryAgain: StoryObj = {
     const again = await waitFor(() => [...(dialog()?.querySelectorAll<HTMLElement>(".btn") ?? [])].find((b) => b.textContent === "Try again") ?? Promise.reject(new Error("no Try again")));
     await userEvent.click(again);
     await waitFor(() => within(dialog()!).getByText("K7QP-42"));
-    await expect(dialog()!.querySelector(".err")).toBeNull();
+    await expect(dialog()!.querySelector("[role=alert]")).toBeNull();
   },
 };
