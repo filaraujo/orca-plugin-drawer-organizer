@@ -2,9 +2,12 @@ import { useEffect, useLayoutEffect, useRef, type ComponentProps, type ReactNode
 import { createPortal } from "react-dom";
 import { cx } from "../../cx.js";
 
+/** The menus on screen, in the order they opened: Esc is the last one's. */
+const open: (HTMLElement | null)[] = [];
+
 /**
  * A menu on the page's body under `anchor`, or beside
- * the menu `anchor` is in (`beside`, a submenu). A click outside it or Esc calls `onClose`.
+ * the menu `anchor` is in (`beside`, a submenu). A click outside it calls `onClose`, and so does Esc while no menu opened after it.
  */
 export function Menu({
   anchor,
@@ -40,6 +43,13 @@ export function Menu({
     return () => anchor.setAttribute("aria-expanded", "false");
   }, [anchor, align, width, gap, beside]);
 
+  // Only as it opens and closes, so a new `onClose` doesn't put a menu after its submenu.
+  useEffect(() => {
+    const el = box.current;
+    open.push(el);
+    return () => void open.splice(open.indexOf(el), 1);
+  }, []);
+
   useEffect(() => {
     const outside = (e: PointerEvent) => {
       const t = e.target as Node;
@@ -47,8 +57,9 @@ export function Menu({
       if (!box.current?.contains(t) && !anchor.contains(t) && !(t instanceof Element && t.closest("[data-submenu]"))) onClose();
     };
     const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
+      if (e.key !== "Escape" || open.at(-1) !== box.current) return;
+      // Immediate: this menu can be gone before the next menu's listener runs, which would then take the same Esc.
+      e.stopImmediatePropagation();
       onClose();
     };
     document.addEventListener("pointerdown", outside, true);

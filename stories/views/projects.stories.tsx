@@ -176,6 +176,36 @@ export const Move: StoryObj = {
   },
 };
 
+/** Escape closes one menu at a time: the submenu, then the design's menu. The page behind hears neither. */
+export const MoveEscape: StoryObj = {
+  name: "Move a design: Escape closes the submenu first",
+  render: () => mount({ pick: "Kitchen" }),
+  async play({ canvasElement }) {
+    await ready(canvasElement);
+    await rowsDrawn(canvasElement);
+    await userEvent.click(moreOf(designRows(canvasElement)[0]));
+    const move = await item("Move to project");
+    await userEvent.click(move);
+    await waitFor(() => expect(document.querySelector("[data-submenu]")).not.toBeNull());
+    // Heard as the Editor hears its keys.
+    let heard = 0;
+    const page = (e: KeyboardEvent) => void (e.key === "Escape" && heard++);
+    document.addEventListener("keydown", page);
+    try {
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(document.querySelector("[data-submenu]")).toBeNull());
+      await expect(document.querySelectorAll("[role=menu]").length).toBe(1);
+      await expect(move.getAttribute("aria-expanded")).toBe("false");
+      await expect(document.activeElement).toBe(move);
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(document.querySelector("[role=menu]")).toBeNull());
+      await expect(heard).toBe(0);
+    } finally {
+      document.removeEventListener("keydown", page);
+    }
+  },
+};
+
 /** Picking Garage moves the design: it leaves Kitchen's list, and the counts follow. */
 export const MoveDone: StoryObj = {
   name: "Move a design: picked Garage",
