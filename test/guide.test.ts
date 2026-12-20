@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { GUIDE_FILES, guidePage, guidePages, headingId } from "../scripts/guide-pages.mjs";
+import { GUIDE_FILES, guidePage, guidePages, headingId } from "../scripts/build/guide-pages.js";
 import { appTakesClick, EDITOR_HELP, MEASURE, SETTINGS_SECTIONS } from "../src/app/guidelinks.js";
 import { href } from "../src/app/route.js";
 

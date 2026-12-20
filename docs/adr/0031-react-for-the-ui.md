@@ -16,7 +16,7 @@ Status: accepted. Amends 0019, 0029. Issue: #397.
 - **One view at a time.** Each PR mounts one React root into a region of the existing page (`createRoot`) and deletes the `h()` code it replaces. The order is #397's: dialogs and the Editor's forms first, then Home, Settings and the Guide, then the plan and the 3D preview. The two styles live side by side until the last view moves, then `h()` goes.
 - **The 3D preview** moves to react-three-fiber, last. Until then `preview.ts` sits behind one component that owns the three.js scene in an effect.
 - **Storybook** stays on `@storybook/html-vite` during the move, since one Storybook has one framework. A moved view's stories become `.stories.tsx` and mount its component with `createRoot` in their render function, as the app does, keeping their titles, state names and `play` steps ([ADR 0029](0029-storybook-for-every-view.md)). The stories glob widens to `.tsx`. When the last view moves, Storybook switches to `@storybook/react-vite` and the `createRoot` wrappers go.
-- **Build:** TSX with the automatic runtime (`"jsx": "react-jsx"` in `tsconfig.json`, which esbuild reads). The React Compiler is a Babel plugin, so it runs in an esbuild `onLoad` plugin over `src/app/**/*.tsx` in `scripts/build-web.mjs`, and through `@vitejs/plugin-react` in Storybook's Vite config.
+- **Build:** TSX with the automatic runtime (`"jsx": "react-jsx"` in `tsconfig.json`, which esbuild reads). The React Compiler is a Babel plugin, so it runs in an esbuild `onLoad` plugin over `src/app/**/*.tsx` in `scripts/build/web.mjs`, and through `@vitejs/plugin-react` in Storybook's Vite config.
 
 ## Considered options
 

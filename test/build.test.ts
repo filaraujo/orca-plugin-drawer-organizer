@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import pkg from "../package.json" with { type: "json" };
 import { BRIDGE_VERSION } from "../src/web/orca.js";
-import { FAVICON, HUB_ICON, TAB_ICON } from "../src/app/appmark.js";
-import { DEFAULT_APP_URL } from "../scripts/app-url.mjs";
-import { GUIDE_FILES, guidePages } from "../scripts/guide-pages.mjs";
+import { FAVICON, TAB_ICON } from "../src/app/appmark.js";
+import { DEFAULT_APP_URL } from "../scripts/build/app-url.js";
+import { GUIDE_FILES, guidePages } from "../scripts/build/guide-pages.js";
 import { pageMeta } from "../src/app/pages/meta.js";
 import { parseUrl } from "../src/app/route.js";
 
@@ -14,7 +14,7 @@ const root = join(import.meta.dirname, "..");
 let plugin = "";
 
 const buildPlugin = (...args: string[]) => {
-  execFileSync(process.execPath, [join(root, "scripts/build.mjs"), ...args], { cwd: root, env: { ...process.env, APP_URL: "" } });
+  execFileSync(process.execPath, [join(root, "scripts/build/plugin.mjs"), ...args], { cwd: root, env: { ...process.env, APP_URL: "" } });
   return readFileSync(join(root, "dist/drawer-organizer/drawer-organizer_any.py"), "utf8");
 };
 
@@ -60,14 +60,14 @@ describe("npm run build", () => {
   });
 
   it("keeps the plugin key drawer_insert, whatever the package is called", () => {
-    const build = readFileSync(join(root, "scripts/build.mjs"), "utf8");
+    const build = readFileSync(join(root, "scripts/build/plugin.mjs"), "utf8");
     expect(build).toContain('join(plugins, "drawer_insert")');
     expect(build).toContain('join(target, "drawer_insert.py")');
     expect(build).not.toContain("pkg.name");
   });
 
   it("install-plugin removes dialog-installed copies of the plugin", () => {
-    const build = readFileSync(join(root, "scripts/build.mjs"), "utf8");
+    const build = readFileSync(join(root, "scripts/build/plugin.mjs"), "utf8");
     expect(build).toContain('["drawer_insert.py", "drawer-organizer_any.py"]');
   });
 });
@@ -77,7 +77,7 @@ describe("npm run build:web", () => {
   let script = "";
   const assets = () => readdirSync(join(root, "dist/web/assets"));
   beforeAll(() => {
-    execFileSync(process.execPath, [join(root, "scripts/build-web.mjs")], { cwd: root });
+    execFileSync(process.execPath, [join(root, "scripts/build/web.mjs")], { cwd: root });
     site = readFileSync(join(root, "dist/web/index.html"), "utf8");
     script = readFileSync(join(root, "dist/web/assets", assets().find((f) => f.endsWith(".js"))!), "utf8");
   }, 60_000);
@@ -162,14 +162,9 @@ describe("npm run build:web", () => {
   });
 
   it("serves the icons the pages link, beside the site", () => {
-    expect(readFileSync(join(root, "dist/web/favicon.svg"), "utf8")).toBe(readFileSync(join(root, "assets/favicon.svg"), "utf8"));
+    expect(readFileSync(join(root, "dist/web/favicon.svg"), "utf8")).toBe(FAVICON);
     expect(readFileSync(join(root, "dist/web/apple-touch-icon.png"))).toEqual(readFileSync(join(root, "assets/icon-512.png")));
     expect(readFileSync(join(root, "src/worker/pages.ts"), "utf8")).toContain('<link rel="icon" href="/favicon.svg"');
-  });
-
-  it("draws the icons from src/app/appmark.ts (npm run icons redraws them)", () => {
-    expect(readFileSync(join(root, "assets/favicon.svg"), "utf8")).toBe(FAVICON);
-    expect(readFileSync(join(root, "assets/icon.svg"), "utf8")).toBe(HUB_ICON);
   });
 
   it("gives Orca's tab the same icon", () => {

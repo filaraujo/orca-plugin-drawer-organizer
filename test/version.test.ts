@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import pkg from "../package.json" with { type: "json" };
-import { stampVersion } from "../scripts/stamp.mjs";
+import { stampVersion } from "../scripts/build/stamp.js";
 import { APP_VERSION } from "../src/app/version.js";
 
 const header = `# [tool.orcaslicer.plugin]

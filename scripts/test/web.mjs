@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { installFakePlugin } from "../src/web/fakeplugin.ts";
-import { smokePage } from "./smoke-page.mjs";
+import { installFakePlugin } from "../../src/web/fakeplugin.ts";
+import { smokePage } from "./page.mjs";
 import { serveSite } from "./site.mjs";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 function drive() {
   const out = { home: false, editor: false, saved: 0, downloads: [], errors: [], step: "" };
@@ -331,7 +331,7 @@ function colourProblems(where, d, spanning = 0, count = 2) {
   ];
 }
 const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-// The built site as Cloudflare serves it (scripts/site.mjs); OrcaSlicer's tab is the same site with a host installed first.
+// The built site as Cloudflare serves it (scripts/test/site.mjs); OrcaSlicer's tab is the same site with a host installed first.
 const site = await serveSite();
 try {
   for (const mode of ["web", "plugin"]) {

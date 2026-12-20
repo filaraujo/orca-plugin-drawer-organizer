@@ -26,7 +26,7 @@ function triangleColors(stl: Uint8Array, tile: { rotated: boolean; footprint: Re
   return { stl: toStl(position), colors: [...index].map((k) => (k === FACE.top ? FACE_COLORS[FACE.floor] : palette[k])) };
 }
 
-export function toStl(position: Float32Array): Uint8Array {
+function toStl(position: Float32Array): Uint8Array {
   const n = position.length / 9;
   const out = new Uint8Array(84 + n * 50);
   const view = new DataView(out.buffer);
@@ -36,7 +36,7 @@ export function toStl(position: Float32Array): Uint8Array {
 }
 
 /** A design's tiles, each coloured as the app paints it, in tile coordinates with its footprint. */
-export function coloredTiles(d: Design) {
+function coloredTiles(d: Design) {
   const r = generate(d);
   const cells = pieceColoredCells(d, r);
   return r.tiles.map((t) => ({

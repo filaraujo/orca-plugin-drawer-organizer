@@ -8,7 +8,7 @@ Help must work inside OrcaSlicer's tab, where opening a new window reloads the t
 
 ## Decision
 
-- The guide is `docs/guide` Markdown in a fixed order, built into the app at build time: pictures inlined, page links become routes, other sites become copy-the-address text, raw HTML refused (U4, `scripts/guide-pages.mjs`).
+- The guide is `docs/guide` Markdown in a fixed order, built into the app at build time: pictures inlined, page links become routes, other sites become copy-the-address text, raw HTML refused (U4, `scripts/build/guide-pages.ts`).
 - No link leaves the app: in OrcaSlicer's tab the app handles every guide-link click (U5).
 - URLs: `<base>` is Home, `<base>guide[/<page>][#section]` a guide page; `/help…` and trailing slashes redirect; anything else opens Home (U1). An unknown guide page keeps its URL and says so (U2). The URL follows the app only over http(s) (U3).
 - Contextual links (F1, "How to measure", Settings sections) must land on sections that exist, checked by tests (U6).

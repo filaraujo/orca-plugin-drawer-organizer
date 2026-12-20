@@ -1,10 +1,10 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_APP_URL } from "./app-url.mjs";
-import { stampVersion } from "./stamp.mjs";
+import { DEFAULT_APP_URL } from "./app-url.ts";
+import { stampVersion } from "./stamp.ts";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const outDir = join(root, "dist", "drawer-organizer");
 const outFile = join(outDir, "drawer-organizer_any.py");

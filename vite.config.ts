@@ -4,7 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig, normalizePath, type Plugin, type UserConfig } from "vite";
 import pkg from "./package.json" with { type: "json" };
-import { guidePages } from "./scripts/guide-pages.mjs";
+import { guidePages } from "./scripts/build/guide-pages.ts";
 
 const root = import.meta.dirname;
 export const GUIDE_DIR = join(root, "docs", "guide");
@@ -20,7 +20,7 @@ export const appShared = (imageUrl?: (src: string) => string): UserConfig => ({
 });
 
 /**
- * The site's app, from `src/app/index.html` to `dist/web` (scripts/build-web.mjs runs it and then
+ * The site's app, from `src/app/index.html` to `dist/web` (scripts/build/web.mjs runs it and then
  * writes each route's page). One script, no lazy chunks: a deploy replaces every asset, so a tab
  * opened before it couldn't load a chunk it asked for later.
  */
@@ -75,7 +75,7 @@ const devPage = (fakePlugin: boolean): Plugin => ({
   },
 });
 
-// A function, so importing this file (build-web.mjs, Storybook, tests) renders nothing until a config is asked for.
+// A function, so importing this file (scripts/build/web.mjs, Storybook, tests) renders nothing until a config is asked for.
 // `vite` is the dev server: `npm run dev`, and `npm run dev:plugin` (--mode plugin) with the fake plugin.
 // The account routes go to the Worker under `wrangler dev` at its default address (docs/development.md);
 // when it isn't running they fail, and the app carries on signed out.

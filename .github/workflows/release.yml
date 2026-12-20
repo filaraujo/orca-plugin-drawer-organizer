@@ -55,7 +55,7 @@ jobs:
         env:
           PYTHON: python
       - name: Release notes from CHANGELOG.md
-        run: node scripts/release-notes.mjs "$VERSION" > notes.md
+        run: node scripts/release-notes.ts "$VERSION" > notes.md
       # release-please has already made the draft; a tag pushed by hand has none yet.
       - name: Draft the release
         env:

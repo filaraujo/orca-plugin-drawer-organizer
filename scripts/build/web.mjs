@@ -8,14 +8,15 @@ import { copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, writeFileSy
 import { basename, dirname, extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "vite";
-import { appConfig, appShared } from "../vite.config.ts";
-import { DEFAULT_APP_URL } from "./app-url.mjs";
+import { appConfig, appShared } from "../../vite.config.ts";
+import { FAVICON } from "../../src/app/appmark.ts";
+import { DEFAULT_APP_URL } from "./app-url.ts";
 import { robots, sitemap } from "./seo.mjs";
 
 // Vite keeps a NODE_ENV it finds set, and Vitest sets "test": the site always gets React's production build.
 process.env.NODE_ENV = "production";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const outDir = join(root, "dist", "web");
 
@@ -78,7 +79,7 @@ cpSync(imgDir, join(outDir, "guide", "img"), { recursive: true });
 copyFileSync(join(root, "assets/og.png"), join(outDir, "og.png"));
 writeFileSync(join(outDir, "sitemap.xml"), sitemap(pages.map((p) => p.path), DEFAULT_APP_URL));
 writeFileSync(join(outDir, "robots.txt"), robots(DEFAULT_APP_URL));
-// The site's icons (npm run icons draws them), linked from every page's <head>.
-copyFileSync(join(root, "assets/favicon.svg"), join(outDir, "favicon.svg"));
+// The site's icons, linked from every page's <head>: the favicon drawn from src/app/appmark.ts.
+writeFileSync(join(outDir, "favicon.svg"), FAVICON);
 copyFileSync(join(root, "assets/icon-512.png"), join(outDir, "apple-touch-icon.png"));
 console.log(`built ${outDir} v${version}: ${pages.length} pages`);

@@ -4,7 +4,7 @@ Status: accepted. Amends 0013, 0024, 0031. Issue: #425.
 
 ## Context
 
-`scripts/build-web.mjs` is a hand-written build: three esbuild calls (app, prerender, Worker), string markers in `src/app/index.html`, and the React Compiler wired by `scripts/react-compiler.mjs`. Storybook and Vitest already run on Vite, so the compiler and the `define`s are set up twice. There is no dev server: a change to the app means a rebuild and a reload.
+`scripts/build-web.mjs` (now `scripts/build/web.mjs`) was a hand-written build: three esbuild calls (app, prerender, Worker), string markers in `src/app/index.html`, and the React Compiler wired by `scripts/react-compiler.mjs`. Storybook and Vitest already run on Vite, so the compiler and the `define`s are set up twice. There is no dev server: a change to the app means a rebuild and a reload.
 
 The output is one self-contained page (K5), from when the plugin carried the app. The plugin now loads the hosted URL ([ADR 0013](0013-host-bridge-and-plugin-packaging.md)), and since #426 every route is a page of its own, so the 2.4 MB app is written out 11 times: 24 MB in `dist/web`, with nothing shared in the browser's cache from one route to the next.
 
@@ -20,7 +20,7 @@ A trial build of `main` at 33726b4 with Vite 8 gave a 50 KB page, a 1.36 MB scri
 - **The Worker is a third Vite build** of `src/worker/index.ts`, to the same `dist/worker/index.js`. `wrangler.jsonc`, the D1 migrations and the two-job deploy ([ADR 0024](0024-ci-tests-and-deploy.md)) don't change.
 - **`wrangler dev` replaces `scripts/serve.mjs`.** It serves `dist/web` under the real asset rules and runs the Worker's routes, so no route list is copied. Wrangler becomes a dev dependency, at the version the deploy uses.
 - **`vite` dev replaces `scripts/preview.mjs`**, with hot reload: the plain app, and a mode that installs a fake plugin before the app starts. One TypeScript module is the only fake plugin, used by dev, the smoke tests and the stories. `/api`, `/auth` and `/link` are proxied to `wrangler dev` when it runs.
-- **Node tools run with `tsx`**: `scripts/profile/main.ts`, `scripts/guide/main.ts` and `scripts/hub/render.ts`, with no bundling step. Node's own type stripping can't run them, because `src` imports `./x.js` for `x.ts`.
+- **Node tools run with `tsx`**: `scripts/profile/main.ts` and `scripts/guide/main.ts`, with no bundling step. Node's own type stripping can't run them, because `src` imports `./x.js` for `x.ts`.
 - **The plugin's build stays as it is** (`build.mjs`, `stamp.mjs`, `app-url.mjs`): it fills in a Python template and has no bundle.
 
 ## Considered options
