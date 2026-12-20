@@ -36,7 +36,7 @@ export function ActionBar({ at }: { at: Store<{ bar: BarAt | null }>}) {
           key={`${i}:${a.key}`}
           type="button"
           className={cx(
-            "relative inline-flex size-11 cursor-pointer items-center justify-center rounded-22 bg-transparent p-0 text-accent2 enabled:hover:bg-accent-bg disabled:cursor-default disabled:text-faint2 focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-accent",
+            "relative inline-flex size-11 cursor-pointer items-center justify-center rounded-22 bg-transparent p-0 text-accent2 enabled:hover:bg-accent-bg disabled:cursor-default disabled:text-faint2 disabled:opacity-45 focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-accent",
             i > 0 && "before:absolute before:inset-y-3 before:left-0 before:w-px before:bg-line2",
           )}
           aria-label={a.label}

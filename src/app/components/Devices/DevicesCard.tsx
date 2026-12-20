@@ -19,7 +19,7 @@ export function DevicesCard({ devices, email }: { devices: Devices; email: strin
   return (
     <Card className="px-6.5 pt-5 pb-3">
       <div className="flex items-center justify-between gap-3 pb-3.5">
-        <h2 className="h2">Devices</h2>
+        <h2 className="text-20 font-semibold">Devices</h2>
         {others > 0 && (
           <div className="flex gap-2">
             <Button size="lg" onClick={() => setAsking(true)}>
@@ -28,7 +28,7 @@ export function DevicesCard({ devices, email }: { devices: Devices; email: strin
           </div>
         )}
       </div>
-      <p className="s13 mb-3.5 leading-4.75">{`Where you’re signed in as ${email}. A device you sign out loses access now, and its synced designs leave it the next time it opens.`}</p>
+      <p className="mb-3.5 text-13 leading-4.75 text-muted2">{`Where you’re signed in as ${email}. A device you sign out loses access now, and its synced designs leave it the next time it opens.`}</p>
       {list ? (
         <ul role="list" aria-label="Signed-in devices" className="flex flex-col">
           {list.map((s) => (
@@ -61,7 +61,7 @@ function Row({ s, busy, now, onEnd }: { s: Session; busy: boolean; now: number; 
           {s.label}
           {s.current && <span className="ml-2 inline-flex h-5 items-center rounded-10 bg-accent-bg2 px-1.75 align-middle text-11 font-semibold text-accent-ink">This device</span>}
         </b>
-        <span className="muted">{`${kindWord(s)} · ${usedWords(s, now)} · ${signedInWords(s.createdAt, now)}`}</span>
+        <span className="text-12 text-muted">{`${kindWord(s)} · ${usedWords(s, now)} · ${signedInWords(s.createdAt, now)}`}</span>
       </span>
       {!s.current && (
         <Button tone="soft" size="sm" disabled={busy} aria-label={`Sign out ${s.label}`} onClick={onEnd}>
@@ -88,7 +88,7 @@ function ConfirmOthers({ n, endOthers, onClose }: { n: number; endOthers: () => 
       }}
       onCancel={onClose}
     >
-      <span className="s13">
+      <span className="text-13 text-muted2">
         {`${n === 1 ? "It loses" : "They lose"} access to your account now. ${n === 1 ? "Its synced designs leave it the next time it opens" : "Their synced designs leave them the next time each one opens"}. This device stays signed in.`}
       </span>
     </ConfirmDialog>

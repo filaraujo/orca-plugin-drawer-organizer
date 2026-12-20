@@ -132,7 +132,7 @@ describe("npm run build:web", () => {
       titles.add(title);
       if (!path) continue;
       // The header and body as the app draws them, with the route's tab on.
-      expect(top, path).toContain(`<div id="static"><header `);
+      expect(top, path).toMatch(/<div id="static"[^>]*><header /);
       expect(top, path).toMatch(new RegExp(`<button [^>]*aria-current="page">${route.view === "guide" ? "Guide" : "Settings"}<`));
       for (const [, src] of top.matchAll(/<img src="([^"]+)"/g)) expect(existsSync(join(root, "dist/web", src)), src).toBe(true);
       for (const [a] of top.matchAll(/<a [^>]*>/g)) expect(a, path).toMatch(/ href="[^"]+"/);
@@ -146,11 +146,11 @@ describe("npm run build:web", () => {
       expect(/<h1[^>]*>(.*?)<\/h1>/.exec(top)?.[1]).toBe(title);
     }
     const settings = ahead(builtPage("settings"));
-    expect(settings).toContain(`<h2 class="h2">General</h2>`);
+    expect(settings).toMatch(/<h2[^>]*>General<\/h2>/);
     for (const section of ["Printer bed", "Fit and clearance", "Walls", "Dividers", "Finish"]) expect(settings).toContain(`aria-label="${section}"`);
     expect(settings).not.toContain(`>Devices<`);
     const devices = ahead(builtPage("settings/devices"));
-    expect(devices).toContain(`<h2 class="h2">Devices</h2>`);
+    expect(devices).toMatch(/<h2[^>]*>Devices<\/h2>/);
     expect(devices).toMatch(/<a [^>]*aria-current="page"[^>]* href="\/settings\/devices"/);
   });
 

@@ -58,12 +58,12 @@ export function NewDesignCard({ defaults, guide, onCreate }: { defaults: UserDef
 
   return (
     <Card className="flex max-w-[400px] flex-[1_1_340px] flex-col gap-5 p-5.5" aria-label="New design">
-      <Group label={<span className="gl">Name</span>}>
+      <Group label={<span className="text-12 font-semibold text-muted">Name</span>}>
         <DimField large label="Name" value={form.name} placeholder="New design" numeric={false} onInput={(raw) => type("name", raw)} />
       </Group>
       <Group
         label={
-          <div className="gl">
+          <div className="flex items-center justify-between gap-2 text-12 font-semibold text-muted">
             <span>Drawer, inside</span>
             <GuideTextLink nav={guide} spot={MEASURE}>
               <Icon name="help" size={14} />
@@ -82,7 +82,7 @@ export function NewDesignCard({ defaults, guide, onCreate }: { defaults: UserDef
         </div>
         <ErrorText hidden={!drawerMsgs.length}>{drawerMsgs.join(" ")}</ErrorText>
       </Group>
-      <Group label={<span className="gl">Printer bed</span>}>
+      <Group label={<span className="text-12 font-semibold text-muted">Printer bed</span>}>
         <div className="flex items-center gap-1.5">
           {box("bedW", "W", "Bed width", "bw")}
           {times}
@@ -93,7 +93,7 @@ export function NewDesignCard({ defaults, guide, onCreate }: { defaults: UserDef
       </Group>
       <button
         type="button"
-        className="flex h-12 w-full items-center justify-between rounded-9 bg-accent px-4.5 text-15 font-medium text-white enabled:cursor-pointer disabled:justify-center"
+        className="flex h-12 w-full items-center justify-between rounded-9 bg-accent px-4.5 text-15 font-medium text-white enabled:cursor-pointer disabled:cursor-not-allowed disabled:justify-center disabled:opacity-45"
         disabled={!valid}
         onClick={create}
       >
