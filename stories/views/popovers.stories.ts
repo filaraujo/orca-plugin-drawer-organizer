@@ -10,7 +10,7 @@ export default { title: "Dialogs/Editor popovers", tags: ["play"], beforeEach: e
 const EXPORT = '[role="dialog"][aria-label="Export"]';
 
 const exportOf = (design = example("Cutlery tray")) => () => floating(design, [".ed-bars", EXPORT]);
-const legendOf = (design = example("Cutlery tray")) => () => floating(design, [".lv-legendbox"], { w: 420, h: 300 });
+const legendOf = (design = example("Cutlery tray")) => () => floating(design, ['button[aria-label="Legend"]', '[role="dialog"][aria-label="Legend"]'], { w: 420, h: 300 });
 
 async function openExport(root: HTMLElement) {
   await userEvent.click(within(root).getByRole("button", { name: "Export" }));

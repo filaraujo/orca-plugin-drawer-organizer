@@ -115,8 +115,8 @@ async function run(site, browser) {
   // A design saved in this browser, made on Home: the Editor opens it at design/<id>.
   await page.goto(site.url);
   if (!(await settle(page, { at: "/", view: "home" }, "Home before a new design"))) return;
-  for (const [label, v] of [["Drawer width", "400"], ["Drawer depth", "400"], ["Drawer height", "50"], ["Bed width", "256"], ["Bed depth", "256"]]) await page.fill(`.card.new input[aria-label="${label}"]`, v);
-  await page.click(".card.new .create");
+  for (const [label, v] of [["Drawer width", "400"], ["Drawer depth", "400"], ["Drawer height", "50"], ["Bed width", "256"], ["Bed depth", "256"]]) await page.fill(`section[aria-label="New design"] input[aria-label="${label}"]`, v);
+  await page.click('section[aria-label="New design"] button:has-text("Create")');
   await page.waitForFunction(() => /^\/design\/[^/]+$/.test(location.pathname), null, { timeout: SETTLE_MS }).catch(() => {});
   const design = (await shown(page)).at;
   if (!/^\/design\/[^/]+$/.test(design ?? "")) return check(false, `a new design saved at ${design}, expected /design/<id>`);

@@ -5,7 +5,7 @@ import { useStore } from "../../store.js";
 import { Icon } from "../Icon/Icon.js";
 import { Menu } from "../Menu/Menu.js";
 
-const PANEL = "lv-over absolute top-3 z-5 flex h-12 cursor-default items-center gap-0.5 rounded-10 border border-line bg-white p-1 shadow-bar";
+const PANEL = "absolute top-3 z-5 flex h-12 cursor-default items-center gap-0.5 rounded-10 border border-line bg-white p-1 shadow-bar";
 const FOCUS = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
 const ICON_BTN = "inline-flex size-10 flex-none cursor-pointer items-center justify-center rounded-7 enabled:hover:bg-soft disabled:cursor-default disabled:opacity-35";
 

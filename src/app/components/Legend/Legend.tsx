@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { MARK_NAMES, SWATCH_COLORS, type MarkKind } from "../../legend.js";
 import { Icon } from "../Icon/Icon.js";
+import { ViewControl } from "../ViewControl/ViewControl.js";
 
 /** The plan's Legend: a corner button, shown while the plan has marks, that opens a list of them. Hovering a row highlights its marks on the plan. */
 export function Legend({ marks, highlight }: { marks: MarkKind[]; highlight: (kind: MarkKind | null) => void }) {
@@ -35,10 +36,9 @@ export function Legend({ marks, highlight }: { marks: MarkKind[]; highlight: (ki
 
   return (
     <>
-      <button
+      <ViewControl
         ref={button}
-        type="button"
-        className="lv-ctl top-auto right-3 bottom-3 left-auto"
+        className="right-3 bottom-3 cursor-pointer"
         aria-label="Legend"
         title="Legend"
         aria-pressed={open}
@@ -47,7 +47,7 @@ export function Legend({ marks, highlight }: { marks: MarkKind[]; highlight: (ki
         onClick={() => setOpen(!open)}
       >
         <Icon name="legend" size={18} strokeWidth={2.2} />
-      </button>
+      </ViewControl>
       <div
         ref={pop}
         className="absolute right-3 bottom-13 z-4 flex w-58 flex-col rounded-10 border border-line bg-white p-1.5 shadow-popover"
