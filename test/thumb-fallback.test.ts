@@ -6,6 +6,7 @@ describe("summarize: a design that doesn't generate", () => {
   it("draws the drawer outline only: no compartments, dividers or notches, no tile count (#130)", () => {
     const d = newDesign("t", { w: 400, d: 200, h: 30 }, { w: 256, d: 256 });
     d.layout = splitCell(d.layout, "c1", "x", [{ mm: 100 }]);
+    d.floor = d.drawer.h;
     const s = summarize(d, ROW_THUMB);
     expect(s.tiles).toBeNull();
     expect(s.failed).toBe(true);
