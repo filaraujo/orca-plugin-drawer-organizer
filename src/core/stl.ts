@@ -8,6 +8,15 @@ const WELD = 1e-4;
 // Edges longer than this are never welded; shorter ones get the exact length test.
 const WELD_NEAR_SQ = (WELD * 1.01) ** 2;
 
+/** Spreads every bit of `h` over the low ones a table slot is taken from: a round coordinate's float has only high bits set. */
+const mix = (h: number) => {
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  return h ^ (h >>> 16);
+};
+
 const tableSize = (entries: number) => {
   let cap = 16;
   while (cap < entries * 2) cap *= 2;
@@ -48,7 +57,7 @@ export function encodeStl(mesh: MeshLike): Uint8Array {
   const first = new Int32Array(cap).fill(-1);
   for (let v = 0; v < count; v++) {
     const [x, y, z] = [bits[v * 3], bits[v * 3 + 1], bits[v * 3 + 2]];
-    let slot = (Math.imul(x, 0x9e3779b1) ^ Math.imul(y, 0x85ebca6b) ^ Math.imul(z, 0xc2b2ae35)) & (cap - 1);
+    let slot = mix(Math.imul(x, 0x9e3779b1) ^ Math.imul(y, 0x85ebca6b) ^ Math.imul(z, 0xc2b2ae35)) & (cap - 1);
     for (;;) {
       const u = first[slot];
       if (u < 0) {
@@ -101,7 +110,7 @@ export function encodeStl(mesh: MeshLike): Uint8Array {
     const to = new Int32Array(size);
     const owner = new Int32Array(size);
     const slotOf = (a: number, b: number) => {
-      let slot = (Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca6b)) & (size - 1);
+      let slot = mix(Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca6b)) & (size - 1);
       while (from[slot] >= 0 && (from[slot] !== a || to[slot] !== b)) slot = (slot + 1) & (size - 1);
       return slot;
     };
