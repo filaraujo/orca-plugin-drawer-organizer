@@ -30,7 +30,7 @@ const shape = (s: Solid) => {
 const counting = () => {
   const count = { faces: 0 };
   const triangulate: Wasm["triangulate"] = (...args) => (count.faces++, wasm.triangulate(...args));
-  return { kernel: { Manifold: wasm.Manifold, Mesh: wasm.Mesh, triangulate }, count };
+  return { kernel: { ...wasm, triangulate }, count };
 };
 
 describe("buildCove: outlines one inside the next", () => {
@@ -99,6 +99,33 @@ describe("buildCove: outlines one inside the next", () => {
     });
     expect([paired, post]).toEqual([0, 0]);
     expect(small).toBe(2);
+  });
+
+  it("keeps the outlines' own points and the kernel's own tolerance, not a float32 mesh's", () => {
+    const footprint = box(0.1, 0.1, 300.3, 200.7);
+    const bands = [
+      { outline: box(4.3, 4.3, 296.1, 196.9), top: 0.7 },
+      { outline: box(2.2, 2.2, 298.2, 198.6), top: 1.9 },
+    ];
+    const stepped = steppedCove(wasm, own, footprint, bands, { ...OPTIONS, bottom: 0.3 })!;
+    const carved = carvedCove(wasm, own, footprint, bands, { ...OPTIONS, bottom: 0.3 });
+    expect(Math.fround(300.3)).not.toBe(300.3);
+    expect(stepped.boundingBox()).toEqual(carved.boundingBox());
+    expect(stepped.volume()).toBeCloseTo(carved.volume(), 9);
+    expect(stepped.tolerance()).toBeCloseTo(carved.tolerance(), 12);
+  });
+
+  it("carves a mesh the kernel refuses, reporting each phase once", () => {
+    const { footprint, bands } = cases[0][1]();
+    class Refusing extends wasm.Mesh {
+      constructor(options: ConstructorParameters<Wasm["Mesh"]>[0]) {
+        super({ ...options, triVerts: options.triVerts.slice(3) });
+      }
+    }
+    const phases: string[] = [];
+    const cove = buildCove({ ...wasm, Mesh: Refusing }, own, footprint, bands, { ...OPTIONS, lap: (phase) => void phases.push(phase) });
+    expect(shape(cove)).toEqual(shape(carvedCove(wasm, own, footprint, bands, OPTIONS)));
+    expect(phases).toEqual(["scoopUnion", "scoopCarve"]);
   });
 
   it("reports the mesh, then the solid", () => {

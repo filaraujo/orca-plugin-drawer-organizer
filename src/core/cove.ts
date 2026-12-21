@@ -28,12 +28,23 @@ export interface CoveOptions {
  * (`steppedCove`); any others are carved from the block (`carvedCove`).
  */
 export function buildCove(kernel: Kernel, own: Own, footprint: CrossSection, bands: CoveBand[], options: CoveOptions): Manifold {
-  return steppedCove(kernel, own, footprint, bands, options) ?? carvedCove(kernel, own, footprint, bands, options);
+  // A mesh the kernel refuses has reported its phase already: carving it reports only what is left.
+  let meshed = false;
+  const lap: CoveOptions["lap"] = (phase, ...solids) => {
+    if (phase === "scoopUnion" && meshed) return;
+    meshed = true;
+    options.lap?.(phase, ...solids);
+  };
+  return steppedCove(kernel, own, footprint, bands, { ...options, lap }) ?? carvedCove(kernel, own, footprint, bands, { ...options, lap });
 }
 
 /**
  * The cove as one mesh: the footprint's wall, each outline's wall over its band, a flat step from each outline out
  * to the next, and the two caps. Nothing when an outline isn't `clear` inside the next, or the kernel refuses the mesh.
+ *
+ * A mesh goes to the kernel in float32, which would leave the cove up to 3e-5 mm off its outlines and the tray it
+ * joins worked to float32's tolerance (over 1e-4 mm on a tray a metre wide). So the solid's vertices are put back
+ * on the outlines' own points and its tolerance set back to the kernel's own.
  */
 export function steppedCove(
   kernel: Kernel,
@@ -44,22 +55,28 @@ export function steppedCove(
 ): Manifold | undefined {
   const inside = (inner: CrossSection, outer: CrossSection) => own(own(inner.offset(clear, "Miter")).subtract(outer)).isEmpty();
   if (!bands.length || !bands.every(({ outline }, g) => inside(outline, bands[g + 1]?.outline ?? footprint))) return undefined;
+  const exact = exactPoints();
+  const stored = (outline: CrossSection) => outline.toPolygons().map((ring) => ring.map(exact.stored));
+  [bottom, ...bands.map((band) => band.top)].forEach(exact.level);
+  const mesh = steppedMesh(
+    kernel,
+    stored(footprint),
+    bands.map(({ outline, top }) => ({ rings: stored(outline), top })),
+    bottom,
+  );
+  if (!mesh.triVerts.length) return undefined;
+  lap?.("scoopUnion");
+  // The kernel's wrapper throws on a mesh it refuses, without freeing the solid it made of it.
+  let cove: Manifold;
   try {
-    const mesh = steppedMesh(
-      kernel,
-      asStored(footprint),
-      bands.map(({ outline, top }) => ({ rings: asStored(outline), top })),
-      bottom,
-    );
-    if (!mesh.triVerts.length) return undefined;
-    lap?.("scoopUnion");
-    const cove = own(new kernel.Manifold(new kernel.Mesh(mesh)));
-    if (cove.status() !== "NoError" || cove.isEmpty()) return undefined;
-    lap?.("scoopCarve", cove);
-    return cove;
-  } catch {
-    return undefined;
+    cove = own(new kernel.Manifold(new kernel.Mesh(mesh)));
+  } catch (refused) {
+    if (refused instanceof Error && refused.name === "ManifoldError") return undefined;
+    throw refused;
   }
+  cove = own(own(cove.warpBatch(exact.restore)).setTolerance(0));
+  lap?.("scoopCarve", cove);
+  return cove;
 }
 
 /** The cove by booleans: the block less the hollows, the lowest running down through it and each up into the next. */
@@ -79,15 +96,35 @@ export function carvedCove(
     const z1 = g === last ? top + 1 : top + overlap;
     return [own(own(outline.extrude(z1 - z0)).translate([0, 0, z0]))];
   });
-  const hollow = own(Manifold.union(hollows));
-  lap?.("scoopUnion", hollow);
-  const cove = hollows.length ? own(block.subtract(hollow)) : block;
+  const hollow = hollows.length ? own(Manifold.union(hollows)) : undefined;
+  lap?.("scoopUnion", ...(hollow ? [hollow] : []));
+  const cove = hollow ? own(block.subtract(hollow)) : block;
   lap?.("scoopCarve", cove);
   return cove;
 }
 
-/** An outline's rings as a mesh stores them, in float32, so a face is worked out on the points it will have. */
-const asStored = (outline: CrossSection): Ring[] => outline.toPolygons().map((ring) => ring.map(([x, y]): Point => [Math.fround(x), Math.fround(y)]));
+/** The outlines' points and heights by the float32 a mesh stores them as, to put a solid's vertices back on them. */
+function exactPoints() {
+  const points = new Map<number, Map<number, Point>>();
+  const levels = new Map<number, number>();
+  return {
+    /** A point as the mesh will hold it, so a face is worked out on the points the kernel is given. */
+    stored([x, y]: Point): Point {
+      const at: Point = [Math.fround(x), Math.fround(y)];
+      const row = points.get(at[0]) ?? new Map<number, Point>();
+      if (!row.has(at[1])) points.set(at[0], row.set(at[1], [x, y]));
+      return at;
+    },
+    level: (z: number) => void levels.set(Math.fround(z), z),
+    restore(verts: Float64Array, count: number) {
+      for (let v = 0; v < 3 * count; v += 3) {
+        const point = points.get(verts[v])?.get(verts[v + 1]);
+        if (point) [verts[v], verts[v + 1]] = point;
+        verts[v + 2] = levels.get(verts[v + 2]) ?? verts[v + 2];
+      }
+    },
+  };
+}
 
 function steppedMesh({ triangulate }: Kernel, footprint: Ring[], bands: { rings: Ring[]; top: number }[], bottom: number) {
   const verts: number[] = [];
