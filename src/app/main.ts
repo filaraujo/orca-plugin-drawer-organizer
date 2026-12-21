@@ -8,6 +8,7 @@ import { accountState } from "./accountstate.js";
 import type { AccountUiDeps } from "./accountui.js";
 import { call, hasHost, hostCall, onDesignsChanged } from "./bridge.js";
 import { createEditor } from "./editor.js";
+import { workerMeshBuild, type MeshBuild } from "./meshbuild.js";
 import { EDITOR_HELP } from "./guidelinks.js";
 import { followPulls } from "./followpulls.js";
 import { createHome, type SavedDesign } from "./home.js";
@@ -35,12 +36,16 @@ const root = createRoot(document.getElementById("app")!);
 root.render(createElement(App, { toasts, router }));
 
 async function main() {
+  let build: MeshBuild;
   try {
     // Fetched from its URL, a file of its own beside the script (ADR 0032). A file a deploy has replaced
     // answers with the app's page, not a 404, so the type says whether this is the WASM.
     const res = await fetch(wasmUrl);
     if (!res.ok || !res.headers.get("content-type")?.includes("wasm")) throw new Error("the app was updated; reload the page");
-    await initGeometry(new Uint8Array(await res.arrayBuffer()));
+    const wasm = new Uint8Array(await res.arrayBuffer());
+    // The Editor's meshes are built in a Worker (#552), which loads the WASM from these bytes.
+    build = workerMeshBuild(wasm.slice());
+    await initGeometry(wasm);
   } catch (e) {
     // The page built ahead of the app goes too, as its controls would do nothing (#481).
     flushSync(() => root.render(createElement(App, { toasts, router, failed: e instanceof Error ? e.message : String(e) })));
@@ -207,6 +212,7 @@ async function main() {
   const editor = createEditor({
     host,
     toast,
+    build,
     goHome() {
       router.go({ view: "home" });
     },

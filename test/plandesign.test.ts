@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
+import { hasMeshes, lettered, withMeshes } from "../src/app/plansession.js";
 import {
   DesignError,
   dividerRange,
@@ -45,6 +46,16 @@ describe("planDesign", () => {
     const plan = planDesign(moved);
     expect(plan.layout.compartments).not.toEqual(planDesign(d).layout.compartments);
     expect(planOf(plan)).toEqual(planOf(generate(moved)));
+  });
+
+  it.each(TEMPLATES.map((t) => [t.name, t] as const))("%s: the plan with a build's meshes is what generate() gives the Editor (#552)", (_, t) => {
+    const d = { ...loadDesign(t.text), scoop: 8, topEdge: { style: "round" as const, size: 0.6 } };
+    const planned = lettered(d, planDesign(d));
+    expect(hasMeshes(planned.result)).toBe(false);
+    const full = withMeshes(planned.result, generate(d).tiles.map((x) => x.stl));
+    expect(hasMeshes(full)).toBe(true);
+    expect(full).toEqual(lettered(d, generate(d)).result);
+    expect(() => withMeshes(planned.result, [])).toThrow();
   });
 
   it("the same warnings: a forced seam, a seam not possible, a tile too large and a gap", () => {
