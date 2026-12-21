@@ -80,6 +80,21 @@ export function named(d: Design, raw: GenerateResult): GenerateResult {
   return r;
 }
 
+/** Whether `r`'s tiles have their meshes: a plan (`planDesign`) has none. */
+export const hasMeshes = (r: GenerateResult) => r.tiles.every((t) => t.stl.byteLength > 0);
+
+/**
+ * `r` with the meshes a build of its design made (#552), in its tiles' order. Keeps what's derived
+ * from `r`, since none of that comes from the meshes.
+ */
+export function withMeshes(r: GenerateResult, stls: readonly Uint8Array[]): GenerateResult {
+  if (stls.length !== r.tiles.length) throw new Error(`the 3D build made ${stls.length} tiles, the plan has ${r.tiles.length}`);
+  const next = { ...r, tiles: r.tiles.map((t, i) => ({ ...t, stl: stls[i] })) };
+  const known = derivations.get(r);
+  if (known) derivations.set(next, known);
+  return next;
+}
+
 export function lettered(d: Design, raw: GenerateResult): { design: Design; result: GenerateResult } {
   const x = derived(d, raw);
   const letters = letterMap(x.pieces);

@@ -451,6 +451,10 @@ export function createView(events: ViewEvents) {
         update();
       });
     },
+    /** Shows no meshes in the 3D preview until the next `setModel` that has them. */
+    clearMeshes() {
+      preview.set({ model: EMPTY_MODEL });
+    },
     setSelection(next: PreviewSelection) {
       const was = preview.get().selection;
       const { divider, cell } = selectionChange(was, next);

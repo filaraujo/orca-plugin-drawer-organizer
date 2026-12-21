@@ -30,6 +30,7 @@ import { planHandle, type PlanEvents, type PlanInput, type SeamTapTarget, type S
 import {
   createPlanSession,
   derived,
+  hasMeshes,
   kept,
   laidOf,
   lettered,
@@ -38,6 +39,7 @@ import {
   planInputOf,
   stripItems,
   withPiece as withPieceNow,
+  withMeshes,
   type PieceWall,
 } from "./plansession.js";
 import type { Built, InspectorApi } from "./components/Inspector/Inspector.js";
@@ -58,6 +60,7 @@ import { sizedPieceSides, sizeMarks, sizeRowsOf } from "./sizerows.js";
 import { dividerFootprint } from "./wallpick.js";
 import type { SizeAxis } from "./resize.js";
 import { createEditorStore, createStore, type EditorState, type ExportUi } from "./store.js";
+import type { MeshBuild } from "./meshbuild.js";
 
 export interface EditorDeps {
   host: boolean;
@@ -68,6 +71,11 @@ export interface EditorDeps {
   duplicate(design: Design): void;
   /** A design opened with no id was saved for the first time, as `id`. */
   created?(id: string): void;
+  /**
+   * Builds the tiles' meshes off the main thread (#552): an edit then answers from `planDesign()` and
+   * the 3D view takes the meshes when they come. Without it, an edit builds them at once, with `generate()`.
+   */
+  build?: MeshBuild;
 }
 
 export type Editor = ReturnType<typeof createEditor>;
@@ -125,21 +133,57 @@ export function createEditor(deps: EditorDeps) {
   });
   const plan = planHandle();
 
+  const viewModel = (d: Design, r: GenerateResult) => ({
+    size: insertSize(d),
+    tileGap: d.tileGap,
+    shape: { floor: d.floor, scoop: d.scoop },
+    tiles: r.tiles,
+    cells: derived(d, r).cells,
+  });
+
+  /** The build of the meshes running for the last edit, if any (#552). */
+  let building: Promise<void> | null = null;
+  /** The last edit's meshes failed to build: export has none to write. */
+  let buildFailed = false;
+  /**
+   * Builds the meshes of `r`, the plan of `d`, and shows them once they come, if `r` is still the
+   * last good result by then: a build an edit replaced is dropped.
+   */
+  function buildMeshes(build: MeshBuild, d: Design, r: GenerateResult) {
+    buildFailed = false;
+    const job: Promise<void> = build(d)
+      .then((stls) => {
+        const { good, result } = st();
+        if (!stls || good?.result !== r) return;
+        const full = withMeshes(r, stls);
+        view.setModel(viewModel(good.design, full));
+        set({ good: { design: good.design, result: full }, ...(result === r && { result: full }) });
+      })
+      .catch((e: unknown) => {
+        if (st().good?.result !== r) return;
+        buildFailed = true;
+        deps.toast(`The 3D model couldn't be built: ${e instanceof Error ? e.message : String(e)}`, "err");
+      });
+    building = job;
+    void job.finally(() => {
+      if (building === job) building = null;
+    });
+  }
+
+  /** Waits for the last edit's meshes; false when it has none to export. */
+  async function meshesReady(): Promise<boolean> {
+    while (building) await building;
+    const { result } = st();
+    return !!result && !buildFailed && hasMeshes(result);
+  }
+
   function apply(candidate: Design, force = true, rough = false): boolean {
     let made: { design: Design; result: GenerateResult };
+    const later = rough ? undefined : deps.build;
     try {
-      made = lettered(candidate, rough ? planDesign(candidate) : generate(candidate));
+      made = lettered(candidate, rough || later ? planDesign(candidate) : generate(candidate));
       const { design: d, result: r } = made;
-      view.setModel(
-        {
-          size: insertSize(d),
-          tileGap: d.tileGap,
-          shape: { floor: d.floor, scoop: d.scoop },
-          tiles: r.tiles,
-          cells: derived(d, r).cells,
-        },
-        !rough,
-      );
+      view.setModel(viewModel(d, r), !rough && !later);
     } catch (e) {
       if (!force) return false;
       const problems = e instanceof DesignError ? e.problems : [(e as Error).message];
@@ -159,6 +203,7 @@ export function createEditor(deps: EditorDeps) {
       selection: kept(selection, r),
       exp: tiles && tiles.length !== exp.picked!.size ? { ...exp, picked: new Set(tiles) } : exp,
     });
+    if (later) buildMeshes(later, d, r);
     keepStretch();
     scheduleSave();
     return true;
@@ -587,11 +632,18 @@ export function createEditor(deps: EditorDeps) {
     openFile: () => deps.openFile(),
   };
 
-  async function runExport() {
+  /** The export running, which a second click waits on rather than writing the files again. */
+  let exporting: Promise<void> | null = null;
+  function runExport() {
+    exporting ??= writeExport().finally(() => (exporting = null));
+    return exporting;
+  }
+  async function writeExport() {
     if (!st().design || !st().result) return;
     if (!deps.host) return deps.toast("Export needs a host", "err");
     flushFormEdit();
     await saveNow();
+    if (!(await meshesReady())) return deps.toast("The 3D model isn't built, so there's nothing to export. Change the design and try again.", "err");
     const { design, result, exp } = st();
     if (!design || !result) return;
     const tiles = result.tiles;
@@ -701,6 +753,8 @@ export function createEditor(deps: EditorDeps) {
           exp: { ...s.exp, open: false, picked: null },
           good: undefined,
         }));
+        // Another design's meshes would show until this one's are built.
+        if (deps.build) view.clearMeshes();
         apply(d);
         if (!st().good) view.clearModel();
         history.reset(snapshot());
