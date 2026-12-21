@@ -1,4 +1,5 @@
 import Module from "manifold-3d/manifold.js";
+import { buildCove } from "./cove.js";
 import { dividerHeight, dividerNotch, innerRegion, notchesAt, insertSize, seamShare, seamWallThickness, validateDesign, type Design } from "./design.js";
 import { computeLayout, isFree, type Compartment, type DividerBox, type EffectiveNotch, type LayoutNode, type Rect } from "./layout.js";
 import { notchEdge, notchSpan, placeEdge } from "./notch.js";
@@ -595,19 +596,13 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
       const m = reaches.length;
       if (m) {
         const groups = scoopGroups(reaches, SCOOP_TOL);
-        const block = own(own(own(free.offset(sw / 4, "Miter")).extrude(z(m) - floor / 2)).translate([0, 0, floor / 2]));
-        const hollows = groups.map(([from, to], g) => {
+        const footprint = own(free.offset(sw / 4, "Miter"));
+        const bands = groups.map(([from, to]) => {
           const reach = arcInset(r, (r * from) / n, (r * to) / n);
-          const kept = own(own(free.offset(-reach, "Round", 2, CIRCLE_SEGMENTS)).simplify(MIN_BAND / 10));
-          const z0 = g === 0 ? 0 : z(from);
-          const z1 = g === groups.length - 1 ? z(m) + 1 : z(to) + r / n / 2;
-          return own(own(kept.extrude(z1 - z0)).translate([0, 0, z0]));
+          return { outline: own(own(free.offset(-reach, "Round", 2, CIRCLE_SEGMENTS)).simplify(MIN_BAND / 10)), top: z(to) };
         });
-        lap("scoopLayers", ...hollows);
-        const hollow = own(Manifold.union(hollows));
-        lap("scoopUnion", hollow);
-        const cove = own(block.subtract(hollow));
-        lap("scoopCarve", cove);
+        lap("scoopLayers");
+        const cove = buildCove(wasm, own, footprint, bands, { bottom: floor / 2, clear: MIN_BAND / 10, overlap: r / n / 2, lap });
         tray = own(Manifold.union([tray, cove]));
       }
     }
