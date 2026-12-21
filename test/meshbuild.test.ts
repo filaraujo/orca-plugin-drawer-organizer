@@ -53,14 +53,17 @@ describe("workerMeshBuild", () => {
     expect(await c).toEqual([stl(3)]);
   });
 
-  it("rejects a build the Worker couldn't make, and goes on to the next", async () => {
+  it("gives up on a Worker that couldn't build: that design and the next build on the page's thread", async () => {
     const w = fakeWorker();
     const build = workerMeshBuild(new Uint8Array(), () => w as unknown as Worker);
     const a = build(design("a"));
     const b = build(design("b"));
-    w.reply({ error: "no luck" });
-    await expect(a).rejects.toThrow("no luck");
-    expect(builds(w)).toEqual(["a", "b"]);
+    w.reply({ error: "out of memory" });
+    expect(w.terminated).toBe(true);
+    // No geometry engine in this test, so the page's thread fails too, as generate() does.
+    await expect(a).rejects.toThrow("initGeometry");
+    await expect(b).rejects.toThrow("initGeometry");
+    expect(builds(w)).toEqual(["a"]);
   });
 
   it("builds on the page's thread when the Worker can't start or breaks", async () => {

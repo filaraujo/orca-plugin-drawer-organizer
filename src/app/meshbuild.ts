@@ -22,13 +22,15 @@ const here: MeshBuild = async (design) => generate(design).tiles.map((t) => t.st
 
 /**
  * Builds in a Web Worker (`buildworker.ts`), one design at a time. A design asked for while another builds
- * waits, and a newer one takes its place. A Worker that can't start or load builds on the page's thread.
+ * waits, and a newer one takes its place. A Worker that can't start, load or build gives up for good: its
+ * design and every later one build on the page's thread. A design `planDesign()` took fails only there,
+ * in the geometry engine, so a failed build is the Worker's engine, not the design.
  */
 export function workerMeshBuild(wasm: Uint8Array, start: () => Worker = () => new BuildWorker()): MeshBuild {
   let worker: Worker;
   try {
     worker = start();
-    worker.postMessage({ wasm } satisfies BuildRequest);
+    worker.postMessage({ wasm } satisfies BuildRequest, [wasm.buffer]);
   } catch {
     return here;
   }
@@ -45,24 +47,25 @@ export function workerMeshBuild(wasm: Uint8Array, start: () => Worker = () => ne
     running = null;
     void settle(job, here(job.design)).finally(next);
   }
-  worker.onmessage = ({ data }: MessageEvent<BuildReply>) => {
-    const job = running;
-    running = null;
-    if (job) {
-      if ("stls" in data) job.resolve(data.stls);
-      else job.reject(new Error(data.error));
-    }
-    next();
-  };
-  // The Worker's script didn't load or threw outside a build: from now on, build here.
-  worker.onerror = (e) => {
-    e.preventDefault();
+  /** From now on, build here: the running design first. */
+  function giveUp() {
     broken = true;
     worker.terminate();
     const job = running;
     running = null;
-    if (job) void settle(job, here(job.design));
+    if (job) return void settle(job, here(job.design)).finally(next);
     next();
+  }
+  worker.onmessage = ({ data }: MessageEvent<BuildReply>) => {
+    if (!("stls" in data)) return giveUp();
+    running?.resolve(data.stls);
+    running = null;
+    next();
+  };
+  // The Worker's script didn't load or threw outside a build.
+  worker.onerror = (e) => {
+    e.preventDefault();
+    giveUp();
   };
 
   return (design) =>

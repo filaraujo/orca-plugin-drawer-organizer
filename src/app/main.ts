@@ -43,9 +43,10 @@ async function main() {
     const res = await fetch(wasmUrl);
     if (!res.ok || !res.headers.get("content-type")?.includes("wasm")) throw new Error("the app was updated; reload the page");
     const wasm = new Uint8Array(await res.arrayBuffer());
-    // The Editor's meshes are built in a Worker (#552), which loads the WASM from these bytes.
-    build = workerMeshBuild(wasm.slice());
+    const copy = wasm.slice();
     await initGeometry(wasm);
+    // The Editor's meshes are built in a Worker (#552), which loads the WASM from a copy of these bytes.
+    build = workerMeshBuild(copy);
   } catch (e) {
     // The page built ahead of the app goes too, as its controls would do nothing (#481).
     flushSync(() => root.render(createElement(App, { toasts, router, failed: e instanceof Error ? e.message : String(e) })));

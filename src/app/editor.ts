@@ -146,12 +146,12 @@ export function createEditor(deps: EditorDeps) {
   /** The last edit's meshes failed to build: export has none to write. */
   let buildFailed = false;
   /**
-   * Builds the meshes of `r`, the plan of `candidate`, and shows them once they come, if `r` is still the
+   * Builds the meshes of `r`, the plan of `d`, and shows them once they come, if `r` is still the
    * last good result by then: a build an edit replaced is dropped.
    */
-  function buildMeshes(build: MeshBuild, candidate: Design, r: GenerateResult) {
+  function buildMeshes(build: MeshBuild, d: Design, r: GenerateResult) {
     buildFailed = false;
-    const job: Promise<void> = build(candidate)
+    const job: Promise<void> = build(d)
       .then((stls) => {
         const { good, result } = st();
         if (!stls || good?.result !== r) return;
@@ -203,7 +203,7 @@ export function createEditor(deps: EditorDeps) {
       selection: kept(selection, r),
       exp: tiles && tiles.length !== exp.picked!.size ? { ...exp, picked: new Set(tiles) } : exp,
     });
-    if (later) buildMeshes(later, candidate, r);
+    if (later) buildMeshes(later, d, r);
     keepStretch();
     scheduleSave();
     return true;
@@ -632,7 +632,13 @@ export function createEditor(deps: EditorDeps) {
     openFile: () => deps.openFile(),
   };
 
-  async function runExport() {
+  /** The export running, which a second click waits on rather than writing the files again. */
+  let exporting: Promise<void> | null = null;
+  function runExport() {
+    exporting ??= writeExport().finally(() => (exporting = null));
+    return exporting;
+  }
+  async function writeExport() {
     if (!st().design || !st().result) return;
     if (!deps.host) return deps.toast("Export needs a host", "err");
     flushFormEdit();
