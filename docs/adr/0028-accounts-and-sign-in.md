@@ -28,6 +28,6 @@ Signed-in users will sync their designs between machines (#320). Sign-in is SSO 
 
 ## One address
 
-The plugin loads the app from `https://drawers.exactfit.design/`, not `drawer-organizer.exact-fit.workers.dev`. A redirect URI is the request's origin, and the OAuth apps accept only `drawers.exactfit.design`, so sign-in has to run on that host. The workers.dev address still serves the app, but sign-in fails there. Its browser designs stay on it, because `localStorage` belongs to one origin, so it isn't redirected. It also can't be turned off: plugins 0.6.2 and 0.6.3 load the app from it. Its pages name `drawers.exactfit.design` as their canonical URL, so search engines index one copy.
+The plugin loads the app from `https://drawers.exactfit.design/`, not `drawer-organizer.exact-fit.workers.dev`. A redirect URI is the request's origin, and the OAuth apps accept only `drawers.exactfit.design`, so sign-in has to run on that host. The workers.dev address still serves the app, but sign-in fails there. Its browser designs stay on it, because `localStorage` belongs to one origin, so it isn't redirected. It also can't be turned off: plugins 0.4.0 to 0.37.1 load the app from it (0.6.2 and 0.6.3 were released). Its pages name `drawers.exactfit.design` as their canonical URL, so search engines index one copy.
 
 Preview URLs (`<version>-drawer-organizer.exact-fit.workers.dev`) are off, `preview_urls` in `wrangler.jsonc`. Nothing uses them, and each one kept an old version of the Worker public, on the live database.

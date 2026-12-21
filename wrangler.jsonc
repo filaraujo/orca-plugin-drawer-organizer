@@ -1,7 +1,7 @@
 {
   "name": "drawer-organizer",
   "compatibility_date": "2026-11-28",
-  // The workers.dev address stays on for plugins 0.6.2 and 0.6.3, which load the app from it. Preview URLs are off (ADR 0028).
+  // The workers.dev address stays on for plugins 0.4.0 to 0.37.1, which load the app from it. Preview URLs are off (ADR 0028).
   "workers_dev": true,
   "preview_urls": false,
   // Built by `npm run build:web`. It answers the account routes and hands every other path to the app's assets.
