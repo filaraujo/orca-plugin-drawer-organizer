@@ -9,7 +9,7 @@ export interface AccountView {
   initials: string;
   /** The first sign-in's upload, while it runs. */
   upload: { done: number; total: number } | null;
-  /** After a sign-in that left designs Not synced, until dismissed. */
+  /** After a sign-in that left designs Not synced, until dismissed or none are left; its counts follow the sync engine's. */
   result: { synced: number; left: number } | null;
   /** The sync engine's status, and when it last finished a pass. */
   status: SyncStatus;
@@ -56,7 +56,17 @@ export function accountState(sync: SyncLike, opts: { now?: () => number; nameOf(
   const store = createStore<AccountView>({ account: null, initials: "", upload: null, result: null, status: sync.status, lastSynced: 0, rev: 0 });
   const st = store.get;
   /** Every change tells the readers, as the sync engine's own state may have changed with it. */
-  const change = (patch: Partial<AccountView>) => store.set((s) => ({ ...patch, rev: s.rev + 1 }));
+  const change = (patch: Partial<AccountView>) =>
+    store.set((s) => {
+      const next = { ...s, ...patch, rev: s.rev + 1 };
+      // The result's counts follow the designs still Not synced (#540): one deleted, turned on or
+      // moved into a project leaves it; the line goes when none are left.
+      if (next.result && !("result" in patch)) {
+        const left = sync.notSynced().size;
+        next.result = left ? { synced: sync.count, left } : null;
+      }
+      return next;
+    });
   /** A pass started by a sign-in is running: its upload shows, and its uploads aren't toasted. */
   let signingIn = false;
   /** Designs Not synced at the end of the last pass while signed in: one of these uploading later is toasted. */
