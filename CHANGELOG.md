@@ -2,6 +2,13 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## [0.46.2](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.46.1...v0.46.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* **home:** first sign-in strip's count follows designs left unsynced ([#540](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/540)) ([#546](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/546)) ([42cccb7](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/42cccb7120367bd07515b12523ab293961588b53))
+
 ## [0.46.1](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.46.0...v0.46.1) (2026-12-20)
 
 
