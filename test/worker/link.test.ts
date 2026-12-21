@@ -34,7 +34,9 @@ describe("/link: entering Orca's code in a browser", () => {
     const typed = ` ${handoff.code.slice(0, 3).toLowerCase()} ${handoff.code.slice(3)} `;
     const res = await enter(system, typed);
     expect(res.status).toBe(200);
-    const links = providerLinks(await res.text());
+    const page = await res.text();
+    const links = providerLinks(page);
+    for (const name of ["Google", "GitHub", "Microsoft"]) expect(page).toMatch(new RegExp(`aria-label="Continue with ${name}"[^>]*><svg`));
     expect(links).toEqual(["google", "github", "microsoft"].map((p) => `/auth/${p}/start?handoff=${encodeURIComponent(handoff.id)}`));
 
     const confirm = await h.signIn(system, person("github", "ada@example.com"), links[1]);
