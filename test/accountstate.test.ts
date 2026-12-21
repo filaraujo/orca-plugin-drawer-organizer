@@ -108,6 +108,27 @@ describe("accountState: first sign-in (#323)", () => {
     expect(s.view.result).toBeNull();
   });
 
+  it("the result's counts follow the designs left Not synced, and it goes when none are (#540)", () => {
+    const { s, sync } = setup();
+    s.signedIn(sam, true);
+    sync.count = 9;
+    sync.held = new Set(["x", "y"]);
+    sync.emit({ type: "status", status: "synced" });
+    expect(s.view.result).toEqual({ synced: 9, left: 2 });
+    // One turned on (or moved into a project) uploads on the next pass.
+    sync.count = 10;
+    sync.held = new Set(["y"]);
+    sync.emit({ type: "not-synced", ids: ["y"] });
+    expect(s.view.result).toEqual({ synced: 10, left: 1 });
+    // The other is deleted.
+    sync.held = new Set();
+    sync.emit({ type: "designs-changed" });
+    expect(s.view.result).toBeNull();
+    sync.held = new Set(["z"]);
+    sync.emit({ type: "not-synced", ids: ["z"] });
+    expect(s.view.result).toBeNull();
+  });
+
   it("no result line when every design fit", () => {
     const { s, sync } = setup();
     s.signedIn(sam, true);
