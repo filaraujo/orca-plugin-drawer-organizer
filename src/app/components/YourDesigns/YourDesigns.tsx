@@ -66,6 +66,7 @@ export function YourDesigns({
 }) {
   // Projects (#399): Home's own store and actions, from `HomeContext`.
   const { projects: store } = useHome();
+  const column = useStore(store, (s) => s.column);
   const on = useStore(store, (s) => s.on);
   const picked = useStore(store, (s) => s.picked);
   const placed = useStore(store, (s) => s.placed);
@@ -110,7 +111,7 @@ export function YourDesigns({
       <div
         className={cx(
           "flex items-center justify-center border-2 border-dashed border-line2",
-          on ? "m-3 min-h-69 flex-col gap-1 rounded-10 px-6 text-center text-14 text-muted2 max-[599.98px]:min-h-45" : "h-45 rounded-14 text-muted",
+          column ? "m-3 min-h-69 flex-col gap-1 rounded-10 px-6 text-center text-14 text-muted2 max-[599.98px]:min-h-45" : "h-45 rounded-14 text-muted",
         )}
       >
         {name ? `No designs in ${name} yet` : "No designs yet"}
@@ -137,7 +138,7 @@ export function YourDesigns({
     <div
       ref={list}
       data-list="designs"
-      className={on ? "ml-45 min-h-75 overflow-hidden max-[599.98px]:ml-0 max-[599.98px]:min-h-0" : undefined}
+      className={column ? "ml-45 min-h-75 overflow-hidden max-[599.98px]:ml-0 max-[599.98px]:min-h-0" : undefined}
     >
       {rows}
     </div>
@@ -155,8 +156,9 @@ export function YourDesigns({
       <div className="flex flex-col" hidden={!strip}>
         {strip && <SyncStrip view={strip} onShow={showNotSynced} onDismiss={() => account?.dismissResult()} />}
       </div>
-      <Card as="div" bare={!on && !designs.length} className="relative overflow-hidden">
-        {on && <ProjectsColumn />}
+      <Card as="div" bare={!column && !designs.length} className="relative overflow-hidden">
+        {/* Drawn again on sign-in or out, so a project's open ⋯ or Delete project… doesn't outlive the session (#548). */}
+        {column && <ProjectsColumn key={on ? "in" : "out"} />}
         {listEl}
       </Card>
       {menu && (
@@ -372,7 +374,7 @@ function NotSyncedMark({ why, reasonOnly }: { why: string; reasonOnly: boolean }
 }
 
 /**
- * A design's ⋯ menu: Rename, Duplicate, Move to project and Sync when signed in, and Delete, which
+ * A design's ⋯ menu: Rename, Duplicate, Move to project (greyed signed out) and Sync when signed in, and Delete, which
  * asks again in place for 3 s.
  */
 function RowMenu({
@@ -425,7 +427,15 @@ function RowMenu({
       >
         Duplicate
       </MenuItem>
-      {/* Move to project (#399), with the projects in a submenu beside it, or in this menu's place on a phone. A design that can't sync (over 256 KB) has it greyed. */}
+      {/* Move to project (#399), with the projects in a submenu beside it, or in this menu's place on a phone. A design that can't sync (over 256 KB) has it greyed; signed out it's greyed and says why (#548). */}
+      {account && !move && (
+        <MenuItem tone="off">
+          <span className="flex flex-col gap-0.5">
+            Move to project
+            <small className="text-12 text-muted">Sign in to move designs</small>
+          </span>
+        </MenuItem>
+      )}
       {move &&
         (move.blocked ? (
           <MenuItem tone="off">

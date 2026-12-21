@@ -105,11 +105,14 @@ export function createHome(deps: HomeDeps) {
     const placed: Record<string, string | null> = on ? Object.fromEntries(designs.map((d) => [d.id, state!.projectOf(d.id)])) : {};
     const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
     projects.set({
+      column: !!state,
       on,
       projects: same(list, was.projects) ? was.projects : list,
       placed: same(placed, was.placed) ? was.placed : placed,
       count: designs.length,
       picked: was.picked && list.some((p) => p.id === was.picked) ? was.picked : null,
+      // Signed out, a name being typed goes, so it doesn't come back on the next sign-in (#548).
+      naming: on ? was.naming : null,
     });
   }
 
