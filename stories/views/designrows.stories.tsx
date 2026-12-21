@@ -230,14 +230,14 @@ export const SyncBlocked: StoryObj = {
   },
 };
 
-/** Signed out: no Sync item. */
+/** Signed out: no Sync item; Move to project greyed, saying why (#548). */
 export const SyncSignedOut: StoryObj = {
   name: "Row menu · signed out",
   render: list(out.designs, out.held, true),
   async play({ canvasElement }) {
     await rowsDrawn(canvasElement);
     await userEvent.click(moreOf(row(canvasElement)));
-    await waitFor(() => expect(menuItems().map((m) => m.textContent)).toEqual(["Rename", "Duplicate", "Delete"]));
+    await waitFor(() => expect(menuItems().map((m) => m.textContent)).toEqual(["Rename", "Duplicate", "Move to projectSign in to move designs", "Delete"]));
     await expect(document.querySelector("[role=menu] [role=separator]")).toBeNull();
   },
 };

@@ -13,7 +13,9 @@ export interface Naming {
  * and `naming`, and the list follows `picked`.
  */
 export interface HomeState {
-  /** Signed in: Home has the projects column. */
+  /** Accounts are offered here: Home has the projects column, signed in or out, so signing in doesn't move the list (#548). */
+  column: boolean;
+  /** Signed in: the column lists the account's projects and New project. */
   on: boolean;
   projects: readonly Project[];
   /** Each listed design's project, by design id; null when unfiled. */
@@ -27,7 +29,7 @@ export interface HomeState {
 
 export type HomeStore = Store<HomeState>;
 
-export const createHomeStore = (): HomeStore => createStore<HomeState>({ on: false, projects: [], placed: {}, count: 0, picked: null, naming: null });
+export const createHomeStore = (): HomeStore => createStore<HomeState>({ column: false, on: false, projects: [], placed: {}, count: 0, picked: null, naming: null });
 
 /** How many designs each project holds, by project id. */
 export function counts(placed: HomeState["placed"]): Map<string, number> {

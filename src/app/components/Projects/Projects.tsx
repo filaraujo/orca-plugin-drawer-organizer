@@ -24,10 +24,12 @@ export interface ProjectActions {
 /**
  * Home's projects column (FINAL · Home projects): All designs, each project with its count and a ⋯
  * on hover for Rename and Delete project…, and New project, which turns into a name field in place.
- * Signed out it draws nothing.
+ * Signed out it keeps its place, with All designs and a line saying projects come with signing in,
+ * so a sign-in only fills it (FINAL · Home projects · signed out, #548).
  */
 export function ProjectsColumn() {
   const { projects: store, projectActions: actions } = useHome();
+  const column = useStore(store, (s) => s.column);
   const on = useStore(store, (s) => s.on);
   const projects = useStore(store, (s) => s.projects);
   const placed = useStore(store, (s) => s.placed);
@@ -36,7 +38,7 @@ export function ProjectsColumn() {
   const naming = useStore(store, (s) => s.naming);
   const [menu, setMenu] = useState<{ project: Project; anchor: HTMLElement } | null>(null);
   const [deleting, setDeleting] = useState<{ project: Project; designs: string[] } | null>(null);
-  if (!on) return null;
+  if (!column) return null;
   const n = counts(placed);
 
   /** Enter or a click away keeps the name: a new project is made and picked; Esc (null) cancels. */
@@ -73,28 +75,32 @@ export function ProjectsColumn() {
     >
       <Entry label="All designs" n={count} on={picked === null} onClick={() => store.set({ picked: null })} />
       <span className="flex-none px-2 pt-2.5 pb-1 text-11 font-semibold tracking-[.06em] text-muted uppercase">{projects.length > 8 ? `Projects · ${projects.length}` : "Projects"}</span>
-      <div className="flex min-h-0 flex-col gap-0.5 overflow-y-auto max-[599.98px]:max-h-40" data-list="projects">
-        {projects.map((p) =>
-          naming?.id === p.id ? (
-            <NameField key={p.id} initial={p.name} label="Project name" onDone={(v) => void named(naming, v, p.name)} />
-          ) : (
-            <div key={p.id} className="group/project relative flex-none">
-              <Entry more label={p.name} n={n.get(p.id) ?? 0} on={picked === p.id} onClick={() => store.set({ picked: p.id })} />
-              <IconButton
-                label={`${p.name} actions`}
-                size="sm"
-                bare
-                className="absolute top-1.5 right-1.5 text-muted opacity-0 group-[:hover]/project:opacity-100 hover:bg-soft3 hover:text-ink focus-visible:opacity-100 aria-expanded:bg-soft3 aria-expanded:text-ink aria-expanded:opacity-100"
-                aria-expanded={menu?.project.id === p.id}
-                onClick={(e) => setMenu(menu?.project.id === p.id ? null : { project: p, anchor: e.currentTarget })}
-              >
-                <Dots />
-              </IconButton>
-            </div>
-          ),
-        )}
-      </div>
-      {naming?.id === null ? (
+      {on ? (
+        <div className="flex min-h-0 flex-col gap-0.5 overflow-y-auto max-[599.98px]:max-h-40" data-list="projects">
+          {projects.map((p) =>
+            naming?.id === p.id ? (
+              <NameField key={p.id} initial={p.name} label="Project name" onDone={(v) => void named(naming, v, p.name)} />
+            ) : (
+              <div key={p.id} className="group/project relative flex-none">
+                <Entry more label={p.name} n={n.get(p.id) ?? 0} on={picked === p.id} onClick={() => store.set({ picked: p.id })} />
+                <IconButton
+                  label={`${p.name} actions`}
+                  size="sm"
+                  bare
+                  className="absolute top-1.5 right-1.5 text-muted opacity-0 group-[:hover]/project:opacity-100 hover:bg-soft3 hover:text-ink focus-visible:opacity-100 aria-expanded:bg-soft3 aria-expanded:text-ink aria-expanded:opacity-100"
+                  aria-expanded={menu?.project.id === p.id}
+                  onClick={(e) => setMenu(menu?.project.id === p.id ? null : { project: p, anchor: e.currentTarget })}
+                >
+                  <Dots />
+                </IconButton>
+              </div>
+            ),
+          )}
+        </div>
+      ) : (
+        <p className="px-2 pt-1 text-12 leading-4.25 text-muted2">Sign in to group designs into projects.</p>
+      )}
+      {!on ? null : naming?.id === null ? (
         <NameField initial="" label="New project name" onDone={(v) => void named(naming, v, "")} />
       ) : (
         <button type="button" className={cx(ENTRY, "px-2 text-muted2 hover:bg-hair [&>svg]:flex-none")} onClick={() => store.set({ naming: { id: null } })}>

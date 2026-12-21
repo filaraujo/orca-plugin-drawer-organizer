@@ -37,7 +37,7 @@ function mount(o: { projects?: Project[]; pick?: string; held?: Record<string, H
   return <HomePart home={storyHome({ designs: d.all, account })} selector={LIST} width={900} pick={o.pick} />;
 }
 
-/** The projects column, or null when signed out. */
+/** The projects column, or null where there are no accounts. */
 const column = (root: HTMLElement) => within(root).queryByRole("navigation", { name: "Projects" });
 /** The picked entry's text: its name, then its count. */
 const picked = (root: HTMLElement) => column(root)?.querySelector("[aria-current]")?.textContent;
@@ -455,12 +455,69 @@ export const Empty: StoryObj = {
   },
 };
 
-/** Signed out: no projects column, this machine's designs as before. */
+/** Signed out (FINAL · Home projects · signed out, #548): the column stays, with All designs and a line for projects; no New project. */
 export const SignedOut: StoryObj = {
-  name: "Signed out: no projects",
+  name: "Signed out: the column, no projects",
   render: () => mount({ signedOut: true }),
   async play({ canvasElement }) {
-    await expect(column(canvasElement)).toBeNull();
+    await ready(canvasElement);
+    await expect(side(canvasElement)).toEqual(["All designs 11"]);
+    await expect(picked(canvasElement)).toBe("All designs11");
+    await expect(column(canvasElement)!.textContent).toContain("Sign in to group designs into projects.");
+    await expect(within(column(canvasElement)!).queryByRole("button", { name: "New project" })).toBeNull();
+    await expect(within(column(canvasElement)!).queryByRole("link")).toBeNull();
     await expect(names(canvasElement)).toHaveLength(11);
+  },
+};
+
+/** Signed out, a design's ⋯ keeps Move to project, greyed, saying why; there's no Sync. */
+export const SignedOutMenu: StoryObj = {
+  name: "Signed out: Move to project greyed",
+  render: () => mount({ signedOut: true }),
+  async play({ canvasElement }) {
+    await ready(canvasElement);
+    await userEvent.click(moreOf(designRows(canvasElement)[0]));
+    const move = await item("Move to projectSign in to move designs");
+    await expect(move.getAttribute("aria-disabled")).toBe("true");
+    await expect(move.hasAttribute("aria-haspopup")).toBe(false);
+    await expect(menuItems().map((m) => m.textContent)).toEqual(["Rename", "Duplicate", "Move to projectSign in to move designs", "Delete"]);
+    await userEvent.click(move);
+    await expect(document.querySelectorAll("[role=menu]")).toHaveLength(1);
+  },
+};
+
+/** The session ends while Home is open: the projects leave the column, Kitchen goes back to All designs, New project goes. */
+export const SessionEnded: StoryObj = {
+  name: "Session ended: back to the signed-out column",
+  render: () => {
+    const d = designs();
+    const account = fakeAccount({ projects: [GARAGE, KITCHEN, WORKSHOP], placed: d.placed });
+    return (
+      <div data-pick="Kitchen">
+        <button type="button" data-end onClick={() => account.emit({ type: "status", status: "signed-out" })}>
+          End session
+        </button>
+        <HomePart home={storyHome({ designs: d.all, account: account.state })} selector={LIST} width={900} />
+      </div>
+    );
+  },
+  async play({ canvasElement }) {
+    await ready(canvasElement);
+    await expect(names(canvasElement)).toHaveLength(3);
+    canvasElement.querySelector<HTMLElement>("[data-end]")!.click();
+    await waitFor(() => expect(side(canvasElement)).toEqual(["All designs 11"]));
+    await expect(picked(canvasElement)).toBe("All designs11");
+    await expect(within(column(canvasElement)!).queryByRole("button", { name: "New project" })).toBeNull();
+    await expect(names(canvasElement)).toHaveLength(11);
+  },
+};
+
+/** No accounts here at all: nothing to sign in to, so no column. */
+export const NoAccounts: StoryObj = {
+  name: "No accounts: no column",
+  render: () => <HomePart home={storyHome({ designs: designs().all })} selector={LIST} width={900} />,
+  async play({ canvasElement }) {
+    await waitFor(() => expect(names(canvasElement)).toHaveLength(11));
+    await expect(column(canvasElement)).toBeNull();
   },
 };

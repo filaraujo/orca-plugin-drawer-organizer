@@ -105,6 +105,7 @@ export function createHome(deps: HomeDeps) {
     const placed: Record<string, string | null> = on ? Object.fromEntries(designs.map((d) => [d.id, state!.projectOf(d.id)])) : {};
     const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
     projects.set({
+      column: !!state,
       on,
       projects: same(list, was.projects) ? was.projects : list,
       placed: same(placed, was.placed) ? was.placed : placed,
