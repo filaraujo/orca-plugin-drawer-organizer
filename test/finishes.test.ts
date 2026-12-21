@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { TEMPLATES } from "../src/app/templates.js";
-import { generate, initGeometry, innerRegion, loadDesign, setDividerHeight, setNotch, setSeam, splitCell, type Design } from "../src/core/index.js";
+import { equalParts, generate, initGeometry, innerRegion, loadDesign, setDividerHeight, setNotch, setSeam, splitCell, type Design } from "../src/core/index.js";
 import { plainDesign } from "./support/designs.js";
 import { readStl } from "./support/stl-reader.js";
 
@@ -70,6 +70,16 @@ describe("scoop fillet", () => {
     const plain = volume(d);
     d.scoop = 0;
     expect(volume(d)).toBeCloseTo(plain, 6);
+  });
+
+  it("fills a floor narrower than the cove is wide", () => {
+    const d = plainDesign("t", { w: 70, d: 70, h: 40 }, { w: 256, d: 256 });
+    d.layout = splitCell(d.layout, "c1", "x", equalParts(6));
+    const plain = volume(d);
+    d.scoop = 6;
+    const r = generate(d);
+    expect(Math.max(...r.layout.compartments.map((c) => c.w))).toBeLessThan(2 * d.scoop);
+    expect(volume(d)).toBeGreaterThan(plain);
   });
 
   it("rejects a negative radius or one that reaches the rim", () => {
