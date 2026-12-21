@@ -2,6 +2,21 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## [0.46.3](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.46.2...v0.46.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* **home:** keep the projects column signed out, so sign-in doesn't jump ([#548](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/548)) ([#549](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/549)) ([b5c9e34](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/b5c9e345e802bfbb59c7551c624af4903a50cf61))
+* **home:** sign-in dialog shows provider logos, not text badges ([#550](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/550)) ([#554](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/554)) ([d4ba7fd](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/d4ba7fdb07e79626c84fe680e3c6c8d0d8303755))
+
+
+### Performance Improvements
+
+* **editor:** edits no longer freeze the ui while the 3D builds ([#552](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/552)) ([#556](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/556)) ([391d421](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/391d421ae31b7f4a6030ce72b93d1b7df408e175))
+* **generator:** a scoop builds about a third faster, its cove one mesh ([#553](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/553)) ([#557](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/557)) ([78eca32](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/78eca320ab0e85490d919e803d06b630291e5e2e))
+* home thumbnails skip the 3D build, full builds 20-25% faster ([#555](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/555)) ([12c36b9](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/12c36b9731ba3f806f501eb39005a1c4d50d6707))
+
 ## [0.46.2](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.46.1...v0.46.2) (2026-12-21)
 
 
