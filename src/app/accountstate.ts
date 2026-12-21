@@ -153,7 +153,7 @@ export function accountState(sync: SyncLike, opts: { now?: () => number; nameOf(
       return sync.setSyncOn(id, on);
     },
 
-    /** The account's projects (#399); none while signed out, when Home has no projects column. */
+    /** The account's projects (#399); none while signed out, when Home's projects column lists none (#548). */
     projects(): readonly Project[] {
       return st().account ? sync.projects() : [];
     },

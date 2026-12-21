@@ -512,6 +512,45 @@ export const SessionEnded: StoryObj = {
   },
 };
 
+/** The session ends with a project's ⋯ open, or a new project's name being typed: neither survives, nor comes back on the next sign-in. */
+export const SessionEndedMidEdit: StoryObj = {
+  name: "Session ended: open menus and names go",
+  render: () => {
+    const d = designs();
+    const account = fakeAccount({ projects: [GARAGE, KITCHEN, WORKSHOP], placed: d.placed });
+    return (
+      <div>
+        <button type="button" data-end onClick={() => account.emit({ type: "status", status: "signed-out" })}>
+          End session
+        </button>
+        <button type="button" data-in onClick={() => account.state.signedIn(SAM, false)}>
+          Sign in
+        </button>
+        <HomePart home={storyHome({ designs: d.all, account: account.state })} selector={LIST} width={900} />
+      </div>
+    );
+  },
+  async play({ canvasElement }) {
+    const at = (k: string) => canvasElement.querySelector<HTMLElement>(`[data-${k}]`)!;
+    await ready(canvasElement);
+    await userEvent.click(within(column(canvasElement)!).getByRole("button", { name: "Kitchen actions" }));
+    await item("Rename");
+    at("end").click();
+    await waitFor(() => expect(side(canvasElement)).toEqual(["All designs 11"]));
+    await expect(document.querySelectorAll("[role=menu]")).toHaveLength(0);
+    at("in").click();
+    await waitFor(() => expect(newProject(canvasElement)).toBeTruthy());
+    await expect(document.querySelectorAll("[role=menu]")).toHaveLength(0);
+    await userEvent.click(newProject(canvasElement));
+    await waitFor(() => expect(within(column(canvasElement)!).queryByRole("textbox", { name: "New project name" })).not.toBeNull());
+    at("end").click();
+    await waitFor(() => expect(side(canvasElement)).toEqual(["All designs 11"]));
+    at("in").click();
+    await waitFor(() => expect(newProject(canvasElement)).toBeTruthy());
+    await expect(within(column(canvasElement)!).queryByRole("textbox", { name: "New project name" })).toBeNull();
+  },
+};
+
 /** No accounts here at all: nothing to sign in to, so no column. */
 export const NoAccounts: StoryObj = {
   name: "No accounts: no column",

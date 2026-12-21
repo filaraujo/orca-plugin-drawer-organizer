@@ -67,6 +67,7 @@ export function YourDesigns({
   // Projects (#399): Home's own store and actions, from `HomeContext`.
   const { projects: store } = useHome();
   const column = useStore(store, (s) => s.column);
+  const on = useStore(store, (s) => s.on);
   const picked = useStore(store, (s) => s.picked);
   const placed = useStore(store, (s) => s.placed);
   const projects = useStore(store, (s) => s.projects);
@@ -156,7 +157,8 @@ export function YourDesigns({
         {strip && <SyncStrip view={strip} onShow={showNotSynced} onDismiss={() => account?.dismissResult()} />}
       </div>
       <Card as="div" bare={!column && !designs.length} className="relative overflow-hidden">
-        {column && <ProjectsColumn />}
+        {/* Drawn again on sign-in or out, so a project's open ⋯ or Delete project… doesn't outlive the session (#548). */}
+        {column && <ProjectsColumn key={on ? "in" : "out"} />}
         {listEl}
       </Card>
       {menu && (

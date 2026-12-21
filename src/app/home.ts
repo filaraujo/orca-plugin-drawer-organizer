@@ -111,6 +111,8 @@ export function createHome(deps: HomeDeps) {
       placed: same(placed, was.placed) ? was.placed : placed,
       count: designs.length,
       picked: was.picked && list.some((p) => p.id === was.picked) ? was.picked : null,
+      // Signed out, a name being typed goes, so it doesn't come back on the next sign-in (#548).
+      naming: on ? was.naming : null,
     });
   }
 
