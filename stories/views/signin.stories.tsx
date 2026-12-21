@@ -38,9 +38,9 @@ export const Providers: StoryObj = {
   name: "Providers",
   render: open(fakeClient({ providers: ["google", "github", "microsoft"] })),
   async play() {
-    await waitFor(() => expect(providers().map((b) => b.textContent)).toEqual(["GContinue with Google", "GHContinue with GitHub", "MSContinue with Microsoft"]));
+    await waitFor(() => expect(providers().map((b) => b.textContent)).toEqual(["Continue with Google", "Continue with GitHub", "Continue with Microsoft"]));
     await expect(dialog()!.querySelector<HTMLAnchorElement>("a")?.getAttribute("href")).toBe("/privacy");
-    await waitFor(() => expect(document.activeElement?.textContent).toBe("GContinue with Google"));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Continue with Google"));
   },
 };
 
@@ -49,7 +49,7 @@ export const SomeProviders: StoryObj = {
   render: open(fakeClient({ providers: ["github"] })),
   async play() {
     await waitFor(() => expect(providers()).toHaveLength(1));
-    await waitFor(() => expect(document.activeElement?.textContent).toBe("GHContinue with GitHub"));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Continue with GitHub"));
   },
 };
 

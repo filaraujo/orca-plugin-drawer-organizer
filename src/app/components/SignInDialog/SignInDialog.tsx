@@ -6,11 +6,12 @@ import { AccountGlyph } from "../AccountGlyph/AccountGlyph.js";
 import { Button } from "../Button/Button.js";
 import { Dialog, DialogActions, DialogTitle, Scrim } from "../Dialog/Dialog.js";
 import { IconButton } from "../IconButton/IconButton.js";
+import { PROVIDER_LOGOS } from "../../providerLogos.js";
 
-const PROVIDERS: { id: Provider; label: string; mark: string }[] = [
-  { id: "google", label: "Google", mark: "G" },
-  { id: "github", label: "GitHub", mark: "GH" },
-  { id: "microsoft", label: "Microsoft", mark: "MS" },
+const PROVIDERS: { id: Provider; label: string }[] = [
+  { id: "google", label: "Google" },
+  { id: "github", label: "GitHub" },
+  { id: "microsoft", label: "Microsoft" },
 ];
 
 const EXPIRED = "The code expired. Get a new one and try again.";
@@ -97,7 +98,7 @@ function Providers({ client, signInHere, close }: SignInProps) {
               className="flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-7 bg-soft px-3 text-left text-14 font-medium hover:bg-soft-hover"
               onClick={() => signInHere(p.id)}
             >
-              <span className="inline-flex size-5 flex-none items-center justify-center rounded-5 border border-line2 bg-white text-10 font-bold text-ink2">{p.mark}</span>
+              <span className="inline-flex size-5 flex-none [&_svg]:size-5" aria-hidden="true" dangerouslySetInnerHTML={{ __html: PROVIDER_LOGOS[p.id] }} />
               {`Continue with ${p.label}`}
             </button>
           ))
