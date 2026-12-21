@@ -645,7 +645,9 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
         const keeps = layers.map((inset, i) => {
           const kept = own(own(at.offset(-inset, "Round", 2, CIRCLE_SEGMENTS)).simplify(MIN_BAND / 10));
           const z1 = i === 0 ? H + 2 : z(i);
-          return own(own(kept.extrude(z1 - bottom + 1)).translate([0, 0, bottom - 1]));
+          // Not down to one shared floor: bottoms in one plane are slow to union (ADR 0005).
+          const z0 = i === layers.length - 1 ? bottom - 1 : z(i + 1) - r / n / 2;
+          return own(own(kept.extrude(z1 - z0)).translate([0, 0, z0]));
         });
         return [own(block.subtract(own(Manifold.union(keeps))))];
       };

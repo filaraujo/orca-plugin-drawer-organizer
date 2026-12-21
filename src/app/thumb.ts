@@ -1,4 +1,4 @@
-import { generate, insertSize, notchSpan, type Axis, type Design, type EffectiveNotch, type GenerateResult, type Rect } from "../core/index.js";
+import { insertSize, notchSpan, planDesign, type Axis, type Design, type EffectiveNotch, type GenerateResult, type Rect } from "../core/index.js";
 import { explodeLayout } from "./pieces.js";
 import { pieceColoredCells, type ColoredCell } from "./cellcolors.js";
 
@@ -128,7 +128,7 @@ export function planInput(d: Design, r: GenerateResult): ThumbInput {
 
 export function summarize(d: Design, box: ThumbBox): DesignSummary {
   try {
-    const r = generate(d);
+    const r = planDesign(d);
     const thumb = thumbSvg(planInput(d, r), box);
     return { drawer: d.drawer, bed: d.bed, tiles: r.tiles.length, warnings: r.warnings.length, failed: false, thumb };
   } catch {

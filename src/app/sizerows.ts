@@ -1,4 +1,4 @@
-import { cellWalls, generate, innerRegion, liftBeside, type Axis, type Design, type GenerateResult, type LayoutNode, type PieceSide } from "../core/index.js";
+import { cellWalls, innerRegion, liftBeside, planDesign, type Axis, type Design, type GenerateResult, type LayoutNode, type PieceSide } from "../core/index.js";
 import { dragPieceWall, sizedWallDelta, sizedWallLine, type PieceWallDrag } from "./dragstart.js";
 import { mm } from "./format.js";
 import type { Selection } from "./plan.js";
@@ -86,7 +86,7 @@ export const CANT_BUILD = "The insert can't be built with that size.";
 
 const shownCells = (base: Design) => (layout: LayoutNode) => {
   try {
-    return generate({ ...base, layout, scoop: 0, topEdge: { ...base.topEdge, style: "none" } }).layout.compartments;
+    return planDesign({ ...base, layout, scoop: 0, topEdge: { ...base.topEdge, style: "none" } }).layout.compartments;
   } catch {
     return null;
   }
