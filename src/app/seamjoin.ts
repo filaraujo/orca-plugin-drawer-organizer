@@ -32,6 +32,17 @@ export const seamMerge = (d: Design, r: GenerateResult, v: GeneratedDivider, pie
 
 const piecesOf = (d: Design, r: GenerateResult) => printedPieces(d, r).map((p) => p.ids);
 
+/** Whether the two pieces either side of a stretch share a full edge there, which Join on it needs first. */
+export function stretchLinesUp(d: Design, r: GenerateResult, v: GeneratedDivider, stretch: readonly string[], laid = layoutOf(d), pieces: readonly (readonly string[])[] = piecesOf(d, r)): boolean {
+  const seg = laid.segments.find((x) => x.dividerId === v.id && stretch.includes(`${x.cells[0]}|${x.cells[1]}`));
+  const extent = (cell: string) => {
+    const cs = laid.compartments.filter((c) => pieces.find((p) => p.includes(cell))?.includes(c.id));
+    return cs.length ? [Math.min(...cs.map((c) => (v.axis === "x" ? c.y : c.x))), Math.max(...cs.map((c) => (v.axis === "x" ? c.y + c.d : c.x + c.w)))] : null;
+  };
+  const [a, b] = seg ? seg.cells.map(extent) : [null, null];
+  return !!a && !!b && Math.abs(a[0] - b[0]) <= 0.01 && Math.abs(a[1] - b[1]) <= 0.01;
+}
+
 const tilePlanMemo = new WeakMap<LayoutNode, Map<string, TileSeam[]>>();
 function tilePlanSeams(d: Design, layout: LayoutNode): TileSeam[] {
   const { layout: _, ...settings } = d;
@@ -48,7 +59,7 @@ export interface SeamTap {
   stretch?: string[];
 }
 
-/** The seam's stretches, each between one pair of pieces, in order along it. `wall` is false beside a gap: one piece wall, not a wall seam. */
+/** The seam's stretches, each between one pair of pieces, in order along it. `wall` is false beside a gap (one piece wall, not a wall seam) and inside one piece. */
 function stretches(laid: ComputedLayout, v: GeneratedDivider, pieces: readonly (readonly string[])[]): { cells: readonly [string, string]; keys: string[]; wall: boolean }[] {
   const segs = laid.segments.filter((x) => x.dividerId === v.id).sort((a, b) => a.from - b.from);
   const sides = (cells: readonly [string, string]) => cells.map((c) => pieces.findIndex((p) => p.includes(c)));
@@ -58,7 +69,7 @@ function stretches(laid: ComputedLayout, v: GeneratedDivider, pieces: readonly (
     const pair = sides(x.cells).join();
     const last = out[out.length - 1];
     if (last?.pair === pair) last.keys.push(key);
-    else out.push({ cells: x.cells, keys: [key], pair, wall: sides(x.cells).every((p) => p >= 0) });
+    else out.push({ cells: x.cells, keys: [key], pair, wall: sides(x.cells).every((p) => p >= 0) && sides(x.cells)[0] !== sides(x.cells)[1] });
   }
   return out.map(({ cells, keys, wall }) => ({ cells, keys, wall }));
 }

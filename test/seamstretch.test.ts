@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generate, initGeometry, layoutOf } from "../src/core/index.js";
-import { tappableSeams } from "../src/app/seamjoin.js";
+import { stretchLinesUp, tappableSeams } from "../src/app/seamjoin.js";
 import { planActions } from "../src/app/planactions.js";
 import { printedPieces } from "../src/app/tilebar.js";
 import { example } from "./scenarios/examples.js";
@@ -20,6 +20,8 @@ describe("seam stretches (#259)", () => {
     expect(d1.length).toBeGreaterThan(1);
     const joins = d1.map((stretch) => planActions(d, r, { kind: "divider", id: "d1", stretch })[0].why === null);
     expect(joins.filter(Boolean)).toHaveLength(1);
+    const v = r.layout.dividers.find((x) => x.id === "d1")!;
+    expect(d1.map((stretch) => stretchLinesUp(d, r, v, stretch))).toEqual(joins);
   });
 
   it("Join on that stretch makes D and E one piece, the others as they were", () => {

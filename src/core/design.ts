@@ -1,5 +1,5 @@
 import { notchSpan } from "./notch.js";
-import { computeLayout, NOTCH_SHAPES, rootCell, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Position, type Rect, type StretchNotch } from "./layout.js";
+import { computeLayout, NOTCH_SHAPES, rootCell, setNotch, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Position, type Rect, type StretchNotch } from "./layout.js";
 import { segmentKey, type WallSegment } from "./segments.js";
 
 export type JunctionStyle = "none" | "chamfer" | "round";
@@ -256,6 +256,19 @@ export function setStretchNotch(d: Design, keys: readonly string[], notch: Notch
   const all = notch ? [...rest, { ...notch, on: [...keys] }] : rest;
   const { stretchNotches: _old, ...plain } = d;
   return all.length ? { ...plain, stretchNotches: all } : plain;
+}
+
+/**
+ * A seam's own notch, set while it parted just two pieces, moved onto its `stretches` now that it parts more: each
+ * stretch without a notch of its own takes it, and the seam keeps none. The same notches are cut; each stretch can then
+ * change or drop its own (#560).
+ */
+export function seamNotchToStretches(d: Design, id: string, stretches: readonly (readonly string[])[]): Design {
+  const notch = layoutOf(d).dividers.find((v) => v.id === id)?.notch;
+  if (!notch) return d;
+  let out: Design = { ...d, layout: setNotch(d.layout, id, undefined) };
+  for (const keys of stretches) if (!stretchNotchOn(out, keys)) out = setStretchNotch(out, keys, notch);
+  return out;
 }
 
 export function insertSize(d: Design) {

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { dividerHeight, fittedNotch, generate, initGeometry, layoutOf, loadDesign, newDesign, seamSpans, serializeDesign, setNotch, setStretchNotch, splitCell, type Design, type LayoutNode } from "../src/core/index.js";
+import { dividerHeight, fittedNotch, generate, initGeometry, layoutOf, loadDesign, newDesign, seamNotchToStretches, seamSpans, serializeDesign, setNotch, setStretchNotch, splitCell, stretchNotchOn, type Design, type LayoutNode } from "../src/core/index.js";
 import { notchNote } from "../src/app/notchnote.js";
 import { planActions } from "../src/app/planactions.js";
 import { hitAt } from "../src/app/plan.js";
 import { planInput } from "../src/app/planinput.js";
-import { seamTapTargets, tappableSeams } from "../src/app/seamjoin.js";
+import { seamTapTargets, stretchLinesUp, tappableSeams } from "../src/app/seamjoin.js";
 import { pieceOf, printedPieces, withTileNames } from "../src/app/tilebar.js";
 import { readStl } from "./support/stl-reader.js";
 
@@ -90,6 +90,16 @@ describe("a wall seam where Join and Merge don't apply (#560)", () => {
     expect(select(250)).toEqual({ kind: "divider", id: "d11", stretch: CD });
   });
 
+  it("a seam with one piece on both sides is no wall seam to select", () => {
+    const pieces = [["c1", "c5", "c6", "c2"], ["c3"], ["c4"]];
+    expect(tappableSeams(d, r, layoutOf(d), pieces).map((t) => t.v.id)).not.toContain("d7");
+  });
+
+  it("no pair of its pieces shares a full edge", () => {
+    const d11 = r.layout.dividers.find((v) => v.id === "d11")!;
+    expect([AD, CD].map((stretch) => stretchLinesUp(d, r, d11, stretch))).toEqual([false, false]);
+  });
+
   it("shows Join as not available, with the reason", () => {
     for (const selection of [{ kind: "divider", id: "d7" }, { kind: "divider", id: "d11", stretch: AD }, { kind: "divider", id: "d11", stretch: CD }] as const) {
       const [join] = planActions(d, r, selection);
@@ -154,5 +164,27 @@ describe("a new notch on a wall between free pieces (#560)", () => {
     const v = generate({ ...d, layout: setNotch(d.layout, "d7", notch) }).layout.dividers.find((x) => x.id === "d7")!;
     expect(v.notches).toHaveLength(1);
     expect(v.notchesOff).toBeUndefined();
+  });
+});
+
+describe("a seam's own notch once it parts more than two pieces (#560)", () => {
+  // C | D's wall, d11, carries a notch of its own, as one set while it parted just two pieces would.
+  const d = leftTop();
+  const whole = { ...d, layout: setNotch(d.layout, "d11", { width: 20 }) };
+  const cuts = (x: Design) => generate(x).layout.dividers.find((v) => v.id === "d11")!.notches.map((n) => Math.round(n.along * 100) / 100);
+
+  it("moves onto its stretches, the same notches cut, so each stretch can change its own", () => {
+    const moved = seamNotchToStretches(whole, "d11", [AD, CD]);
+    expect(layoutOf(moved).dividers.find((v) => v.id === "d11")!.notch).toBeUndefined();
+    expect([AD, CD].map((keys) => stretchNotchOn(moved, keys))).toEqual([{ width: 20, on: AD }, { width: 20, on: CD }]);
+    expect(cuts(moved)).toEqual(cuts(whole));
+    expect(cuts(whole)).toHaveLength(1);
+    expect(cuts(setStretchNotch(moved, CD, undefined))).toEqual([]);
+  });
+
+  it("leaves a stretch's own notch as it is, and a seam without one alone", () => {
+    const own = setStretchNotch(whole, CD, { width: 30 });
+    expect(stretchNotchOn(seamNotchToStretches(own, "d11", [AD, CD]), CD)).toEqual({ width: 30, on: CD });
+    expect(seamNotchToStretches(d, "d11", [AD, CD])).toBe(d);
   });
 });
