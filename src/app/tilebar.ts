@@ -164,8 +164,11 @@ export function printedPieces(design: Design, result: GenerateResult, laid = lay
   const groups = joinedGroups(raw, design.wall, result.tiles.map((t) => t.footprint), pieceKeys(design.layout)).map((ids) => {
     const sorted = [...ids].sort((a, b) => idNum(a) - idNum(b) || a.localeCompare(b));
     const floor = sorted.map((id): Rect => cut.get(id) ?? rawById.get(id)!);
+    const rect = bbox(floor);
     const printed = result.tiles.map((t) => t.footprint).filter((t) => floor.some((c) => overlaps(c, t)));
-    return { ids: sorted, raw: bbox(sorted.map((id) => rawById.get(id)!)), rect: bbox(floor), floor, size: sizeTexts(floor), outer: sizeTexts(printed.length ? printed : floor) };
+    // No tile of its own: its floors and a wall on each side.
+    const walled = { x: rect.x - design.wall, y: rect.y - design.wall, w: rect.w + 2 * design.wall, d: rect.d + 2 * design.wall };
+    return { ids: sorted, raw: bbox(sorted.map((id) => rawById.get(id)!)), rect, floor, size: sizeTexts(floor), outer: sizeTexts(printed.length ? printed : [walled]) };
   });
   const names = pieceNames(
     groups.map((g) => g.ids),
