@@ -136,6 +136,8 @@ export interface EditorState {
   sizeError: { id: string; axis: Axis; raw: string; text: string } | null;
   /** Which wall of a compartment its size row moves, by `${cell}:${axis}`. */
   wallPick: Readonly<Record<string, WallSide>>;
+  /** The size a piece's row shows, its outer or its inner. Kept from design to design. */
+  pieceSize: "outer" | "inner";
   exp: ExportUi;
 }
 
@@ -164,6 +166,7 @@ export const editorState = (): EditorState => ({
   posError: null,
   sizeError: null,
   wallPick: {},
+  pieceSize: "outer",
   exp: { open: false, picked: null, fromTile: false, map: true, mapPref: true, json: false },
 });
 

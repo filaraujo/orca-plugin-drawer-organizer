@@ -36,6 +36,30 @@ export const Drawer: StoryObj = {
   },
 };
 
+const sizeSwitch = (root: HTMLElement, label: string) => {
+  const b = [...root.querySelectorAll<HTMLButtonElement>('[aria-label="Size shown"] > button')].find((x) => x.textContent === label);
+  if (!b) throw new Error(`no ${label} switch`);
+  return b;
+};
+const pieceRows = (root: HTMLElement) => [...root.querySelectorAll("[data-piece]")].map((x) => x.textContent);
+
+/** The switch picks the size every piece's row shows, and a compartment's Piece section keeps the choice (#559). */
+export const PieceSizes: StoryObj = {
+  name: "Selection · the pieces' sizes, Outer or Inner",
+  render: inspector,
+  async play({ canvasElement }) {
+    await waitFor(() => expect(canvasElement.querySelectorAll("[data-piece]").length).toBeGreaterThan(0));
+    await expect(sizeSwitch(canvasElement, "Outer").getAttribute("aria-pressed")).toBe("true");
+    const outer = pieceRows(canvasElement);
+    await userEvent.click(sizeSwitch(canvasElement, "Inner"));
+    await waitFor(() => expect(pieceRows(canvasElement)).not.toEqual(outer));
+    await tapCompartment(canvasElement);
+    await waitFor(() => expect(head(canvasElement)).toContain("Compartment"));
+    await expect(sizeSwitch(canvasElement, "Inner").getAttribute("aria-pressed")).toBe("true");
+    await expect(canvasElement.querySelectorAll("[data-piece]").length).toBe(1);
+  },
+};
+
 export const Compartment: StoryObj = {
   name: "Selection · compartment",
   render: inspector,

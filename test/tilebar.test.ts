@@ -277,6 +277,35 @@ describe("printedPieces", () => {
     expect(p.rect.x).toBeCloseTo(a.x);
     expect(p.rect.x + p.rect.w).toBeCloseTo(b.x + b.w);
   });
+
+  it("a piece's outer size is over its four walls, its inner size over its compartments (#559)", () => {
+    const d = make({ w: 160, d: 220, h: 30 });
+    d.layout = splitCell(d.layout, "c1", "x", equalParts(2));
+    const [p] = printedPieces(d, generate(d));
+    const ins = insertSize(d);
+    expect(p.outer.map(Number)).toEqual([ins.w, ins.d]);
+    expect(p.size.map(Number)).toEqual([ins.w - 2 * d.wall, ins.d - 2 * d.wall]);
+  });
+
+  it("at a seam, each piece's outer size stops at its own wall, half the seam gap short of the seam (#559)", () => {
+    const d = make({ w: 380, d: 200, h: 30 });
+    d.layout = splitCell(d.layout, "c1", "x", equalParts(2));
+    const ps = printedPieces(d, generate(d));
+    const ins = insertSize(d);
+    expect(ps.map((p) => p.name)).toEqual(["A", "B"]);
+    expect(Number(ps[0].outer[0]) + d.tileGap + Number(ps[1].outer[0])).toBeCloseTo(ins.w);
+    expect(ps.map((p) => Number(p.outer[1]))).toEqual([ins.d, ins.d]);
+  });
+
+  it("beside a gap, a piece's outer size stops at its own wall and leaves the gap out (#559)", () => {
+    const d = make({ w: 240, d: 220, h: 30 });
+    const l = splitCell(d.layout, "c1", "x", equalParts(3));
+    d.layout = l.kind === "split" ? { ...l, children: l.children.map((c) => (c.kind === "cell" && c.id === "c2" ? { ...c, empty: true as const } : c)) } : l;
+    const ps = printedPieces(d, generate(d));
+    expect(ps.map((p) => p.ids)).toEqual([["c1"], ["c3"]]);
+    for (const p of ps) expect(Number(p.outer[0])).toBeCloseTo(Number(p.size[0]) + 2 * d.wall);
+    expect(Number(ps[0].outer[0]) + Number(ps[1].outer[0])).toBeLessThan(insertSize(d).w - 50);
+  });
 });
 
 describe("selecting a piece (#125)", () => {

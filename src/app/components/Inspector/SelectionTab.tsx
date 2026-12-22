@@ -27,11 +27,11 @@ import { sizeFail, type SizeAxis, type WallSide } from "../../resize.js";
 import { CANT_BUILD, typedSize, wallStates } from "../../sizerows.js";
 import { MAX_PARTS, MIN_PARTS, parseNum, planSplit, splitSpecOf } from "../../split.js";
 import { useStore, type EditorState } from "../../store.js";
-import { pieceOf } from "../../tilebar.js";
+import { pieceOf, type Piece } from "../../tilebar.js";
 import { ActionTray } from "../ActionTray/ActionTray.js";
 import { cx } from "../../cx.js";
 import { BUTTON_FRAME } from "../Button/Button.js";
-import { DimField, SelectField } from "../Controls/Controls.js";
+import { DimField, Seg, SelectField } from "../Controls/Controls.js";
 import { ErrorText } from "../ErrorText/ErrorText.js";
 import { WallPicture } from "../WallPicture/WallPicture.js";
 import { ControlRow, ErrLine, Note, PanelHead, PieceName, PieceRow, Section, SectionSeg, SizeRows, SplitAxis, SplitButton, joined, type Built } from "./Inspector.js";
@@ -95,16 +95,42 @@ export function SelectionTab() {
   return <DrawerPanel {...p} />;
 }
 
+/** The size of a piece its row shows: the one the Outer / Inner switch is on. */
+function usePieceSize(): (pc: Piece) => Piece["size"] {
+  const { store } = useInspector();
+  const shown = useStore(store, (s) => s.pieceSize);
+  return (pc) => (shown === "outer" ? pc.outer : pc.size);
+}
+
+/** Picks the size the pieces' rows show; one choice for the Piece section and the pieces list. */
+function PieceSizeSwitch() {
+  const { store } = useInspector();
+  const shown = useStore(store, (s) => s.pieceSize);
+  return (
+    <Seg
+      small
+      label="Size shown"
+      options={[
+        { value: "outer", label: "Outer" },
+        { value: "inner", label: "Inner" },
+      ]}
+      current={shown}
+      onPick={(pieceSize) => store.set({ pieceSize })}
+    />
+  );
+}
+
 function DrawerPanel({ good }: PanelProps) {
   const d = good.design;
   const { pieces, colors } = derived(d, good.result);
+  const sizeOf = usePieceSize();
   return (
     <div className="flex flex-col gap-3">
       <PanelHead kind="Drawer" title={mmTitle(`${mm(d.drawer.w)} × ${mm(d.drawer.d)}`)} sub="Tap a compartment, a wall, a seam or a gap." />
-      <Section title="Pieces">
+      <Section title="Pieces" action={<PieceSizeSwitch />}>
         <div className="flex flex-col">
           {pieces.map((pc) => (
-            <PieceRow key={pc.id} name={pc.name} color={colors.get(pc.id)?.solid ?? UNKNOWN} size={pc.size} />
+            <PieceRow key={pc.id} name={pc.name} color={colors.get(pc.id)?.solid ?? UNKNOWN} size={sizeOf(pc)} />
           ))}
         </div>
       </Section>
@@ -115,7 +141,8 @@ function DrawerPanel({ good }: PanelProps) {
 /** The piece compartment `id` is in, as a row of the pieces list. */
 function PieceOf({ good, id }: { good: Built; id: string }) {
   const pc = pieceOf(derived(good.design, good.result).pieces, id);
-  return pc ? <PieceRow name={pc.name} color={colorOf(good, id)} size={pc.size} /> : null;
+  const sizeOf = usePieceSize();
+  return pc ? <PieceRow name={pc.name} color={colorOf(good, id)} size={sizeOf(pc)} /> : null;
 }
 
 const tileAt = (r: GenerateResult, x: number, y: number) =>
@@ -411,7 +438,7 @@ function CompartmentPanel({ c, raw, ...p }: PanelProps & { c: Rect & { id: strin
         </ControlRow>
         <ErrLine text={plan.error ?? ""} />
       </Section>
-      <Section title="Piece">
+      <Section title="Piece" action={<PieceSizeSwitch />}>
         <PieceOf good={good} id={c.id} />
       </Section>
     </div>
