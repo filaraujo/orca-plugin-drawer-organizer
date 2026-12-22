@@ -6,7 +6,8 @@ import { pictureMarkup, type PictureName } from "../../pictures.js";
 import { Icon } from "../Icon/Icon.js";
 
 /**
- * Buttons, one of them on. `tabs` is the look of a panel's tabs, shorter on a lighter track.
+ * Buttons, one of them on. `tabs` is the look of a panel's tabs, shorter on a lighter track;
+ * `small` is the switch in a section's header, named by `label`.
  * `className` places the group (its margins); its look is set here.
  */
 export function Seg<T extends string>({
@@ -14,23 +15,32 @@ export function Seg<T extends string>({
   current,
   onPick,
   tabs = false,
+  small = false,
+  label,
   className,
 }: {
   options: { value: T; label: ReactNode }[];
   current: T;
   onPick: (v: T) => void;
   tabs?: boolean;
+  small?: boolean;
+  label?: string;
   className?: string;
 }) {
   return (
-    <div className={cx("flex gap-0.75 p-0.75", tabs ? "h-10 rounded-8 bg-soft touch:h-auto" : "rounded-9 bg-track", className)} role="group">
+    <div
+      className={cx("flex", small ? "gap-0.5 rounded-6 bg-soft p-0.5" : "gap-0.75 p-0.75", !small && (tabs ? "h-10 rounded-8 bg-soft touch:h-auto" : "rounded-9 bg-track"), className)}
+      role="group"
+      aria-label={label}
+    >
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           className={cx(
-            "inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 px-2 text-13 font-medium whitespace-nowrap touch:h-auto touch:min-h-11",
-            tabs ? "h-8.5 rounded-6" : "h-10 rounded-7",
+            "inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 font-medium whitespace-nowrap touch:h-auto touch:min-h-11",
+            small ? "h-5.5 rounded-4 px-2.25 text-12" : "px-2 text-13",
+            !small && (tabs ? "h-8.5 rounded-6" : "h-10 rounded-7"),
             o.value === current ? "bg-white text-ink shadow-key" : "text-muted2",
           )}
           aria-pressed={o.value === current}

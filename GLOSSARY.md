@@ -45,6 +45,8 @@ _Avoid_: printed piece, part
 **Piece wall**: one of a piece's own four walls, whatever stands beside it: the drawer, a **gap**, or another piece's wall, where the pair back to back is a **wall seam**.
 _Avoid_: outer wall (the tray's)
 
+**Outer size**, **inner size**: a piece's size over its four **piece walls** as printed, and over its compartments' floors. At a seam the outer size stops at the piece's own wall, half the **seam gap** short of the seam.
+
 **Tile**: one bed-sized cut of a piece, one STL in the export, named by its piece's letter and its number in that piece (`A.1`, `A.2`). Only a **floor seam** makes tiles; a cut along a divider makes two pieces.
 _Avoid_: part, section
 

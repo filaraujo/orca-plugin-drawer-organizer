@@ -87,11 +87,13 @@ function ClearButton({ onClear }: { onClear: () => void }) {
   );
 }
 
-export function Section({ title, children }: { title: string; children?: ReactNode }) {
+/** A panel's section under its title; `action` is a control at the right of the title. */
+export function Section({ title, action, children }: { title: string; action?: ReactNode; children?: ReactNode }) {
   return (
     <section className="flex flex-col border-t border-soft2 pt-3 pb-2">
       <div className="flex min-h-7 items-center justify-between pb-1 text-12 font-semibold text-muted">
         <span>{title}</span>
+        {action}
       </div>
       {children}
     </section>
@@ -161,7 +163,7 @@ export const PieceName = ({ color, at, children }: { color?: string; at: keyof t
   </span>
 );
 
-/** A row of the pieces list: the piece's name in its colour and its size. */
+/** A row of the pieces list: the piece's name in its colour and its size, the one the section's switch picks. */
 export function PieceRow({ name, color, size }: { name: string; color: string; size: readonly [string, string] }) {
   return (
     <div className="flex min-h-9 items-center gap-2 text-[13.5px]" data-piece={name}>
