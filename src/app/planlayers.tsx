@@ -343,7 +343,7 @@ function dividerSelection(ctx: PlanCtx, g: DividerGeom): Els {
 
 const marksOf = (g: DividerGeom) => {
   const { v, a, b } = g;
-  return [{ at: notchCentre(v), from: a, to: b, height: v.height === undefined ? undefined : v.effectiveHeight }];
+  return [{ at: v.notches.length === 1 ? v.notches[0].along : notchCentre(v), from: a, to: b, height: v.height === undefined ? undefined : v.effectiveHeight }];
 };
 
 function alongPx(ctx: PlanCtx, g: DividerGeom, along: number, side = 0) {

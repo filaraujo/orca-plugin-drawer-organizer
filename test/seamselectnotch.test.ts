@@ -1,59 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { dividerHeight, fittedNotch, generate, initGeometry, layoutOf, loadDesign, newDesign, seamNotchToStretches, seamSpans, serializeDesign, setNotch, setStretchNotch, splitCell, stretchNotchOn, type Design, type LayoutNode } from "../src/core/index.js";
-import { notchNote } from "../src/app/notchnote.js";
+import { generate, initGeometry, layoutOf, planDesign, seamNotchToStretches, seamSpans, setNotch, setStretchNotch, splitCell, stretchNotchOn, type Design } from "../src/core/index.js";
+import { addedNotch, notchNote } from "../src/app/notchnote.js";
 import { planActions } from "../src/app/planactions.js";
 import { hitAt } from "../src/app/plan.js";
 import { planInput } from "../src/app/planinput.js";
 import { seamTapTargets, stretchLinesUp, tappableSeams } from "../src/app/seamjoin.js";
 import { pieceOf, printedPieces, withTileNames } from "../src/app/tilebar.js";
+import { builtMiddle, leftTop } from "./support/designs.js";
 import { readStl } from "./support/stl-reader.js";
 
 await initGeometry();
-
-/**
- * The design of #560: piece A (three columns c1, c5, c6) with C (c3) behind it across the auto seam d2, B (c2) and D (c4)
- * beside them across a wall seam in two walls, d7 (A | B) and d11 (A | D, C | D). No two pieces across it share a full edge.
- */
-function leftTop(): Design {
-  const cell = (id: string) => ({ kind: "cell" as const, id });
-  const columns: LayoutNode = { kind: "split", axis: "x", children: [cell("c1"), cell("c5"), cell("c6")], dividers: [{ id: "d9", at: { ratio: 1 / 3 } }, { id: "d10", at: { ratio: 2 / 3 } }] };
-  const layout: LayoutNode = {
-    kind: "split",
-    axis: "x",
-    children: [{ kind: "split", axis: "y", children: [columns, cell("c3")], dividers: [{ id: "d2", at: { mm: 174.9 } }] }, cell("c2"), cell("c4")],
-    dividers: [],
-    free: [
-      { x0: 6, y0: 6, x1: 184.1, y1: 323 },
-      { x0: 184.1, y0: 6, x1: 259, y1: 78.9 },
-      { x0: 184.1, y0: 78.9, x1: 259, y1: 323 },
-    ],
-    walls: [
-      { id: "d7", cells: ["c1", "c2"] },
-      { id: "d11", cells: ["c1", "c4"] },
-      { id: "d8", cells: ["c2", "c4"] },
-    ],
-    gaps: [],
-  };
-  const d = newDesign("Left Top", { w: 266, d: 330, h: 70 }, { w: 256, d: 256 });
-  return loadDesign(
-    serializeDesign({
-      ...d,
-      bedMargin: 2,
-      clearance: { x: 0.5, y: 0.5, z: 0 },
-      tileGap: 0.2,
-      wall: 6,
-      seamWall: "full",
-      floor: 3,
-      cornerRadius: 3,
-      dividerDrop: 15,
-      defaultNotch: { width: 50, depthRatio: 0.2, shape: "u", lip: 10 },
-      junction: { style: "round", size: 2 },
-      scoop: 0,
-      topEdge: { style: "round", size: 0.6 },
-      layout,
-    }),
-  );
-}
 
 const AD = ["c6|c4"];
 const CD = ["c3|c4"];
@@ -111,10 +67,7 @@ describe("a wall seam where Join and Merge don't apply (#560)", () => {
 describe("a seam notch beside one compartment (#560)", () => {
   const notches = (d: Design, id: string) => generate(d).layout.dividers.find((v) => v.id === id)!;
   const mm = (v: number) => Math.round(v * 100) / 100;
-  const mid = (d: Design, key: string) => {
-    const s = layoutOf(d).segments.find((x) => `${x.cells[0]}|${x.cells[1]}` === key)!;
-    return mm((s.facing[0] + s.facing[1]) / 2);
-  };
+  const mid = (d: Design, key: string) => mm(builtMiddle(d, key));
 
   it("A | C: a notch per A column, C holding all three, each tile closed", () => {
     const d = leftTop();
@@ -143,8 +96,9 @@ describe("a seam notch beside one compartment (#560)", () => {
     d = setStretchNotch(setStretchNotch(d, AD, { width: 20 }), CD, { width: 20 });
     const g = generate(d);
     const [d7, d11] = ["d7", "d11"].map((id) => g.layout.dividers.find((v) => v.id === id)!);
-    // Centred on B's own length, 6 to 75.9: the wall runs on to 81.9, into the corner with the B | D seam.
-    expect(d7.notches.map((n) => mm(n.along))).toEqual([40.95]);
+    // Centred on B's own length as built, 6 to 72.8: the wall runs on to 81.9, into the corner with the B | D seam, and
+    // that seam's piece wall takes B's last 3.1 (#562).
+    expect(d7.notches.map((n) => mm(n.along))).toEqual([39.4]);
     expect(d11.notches.map((n) => [n.on, mm(n.along)])).toEqual([[CD, mid(d, "c3|c4")]]);
     const segments = layoutOf(d).segments;
     expect(notchNote(d11, segments, AD, AD)).toBe("Left out: a divider from the other side meets the seam inside every compartment here.");
@@ -159,8 +113,9 @@ describe("a new notch on a wall between free pieces (#560)", () => {
     const laid = layoutOf(d);
     const [span] = seamSpans("d7", laid.segments);
     expect([span.from, span.to].map((v) => Math.round(v * 100) / 100)).toEqual([6, 75.9]);
-    const box = laid.dividers.find((v) => v.id === "d7")!;
-    const notch = fittedNotch(d, dividerHeight(d, box.height), span.to - span.from);
+    // As the Selection tab adds it: fitted to B as built, 6 to 72.8 (#562), so 80 % of 66.8 mm with its lips.
+    const notch = addedNotch(d, laid, planDesign(d), { id: "d7", seam: true });
+    expect(notch).toEqual({ width: 38 });
     const v = generate({ ...d, layout: setNotch(d.layout, "d7", notch) }).layout.dividers.find((x) => x.id === "d7")!;
     expect(v.notches).toHaveLength(1);
     expect(v.notchesOff).toBeUndefined();

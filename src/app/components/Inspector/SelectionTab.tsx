@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardE
 import {
   dividerHeight,
   dividerRange,
-  fittedNotch,
   moveDivider,
   segmentKey,
   setDividerHeight,
@@ -11,7 +10,6 @@ import {
   setStretchNotch,
   stretchNotchOn,
   stretchSpans,
-  seamSpans,
   type Design,
   type GeneratedDivider,
   type GenerateResult,
@@ -20,7 +18,7 @@ import {
 } from "../../../core/index.js";
 import { sizeTexts } from "../../floorshape.js";
 import { mm } from "../../format.js";
-import { notchNote, typedNotch, type NotchField } from "../../notchnote.js";
+import { addedNotch, notchNote, typedNotch, type NotchField } from "../../notchnote.js";
 import { joinAction, makeSeamAction, planActions, seamMergeActions, splitBy, splitSelection, stretchJoinAction } from "../../planactions.js";
 import { derived, laidOf } from "../../plansession.js";
 import { NOTCH_NAMES } from "../../properties.js";
@@ -235,16 +233,8 @@ function NotchSection({ good, v, stretch }: PanelProps & { v: GeneratedDivider; 
     const all = (derived(d, good.result).taps.get(v.id) ?? []).flatMap((t) => (t.stretch ? [t.stretch] : []));
     return api.editDesign((now) => setStretchNotch(seamNotchToStretches(now, v.id, all), stretch, notch), force);
   };
-  /** A new notch on `v` in `at`: Design's, narrowed to fit a divider (or stretch) too short for it. */
-  const added = (at: Design): NotchOverride => {
-    const laid = laidOf(at);
-    const box = laid.dividers.find((x) => x.id === v.id);
-    if (!box) return {};
-    const spans = stretch ? stretchSpans(stretch, laid.segments) : v.seam ? seamSpans(v.id, laid.segments) : [];
-    if ((stretch || v.seam) && !spans.length) return {};
-    const length = spans.length ? Math.min(...spans.map((s) => s.to - s.from)) : box.axis === "x" ? box.d : box.w;
-    return fittedNotch(at, dividerHeight(at, box.height), length);
-  };
+  // Fitted to what is built; to the layout while `at` is ahead of it, whose compartments may since have moved.
+  const added = (at: Design, built = at === good.design) => addedNotch(at, laidOf(at), built ? good.result : undefined, v, stretch);
   const pick = (x: "none" | "centre") => {
     setTyped(null);
     if (x === "centre" && override) return;
@@ -265,9 +255,10 @@ function NotchSection({ good, v, stretch }: PanelProps & { v: GeneratedDivider; 
   };
   const width = override?.width ?? d.defaultNotch.width;
   const depth = (override?.depthRatio ?? d.defaultNotch.depthRatio) * 100;
-  // A width fitted to a short divider is Design's notch there, so it is not this divider's own.
-  const fit = added(d);
-  const own = !!override && (Object.keys(override).length !== Object.keys(fit).length || Object.entries(fit).some(([k, x]) => override[k as keyof NotchOverride] !== x));
+  // A width fitted to a short divider is Design's notch there, so it is not this divider's own. Nor is one fitted to the
+  // layout's length, as the tile bar's fix gives a design that does not build yet (`fitDividerNotch`).
+  const fitted = (fit: NotchOverride) => !!override && Object.keys(override).length === Object.keys(fit).length && Object.entries(fit).every(([k, x]) => override[k as keyof NotchOverride] === x);
+  const own = !!override && !fitted(added(d)) && !fitted(added(d, false));
   const useDesign = () => {
     setTyped(null);
     put(added(store.get().design ?? d));

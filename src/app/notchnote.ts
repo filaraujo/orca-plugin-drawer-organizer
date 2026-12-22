@@ -1,4 +1,20 @@
-import { isRatio, seamSpans, stretchSpan, stretchSpans, type GeneratedDivider, type NotchOverride, type NotchSize, type WallSegment } from "../core/index.js";
+import {
+  builtSegments,
+  dividerHeight,
+  fittedNotch,
+  isRatio,
+  notchRun,
+  seamSpans,
+  stretchSpan,
+  stretchSpans,
+  type ComputedLayout,
+  type Design,
+  type GeneratedDivider,
+  type GenerateResult,
+  type NotchOverride,
+  type NotchSize,
+  type WallSegment,
+} from "../core/index.js";
 import { mm } from "./format.js";
 import { parseNum } from "./split.js";
 
@@ -17,6 +33,26 @@ export function notchNote(v: Pick<GeneratedDivider, "id" | "seam" | "notchesOff"
   if (none) return "Left out: a divider from the other side meets the seam inside every compartment here.";
   if (notchLeftOut(v, stretch)) return "Left out: another divider meets this one where the notch would go.";
   return undefined;
+}
+
+/**
+ * A new notch on `v` (or on the `stretch` picked on it) in `at`, laid out as `laid`: Design's, narrowed to fit a run too
+ * short for it. Fitted to the compartments as `result` builds them, which a seam leaves shorter than the layout's (#562);
+ * to the layout's when `at` has no result of its own.
+ */
+export function addedNotch(
+  at: Design,
+  laid: Pick<ComputedLayout, "dividers" | "segments">,
+  result: Pick<GenerateResult, "layout"> | undefined,
+  v: Pick<GeneratedDivider, "id" | "seam">,
+  stretch?: readonly string[],
+): NotchOverride {
+  const box = laid.dividers.find((x) => x.id === v.id);
+  if (!box) return {};
+  const segments = result ? builtSegments(laid.segments, result.layout.compartments) : laid.segments;
+  const runs = stretch ? stretchSpans(stretch, segments).map((s) => [s.from, s.to]) : v.seam ? seamSpans(v.id, segments).map((s) => [s.from, s.to]) : [notchRun(box, segments)];
+  if (!runs.length) return {};
+  return fittedNotch(at, dividerHeight(at, box.height), Math.min(...runs.map(([from, to]) => to - from)));
 }
 
 /** The notch fields a divider can set for itself; the shape and lip follow Design. */

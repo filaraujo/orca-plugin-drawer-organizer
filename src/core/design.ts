@@ -198,6 +198,17 @@ export function stretchSpans(on: readonly string[], segments: readonly WallSegme
     .map((s) => ({ dividerId: s.dividerId, from: s.facing[0], to: s.facing[1] }));
 }
 
+/**
+ * The run a plain divider's notch is centred on and a new one fitted to: from the first to the last of the lengths its
+ * compartments share, which `builtSegments` gives as built (#562). The divider's own run when it has no compartment on
+ * one side.
+ */
+export function notchRun(v: DividerBox, segments: readonly WallSegment[]): [number, number] {
+  const own = segments.filter((s) => s.dividerId === v.id);
+  if (!own.length) return v.axis === "x" ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
+  return [Math.min(...own.map((s) => s.facing[0])), Math.max(...own.map((s) => s.facing[1]))];
+}
+
 /** Where a wall seam's own notch cuts (a seam between just two pieces is picked whole): as `stretchSpans` over all of it. */
 export function seamSpans(dividerId: string, segments: readonly WallSegment[]) {
   return stretchSpans(segments.filter((s) => s.dividerId === dividerId).map((s) => segmentKey(s.cells)), segments);
@@ -221,6 +232,10 @@ function tJoints(v: DividerBox, dividers: readonly DividerBox[], widen: (id: str
   });
 }
 
+/**
+ * Each divider's notches, at the middle of the lengths `laid.segments` give as shared (`facing`): pass `builtSegments`
+ * for where they are cut, since a compartment beside a seam is built shorter than the layout draws it (#562).
+ */
 export function notchesAt(d: Design, laid: { dividers: readonly DividerBox[]; segments: readonly WallSegment[] }, seams: ReadonlySet<string> = new Set()): NotchesAt {
   const placed = new Map<string, NotchAt[]>();
   const off = new Map<string, NotchAt[]>();
@@ -240,7 +255,7 @@ export function notchesAt(d: Design, laid: { dividers: readonly DividerBox[]; se
       for (const span of seamSpans(v.id, laid.segments)) add(v.id, { along: (span.from + span.to) / 2, notch: v.notch, length: span.to - span.from });
       continue;
     }
-    const [s0, s1] = v.axis === "x" ? [v.y, v.y + v.d] : [v.x, v.x + v.w];
+    const [s0, s1] = notchRun(v, laid.segments);
     add(v.id, { along: (s0 + s1) / 2, notch: v.notch, length: s1 - s0 });
   }
   for (const { on, ...notch } of d.stretchNotches ?? []) {

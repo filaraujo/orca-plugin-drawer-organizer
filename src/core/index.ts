@@ -3,6 +3,7 @@ import { buildCove } from "./cove.js";
 import { dividerHeight, dividerNotch, innerRegion, notchesAt, insertSize, seamShare, seamWallThickness, validateDesign, type Design } from "./design.js";
 import { computeLayout, isFree, type Compartment, type DividerBox, type EffectiveNotch, type LayoutNode, type Rect } from "./layout.js";
 import { notchEdge, notchSpan, placeEdge } from "./notch.js";
+import { builtSegments } from "./segments.js";
 export { notchEdge, notchSpan } from "./notch.js";
 import { tileSeams, type TileSeam } from "./planner.js";
 import { encodeStl } from "./stl.js";
@@ -32,6 +33,7 @@ export {
   stretchSpan,
   stretchSpans,
   seamSpans,
+  notchRun,
   validateDesign,
   type Design,
   type NotchAt,
@@ -123,7 +125,7 @@ export {
   toFree,
   type FreeGrowOption,
 } from "./free.js";
-export { segmentKey, type WallSegment } from "./segments.js";
+export { builtSegments, segmentKey, type WallSegment } from "./segments.js";
 
 export interface Tile {
   id: string;
@@ -225,11 +227,18 @@ function plannedLayout(design: Design) {
   const filled = compartments.filter((c) => !c.empty);
   const plan = planLayoutTiles(design, { dividers, compartments: filled }, usable, design.wall, design.tileGap);
   const seamIds = new Set(plan.cuts.flatMap(cutDividers));
-  return { laid, compartments, dividers, gaps, filled, usable, plan, seamIds };
+  const dividerCuts = plan.cuts.filter((c) => c.kind === "divider");
+  const built = filled.map((c) => shrinkBesideSeams(c, dividerCuts, design.wall, seamShare(design)));
+  return { laid, compartments, dividers, gaps, filled, built, usable, plan, seamIds };
 }
 
-function planReport(design: Design, { laid, dividers, gaps, filled, usable, plan, seamIds }: ReturnType<typeof plannedLayout>) {
-  const { placed, off } = notchesAt(design, laid, seamIds);
+/** The notches as cut: centred in the compartments as built, which a seam leaves shorter than the layout's (#562). */
+const builtNotches = (design: Design, { laid, built, seamIds }: ReturnType<typeof plannedLayout>) =>
+  notchesAt(design, { dividers: laid.dividers, segments: builtSegments(laid.segments, built) }, seamIds);
+
+function planReport(design: Design, layoutPlan: ReturnType<typeof plannedLayout>) {
+  const { dividers, gaps, filled, built, usable, plan, seamIds } = layoutPlan;
+  const { placed, off } = builtNotches(design, layoutPlan);
   const { wall } = design;
   const { tiles: allPlanned, cuts, unmet } = plan;
   const planned = gaps.length ? allPlanned.filter((t) => filled.some((c) => floorOverlaps(c, t))) : allPlanned;
@@ -269,7 +278,6 @@ function planReport(design: Design, { laid, dividers, gaps, filled, usable, plan
     warnings.push({ kind: "tileTooLarge", tileId: t.id });
   }
 
-  const dividerCuts = cuts.filter((c) => c.kind === "divider");
   const seams: Seam[] = cuts.map(({ dividerId, axis, position, kind, manual, span }) => ({
     dividerId,
     axis,
@@ -282,7 +290,7 @@ function planReport(design: Design, { laid, dividers, gaps, filled, usable, plan
     seams: tidy(seams),
     warnings: tidy(warnings),
     layout: tidy({
-      compartments: filled.map((c) => shrinkBesideSeams(c, dividerCuts, wall, seamShare(design))),
+      compartments: built,
       gaps: gaps.map(({ empty: _e, ...c }) => c),
       dividers: dividers.map((v): GeneratedDivider => {
         const h = dividerHeight(design, v.height);
@@ -490,7 +498,7 @@ export function generate(input: Design, { onPhase }: GenerateOptions = {}): Gene
     };
     const cutters = new Map<string, Cutter[]>();
     const addCutter = (id: string, c: Cutter) => cutters.set(id, [...(cutters.get(id) ?? []), c]);
-    const notched = notchesAt(design, layoutPlan.laid, layoutPlan.seamIds).placed;
+    const notched = builtNotches(design, layoutPlan).placed;
     const notchReach = new Map<string, (readonly [number, number, number])[]>();
     for (const v of dividers) {
       const list = notched.get(v.id);
