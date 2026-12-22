@@ -10,7 +10,7 @@ export interface WallSegment {
   to: number;
   /**
    * The length its two compartments share. `from` to `to` runs on past it at the end of a wall between free pieces,
-   * which reaches into the corner where the next wall meets it.
+   * which reaches into the corner where the next wall meets it. As laid out; `builtSegments` gives it as built.
    */
   facing: [number, number];
   rect: Rect;
@@ -56,4 +56,23 @@ export function cutSegments(out: ComputedLayout, sides: Map<string, DividerSides
       out.segments.push({ dividerId: box.id, axis: box.axis, cells: [s.lo, s.hi], from, to, facing: [s.from, s.to], rect: band(from, to) });
     });
   }
+}
+
+/**
+ * `segments` with `facing` as built: a compartment beside a seam is built shorter than the layout draws it, so the length
+ * two compartments share ends short of the layout's there (#562). `built` are the compartments at their built sizes; a
+ * compartment not among them keeps its layout length.
+ */
+export function builtSegments(segments: readonly WallSegment[], built: readonly (Rect & { id: string })[]): WallSegment[] {
+  const byId = new Map(built.map((c) => [c.id, c]));
+  return segments.map((s) => {
+    let [from, to] = s.facing;
+    for (const id of s.cells) {
+      const c = byId.get(id);
+      if (!c) continue;
+      from = Math.max(from, s.axis === "x" ? c.y : c.x);
+      to = Math.min(to, s.axis === "x" ? c.y + c.d : c.x + c.w);
+    }
+    return to - from > EPS ? { ...s, facing: [from, to] } : s;
+  });
 }

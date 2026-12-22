@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { DesignError, generate, initGeometry, layoutOf, loadDesign, serializeDesign, setNotch, setStretchNotch, stretchNotchOn, stretchSpans, validateDesign, type Design } from "../src/core/index.js";
 import { segmentKey, type WallSegment } from "../src/core/segments.js";
 import { example } from "./scenarios/examples.js";
+import { builtMiddle } from "./support/designs.js";
 import { readStl } from "./support/stl-reader.js";
 
 beforeAll(async () => {
@@ -14,11 +15,6 @@ const AB = ["c7|c2"];
 const DE = ["c4|c5"];
 const AD = ["c1|c4", "c7|c4"];
 const BE = ["c2|c5"];
-
-function middle(d: Design, keys: string[]): number {
-  const segs = layoutOf(d).segments.filter((s) => keys.includes(`${s.cells[0]}|${s.cells[1]}`));
-  return (Math.min(...segs.map((s) => s.from)) + Math.max(...segs.map((s) => s.to))) / 2;
-}
 
 describe("stretch notches (#306)", () => {
   it("the seams round a crossing each take a notch per compartment along them, cut in both walls; D holds one for each of A's two (#560)", () => {
@@ -39,11 +35,11 @@ describe("stretch notches (#306)", () => {
     expect(g.layout.dividers.flatMap((v) => v.notchesOff ?? [])).toEqual([]);
     for (const keys of [AB, DE, BE]) {
       const n = placed.find((x) => x.on?.join() === keys.join())!;
-      expect(n.along).toBeCloseTo(middle(d, keys), 6);
+      expect(n.along).toBeCloseTo(builtMiddle(d, keys[0]), 6);
     }
     const onAD = placed.filter((x) => x.on?.join() === AD.join()).map((n) => n.along);
     expect(onAD).toHaveLength(2);
-    AD.forEach((key, i) => expect(onAD[i]).toBeCloseTo(middle(d, [key]), 6));
+    AD.forEach((key, i) => expect(onAD[i]).toBeCloseTo(builtMiddle(d, key), 6));
     expect(g.layout.dividers.every((v) => v.effectiveNotch === null)).toBe(true);
   });
 
