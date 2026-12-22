@@ -22,7 +22,7 @@ import {
 } from "../core/index.js";
 import type { Action } from "./actionbar.js";
 import type { Selection } from "./plan.js";
-import { seamJoinPieces, seamMerge } from "./seamjoin.js";
+import { seamJoinPieces, seamMerge, stretchLinesUp } from "./seamjoin.js";
 import { planSplit, type SplitPlan, type SplitSpec } from "./split.js";
 import { pieceOf, printedPieces } from "./tilebar.js";
 import { pieceColors } from "./cellcolors.js";
@@ -155,7 +155,8 @@ export function joinAction(d: Design, r: GenerateResult, v: GeneratedDivider): P
 
 export function stretchJoinAction(d: Design, r: GenerateResult, v: GeneratedDivider, stretch: readonly string[]): PlanAction {
   const next = seamMerge(d, r, v, undefined, stretch);
-  return { key: "join", label: "Join", icon: "join", turn: turnOf(v.axis), why: next ? null : "Edges don’t line up. Match them first.", next: () => next, then: () => null };
+  const why = next ? null : stretchLinesUp(d, r, v, stretch) ? "Joined, the tile plan would still cut these pieces apart." : "Edges don’t line up. Match them first.";
+  return { key: "join", label: "Join", icon: "join", turn: turnOf(v.axis), why, next: () => next, then: () => null };
 }
 
 function forcedToSeam(d: Design, r: GenerateResult, index: number): { layout: LayoutNode; id: string } | null {

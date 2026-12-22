@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generate, initGeometry, layoutOf } from "../src/core/index.js";
-import { tappableSeams } from "../src/app/seamjoin.js";
+import { stretchLinesUp, tappableSeams } from "../src/app/seamjoin.js";
 import { planActions } from "../src/app/planactions.js";
 import { printedPieces } from "../src/app/tilebar.js";
 import { example } from "./scenarios/examples.js";
@@ -11,10 +11,17 @@ await initGeometry();
 describe("seam stretches (#259)", () => {
   const d = separate(example("Spice rows"), "d5");
 
-  it("the middle seam taps only between D and E; B | C whole", () => {
-    const taps = tappableSeams(d, generate(d)).map((x) => [x.v.id, x.stretch]);
+  it("the middle seam taps by stretch, Join applying only between D and E; B | C whole", () => {
+    const r = generate(d);
+    const taps = tappableSeams(d, r).map((x) => [x.v.id, x.stretch]);
     expect(taps).toContainEqual(["d5", undefined]);
-    expect(taps.filter(([id]) => id === "d1")).toEqual([["d1", ["c4|c7", "c5|c8"]]]);
+    const d1 = taps.filter(([id]) => id === "d1").map(([, stretch]) => stretch as string[]);
+    expect(d1).toContainEqual(["c4|c7", "c5|c8"]);
+    expect(d1.length).toBeGreaterThan(1);
+    const joins = d1.map((stretch) => planActions(d, r, { kind: "divider", id: "d1", stretch })[0].why === null);
+    expect(joins.filter(Boolean)).toHaveLength(1);
+    const v = r.layout.dividers.find((x) => x.id === "d1")!;
+    expect(d1.map((stretch) => stretchLinesUp(d, r, v, stretch))).toEqual(joins);
   });
 
   it("Join on that stretch makes D and E one piece, the others as they were", () => {

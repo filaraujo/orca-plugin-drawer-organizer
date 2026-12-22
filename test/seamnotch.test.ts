@@ -21,7 +21,7 @@ function middle(d: Design, keys: string[]): number {
 }
 
 describe("stretch notches (#306)", () => {
-  it("the seams round a crossing each take a notch in their own middle, cut in both walls; one where a compartment would take two takes none", () => {
+  it("the seams round a crossing each take a notch per compartment along them, cut in both walls; D holds one for each of A's two (#560)", () => {
     let d = example("Bits and drivers");
     const volumes = [volume(d)];
     for (const keys of [AB, DE, AD, BE]) {
@@ -30,17 +30,20 @@ describe("stretch notches (#306)", () => {
     }
     expect(volumes[1]).toBeLessThan(volumes[0] - 100);
     expect(volumes[2]).toBeLessThan(volumes[1] - 100);
-    expect(volumes[3]).toBeCloseTo(volumes[2], 6);
+    expect(volumes[3]).toBeLessThan(volumes[2] - 100);
     expect(volumes[4]).toBeLessThan(volumes[3] - 100);
     const g = generate(d);
     expect(g.tiles.every((t) => readStl(t.stl).closed)).toBe(true);
     const placed = g.layout.dividers.flatMap((v) => v.notches.map((n) => ({ ...n, id: v.id })));
-    expect(placed).toHaveLength(3);
+    expect(placed).toHaveLength(5);
     expect(g.layout.dividers.flatMap((v) => v.notchesOff ?? [])).toEqual([]);
     for (const keys of [AB, DE, BE]) {
       const n = placed.find((x) => x.on?.join() === keys.join())!;
       expect(n.along).toBeCloseTo(middle(d, keys), 6);
     }
+    const onAD = placed.filter((x) => x.on?.join() === AD.join()).map((n) => n.along);
+    expect(onAD).toHaveLength(2);
+    AD.forEach((key, i) => expect(onAD[i]).toBeCloseTo(middle(d, [key]), 6));
     expect(g.layout.dividers.every((v) => v.effectiveNotch === null)).toBe(true);
   });
 
@@ -80,7 +83,7 @@ describe("stretch notches, one per compartment (#455)", () => {
     return xs.slice(0, -1).map((from, i) => {
       const to = xs[i + 1];
       const mid = (from + to) / 2;
-      return { dividerId: "d1", axis: "x", cells: [cellAt("b", b, mid), cellAt("a", a, mid)], from, to, rect: { x: from, y: 0, w: to - from, d: 2 } };
+      return { dividerId: "d1", axis: "y", cells: [cellAt("b", b, mid), cellAt("a", a, mid)], from, to, facing: [from, to], rect: { x: from, y: 0, w: to - from, d: 2 } };
     });
   }
   const all = (segs: WallSegment[]) => segs.map((s) => segmentKey(s.cells));
@@ -90,16 +93,28 @@ describe("stretch notches, one per compartment (#455)", () => {
     expect(mids(seam([100, 200], [100, 200]))).toEqual([50, 150, 250]);
   });
 
-  it("offset dividers: a compartment that would take two notches takes none", () => {
+  it("offset dividers: a compartment a divider from the other side meets inside takes none", () => {
     expect(mids(seam([100, 200], [150]))).toEqual([50, 250]);
     expect(mids(seam([100], [150]))).toEqual([50, 225]);
-    expect(mids(seam([100, 200], []))).toEqual([]);
   });
 
-  it("counts the whole seam line, so a compartment split later or one meeting two stretches takes none", () => {
-    expect(mids(seam([100, 200], [100, 150, 200]))).toEqual([50, 250]);
+  it("a compartment facing several whole ones holds a notch for each (#560)", () => {
+    expect(mids(seam([100, 200], []))).toEqual([50, 150, 250]);
+    expect(mids(seam([100, 200], [100, 150, 200]))).toEqual([50, 125, 175, 250]);
     const segs = seam([], [100]);
-    expect(stretchSpans([segmentKey(segs[0].cells)], segs)).toEqual([]);
+    expect(stretchSpans([segmentKey(segs[0].cells)], segs)).toEqual([{ dividerId: "d1", from: 0, to: 100 }]);
+  });
+
+  it("counts the whole seam line: a compartment that meets a second wall in line is met inside its length (#560)", () => {
+    // Free pieces have a wall per pair of pieces: x faces p across d1 and q across d2, in line; q faces y too.
+    const seg = (dividerId: string, cells: [string, string], from: number, to: number, y = 0): WallSegment => ({ dividerId, axis: "y", cells, from, to, facing: [from, to], rect: { x: from, y, w: to - from, d: 2 } });
+    const d1 = seg("d1", ["x", "p"], 0, 100);
+    const d2 = [seg("d2", ["x", "q"], 100, 200), seg("d2", ["y", "q"], 200, 300)];
+    expect(stretchSpans(["x|q"], d2)).toHaveLength(1);
+    expect(stretchSpans(["x|q"], [d1, ...d2])).toEqual([]);
+    expect(stretchSpans(["x|p"], [d1, ...d2])).toHaveLength(1);
+    expect(stretchSpans(["y|q"], [d1, ...d2])).toHaveLength(1);
+    expect(stretchSpans(["x|q"], [seg("d1", ["x", "p"], 0, 100, 50), ...d2])).toHaveLength(1);
   });
 
   it("only the stretch's own segments", () => {

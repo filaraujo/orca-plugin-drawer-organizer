@@ -1,5 +1,5 @@
 import { notchSpan } from "./notch.js";
-import { computeLayout, NOTCH_SHAPES, rootCell, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Position, type Rect, type StretchNotch } from "./layout.js";
+import { computeLayout, NOTCH_SHAPES, rootCell, setNotch, splitCell, type Axis, type DividerBox, type EffectiveNotch, type LayoutNode, type NotchOverride, type NotchSize, type Position, type Rect, type StretchNotch } from "./layout.js";
 import { segmentKey, type WallSegment } from "./segments.js";
 
 export type JunctionStyle = "none" | "chamfer" | "round";
@@ -175,28 +175,27 @@ export function stretchSpan(on: readonly string[], segments: readonly WallSegmen
 }
 
 /**
- * Where a stretch notch cuts: one notch per compartment along the stretch, each on its own wall segment (#455). A segment
- * takes one when it is a whole compartment's length of the seam on at least one side; then a compartment left with two or
- * more takes none, so no compartment has two notches on the seam.
+ * Where a stretch notch cuts: one notch per compartment along the stretch, each centred on the length its wall segment's
+ * two compartments share (#455). A segment takes one when it is a whole compartment's length of the seam on at least one
+ * side: a compartment loses its notch only where a divider from the other side meets the seam inside it, and one facing
+ * several whole compartments holds a notch for each (#560).
  */
 export function stretchSpans(on: readonly string[], segments: readonly WallSegment[]): { dividerId: string; from: number; to: number }[] {
   const span = stretchSpan(on, segments);
   if (!span) return [];
-  const line = segments.filter((s) => s.dividerId === span.dividerId);
-  const count = (segs: readonly WallSegment[]) => {
-    const n = new Map<string, number>();
-    for (const s of segs) for (const c of s.cells) n.set(c, (n.get(c) ?? 0) + 1);
-    return n;
-  };
-  // Counted along the whole seam line, not just this stretch, so a compartment split later or one meeting two stretches
-  // is still seen to take two.
-  const along = count(line);
-  const whole = line.filter((s) => s.cells.some((c) => along.get(c) === 1));
-  const kept = count(whole);
-  return whole
-    .filter((s) => on.includes(segmentKey(s.cells)) && s.cells.every((c) => kept.get(c) === 1))
+  const own = segments.filter((s) => s.dividerId === span.dividerId);
+  // Counted along the whole seam line, not just this stretch or this wall (free pieces have a wall per pair of pieces),
+  // so a compartment that meets two stretches or two walls in line is still seen to be met inside its length.
+  const at = (s: WallSegment) => (s.axis === "x" ? s.rect.x : s.rect.y);
+  const along = new Map<string, number>();
+  for (const s of segments) {
+    if (s.axis !== own[0].axis || Math.abs(at(s) - at(own[0])) > 1e-6) continue;
+    for (const c of s.cells) along.set(c, (along.get(c) ?? 0) + 1);
+  }
+  return own
+    .filter((s) => on.includes(segmentKey(s.cells)) && s.cells.some((c) => along.get(c) === 1))
     .sort((a, b) => a.from - b.from)
-    .map((s) => ({ dividerId: s.dividerId, from: s.from, to: s.to }));
+    .map((s) => ({ dividerId: s.dividerId, from: s.facing[0], to: s.facing[1] }));
 }
 
 /** Where a wall seam's own notch cuts (a seam between just two pieces is picked whole): as `stretchSpans` over all of it. */
@@ -257,6 +256,19 @@ export function setStretchNotch(d: Design, keys: readonly string[], notch: Notch
   const all = notch ? [...rest, { ...notch, on: [...keys] }] : rest;
   const { stretchNotches: _old, ...plain } = d;
   return all.length ? { ...plain, stretchNotches: all } : plain;
+}
+
+/**
+ * A seam's own notch, set while it parted just two pieces, moved onto its `stretches` now that it parts more: each
+ * stretch without a notch of its own takes it, and the seam keeps none. The same notches are cut; each stretch can then
+ * change or drop its own (#560).
+ */
+export function seamNotchToStretches(d: Design, id: string, stretches: readonly (readonly string[])[]): Design {
+  const notch = layoutOf(d).dividers.find((v) => v.id === id)?.notch;
+  if (!notch) return d;
+  let out: Design = { ...d, layout: setNotch(d.layout, id, undefined) };
+  for (const keys of stretches) if (!stretchNotchOn(out, keys)) out = setStretchNotch(out, keys, notch);
+  return out;
 }
 
 export function insertSize(d: Design) {

@@ -8,12 +8,13 @@ export function notchLeftOut(v: Pick<GeneratedDivider, "notchesOff">, stretch?: 
 }
 
 /**
- * Why a set notch is not cut, wholly or in part: no compartment on the stretch takes one (each would take two), or another
- * divider meets the divider where one would go. `on` is the stored stretch notch's segments.
+ * Why a set notch is not cut, wholly or in part: no compartment on the stretch takes one (a divider from the other side
+ * meets the seam inside each), or another divider meets the divider where one would go. `on` is the stored stretch
+ * notch's segments.
  */
 export function notchNote(v: Pick<GeneratedDivider, "id" | "seam" | "notchesOff">, segments: readonly WallSegment[], stretch?: readonly string[], on?: readonly string[]): string | undefined {
   const none = on ? !!stretchSpan(on, segments) && !stretchSpans(on, segments).length : !stretch && v.seam && segments.some((s) => s.dividerId === v.id) && !seamSpans(v.id, segments).length;
-  if (none) return "Left out: each compartment here would take two notches, one per compartment across the seam.";
+  if (none) return "Left out: a divider from the other side meets the seam inside every compartment here.";
   if (notchLeftOut(v, stretch)) return "Left out: another divider meets this one where the notch would go.";
   return undefined;
 }

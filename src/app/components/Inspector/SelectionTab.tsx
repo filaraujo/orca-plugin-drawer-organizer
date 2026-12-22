@@ -6,6 +6,7 @@ import {
   moveDivider,
   segmentKey,
   setDividerHeight,
+  seamNotchToStretches,
   setNotch,
   setStretchNotch,
   stretchNotchOn,
@@ -211,10 +212,16 @@ function SeamPanel({ good, onClear, v, stretch, ...p }: PanelProps & { v: Genera
 function NotchSection({ good, v, stretch }: PanelProps & { v: GeneratedDivider; stretch?: readonly string[] }) {
   const { store, api } = useInspector();
   const d = good.design;
-  const placed = stretch ? v.notches.find((n) => n.on?.some((k) => stretch.includes(k))) : v.notches.find((n) => !n.on);
-  const override = stretch ? stretchNotchOn(d, stretch) : v.notch;
+  const segments = laidOf(d).segments;
+  // A seam's own notch, set while it parted just two pieces, shows on each of its stretches until one changes it.
+  const stored = stretch ? stretchNotchOn(d, stretch) : undefined;
+  const override = stretch ? (stored ?? v.notch) : v.notch;
+  const spans = stretch && !stored ? stretchSpans(stretch, segments) : [];
+  const placed = stretch
+    ? (v.notches.find((n) => n.on?.some((k) => stretch.includes(k))) ?? v.notches.find((n) => !n.on && spans.some((s) => n.along >= s.from && n.along <= s.to)))
+    : v.notches.find((n) => !n.on);
   const en = placed?.notch;
-  const note = override ? notchNote(v, laidOf(d).segments, stretch, stretch ? stretchNotchOn(d, stretch)?.on : undefined) : undefined;
+  const note = override ? notchNote(v, segments, stretch, stretch ? (stored?.on ?? stretch) : undefined) : undefined;
   // A refused value lasts until the form is drawn again (`formKey`, bumped by Undo and Redo).
   const formKey = useStore(store, (s) => s.formKey);
   const [kept, keep] = useState<{ field: NotchField; raw: string; text: string; at: number } | null>(null);
@@ -225,7 +232,8 @@ function NotchSection({ good, v, stretch }: PanelProps & { v: GeneratedDivider; 
     const { design } = store.get();
     if (!design) return false;
     if (!stretch) return api.editLayout(setNotch(design.layout, v.id, notch), force);
-    return api.editDesign((now) => setStretchNotch(now, stretch, notch), force);
+    const all = (derived(d, good.result).taps.get(v.id) ?? []).flatMap((t) => (t.stretch ? [t.stretch] : []));
+    return api.editDesign((now) => setStretchNotch(seamNotchToStretches(now, v.id, all), stretch, notch), force);
   };
   /** A new notch on `v` in `at`: Design's, narrowed to fit a divider (or stretch) too short for it. */
   const added = (at: Design): NotchOverride => {

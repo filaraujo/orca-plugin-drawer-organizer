@@ -26,6 +26,7 @@ export {
   seamShare,
   seamWallThickness,
   setStretchNotch,
+  seamNotchToStretches,
   splitAt,
   stretchNotchOn,
   stretchSpan,
