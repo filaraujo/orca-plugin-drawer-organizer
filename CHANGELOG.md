@@ -2,6 +2,19 @@
 
 Versions follow `package.json`. From 0.1.0 on, entries are the PR titles ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)); see `AGENTS.md`.
 
+## [0.47.0](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.46.3...v0.47.0) (2026-12-22)
+
+
+### Features
+
+* **editor:** show a piece's outer size, with an Outer / Inner switch ([#559](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/559)) ([#561](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/561)) ([212e0b5](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/212e0b51e4d94745cd6d4714f57160da10040dff))
+
+
+### Bug Fixes
+
+* **editor:** any wall seam selects and takes a finger notch ([#560](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/560)) ([#563](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/563)) ([9d2e9b7](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/9d2e9b730e22827f79f4a19bffc25924b54b4a3b))
+* **generator:** a notch beside a seam is centred in its compartments ([#562](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/562)) ([#565](https://github.com/filaraujo/orca-plugin-drawer-organizer/issues/565)) ([8082c5c](https://github.com/filaraujo/orca-plugin-drawer-organizer/commit/8082c5c780445ed23ca6c6eb8ba1177e5816e912))
+
 ## [0.46.3](https://github.com/filaraujo/orca-plugin-drawer-organizer/compare/v0.46.2...v0.46.3) (2026-12-21)
 
 
