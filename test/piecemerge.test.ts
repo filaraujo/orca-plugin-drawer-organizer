@@ -5,7 +5,7 @@ import { TEMPLATES } from "../src/app/templates.js";
 import { printedPieces, tileNames } from "../src/app/tilebar.js";
 import { dragPieceWall, printedPieceWall } from "../src/app/dragstart.js";
 import { seamMerge, tappableSeams } from "../src/app/seamjoin.js";
-import { splitBy } from "../src/app/planactions.js";
+import { planActions, splitBy } from "../src/app/planactions.js";
 
 beforeAll(async () => {
   await initGeometry();
@@ -223,12 +223,19 @@ describe("a tap selects a seam where Join or Merge applies (#224)", () => {
     expect(Object.fromEntries(taps(d))).toMatchObject({ d1: "cB|cF" });
   });
 
-  it("an auto seam between pieces that don't share a full edge isn't tappable", () => {
+  it("an auto seam between pieces that don't share a full edge is tappable by its stretches, Join not applying (#560)", () => {
     const d = column();
     if (d.layout.kind === "split") d.layout.dividers[0] = { id: "d2", at: { mm: 151.5 } };
     expect(seamOf(d, "d2").seam).toBe(true);
     expect(seamOf(d, "d2").seamMode).not.toBe("on");
-    expect(taps(d).map(([id]) => id)).not.toContain("d2");
+    const r = generate(d);
+    const stretches = tappableSeams(d, r).filter((t) => t.v.id === "d2").map((t) => t.stretch);
+    expect(stretches).toEqual([["cF|cG"], ["cB|cG"], ["cB|cH"]]);
+    for (const stretch of stretches) {
+      const [join] = planActions(d, r, { kind: "divider", id: "d2", stretch });
+      expect(join).toMatchObject({ key: "join", why: "Edges don’t line up. Match them first." });
+      expect(join.next()).toBeNull();
+    }
   });
 });
 

@@ -55,7 +55,7 @@ describe("hitAt (#274)", () => {
     expect(hitAt(bare, { x: d1.x + d1.w / 2, y: 90 })).toEqual({ kind: "seam", id: "d1", select: { kind: "divider", id: "d1" } });
   });
 
-  it("a seam that parts more than two pieces: a tap selects the stretch pressed (#259), nothing between", () => {
+  it("a seam that parts more than two pieces: a tap selects the stretch pressed (#259), one where Join doesn't apply too (#560)", () => {
     const d = separate(example("Spice rows"), "d5");
     const p = input(d);
     const d1 = divider(p, "d1");
@@ -67,7 +67,11 @@ describe("hitAt (#274)", () => {
     expect(hitAt(p, at((a + b) / 2))).toEqual({ kind: "seam", id: "d1", select: { kind: "divider", id: "d1", stretch } });
     const [lo, hi] = vertical ? [d1.y, d1.y + d1.d] : [d1.x, d1.x + d1.w];
     const off = a - lo > hi - b ? (lo + a) / 2 : (b + hi) / 2;
-    expect(hitAt(p, at(off))).toEqual({ kind: "seam", id: "d1", select: null });
+    const other = hitAt(p, at(off));
+    expect(other).toMatchObject({ kind: "seam", id: "d1", select: { kind: "divider", id: "d1" } });
+    const picked = other?.kind === "seam" && other.select?.kind === "divider" ? other.select.stretch : undefined;
+    expect(picked).toBeDefined();
+    expect(picked).not.toEqual(stretch);
   });
 
   it("a stretch no longer on the seam has no span", () => {

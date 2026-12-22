@@ -8,6 +8,11 @@ export interface WallSegment {
   cells: [string, string];
   from: number;
   to: number;
+  /**
+   * The length its two compartments share. `from` to `to` runs on past it at the end of a wall between free pieces,
+   * which reaches into the corner where the next wall meets it.
+   */
+  facing: [number, number];
   rect: Rect;
 }
 
@@ -48,7 +53,7 @@ export function cutSegments(out: ComputedLayout, sides: Map<string, DividerSides
     segs.forEach((s, k) => {
       const from = k === 0 ? start : s.from;
       const to = k === segs.length - 1 ? end : s.to;
-      out.segments.push({ dividerId: box.id, axis: box.axis, cells: [s.lo, s.hi], from, to, rect: band(from, to) });
+      out.segments.push({ dividerId: box.id, axis: box.axis, cells: [s.lo, s.hi], from, to, facing: [s.from, s.to], rect: band(from, to) });
     });
   }
 }

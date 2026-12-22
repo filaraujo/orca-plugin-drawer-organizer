@@ -48,20 +48,26 @@ export interface SeamTap {
   stretch?: string[];
 }
 
-function stretches(laid: ComputedLayout, v: GeneratedDivider, pieces: readonly (readonly string[])[]): { cells: readonly [string, string]; keys: string[] }[] {
+/** The seam's stretches, each between one pair of pieces, in order along it. `wall` is false beside a gap: one piece wall, not a wall seam. */
+function stretches(laid: ComputedLayout, v: GeneratedDivider, pieces: readonly (readonly string[])[]): { cells: readonly [string, string]; keys: string[]; wall: boolean }[] {
   const segs = laid.segments.filter((x) => x.dividerId === v.id).sort((a, b) => a.from - b.from);
-  const pair = (cells: readonly [string, string]) => cells.map((c) => pieces.findIndex((p) => p.includes(c))).join();
-  if (new Set(segs.map((x) => pair(x.cells))).size < 2) return [];
-  const out: { cells: readonly [string, string]; keys: string[]; pair: string }[] = [];
+  const sides = (cells: readonly [string, string]) => cells.map((c) => pieces.findIndex((p) => p.includes(c)));
+  const out: { cells: readonly [string, string]; keys: string[]; pair: string; wall: boolean }[] = [];
   for (const x of segs) {
     const key = `${x.cells[0]}|${x.cells[1]}`;
+    const pair = sides(x.cells).join();
     const last = out[out.length - 1];
-    if (last?.pair === pair(x.cells)) last.keys.push(key);
-    else out.push({ cells: x.cells, keys: [key], pair: pair(x.cells) });
+    if (last?.pair === pair) last.keys.push(key);
+    else out.push({ cells: x.cells, keys: [key], pair, wall: sides(x.cells).every((p) => p >= 0) });
   }
-  return out.map(({ cells, keys }) => ({ cells, keys }));
+  return out.map(({ cells, keys, wall }) => ({ cells, keys, wall }));
 }
 
+/**
+ * What a tap on a seam selects: all of it where Join or Merge applies to all of it (#224), or where it parts just two
+ * pieces; else each of its stretches between two pieces (#259). One where neither applies is still selected, for its
+ * finger notch (#560). Beside a gap there is no wall seam, so nothing to select.
+ */
 export function tappableSeams(d: Design, r: GenerateResult, laid = layoutOf(d), pieces: readonly (readonly string[])[] = piecesOf(d, r)): SeamTap[] {
   const dividers = r.layout.dividers;
   const out: SeamTap[] = [];
@@ -69,8 +75,10 @@ export function tappableSeams(d: Design, r: GenerateResult, laid = layoutOf(d), 
     if (!v.seam) continue;
     const seg = laid.segments.find((x) => x.dividerId === v.id);
     if (!seg) continue;
-    if (seamMerge(d, r, v, pieces) || seamJoinPieces(d, r, v, laid, pieces).next) out.push({ v, cells: [seg.cells[0], seg.cells[1]] });
-    else for (const { cells, keys } of stretches(laid, v, pieces)) if (seamMerge(d, r, v, pieces, keys)) out.push({ v, cells, stretch: keys });
+    const parts = stretches(laid, v, pieces);
+    const whole = parts.length === 1 && parts[0].wall;
+    if (whole || seamMerge(d, r, v, pieces) || seamJoinPieces(d, r, v, laid, pieces).next) out.push({ v, cells: [seg.cells[0], seg.cells[1]] });
+    else for (const { cells, keys, wall } of parts) if (wall && parts.length > 1) out.push({ v, cells, stretch: keys });
   }
   return out;
 }

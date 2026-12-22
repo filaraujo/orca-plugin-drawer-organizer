@@ -38,7 +38,7 @@ function row(): Design {
 }
 
 describe("Merge refused where a neighbour's seam would move (#233)", () => {
-  it("a seam whose Merge is refused isn't tappable; one with Join still is", () => {
+  it("a seam whose Merge is refused is still tappable, for its notch (#560)", () => {
     const d = row();
     const r = generate(d);
     const v = (id: string) => r.layout.dividers.find((x) => x.id === id)!;
@@ -47,7 +47,7 @@ describe("Merge refused where a neighbour's seam would move (#233)", () => {
     injected = { id: "d0" };
     try {
       expect(seamMerge(d, r, v("d2"))).toBeNull();
-      expect(tappableSeams(d, r).map((x) => x.v.id)).toEqual(["d0"]);
+      expect(tappableSeams(d, r).map((x) => x.v.id)).toEqual(["d0", "d2"]);
     } finally {
       injected = undefined;
     }
